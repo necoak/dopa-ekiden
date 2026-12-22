@@ -28,6 +28,7 @@ Dopa.rng.stream(seed, ...labels) -> rng   // 例：stream(seed, 'form', year, me
 | 流れ（名前は dev-engine が決めてよいが、分け方はこのとおり） | 引くもの |
 | --- | --- |
 | 1年目の残りの部員（部員ごと） | 能力、得意 |
+| 大学名のおまかせ（`'school'`。年も部員も付けない） | 大学名、襷の色（この順）。`suggestSchool(seed)` と、`create` で大学名が空のときが、同じ流れを使う。だから `seed` が同じなら同じ名前になる |
 | 勧誘（年・候補ごと） | 能力、得意、噂のずれ |
 | 名前（年ごと） | 部員と候補の名前（重なりを避けて引き直しても、能力の抽選は動かない） |
 | 練習のリール（年・時期） | 5本の役と伸び |
@@ -65,7 +66,7 @@ Dopa.rng.stream(seed, ...labels) -> rng   // 例：stream(seed, 'form', year, me
 | `Dopa.sim` | `sim.js` | 自動プレイ（`tools/sim.mjs` と、画面の見本づくりが使う） | dev-engine |
 | `Dopa.ui` | `src/ui/` | 画面 | dev-ui |
 
-**画面が使ってよいもの**：`Dopa.engine`、`Dopa.save`、`Dopa.config` のうち `version`・`modes`・`school`・`storage`、見本を作るときの `Dopa.sim.choose`。ほかの数値や名前（役の名前、方針の倍率など）は `view` から受け取る。
+**画面が使ってよいもの**：`Dopa.engine`、`Dopa.save`、`Dopa.config` のうち `version`・`modes`・`school`・`storage`・`race.seedRank`（「シード権は8位以内」の文にだけ使う。シード権の判定は `view` の `seeded` を読む）、見本を作るときの `Dopa.sim.choose`。ほかの数値や名前（役の名前、方針の倍率など）は `view` から受け取る。
 
 ## 3. エンジンの入口
 
@@ -87,7 +88,7 @@ Dopa.engine.suggestSchool(seed) -> { name, color }   // 大学名の「おまか
 | 名前 | 中身 |
 | --- | --- |
 | `seed` | 整数か文字列。UI は「はじめる」（`school` に入る）たびに新しく作る（`?seed=` があればそれ）。使い回すと、同じ部員・同じ運の契約になり、8節の `settle` が2回目を足さない |
-| `mode` | `'normal'` / `'easy'`（接待） |
+| `mode` | `'normal'` / `'easy'`（接待）。省いたときと、知らない値のときは `'normal'`（`config.modes` の先頭。断らない） |
 | `school` | `{ name, color }`。`name` は前後の空白を取り、`config.school.nameMaxLength`（8文字）で切り、切ったあとの末尾の空白も取る。空なら `suggestSchool(seed)` の名前。`color` は `config.school.colors` の `key`。知らない値なら先頭 |
 | `carry` | 周回で残るもの。`Dopa.save.carry(profile)` の戻り値（8節）。省いたら名門度0・記録は最初の値 |
 
@@ -122,7 +123,7 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 
 | 画面 | 読むもの | すること |
 | --- | --- | --- |
-| `title` | `config.version`、`config.modes`（`key`・`label`・説明の文 `note`。通常は「当たりは控えめ」、接待は「当たりが3倍、新入生が強く、故障は半分」）、`Dopa.save.profileView(profile)`（名門度、名鑑の人数）、`Dopa.save.runView(run)`（続きから。なければ出さない） | 続きから：保存してあった `run` をそのまま `state` として使う（`create` は呼ばない）。はじめる：モードを選んで `school` へ。`run` があるときは2回押し（`data-confirm`。いまの契約が消える） |
+| `title` | `config.version`、`config.modes`（`key`・`label`・説明の文 `note`。通常は「当たりは控えめ」、接待は「当たりが3倍、新入生が強く、故障は半分」）、`Dopa.save.profileView(profile)`（名門度、名鑑の人数）、`Dopa.save.runView(run)`（続きから。なければ出さない） | `unpack` の `broken` が `true` だったら、1行知らせる（D-019。つなぐのは M3。見た目は見本 `title:broken`）。続きから：保存してあった `run` をそのまま `state` として使う（`create` は呼ばない）。はじめる：モードを選んで `school` へ。`run` があるときは2回押し（`data-confirm`。いまの契約が消える） |
 | `school` | `config.school`（`nameMaxLength`・`colors`）、`Dopa.engine.suggestSchool(seed)` | 決めたら `create` → `recruit`。色の `key` に当てる実際の色は CSS（dev-ui）が持つ |
 | `records` | `Dopa.save.profileView(profile)` | 名鑑と記録を見せる |
 
@@ -409,7 +410,7 @@ profile = {
 | `profile` だけが読めない | 空 | **生かす** | `true` |
 | `profile` の一部の項目がおかしい | 下のとおり、その項目だけ直す | 生かす | `true` |
 
-- `profile` の直し方：数の文字列（`"50"`）は数に直す。ほかの数でない値は最初の値にする。範囲を外れた数は、名門度と回数は範囲に収め、最高順位と `lastSeed` は `null` にする。読めない区間の記録は、その区間だけ `null`（最初の値）にする。名鑑の壊れた1件は、その1件だけを捨てる
+- `profile` の直し方：数の文字列（`"50"`）は数に直す。ほかの数でない値は最初の値にする。範囲を外れた数は、名門度と回数は範囲に収め、最高順位と `lastSeed` は `null` にする。読めない区間の記録は、その区間だけ `null`（最初の値）にする。名鑑の壊れた1件は、その1件だけを捨てる。名鑑に同じ `id` が2件あれば、先にあるほう（古いほう）を残し、あとの1件を捨てる。`contracts` が、残った名鑑の `id` の契約の番号（`c3-m014` なら 3）のいちばん大きいものより小さければ、その番号まで引き上げる（次に足す `id` が重ならないように）。どれも `broken` は `true`
 - `?seed=`・`?screen=`・`?preset=`・`?selftest` で開いたときは保存しない（読みもしない）
 
 ```js
@@ -476,7 +477,7 @@ ProfileView = {
 | `?seed=N` | 乱数のシードを固定する（このとき保存しない） |
 | `?selftest` | 画面内の自己テストを走らせる |
 | `?sim` | 同じエンジンで数万人分を回し、結果を出す（0.1 では作らない。`tools/sim.mjs` で測る） |
-| `?name=long` | 大学名を8文字の見本にする（名前の折れの確認）。部員の名前は一覧の側で7文字（姓3・空白・名3）までにする |
+| `?name=long` | 名前の折れの確認。大学名を8文字の見本に、部員の名前を7文字（姓3・空白・名3）の見本にして見せる。`?screen=`（と `?preset=`）に付けて使う。UI が `view` の写しの名前だけを差し替え、`state` は変えない。部員の名前は、一覧の側でも7文字までにする |
 
 ### ビルドが書き入れる版（S-08）
 
