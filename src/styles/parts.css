@@ -1,0 +1,233 @@
+/* 共通の部品（src/ui/parts.js）の見た目。 */
+
+/* ---- 画面の枠：見出し → 中身（余りを受け持つ） → 下のボタン ---- */
+.screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--gap) var(--gap-l);
+}
+/* 下に貼り付ける。1画面に収まる画面では、いちばん下にあるだけ */
+.foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--gap-s) var(--gap-l) calc(var(--gap-l) + env(safe-area-inset-bottom));
+  background: var(--canvas);
+}
+
+/* ---- 見出しの帯 ---- */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+  min-height: 52px;
+  padding: 4px var(--gap-l);
+  background: var(--accent-deep);
+  color: var(--on-accent);
+}
+.head h1 {
+  flex: 1;
+  font-size: var(--fs-head);
+  font-weight: 700;
+}
+.screen .back {
+  margin-left: calc(var(--gap-s) * -1);
+  padding: 0 var(--gap-s);
+  border: 0;
+  background: none;
+  color: var(--on-accent);
+  font-size: var(--fs-body);
+}
+.screen .back::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border: solid var(--on-accent);
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(45deg);
+}
+.tag {
+  padding: 2px 10px;
+  border: 1px solid var(--on-accent);
+  border-radius: 999px;
+  font-size: var(--fs-label);
+}
+
+/* ---- ボタン ----
+   大きさは画面の中だけで決める（全体の button に min-height を当てると、小さすぎるボタンを
+   自己テストが見つけられなくなる。tests/flow/selftest-power.test.js が見る） */
+.screen button {
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  font: inherit;
+  touch-action: manipulation; /* 続けて押しても拡大しない */
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+.screen .btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px var(--gap-l);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: 0 3px 0 var(--line-strong);
+  color: var(--accent-deep);
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+.screen .btn.primary {
+  min-height: 54px;
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 3px 0 var(--accent-deep);
+  color: var(--on-accent);
+  font-size: var(--fs-lead);
+}
+.screen .btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--accent-deep);
+}
+.screen .btn[disabled] {
+  border-color: var(--line);
+  background: #d5e0ee;
+  box-shadow: none;
+  color: var(--ink-weak);
+  transform: none;
+  cursor: default;
+}
+.screen .btn:focus-visible,
+.screen .back:focus-visible,
+.screen a:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.screen .back:focus-visible { outline-color: var(--on-accent); }
+
+/* ボタンと、その上の一言 */
+.action { display: flex; flex-direction: column; gap: 4px; }
+.note {
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+  text-align: center;
+}
+
+/* ---- 札 ---- */
+.card {
+  padding: var(--gap);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.card h2 {
+  margin-bottom: var(--gap-s);
+  color: var(--accent-deep);
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+
+/* ---- 知らせ ---- */
+.notice {
+  padding: var(--gap-s) var(--gap);
+  border: 1px solid var(--warn-line);
+  border-left-width: 6px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  font-size: var(--fs-label);
+}
+.notice .phrase { display: inline-block; }
+
+/* ---- 襷の色の見本：斜めの帯。白も見えるように、必ず濃い枠を付ける ---- */
+.sash {
+  display: block;
+  width: 36px;
+  height: 18px;
+  border: 1.5px solid var(--ink-weak);
+  border-radius: 3px;
+  background: var(--sash);
+  transform: skewX(-24deg);
+}
+
+/* ---- 1つを選ぶ札 ---- */
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--gap-s);
+}
+.choice {
+  position: relative;
+  min-width: 0;
+}
+/* ラジオボタンは札いっぱいに広げて、見えなくする（押す場所と、読み上げと、キーボードの操作は残る） */
+.choice input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.choice .face {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 4px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--canvas);
+}
+/* 選んでいる札：太い枠（大きさは変えない）と、右下の印（見本にも名前にも重ねない） */
+.choice input:checked + .face {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  font-weight: 700;
+}
+.choice input:checked + .face::after {
+  content: "";
+  position: absolute;
+  bottom: 9px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.choice input:checked + .face::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  bottom: 14px;
+  right: 12px;
+  width: 6px;
+  height: 10px;
+  border: solid var(--on-accent);
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+.choice input:focus-visible + .face {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}

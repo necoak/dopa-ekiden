@@ -1,21 +1,39 @@
-/* ドパ襷の土台の見た目。
-   明るめの青が基調（企画書10節「色と演出」）。本文のコントラストは 4.5:1 以上を保つ。
+/* 土台：色・字・余白の決まりと、ページ全体。
+   主役は青（企画書10節「色と演出」）。本文のコントラストは 4.5:1 以上を保つ。
    字の大きさとタップの最小（--fs-min・--tap-min）は変えない（tests/static/guards.test.js）。
-   画面ごとの見た目は src/styles/ へ足す（order.json の順に埋め込む）。 */
+   部品の見た目は parts.css、画面だけの見た目は screen-<画面>.css に置く（order.json の順に埋め込む）。 */
 
 :root {
-  /* 色 */
-  --bg: #e3eefa;          /* 画面の外（明るい青） */
-  --canvas: #f7fbff;      /* 画面 */
-  --ink: #14253d;         /* 本文 */
-  --ink-weak: #45597a;    /* 副文 */
-  --line: #a9c3e0;
-  --accent: #1a5fc4;      /* 主役の青（主ボタン、作品名） */
+  /* 色：地と文字 */
+  --bg: #cfe0f5;          /* 画面の外（PC で左右に見える） */
+  --canvas: #e9f2fd;      /* 画面の地（明るい青） */
+  --card: #ffffff;        /* 札とふつうのボタン */
+  --ink: #10233f;         /* 本文 */
+  --ink-weak: #3f5475;    /* 副文 */
+  --line: #a9c0dd;        /* 札の枠 */
+  --line-strong: #6a86ad; /* 押せるものの枠（地と 3:1 以上） */
+
+  /* 色：主役の青（主ボタン、選んでいる印、タイトル） */
+  --accent: #1a5fc4;
+  --accent-deep: #0f3f8c; /* ボタンの縁、青い見出し */
+  --on-accent: #ffffff;
+
+  /* 色：知らせ */
+  --warn-bg: #fff3cf;
+  --warn-line: #b07a00;
 
   /* 字の大きさ（企画書 U6：最小12px、ラベルと項目名は13px以上） */
   --fs-min: 12px;
   --fs-label: 13px;
   --fs-body: 15px;
+  --fs-lead: 17px;        /* 主ボタン、入力欄（16px 未満だと iPhone が勝手に拡大する） */
+  --fs-head: 18px;        /* 画面の見出し */
+
+  /* 余白と角 */
+  --gap-s: 8px;
+  --gap: 12px;
+  --gap-l: 16px;
+  --radius: 12px;
 
   /* タップする場所の最小の大きさ（自己テスト「タップ領域が最小値以上」が読む） */
   --tap-min: 44px;
@@ -23,6 +41,14 @@
   /* 1画面の幅（企画書「画面構成・UI」：基準360〜430px、320pxでも崩さない） */
   --app-max: 430px;
 }
+
+/* 襷の色（config.school.colors の key）。[data-sash] を付けた要素の中で var(--sash) が使える */
+[data-sash="indigo"] { --sash: #24408e; }
+[data-sash="scarlet"] { --sash: #d8341f; }
+[data-sash="gold"] { --sash: #e3aa12; }
+[data-sash="grass"] { --sash: #93bf2c; }
+[data-sash="wisteria"] { --sash: #a186d6; }
+[data-sash="white"] { --sash: #ffffff; }
 
 * { box-sizing: border-box; }
 
@@ -42,17 +68,19 @@ body {
   overflow-x: hidden;
 }
 
+h1, h2, p { margin: 0; }
+
+/* 高さは 100dvh（スマホの下の帯を除いた高さ）。使えないブラウザでは 100vh */
 #app {
   max-width: var(--app-max);
   margin: 0 auto;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--canvas);
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 .noscript {
   margin: 24px 16px;
-  font-size: var(--fs-body);
 }
 
 /* 動きを減らす設定では演出を短くする（品質ゲートの「画面」で見る） */

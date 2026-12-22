@@ -1,1 +1,16 @@
-["testapi.js", "storage.js", "app.js", "selftest.js", "selftest-screens.js"]
+[
+  "testapi.js",
+  "storage.js",
+  "dom.js",
+  "longname.js",
+  "parts.js",
+  "flow.js",
+  "screen-title.js",
+  "screen-school.js",
+  "screen-play.js",
+  "selftest.js",
+  "selftest-title.js",
+  "selftest-school.js",
+  "selftest-play.js",
+  "boot.js"
+]

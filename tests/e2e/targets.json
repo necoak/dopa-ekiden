@@ -12,6 +12,18 @@
   "preset": "moved"
  },
  {
+  "screen": "title",
+  "preset": "broken"
+ },
+ {
+  "screen": "school",
+  "preset": null
+ },
+ {
+  "screen": "school",
+  "preset": "long"
+ },
+ {
   "screen": "play",
   "preset": null
  }

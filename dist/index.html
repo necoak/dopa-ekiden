@@ -9,10 +9,19 @@
 <title>ドパ襷</title>
 <style>
 /* ---- src/styles/base.css ---- */
-:root{--bg:#e3eefa;--canvas:#f7fbff;--ink:#14253d;--ink-weak:#45597a;--line:#a9c3e0;--accent:#1a5fc4;--fs-min:12px;--fs-label:13px;--fs-body:15px;--tap-min:44px;--app-max:430px}*{box-sizing:border-box}html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:var(--fs-body);line-height:1.5;-webkit-text-size-adjust:100%}body{overflow-x:hidden}#app{max-width:var(--app-max);margin:0 auto;min-height:100vh;background:var(--canvas);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.noscript{margin:24px 16px;font-size:var(--fs-body)}@media (prefers-reduced-motion:reduce){*{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important}}
+:root{--bg:#cfe0f5;--canvas:#e9f2fd;--card:#ffffff;--ink:#10233f;--ink-weak:#3f5475;--line:#a9c0dd;--line-strong:#6a86ad;--accent:#1a5fc4;--accent-deep:#0f3f8c;--on-accent:#ffffff;--warn-bg:#fff3cf;--warn-line:#b07a00;--fs-min:12px;--fs-label:13px;--fs-body:15px;--fs-lead:17px;--fs-head:18px;--gap-s:8px;--gap:12px;--gap-l:16px;--radius:12px;--tap-min:44px;--app-max:430px}[data-sash="indigo"]{--sash:#24408e}[data-sash="scarlet"]{--sash:#d8341f}[data-sash="gold"]{--sash:#e3aa12}[data-sash="grass"]{--sash:#93bf2c}[data-sash="wisteria"]{--sash:#a186d6}[data-sash="white"]{--sash:#ffffff}*{box-sizing:border-box}html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:var(--fs-body);line-height:1.5;-webkit-text-size-adjust:100%}body{overflow-x:hidden}h1,h2,p{margin:0}#app{max-width:var(--app-max);margin:0 auto;min-height:100vh;min-height:100dvh;background:var(--canvas)}.noscript{margin:24px 16px}@media (prefers-reduced-motion:reduce){*{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important}}
 
-/* ---- src/styles/screens.css ---- */
-.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body)}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:15vh;text-align:center}.title-head h1{margin:0;font-size:32px;letter-spacing:0.08em;color:var(--accent)}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}.title .series{margin:auto 0 0;color:var(--ink-weak);font-size:var(--fs-label);font-weight:400;text-align:center;overflow-wrap:anywhere}.title .series .host{white-space:nowrap}.title .series + .actions{margin-top:0}.title .series a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);min-width:var(--tap-min);padding:0 8px;color:var(--ink-weak);white-space:nowrap}.play .note{margin:auto 0}.play .actions{margin-top:0}
+/* ---- src/styles/parts.css ---- */
+.screen{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}.body{flex:1;display:flex;flex-direction:column;gap:var(--gap);padding:var(--gap) var(--gap-l)}.foot{position:sticky;bottom:0;z-index:1;display:flex;flex-direction:column;gap:var(--gap);padding:var(--gap-s) var(--gap-l) calc(var(--gap-l) + env(safe-area-inset-bottom));background:var(--canvas)}.head{display:flex;align-items:center;gap:var(--gap-s);min-height:52px;padding:4px var(--gap-l);background:var(--accent-deep);color:var(--on-accent)}.head h1{flex:1;font-size:var(--fs-head);font-weight:700}.screen .back{margin-left:calc(var(--gap-s) * -1);padding:0 var(--gap-s);border:0;background:none;color:var(--on-accent);font-size:var(--fs-body)}.screen .back::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border:solid var(--on-accent);border-width:0 0 2px 2px;transform:translateY(-1px) rotate(45deg)}.tag{padding:2px 10px;border:1px solid var(--on-accent);border-radius:999px;font-size:var(--fs-label)}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}.screen .btn{width:100%;min-height:48px;padding:8px var(--gap-l);border:1.5px solid var(--line-strong);border-radius:var(--radius);background:var(--card);box-shadow:0 3px 0 var(--line-strong);color:var(--accent-deep);font-size:var(--fs-body);font-weight:700}.screen .btn.primary{min-height:54px;border-color:var(--accent);background:var(--accent);box-shadow:0 3px 0 var(--accent-deep);color:var(--on-accent);font-size:var(--fs-lead)}.screen .btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--accent-deep)}.screen .btn[disabled]{border-color:var(--line);background:#d5e0ee;box-shadow:none;color:var(--ink-weak);transform:none;cursor:default}.screen .btn:focus-visible,.screen .back:focus-visible,.screen a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}.screen .back:focus-visible{outline-color:var(--on-accent)}.action{display:flex;flex-direction:column;gap:4px}.note{color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.card{padding:var(--gap);border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}.card h2{margin-bottom:var(--gap-s);color:var(--accent-deep);font-size:var(--fs-body);font-weight:700}.notice{padding:var(--gap-s) var(--gap);border:1px solid var(--warn-line);border-left-width:6px;border-radius:8px;background:var(--warn-bg);font-size:var(--fs-label)}.notice .phrase{display:inline-block}.sash{display:block;width:36px;height:18px;border:1.5px solid var(--ink-weak);border-radius:3px;background:var(--sash);transform:skewX(-24deg)}.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap-s)}.choice{position:relative;min-width:0}.choice input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;touch-action:manipulation;cursor:pointer}.choice .face{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;padding:4px;border:1.5px solid var(--line-strong);border-radius:10px;background:var(--canvas)}.choice input:checked + .face{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent);font-weight:700}.choice input:checked + .face::after{content:"";position:absolute;bottom:9px;right:6px;width:18px;height:18px;border-radius:50%;background:var(--accent)}.choice input:checked + .face::before{content:"";position:absolute;z-index:1;bottom:14px;right:12px;width:6px;height:10px;border:solid var(--on-accent);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}.choice input:focus-visible + .face{outline:3px solid var(--ink);outline-offset:2px}
+
+/* ---- src/styles/screen-title.css ---- */
+.title-head{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px var(--gap-l) 44px;background:linear-gradient(118deg,transparent 38%,rgba(255,255,255,0.1) 38%,rgba(255,255,255,0.1) 60%,transparent 60%) var(--accent);color:var(--on-accent);clip-path:polygon(0 0,100% 0,100% calc(100% - 28px),0 100%)}.title-head h1{font-size:64px;font-weight:800;line-height:1.2;letter-spacing:0.04em;margin-right:-0.04em}.title-head .sub{margin-top:4px;font-size:var(--fs-lead);font-weight:700}.title-head .ver{margin-top:var(--gap);font-size:var(--fs-label)}.title .body{flex:none;padding-bottom:4px}.series{color:var(--ink-weak);font-size:var(--fs-label);text-align:center;overflow-wrap:anywhere}.series .host{white-space:nowrap}.series .phrase{display:inline-block}.series a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);min-width:var(--tap-min);padding:0 var(--gap-s);color:var(--accent-deep);white-space:nowrap}
+
+/* ---- src/styles/screen-school.css ---- */
+.name-field{display:flex;align-items:center;gap:20px}.name-field .sash{flex:none;width:14px;height:40px;margin-left:8px}.name-field input{flex:1;min-width:0;min-height:48px;padding:8px var(--gap);border:1.5px solid var(--line-strong);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:var(--fs-head);font-weight:700}.name-field input::placeholder{color:var(--ink-weak);font-weight:400;opacity:1}.name-field input:focus{outline:3px solid var(--accent);outline-offset:1px}
+
+/* ---- src/styles/screen-play.css ---- */
+.play .note{margin:auto 0}
 </style>
 </head>
 <body>
@@ -2495,7 +2504,192 @@ ui.store = store;
 //# sourceURL=src/ui/storage.js
 </script>
 <script>
-/* ---- src/ui/app.js ---- */
+/* ---- src/ui/dom.js ---- */
+
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+var ui = (Dopa.ui = Dopa.ui || {});
+
+
+
+ui.el = function (tag, attrs, children) {
+var node = document.createElement(tag);
+Object.keys(attrs || {}).forEach(function (k) {
+var v = attrs[k];
+if (v === null || v === undefined || v === false) return;
+if (k === 'text') node.textContent = v;
+else if (k === 'class') node.className = v;
+else if (k === 'value' || k === 'checked') node[k] = v;
+else if (typeof v === 'function') node.addEventListener(k.slice(2), v);
+else node.setAttribute(k, v === true ? '' : v);
+});
+(children || []).forEach(function (c) {
+if (c === null || c === undefined || c === false) return;
+node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+});
+return node;
+};
+
+
+
+ui.readParams = function () {
+var q = new URLSearchParams(globalThis.location ? globalThis.location.search : '');
+return {
+screen: q.get('screen'),
+preset: q.get('preset'),
+seed: q.get('seed'),
+name: q.get('name'),
+selftest: q.has('selftest'),
+guarded: ['screen', 'preset', 'seed', 'name', 'selftest'].some(function (k) { return q.has(k); }),
+};
+};
+})();
+//# sourceURL=src/ui/dom.js
+</script>
+<script>
+/* ---- src/ui/longname.js ---- */
+
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+var ui = (Dopa.ui = Dopa.ui || {});
+
+
+var SCHOOL = '夜明け前星雲大学';
+
+var SURNAMES = ['野々村', '伊集院', '水無瀬', '早乙女', '御子柴', '西園寺', '二階堂', '加賀美', '日下部', '御手洗'];
+var GIVEN = ['凛太郎', '虎太郎', '京太郎', '慶一郎', '真一郎', '総一郎', '新之助', '龍之介', '虎之介', '凛之助'];
+
+function memberName(i) {
+return SURNAMES[i % 10] + ' ' + GIVEN[(i + Math.floor(i / 10)) % 10];
+}
+
+var longName = { school: SCHOOL };
+
+longName.on = function () {
+return !!ui.params && ui.params.name === 'long';
+};
+
+
+longName.apply = function (view) {
+var map = {};
+var people = view.members
+.concat(view.recruit ? view.recruit.candidates : [])
+.concat(view.contract ? view.contract.alumni : []);
+var n = 0;
+people.forEach(function (p) {
+if (!(p.name in map)) map[p.name] = memberName(n++);
+});
+map[view.school.name] = SCHOOL;
+return JSON.parse(JSON.stringify(view), function (key, value) {
+return typeof value === 'string' && Object.prototype.hasOwnProperty.call(map, value) ? map[value] : value;
+});
+};
+
+ui.longName = longName;
+})();
+//# sourceURL=src/ui/longname.js
+</script>
+<script>
+/* ---- src/ui/parts.js ---- */
+
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+var ui = (Dopa.ui = Dopa.ui || {});
+var el = ui.el;
+var parts = {};
+
+
+
+parts.screen = function (o) {
+return el('div', { class: 'screen ' + o.name }, [
+o.head || null,
+el('div', { class: 'body' }, o.body),
+el('div', { class: 'foot' }, o.foot),
+]);
+};
+
+
+parts.head = function (o) {
+return el('div', { class: 'head' }, [
+o.onback ? el('button', { type: 'button', class: 'back', 'data-key': 'back', text: 'もどる', onclick: o.onback }) : null,
+el('h1', { 'data-nowrap': true, text: o.title }),
+o.side || null,
+]);
+};
+
+
+
+
+parts.button = function (o) {
+var noteId = o.note ? 'note-' + (o.key || o.label) : null;
+var button = el('button', {
+type: 'button',
+class: o.primary ? 'btn primary' : 'btn',
+'data-primary': !!o.primary,
+'data-confirm': !!o.confirm,
+'data-key': o.key || o.label,
+'aria-pressed': o.pressed === undefined ? null : String(o.pressed),
+'aria-describedby': noteId,
+disabled: !!o.disabled,
+text: o.label,
+onclick: o.onclick,
+});
+if (!o.note) return button;
+return el('div', { class: 'action' }, [el('p', { class: 'note', id: noteId, text: o.note }), button]);
+};
+
+
+parts.card = function (title, children) {
+return el('section', { class: 'card' }, [title ? el('h2', { text: title }) : null].concat(children));
+};
+
+
+parts.notice = function (text) {
+return el('p', { class: 'notice', role: 'status' }, text.match(/[^。]+。?/g).map(function (s) {
+return el('span', { class: 'phrase', text: s });
+}));
+};
+
+
+parts.sash = function (color) {
+return el('span', { class: 'sash', 'data-sash': color, 'aria-hidden': 'true' });
+};
+
+
+
+parts.choices = function (o) {
+return el('div', { class: 'choices', role: 'radiogroup', 'aria-label': o.label }, o.options.map(function (opt) {
+return el('label', { class: 'choice' }, [
+el('input', {
+type: 'radio',
+name: o.group,
+value: opt.key,
+checked: opt.key === o.value,
+'data-key': o.group + '-' + opt.key,
+onchange: function () { o.onchange(opt.key); },
+}),
+el('span', { class: 'face' }, [opt.face || null, el('span', { 'data-nowrap': true, text: opt.label })]),
+]);
+}));
+};
+
+ui.parts = parts;
+})();
+//# sourceURL=src/ui/parts.js
+</script>
+<script>
+/* ---- src/ui/flow.js ---- */
+
+
+
+
+
 
 
 
@@ -2504,7 +2698,119 @@ ui.store = store;
 'use strict';
 var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
 var ui = (Dopa.ui = Dopa.ui || {});
-var doc = globalThis.document;
+
+var screens = {};
+
+
+var app = { screen: null, local: {}, state: null, profile: Dopa.save.emptyProfile() };
+
+
+ui.registerScreen = function (name, def) {
+screens[name] = def;
+};
+ui.findScreen = function (name) {
+return Object.prototype.hasOwnProperty.call(screens, name) ? screens[name] : null;
+};
+ui.listScreens = function () {
+return Object.keys(screens);
+};
+ui.listPresets = function () {
+var out = [];
+ui.listScreens().forEach(function (name) {
+(screens[name].presets || []).forEach(function (p) { out.push({ screen: name, preset: p.preset }); });
+});
+return out;
+};
+
+
+function draw() {
+var root = document.getElementById('app');
+var focused = document.activeElement && root.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
+root.textContent = '';
+root.setAttribute('data-screen', app.screen);
+root.appendChild(screens[app.screen].render(app.local));
+if (focused === null) return;
+Array.prototype.some.call(root.querySelectorAll('[data-key]'), function (node) {
+if (node.getAttribute('data-key') !== focused) return false;
+node.focus({ preventScroll: true });
+return true;
+});
+}
+
+
+ui.show = function (name, local) {
+app.screen = name;
+app.local = local || {};
+if (document.activeElement) document.activeElement.blur();
+draw();
+globalThis.scrollTo(0, 0);
+};
+
+
+ui.redraw = draw;
+
+
+
+
+var DEFAULT_SEED = 1;
+ui.fixedSeed = function () {
+var raw = ui.params.seed;
+if (raw === null || raw === '') return null;
+return Number.isFinite(Number(raw)) ? Number(raw) : DEFAULT_SEED;
+};
+ui.previewSeed = function () {
+var fixed = ui.fixedSeed();
+return fixed === null ? DEFAULT_SEED : fixed;
+};
+ui.newSeed = function () {
+var fixed = ui.fixedSeed();
+return fixed === null ? Math.floor(Math.random() * 4294967296) : fixed;
+};
+
+
+ui.create = function (o) {
+app.state = Dopa.engine.create({ seed: o.seed, mode: o.mode, school: o.school, carry: Dopa.save.carry(app.profile) });
+};
+
+
+ui.view = function () {
+var view = Dopa.engine.view(app.state);
+return ui.longName.on() ? ui.longName.apply(view) : view;
+};
+
+
+ui.showState = function () {
+var phase = Dopa.engine.view(app.state).phase;
+if (ui.findScreen(phase)) ui.show(phase);
+else if (Dopa.engine.actions(app.state).length) ui.show('play');
+else ui.toTitle();
+};
+
+
+ui.act = function (action) {
+app.state = Dopa.engine.apply(app.state, action).state;
+ui.showState();
+};
+
+ui.toTitle = function () {
+app.state = null;
+ui.show('title');
+};
+
+ui.app = app;
+})();
+//# sourceURL=src/ui/flow.js
+</script>
+<script>
+/* ---- src/ui/screen-title.js ---- */
+
+
+(function () {
+'use strict';
+var Dopa = globalThis.Dopa;
+var ui = Dopa.ui;
+var el = ui.el;
+var parts = ui.parts;
 
 
 
@@ -2518,6 +2824,8 @@ movedText: '新しい場所で遊べます：dopa-games.pages.dev（ここで遊
 });
 ui.series = SERIES;
 
+var BROKEN_TEXT = '前の記録の一部が読めませんでした。読めた分だけ残しています';
+
 
 ui.seriesLinkKind = function (hostname) {
 var h = typeof hostname === 'string' ? hostname.toLowerCase() : '';
@@ -2527,181 +2835,246 @@ return null;
 };
 
 
-var SCREENS = ['title', 'play'];
-
-
-var PRESETS = [
-{ screen: 'title', preset: 'series-link', series: 'link' },
-{ screen: 'title', preset: 'moved', series: 'moved' },
-];
-ui.listScreens = function () {
-return SCREENS.slice();
-};
-ui.listPresets = function () {
-return PRESETS.map(function (p) {
-return { screen: p.screen, preset: p.preset };
-});
-};
-
-var DEFAULT_SEED = 1;
-
-
-var app = { state: null, screen: 'title', seriesKind: undefined };
-
-
-function el(tag, attrs, children) {
-var node = doc.createElement(tag);
-if (attrs) {
-Object.keys(attrs).forEach(function (k) {
-var v = attrs[k];
-if (v === null || v === undefined || v === false) return;
-if (k === 'text') node.textContent = v;
-else if (k === 'class') node.className = v;
-else if (k === 'onclick') node.addEventListener('click', v);
-else node.setAttribute(k, v === true ? '' : v);
-});
-}
-(children || []).forEach(function (c) {
-if (c) node.appendChild(typeof c === 'string' ? doc.createTextNode(c) : c);
-});
-return node;
-}
-
-function params() {
-try {
-return new globalThis.URLSearchParams(globalThis.location ? globalThis.location.search : '');
-} catch (e) {
-return new globalThis.URLSearchParams('');
-}
-}
-
-
-function seedFromParams() {
-var raw = ui.params ? ui.params.seed : null;
-if (raw === null || raw === undefined || raw === '') return null;
-var n = Number(raw);
-return Number.isFinite(n) ? n : DEFAULT_SEED;
-}
-
-
-function loadPreset(screen, preset) {
-for (var i = 0; i < PRESETS.length; i++) {
-if (PRESETS[i].screen === screen && PRESETS[i].preset === preset) {
-app.seriesKind = PRESETS[i].series;
-return true;
-}
-}
-return false;
-}
-
-
-function currentHostname() {
-try {
-return globalThis.location ? globalThis.location.hostname : '';
-} catch (e) {
-return '';
-}
-}
-
-
-function seriesNote() {
-var kind = app.seriesKind !== undefined ? app.seriesKind : ui.seriesLinkKind(currentHostname());
+function seriesNote(local) {
+var kind = local.series || ui.seriesLinkKind(globalThis.location ? globalThis.location.hostname : '');
 if (kind === 'link') {
 return el('p', { class: 'series' }, [el('a', { href: SERIES.linkHref, 'data-series': 'link' }, [el('span', { 'data-nowrap': true, text: SERIES.linkText })])]);
 }
-if (kind === 'moved') return el('p', { class: 'series moved', 'data-series': 'moved' }, movedParts(SERIES.movedText));
+if (kind === 'moved') return el('p', { class: 'series', 'data-series': 'moved' }, movedParts(SERIES.movedText));
 return null;
 }
+
 
 
 function movedParts(text) {
 var m = /[a-z0-9-]+(?:\.[a-z0-9-]+)+/i.exec(text);
 if (!m) return [text];
-return [text.slice(0, m.index), el('span', { class: 'host', text: m[0] }), text.slice(m.index + m[0].length)];
+return [text.slice(0, m.index), el('span', { class: 'host', text: m[0] }), el('span', { class: 'phrase', text: text.slice(m.index + m[0].length) })];
 }
 
-function renderTitle(root) {
-root.appendChild(
-el('div', { class: 'screen title' }, [
-el('div', { class: 'title-head' }, [
+
+function startButtons() {
+return Dopa.config.modes.map(function (mode, i) {
+return parts.button({
+label: mode.label + 'ではじめる',
+key: mode.key,
+note: mode.note,
+primary: i === 0,
+onclick: function () { ui.toSchool(mode.key); },
+});
+}).reverse();
+}
+
+ui.registerScreen('title', {
+render: function (local) {
+return parts.screen({
+name: 'title',
+head: el('div', { class: 'title-head' }, [
 el('h1', { text: 'ドパ襷' }),
 el('p', { class: 'sub', text: '監督は、走れない。' }),
 el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }),
 ]),
-seriesNote(),
-el('div', { class: 'actions' }, [
-el('button', { type: 'button', text: '接待ではじめる', onclick: function () { start('easy'); } }),
-el('button', { type: 'button', 'data-primary': true, class: 'primary', text: '通常ではじめる', onclick: function () { start('normal'); } }),
-]),
-]),
-);
+body: [local.broken ? parts.notice(BROKEN_TEXT) : null, seriesNote(local)],
+foot: startButtons(),
+});
+},
+presets: [
+{ preset: 'series-link', open: function () { return { series: 'link' }; } },
+{ preset: 'moved', open: function () { return { series: 'moved' }; } },
+{ preset: 'broken', open: function () { return { broken: true }; } },
+],
+});
+})();
+//# sourceURL=src/ui/screen-title.js
+</script>
+<script>
+/* ---- src/ui/screen-school.js ---- */
+
+
+(function () {
+'use strict';
+var Dopa = globalThis.Dopa;
+var ui = Dopa.ui;
+var el = ui.el;
+var parts = ui.parts;
+
+
+function openWith(mode, seed) {
+var school = Dopa.engine.suggestSchool(seed);
+return { mode: mode, seed: seed, name: ui.longName.on() ? ui.longName.school : school.name, color: school.color, tries: 0 };
 }
 
-function renderPlay(root) {
-root.appendChild(
-el('div', { class: 'screen play' }, [
-el('p', { class: 'note', text: '作りかけの仮の画面です' }),
-el('div', { class: 'actions' }, [
-el('button', { type: 'button', 'data-primary': true, class: 'primary', text: '進む', onclick: advance }),
-]),
-]),
-);
-}
-
-var RENDER = { title: renderTitle, play: renderPlay };
+ui.toSchool = function (mode) {
+ui.show('school', openWith(mode, ui.newSeed()));
+};
 
 
-function newGame(mode, seed) {
-app.state = Dopa.engine.create({ seed: seed, mode: mode });
-}
-
-function start(mode) {
-var seed = seedFromParams();
-newGame(mode, seed === null ? Math.floor(Math.random() * 4294967296) : seed);
-show('play');
-}
-
-
-function advance() {
-var actions = Dopa.engine.actions(app.state);
-if (actions.length) app.state = Dopa.engine.apply(app.state, actions[0]).state;
-show(Dopa.engine.actions(app.state).length ? 'play' : 'title');
-}
-
-function show(screen) {
-app.screen = screen;
-var root = doc.getElementById('app');
-root.textContent = '';
-root.setAttribute('data-screen', screen);
-root.removeAttribute('data-screen-unknown');
-RENDER[screen](root);
+function endTyping() {
+var active = document.activeElement;
+if (active && active.getAttribute('data-key') === 'name') active.blur();
 }
 
 
-function render() {
-if (!doc) return;
-var root = doc.getElementById('app');
-if (!root) return;
-var html = doc.documentElement;
-var q = params();
-ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), selftest: q.has('selftest') };
-if (q.has('seed') || q.has('screen') || q.has('preset') || q.has('selftest')) ui.store.disable();
+var MAX_TRIES = 200;
+function suggestAnother(local) {
+endTyping();
+var next = null;
+for (var i = 0; i < MAX_TRIES; i++) {
+local.tries += 1;
+next = Dopa.engine.suggestSchool(local.seed + local.tries);
+if (next.name !== local.name && next.color !== local.color) break;
+}
+local.name = next.name;
+local.color = next.color;
+ui.redraw();
+}
 
+
+function clip(text) {
+return Array.from(text).slice(0, Dopa.config.school.nameMaxLength).join('');
+}
+
+function nameField(local) {
+
+function read(e) {
+var name = clip(e.target.value);
+if (!e.isComposing && name !== e.target.value) e.target.value = name;
+local.name = name;
+}
+return el('div', { class: 'name-field' }, [
+parts.sash(local.color),
+el('input', {
+type: 'text',
+'data-key': 'name',
+'data-name': true,
+'aria-label': '大学名',
+placeholder: '空ならおまかせ',
+autocomplete: 'off',
+autocapitalize: 'off',
+spellcheck: 'false',
+enterkeyhint: 'done',
+value: local.name,
+oninput: read,
+oncompositionend: read,
+onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); },
+}),
+]);
+}
+
+function colorChoices(local) {
+return parts.choices({
+group: 'color',
+label: '襷の色',
+value: local.color,
+options: Dopa.config.school.colors.map(function (c) {
+return { key: c.key, label: c.label, face: parts.sash(c.key) };
+}),
+onchange: function (key) {
+endTyping();
+local.color = key;
+ui.redraw();
+},
+});
+}
+
+ui.registerScreen('school', {
+render: function (local) {
+var mode = Dopa.config.modes.filter(function (m) { return m.key === local.mode; })[0];
+return parts.screen({
+name: 'school',
+head: parts.head({
+title: '大学を決める',
+onback: ui.toTitle,
+side: el('span', { class: 'tag', 'data-nowrap': true, text: mode.label }),
+}),
+body: [
+parts.card('大学名（' + Dopa.config.school.nameMaxLength + '文字まで）', [nameField(local)]),
+parts.card('襷の色', [colorChoices(local)]),
+],
+foot: [
+parts.button({ label: 'おまかせ', onclick: function () { suggestAnother(local); } }),
+parts.button({
+label: 'この大学ではじめる',
+primary: true,
+onclick: function () {
+endTyping();
+ui.create({ seed: local.seed, mode: local.mode, school: { name: local.name, color: local.color } });
+ui.showState();
+},
+}),
+],
+});
+},
+open: function (seed) { return openWith(Dopa.config.modes[0].key, seed); },
+presets: [
+{
+
+preset: 'long',
+open: function (seed) {
+return Object.assign(openWith(Dopa.config.modes[0].key, seed), { name: ui.longName.school, color: 'white' });
+},
+},
+],
+});
+})();
+//# sourceURL=src/ui/screen-school.js
+</script>
+<script>
+/* ---- src/ui/screen-play.js ---- */
+
+(function () {
+'use strict';
+var Dopa = globalThis.Dopa;
+var ui = Dopa.ui;
+
+ui.registerScreen('play', {
+render: function () {
+return ui.parts.screen({
+name: 'play',
+body: [ui.el('p', { class: 'note', text: '作りかけの仮の画面です' })],
+foot: [
+
+ui.parts.button({ label: '進む', primary: true, onclick: function () { ui.act(Dopa.engine.actions(ui.app.state)[0]); } }),
+],
+});
+},
+open: function (seed) {
+ui.create({ seed: seed, mode: Dopa.config.modes[0].key, school: Dopa.engine.suggestSchool(seed) });
+},
+});
+})();
+//# sourceURL=src/ui/screen-play.js
+</script>
+<script>
+/* ---- src/ui/boot.js ---- */
+
+(function () {
+'use strict';
+var ui = globalThis.Dopa.ui;
+
+
+function open(root) {
 var want = ui.params.screen || 'title';
-var known = SCREENS.indexOf(want) >= 0;
-var screen = known ? want : 'title';
-var seed = seedFromParams();
+var known = ui.findScreen(want) !== null;
+var name = known ? want : 'title';
+var opening = ui.findScreen(name);
+if (ui.params.preset) {
+opening = (opening.presets || []).filter(function (p) { return p.preset === ui.params.preset; })[0];
+if (!opening) throw new Error('知らない見本: ' + name + ':' + ui.params.preset);
+document.documentElement.setAttribute('data-preset', ui.params.preset);
+}
+ui.show(name, opening.open ? opening.open(ui.previewSeed()) : null);
+if (opening.after) opening.after(root);
+if (!known) root.setAttribute('data-screen-unknown', want);
+}
 
+function boot() {
+var html = document.documentElement;
+ui.params = ui.readParams();
+if (ui.params.guarded) ui.store.disable();
 var failure = null;
 try {
-if (ui.params.preset) {
-if (!loadPreset(screen, ui.params.preset)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
-html.setAttribute('data-preset', ui.params.preset);
-} else if (screen === 'play') {
-newGame('normal', seed === null ? DEFAULT_SEED : seed);
-}
-show(screen);
-if (!known) root.setAttribute('data-screen-unknown', want);
+open(document.getElementById('app'));
 html.setAttribute('data-ready', '1');
 } catch (e) {
 html.setAttribute('data-ready', 'error');
@@ -2713,16 +3086,12 @@ if (ui.params.selftest && typeof ui.runSelfTest === 'function') ui.runSelfTest()
 if (failure) throw failure;
 }
 
-ui.render = render;
-ui.show = show;
-ui.app = app;
-
-if (doc) {
-if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', render, { once: true });
-else render();
+if (globalThis.document) {
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+else boot();
 }
 })();
-//# sourceURL=src/ui/app.js
+//# sourceURL=src/ui/boot.js
 </script>
 </body>
 </html>

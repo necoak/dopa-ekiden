@@ -1,5 +1,4 @@
-// 画面ごとの自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
-// 画面を足したら、その画面の確かめごとをここ（か selftest-<画面>.js）に足す（docs/api.md 9節）。
+// タイトルの自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -93,10 +92,37 @@
     return { ok: true, detail: '下端 ' + Math.round(nr.bottom) + ' < 主ボタン ' + Math.round(pr.top) + '、文字 ' + nf + 'px < ' + pf + 'px' };
   }, { screen: 'title' });
 
-  ui.registerSelfTest('プレイ：1行と主ボタン「進む」だけ', function (ctx) {
-    var buttons = ctx.root.querySelectorAll('button');
-    if (buttons.length !== 1) return 'ボタンが ' + buttons.length + ' 個（1個のはず）';
-    if (!buttons[0].hasAttribute('data-primary')) return 'ボタンが主ボタンでない';
-    return ctx.root.textContent === '作りかけの仮の画面です進む' || '文字が違う: ' + ctx.root.textContent;
-  }, { screen: 'play' });
+  ui.registerSelfTest('タイトル：モードの一言が、それぞれのボタンのすぐ上にある', function (ctx) {
+    var bad = [];
+    Dopa.config.modes.forEach(function (mode) {
+      var button = ctx.root.querySelector('[data-key="' + mode.key + '"]');
+      var note = document.getElementById(button.getAttribute('aria-describedby'));
+      if (!note || note.textContent !== mode.note) bad.push(mode.label + ' の一言が違う: ' + (note && note.textContent));
+      else if (button.contains(note)) bad.push(mode.label + ' の一言がボタンの中にある');
+      else {
+        var gap = button.getBoundingClientRect().top - note.getBoundingClientRect().bottom;
+        if (gap < 0 || gap > 12) bad.push(mode.label + ' の一言とボタンの間が ' + Math.round(gap) + 'px');
+      }
+    });
+    return bad.length ? bad.join(' / ') : true;
+  }, { screen: 'title' });
+
+  ui.registerSelfTest('タイトル：保存が壊れていた知らせは、見本 broken のときだけボタンより上に出る', function (ctx) {
+    var notices = ctx.root.querySelectorAll('.notice');
+    if (ctx.params.preset !== 'broken') return notices.length === 0 || '知らせが出ている: ' + notices[0].textContent;
+    if (notices.length !== 1) return '知らせが ' + notices.length + ' 個（1個のはず）';
+    if (notices[0].textContent !== '前の記録の一部が読めませんでした。読めた分だけ残しています') return '文が違う: ' + notices[0].textContent;
+    return notices[0].getBoundingClientRect().bottom <= ctx.root.querySelector('button').getBoundingClientRect().top || 'ボタンより上にない';
+  }, { screen: 'title' });
+
+  ui.registerSelfTest('タイトル：どちらのボタンも、そのモードの大学の画面へ行く', function (ctx) {
+    var local = ui.app.local;
+    var went = Dopa.config.modes.map(function (mode) {
+      ctx.root.querySelector('[data-key="' + mode.key + '"]').click();
+      var got = ui.app.screen + ':' + ui.app.local.mode;
+      ui.show('title', local);
+      return got === 'school:' + mode.key ? '' : mode.label + ' → ' + got;
+    }).filter(Boolean);
+    return went.length ? went.join(' / ') : true;
+  }, { screen: 'title' });
 })();

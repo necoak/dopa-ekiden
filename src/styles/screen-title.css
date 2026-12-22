@@ -1,0 +1,54 @@
+/* タイトル：上に青い面と作品名、下にモードのボタン。 */
+
+.title-head {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px var(--gap-l) 44px;
+  /* 肩から腰へ渡る襷の形の、うすい帯 */
+  background: linear-gradient(118deg, transparent 38%, rgba(255, 255, 255, 0.1) 38%, rgba(255, 255, 255, 0.1) 60%, transparent 60%) var(--accent);
+  color: var(--on-accent);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 28px), 0 100%);
+}
+.title-head h1 {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  margin-right: -0.04em; /* 最後の字のあとの空きのぶん、まん中からずれないように */
+}
+.title-head .sub {
+  margin-top: 4px;
+  font-size: var(--fs-lead);
+  font-weight: 700;
+}
+.title-head .ver {
+  margin-top: var(--gap);
+  font-size: var(--fs-label);
+}
+.title .body {
+  flex: none;
+  padding-bottom: 4px;
+}
+
+/* シリーズの案内（S-09）。ボタンのすぐ上に、小さく弱い色で置く（「はじめる」より目立たせない） */
+.series {
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.series .host { white-space: nowrap; }
+.series .phrase { display: inline-block; }
+.series a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  padding: 0 var(--gap-s);
+  color: var(--accent-deep);
+  white-space: nowrap;
+}
