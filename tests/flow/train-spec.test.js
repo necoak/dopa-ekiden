@@ -6,9 +6,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngineFast } = require('../helpers/engine.js');
 
-const Dopa = loadEngine();
+const Dopa = loadEngineFast();
 const [NORMAL, EASY] = Dopa.config.modes;
 const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
 const POLICIES = ['speed', 'distance', 'hill', 'tune'];
@@ -35,7 +35,7 @@ const squad = (value = 40, n = 12) =>
   }));
 
 const spin = ({ seed = 1, year = 1, index = 1, mode = NORMAL, policy = 'speed', members = squad() } = {}, D = Dopa) =>
-  structuredClone(D.train.spin({ seed, year, index, mode, policy, members }));
+  D.train.spin({ seed, year, index, mode, policy, members });
 
 test('qa 5節の役の表：通常は 20・42・24・10・3.5・0.5%。接待は特大とドパ級の重みが3倍', () => {
   const table = [
@@ -173,9 +173,9 @@ test('qa 5節の故障と処理の順：1年の3回と翌春を続けて、故�
 
 test('qa 5節：秋の故障は4人まで。当たった部員のうち並びの先の4人で、覚醒や伸びは減らない。春・夏に上限はない', () => {
   // 故障の確率を上げた写し2つ（上限あり・上限を外したもの）で比べる
-  const capped = loadEngine();
+  const capped = loadEngineFast();
   capped.config.train.injury.prob = 0.6;
-  const free = loadEngine();
+  const free = loadEngineFast();
   free.config.train.injury.prob = 0.6;
   free.config.train.injury.outMax = 99;
   let over = 0;
@@ -285,7 +285,7 @@ test('qa 乱数の約束：流れは seed と名前だけで決まる。名前�
     return [r.next(), r.next(), r.next()].join();
   });
   assert.equal(new Set(first).size, names.length);
-  const other = loadEngine();
+  const other = loadEngineFast();
   for (const n of [...names].reverse()) {
     const r = other.rng.stream(5, ...n);
     assert.equal([r.next(), r.next(), r.next()].join(), first[names.indexOf(n)]);

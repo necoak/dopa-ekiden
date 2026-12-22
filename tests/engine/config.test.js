@@ -207,6 +207,7 @@ test('企画書6節：区間の性格・効く能力・係数・基準のタイ�
     s.baseSec,
   ]);
   assert.deepEqual(table, SECTIONS.map(([name, trait, weights, k, base]) => [name, trait, weights, k, toSec(base)]));
+  assert.equal(config.race.name, '初日峠駅伝');
   assert.equal(config.race.baseFit, 50);
 });
 

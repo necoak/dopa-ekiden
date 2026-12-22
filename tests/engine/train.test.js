@@ -3,9 +3,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngineFast } = require('../helpers/engine.js');
 
-const Dopa = loadEngine();
+const Dopa = loadEngineFast();
 const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
 const [SPRING, SUMMER, AUTUMN] = [1, 2, 3];
 
@@ -18,13 +18,13 @@ const team = (n = 12, value = 40, rest = () => 0) =>
 
 function spin(over = {}, D = Dopa) {
   const { easy, ...rest } = over;
-  return structuredClone(D.train.spin({ seed: 1, year: 1, index: SPRING, mode: D.config.modes[easy ? 1 : 0], policy: 'speed', members: team(), ...rest }));
+  return D.train.spin({ seed: 1, year: 1, index: SPRING, mode: D.config.modes[easy ? 1 : 0], policy: 'speed', members: team(), ...rest });
 }
 const near = (got, want, tol, label) => assert.ok(Math.abs(got - want) <= tol, `${label}：${got}（目標 ${want} ± ${tol}）`);
 
 // 覚醒が起きないエンジン。伸びの倍率だけを見る
 function withoutAwakening() {
-  const D = loadEngine();
+  const D = loadEngineFast();
   D.config.train.awakening.prob = 0;
   return D;
 }
@@ -85,7 +85,7 @@ test('伸び＝役 × 方針 × 合宿 × 部員のぶれ（0.7〜1.3。5能力�
 });
 
 test('覚醒：部員ごとに4%。違う能力2つが +8（方針・合宿の倍率は掛からない）', () => {
-  const D = loadEngine();
+  const D = loadEngineFast();
   for (const t of D.config.reel.tiers) t.growth = [0, 0]; // 役の伸びをなくして、覚醒の分だけを見る
   let hits = 0;
   const n = 3000;
@@ -135,7 +135,7 @@ test('能力は100を超えない。平均の伸びも、超えた分を数え�
 
 // 全員が故障の抽選に当たるエンジン
 function alwaysInjured() {
-  const D = loadEngine();
+  const D = loadEngineFast();
   D.config.train.injury.prob = 1;
   D.config.train.awakening.prob = 1;
   return D;
@@ -210,7 +210,7 @@ test('ほかの部員がいてもいなくても、並び順が違っても、�
 });
 
 test('年と時期が違えば、別の役と別の部員の運になる', () => {
-  const D = loadEngine();
+  const D = loadEngineFast();
   for (const t of D.config.reel.tiers) t.growth = [1, 1]; // 役の伸びをそろえると、部員ごとの差は運だけになる
   const reels = new Set();
   const lucks = new Set();

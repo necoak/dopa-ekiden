@@ -2,7 +2,7 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。M1 のエンジンと M2 の画面は、この文書だけを見て別々に作れるようにします。範囲は企画書12節の「MVPで作るもの」だけです。
 
-- 〔論点n〕の印は、企画書だけでは決まらず、PM の推奨の案で書いた所です（一覧は `docs/backlog.md` の「M1 の前に決める論点」。PO が決めたら `docs/decisions.md` か企画書に移し、印を消す）
+- 企画書だけでは決まらなかった所は、PO が決めたとおりに書いてあります（決定は `docs/decisions.md` の D-006〜D-013、理由は `docs/backlog.md` の「M1 の前に決める論点」）
 - T-106（差し替え）までは、動いているのはテンプレートの見本のゲームです。それまで新しいエンジンの入口は `Dopa.season`（中身は3節と同じ）で、T-106 で `Dopa.engine` がこれを指します。画面（M2）が使うのは `Dopa.engine` だけです
 
 ## 1. 原則
@@ -33,7 +33,7 @@ Dopa.rng.stream(seed, ...labels) -> rng   // 例：stream(seed, 'form', year, me
 | 練習のリール（年・時期） | 5本の役と伸び |
 | 練習の部員（年・時期・部員ごと） | 伸びのぶれ、覚醒、覚醒する能力、故障。方針や故障の有無にかかわらず、いつも同じ数を同じ順に引く |
 | 予選会（年） | 予選会のぶれ |
-| ライバル（年・校ごと） | その年の力、8区間の適性のぶれ、8区間の役 |
+| ライバル（年・校ごと） | その年の力、8区間の適性のぶれ、8区間の役（適性は 0〜100 に収めない。まれに100を超えてよい） |
 | **当日の出来**（年・部員ごと） | 0以上1未満の数1つ。走る部員も補欠も引く |
 
 守ること（M1 のテストで確かめる）：
@@ -43,7 +43,7 @@ Dopa.rng.stream(seed, ...labels) -> rng   // 例：stream(seed, 'form', year, me
 3. 今年の並べ方と声かけを変えても、翌年の勧誘の候補（能力・得意・噂・名前）と、翌年の練習のリールは変わらない（名門度は契約の途中では動かない。翌年に予選会があるかどうかは、順位で変わってよい）
 4. あとから抽選を足すときは、新しい名前の流れを足す。いまある流れの途中に差し込まない（画面の見本と基準画像が全部変わるため）
 
-**出来 → 役**〔論点12〕：役を悪い順（ブレーキ → 粘り → 好走 → 快走 → 激走）に並べ、その部員の本番力とその区間の声かけで重みを直し、合計を1に割り戻して、当日の出来の数が入る役にする（0に近いほど悪い役、1に近いほどよい役）。だから、同じ部員・同じ声なら、置き場所を変えても役は同じになる。「悔いの1区間」はこの性質で計算する。
+**出来 → 役**：役を悪い順（ブレーキ → 粘り → 好走 → 快走 → 激走）に並べ、その部員の本番力とその区間の声かけで重みを直し、合計を1に割り戻して、当日の出来の数が入る役にする（0に近いほど悪い役、1に近いほどよい役）。だから、同じ部員・同じ声なら、置き場所を変えても役は同じになる。「悔いの1区間」はこの性質で計算する。
 
 ## 2. 名前空間
 
@@ -86,12 +86,12 @@ Dopa.engine.suggestSchool(seed) -> { name, color }   // 大学名の「おまか
 
 | 名前 | 中身 |
 | --- | --- |
-| `seed` | 整数か文字列。UI は起動時に作る（`?seed=` があればそれ） |
+| `seed` | 整数か文字列。UI は「はじめる」（`school` に入る）たびに新しく作る（`?seed=` があればそれ）。使い回すと、同じ部員・同じ運の契約になり、8節の `settle` が2回目を足さない |
 | `mode` | `'normal'` / `'easy'`（接待） |
-| `school` | `{ name, color }`。`name` は前後の空白を取り、`config.school.nameMaxLength`（8文字）で切る。空なら `suggestSchool(seed)` の名前。`color` は `config.school.colors` の `key`。知らない値なら先頭〔論点21〕 |
+| `school` | `{ name, color }`。`name` は前後の空白を取り、`config.school.nameMaxLength`（8文字）で切り、切ったあとの末尾の空白も取る。空なら `suggestSchool(seed)` の名前。`color` は `config.school.colors` の `key`。知らない値なら先頭 |
 | `carry` | 周回で残るもの。`Dopa.save.carry(profile)` の戻り値（8節）。省いたら名門度0・記録は最初の値 |
 
-`create` の直後は1年目の `recruit`。前の監督が残した2〜4年生9人がいて〔論点22〕、予選会の免除はない。
+`create` の直後は1年目の `recruit`。前の監督が残した2〜4年生9人がいて、予選会の免除はない。
 
 ## 4. 局面（phase）
 
@@ -116,13 +116,13 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 
 - **phase と画面は1対1**。結果を見せるために止まる所は、エンジンの phase が止まって `next` を待つ。UI は「まだ前の画面を見せている」という自分の状態を持たなくてよい（演出の途中の状態だけを持つ）
 - 往路と復路のあいだ（4区と5区）では止まらない（V2）
-- 予選会に落ちた年は `result` に行かない（V3）。卒業する4年生は `view.qualifier.graduates` で、予選会の画面に出す〔論点15〕
+- 予選会に落ちた年は `result` に行かない（V3）。卒業する4年生は `view.qualifier.graduates` で、予選会の画面に出す
 
 ### エンジンの外の画面
 
 | 画面 | 読むもの | すること |
 | --- | --- | --- |
-| `title` | `config.version`、`config.modes`、`Dopa.save.profileView(profile)`（名門度、名鑑の人数）、`Dopa.save.runView(run)`（続きから。なければ出さない） | 続きから：保存してあった `run` をそのまま `state` として使う（`create` は呼ばない）。はじめる：モードを選んで `school` へ。`run` があるときは2回押し（`data-confirm`。いまの契約が消える） |
+| `title` | `config.version`、`config.modes`（`key`・`label`・説明の文 `note`。接待の `note` は「当たりが3倍、新入生が強く、故障は半分」。T-106 で見本の文と替える）、`Dopa.save.profileView(profile)`（名門度、名鑑の人数）、`Dopa.save.runView(run)`（続きから。なければ出さない） | 続きから：保存してあった `run` をそのまま `state` として使う（`create` は呼ばない）。はじめる：モードを選んで `school` へ。`run` があるときは2回押し（`data-confirm`。いまの契約が消える） |
 | `school` | `config.school`（`nameMaxLength`・`colors`）、`Dopa.engine.suggestSchool(seed)` | 決めたら `create` → `recruit`。色の `key` に当てる実際の色は CSS（dev-ui）が持つ |
 | `records` | `Dopa.save.profileView(profile)` | 名鑑と記録を見せる |
 
@@ -138,8 +138,8 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 ```
 
 - **選んでいる途中（勧誘の3人、方針、区間の並べ替え、声かけ）は UI が持つ**。決めた操作だけをエンジンに渡す
-- `train` の方針は、`view.train.policy`（前回の方針。1回目は `config.train.defaultPolicy`）を選ばれた状態で見せる
-- 声かけは1区間に1つまで。残りが0のとき `call` を付けたら断る。`actions` の並びは、`recruit` は番号の小さい順、`train` は前回の方針が先頭、`run` は声なしが先頭
+- `train` の方針は、`view.train.policy`（前回の方針。年が変わっても持ち越す。契約の最初の1回は `config.train.defaultPolicy` ＝「スピード」）を選ばれた状態で見せる
+- 声かけは1区間に1つまで。残りが0のとき `call` を付けたら断る。`call` を省くと `null`（声なし）と同じ。`actions` の並びは、`recruit` は番号の小さい順、`train` は前回の方針が先頭、`run` は声なしが先頭
 - 1スピンに数えるのは `train`・`qualify`・`run`（1年に、予選会ありで12、免除で11、落選の年は4）
 
 ## 6. イベント（events）
@@ -150,7 +150,7 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 | --- | --- | --- |
 | `yearStarted` | 翌年の春になった | `year`、`exempt`（予選会の免除） |
 | `joined` | 勧誘 | `members: [{ id, name, stars, total, rank }]`（`stars` は噂。本当の総合と並べて見せる） |
-| `reelStopped` | 練習。5つ、リールの順 | `ability`、`tier`、`tierLabel`、`base`（役の伸び。方針・合宿・ぶれを掛ける前）、`gain`（部員全員の平均の伸び。小数1桁） |
+| `reelStopped` | 練習。5つ、リールの順 | `ability`、`tier`、`tierLabel`、`base`（役の伸び。方針・合宿・ぶれを掛ける前）、`gain`（部員全員の平均の伸び。故障中の部員は0として入れ、覚醒の +8 と100で止まった分は入れない。小数1桁） |
 | `awakened` | 練習 | `memberId`、`name`、`abilities: [key, key]`、`gain` |
 | `injured` | 練習 | `memberId`、`name`、`outForRace`（秋の故障で、今年は走れない） |
 | `recovered` | 練習 | `memberId`、`name`（休みの1回が終わった） |
@@ -162,8 +162,8 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 | `legFinished` | 本番（4区・8区のあと） | `leg`（`'out'`／`'back'`）、`rank`、`won` |
 | `handoffLost` | 本番 | `section`（襷がつながらず、繰り上げスタートになる区間） |
 | `raceFinished` | 本番（8区のあと） | `rank`、`seeded`、`won` |
-| `graduated` | `next` で年が終わる | `members: [{ id, name, prizes }]`（`prizes` は在学中の区間賞の数） |
-| `contractEnded` | 契約の終わり | `ending`、`cleared` |
+| `graduated` | `next` で年が終わる（契約の最後の年も、解任の年も出る） | `members: [{ id, name, prizes }]`（`prizes` は在学中の区間賞の数）。このあとに、翌年があれば `yearStarted`、契約が終わるなら `contractEnded` が続く |
+| `contractEnded` | 契約の終わり（`graduated` のあと） | `ending`、`cleared` |
 | `rejected` | 断った | `reason` |
 
 ## 7. view（画面が読む形）
@@ -175,16 +175,17 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 ```js
 {
   phase, version,
+  raceName,                    // 大会の名前（config.race.name。「初日峠駅伝」）
   mode: { key, label },
   school: { name, color },
   year, years,                 // 1〜4、4
   season: 'spring'|'summer'|'autumn'|'winter'|'newyear',   // 下の表
   prestige,                    // 名門度（この契約を始めたときの値）
   exempt,                      // 今年は予選会が免除（シード権がある）
-  failStreak,                  // 続けて予選会に落ちた数（0〜1。1なら「次に落ちたら解任」）
-  members: [Member],           // 学年の高い順、同じ学年は id の順。recruit は9人、ほかは12人
-  team: { abilities: [Ability], total, rank },   // 部員全員の平均
-  qualifyChance,               // いまの部員のままなら予選会を突破できる見込み（1〜99の整数、%）。免除の年と、予選会のあとは null
+  failStreak,                  // 続けて予選会に落ちた数（0〜2）。1なら「次に落ちたら解任」。2年続けて落ちたあと（回した後の qualifier と contract）は 2
+  members: [Member],           // 学年の高い順、同じ学年は id の順。recruit は9人、ほかは12人（contract は、最後の年の4年生が卒業する前の12人のまま）
+  team: { abilities: [Ability], total, rank },   // 部員全員の平均。abilities の delta は、平均の見える数（切り捨て）が直前の練習で増えた分
+  qualifyChance,               // いまの部員のままなら予選会を突破できる見込み（1〜99の整数、%）。秋の練習が終わるまでは故障中の部員も数え、終わったら canRun の部員だけ。免除の年と、予選会のあとは null
   history: [Year],             // 終わった年（年の順）
   recruit, train, qualifier, entry, race, result, contract   // 下の表の局面でだけ入る。ほかは null
 }
@@ -200,11 +201,13 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 | `result` | `race` と `result` | `newyear` |
 | `contract` | `contract` | `newyear` |
 
+大会の日付は、view にも画面にも出さない（D-013）。画面では「正月」「1日目（往路）」「2日目（復路）」と言う。
+
 ```js
 Member  = { id, name, grade, specialty: { key, label }, total, rank, abilities: [Ability],
             isNew,          // 今年の春に入った
             injured,        // 故障中（次の練習は伸びない）
-            canRun,         // 今年の予選会と正月を走れる（秋の練習のあとに決まる。それまでは !injured）〔論点4・5〕
+            canRun,         // 今年の予選会と正月を走れる。秋の練習が終わるまでは全員 true（春・夏の故障は秋までに治る）。終わったら、秋の練習で故障した部員だけ false
             prizes }        // 在学中の区間賞の数
 Ability = { key, label, value, rank, delta }   // value は切り捨て。delta は直前の練習1回で増えた数（練習の前は0）
 Year    = { year, exempt, qualifier: { passed, marginSec } | null, ran,
@@ -220,7 +223,7 @@ Year    = { year, exempt, qualifier: { passed, marginSec } | null, ran,
 { pick: 3, candidates: [{ index, id, name, specialty: { key, label }, stars, starsMax, starsLabel }] }   // 6人
 ```
 
-噂は `stars`（1〜5）と言葉で出す〔論点10〕。候補の能力・総合・噂がずれているかどうかは、view・イベントに**入れない**。
+噂は `stars`（1〜5）と言葉で出す。候補の能力・総合・噂がずれているかどうかは、view・イベントに**入れない**。
 
 ### train
 
@@ -246,7 +249,7 @@ Year    = { year, exempt, qualifier: { passed, marginSec } | null, ran,
 
 ```js
 { done, runners: 8,
-  result: null | { passed, marginSec },   // marginSec は突破ラインとの差。正なら突破、負なら「あと○秒」。0にはならない〔論点14〕
+  result: null | { passed, marginSec },   // marginSec は突破ラインとの差。正なら突破、負なら「あと○秒」。0にはならない
   dismissed,                              // この落選で解任になる
   isLastYear,                             // 4年目（next の先は契約の判定）
   graduates: null | [Member] }            // 落選の年だけ：走らずに卒業する4年生
@@ -259,7 +262,7 @@ Year    = { year, exempt, qualifier: { passed, marginSec } | null, ran,
 ```js
 {
   sections: [Section],                       // 8つ
-  fits: { [memberId]: [{ value, rank, sec }] },   // 走れる部員だけ。添え字0が1区。value は適性（切り捨て）〔論点2・3〕、sec は適性50との差の見込み（負が速い）
+  fits: { [memberId]: [{ value, rank, sec }] },   // 走れる部員だけ。添え字0が1区。value は適性（切り捨て）、sec は、好走で走ったときの、適性50との差（秒。負が速い。役の平均は入れない）
   auto: [id × 8],                            // おまかせの並び
   unavailable: [id]                          // 故障で走れない部員
 }
@@ -267,7 +270,7 @@ Section = { no, name, leg: 'out'|'back', trait, abilities: [{ key, label }], sec
 ```
 
 - 並べ替えは UI の中だけで行い、合計の見込みは `sec` を足して見せてよい。決めたら `enter`
-- `auto` は**いちばん速い並びではない**〔論点11〕：1区から順に、まだ置いていない走れる部員の中で、その区間の適性がいちばん高い部員を置く。同じなら総合の高いほう、それも同じなら id の順
+- `auto` は**いちばん速い並びではない**：1区から順に、まだ置いていない走れる部員の中で、その区間の適性がいちばん高い部員を置く。同じなら総合の高いほう、それも同じなら id の順
 
 ### race
 
@@ -277,7 +280,7 @@ Section = { no, name, leg: 'out'|'back', trait, abilities: [{ key, label }], sec
   sections: [Section],
   lineup: [{ section, memberId, name, grade }],
   next: 1〜8 | null,          // 次に走る区間
-  nextHandoffLost,            // 次の区間は繰り上げスタート
+  nextHandoffLost,            // 次の区間（next）が繰り上げスタートになる（next が handoffsLost に入っている）
   callsLeft, callsMax,        // 3
   calls: [{ key, label, note }],   // 声かけの選択肢（残り0でも入れる）
   runs: [Run],                // 走り終えた区間
@@ -286,16 +289,16 @@ Section = { no, name, leg: 'out'|'back', trait, abilities: [{ key, label }], sec
   standings: [{ rank, name, isMine, total, gapSec }] | null,   // 走り終えた区間までの16校。1区の前は null
   rankHistory: [rank, …],     // 区間ごとの、走り終えたときの総合順位（順位の推移）
   legs: { out: Leg | null, back: Leg | null },   // 4区・8区を終えたら入る
-  handoffsLost: [section, …]  // 繰り上げになった区間
+  handoffsLost: [section, …]  // 繰り上げになった区間。襷を渡した時点で決まるので、まだ走っていない next も入る
 }
 Run = { section, memberId, name, grade, call, tier, tierLabel, tierSec, time, sectionRank, isPrize, isRecord, rankAfter, gapAfter }
 Leg = { rank, time, won }     // 往路は1〜4区、復路は5〜8区だけの合計で比べる
 ```
 
-- `time` は区間のタイム（基準のタイムを足したもの〔論点1〕）、`total` はその合計
-- 同じ秒のときは自分の大学を上にする。ライバルどうしは一覧の順〔論点13〕
-- `isPrize`＝区間1位（区間賞）。`isRecord`＝区間賞で、かつその区間の記録を破った（区間新）〔論点9〕
-- 繰り上げは、襷を渡すときに先頭から8分（480秒）以上遅れていたら、次の区間に付く。4区から5区は翌日の出発なので数えない〔論点16〕。順位とタイムは変えない
+- `time` は区間のタイム（基準のタイムを足したもの）、`total` はその合計
+- 同じ秒のときは自分の大学を上にする。ライバルどうしは一覧の順
+- `isPrize`＝区間1位（区間賞）。`isRecord`＝区間賞で、かつその区間の記録を破った（区間新）
+- 繰り上げは、襷を渡すときに先頭から8分（480秒）以上遅れていたら、次の区間に付く。4区から5区は翌日の出発なので数えない。順位とタイムは変えない
 
 ### result（`race` も入っている）
 
@@ -303,7 +306,7 @@ Leg = { rank, time, won }     // 往路は1〜4区、復路は5〜8区だけの�
 {
   rank, total, seeded, won,
   isLastYear,                  // 次は契約の判定
-  newBestRank,                 // これまでの最高順位（carry と今回の契約）を更新した
+  newBestRank,                 // これまでの最高順位（carry と今回の契約の、去年まで）を更新した。これまで一度も走っていなければ true
   regret: null | {             // 悔いの1区間。null なら「これ以上の並びはなかった」
     kind: 'swap' | 'bench',    // 走った部員どうし／補欠と
     a: { section, memberId, name },
@@ -326,13 +329,14 @@ Leg = { rank, time, won }     // 往路は1〜4区、復路は5〜8区だけの�
   cleared,                     // 名将だけ true
   years: [Year],               // 務めた年
   bestRank, wins, seeds, prizes, records,   // この契約での値。bestRank は走っていなければ null
-  prestige: { before, delta, after },
+  prestige: { before, delta, after },   // delta は 0〜100 に収めたあとの、実際に動いた数（名門度0で解任なら 0、90で名将なら +10）
   alumni: [Alumnus]            // この契約で名鑑に入る卒業生
 }
 Alumnus = { id, name, school: { name, color }, mode, specialty: { key, label }, total, rank, prizes: [{ year, section, time, isRecord }] }
+// mode は key の文字列（'normal' / 'easy'）。id は、ここでは部員の id。名鑑に入るときに付け替える（8節）。total・rank は卒業したときの値
 ```
 
-結果カードは、`school`・`mode`・`version` とこの部分だけで描ける。解任は名将より先に見る〔論点8〕。
+結果カードは、`school`・`mode`・`version` とこの部分だけで描ける。解任は名将より先に見る。
 
 ### 見せてはいけない値
 
@@ -357,7 +361,7 @@ Alumnus = { id, name, school: { name, color }, mode, specialty: { key, label }, 
 
 ```js
 Dopa.save.emptyProfile() -> profile
-Dopa.save.carry(profile) -> carry               // create の options.carry に渡す { prestige, bestRank, records }
+Dopa.save.carry(profile) -> carry               // create の options.carry に渡す { prestige, bestRank, records }（records は profile と同じ形）
 Dopa.save.checkpoint(state) -> run | null       // いま保存してよい state なら、その state。年の区切りでなければ null
 Dopa.save.settle(profile, state) -> profile     // 契約が終わったとき、結果を profile に足す。元の profile は書き換えない
 Dopa.save.pack({ profile, run }) -> string
@@ -366,8 +370,22 @@ Dopa.save.profileView(profile) -> ProfileView
 Dopa.save.runView(run) -> { school, mode: { key, label }, year, years, exempt } | null
 ```
 
-- **年の区切り＝毎年の春、勧誘の画面に着いたとき**（`phase === 'recruit'`。1年目の `create` の直後も）〔論点6〕。続きからは、その年の春からやり直す。乱数は年と用途で決まるので、同じ選びなら同じ結果になる
-- **周回で残るものは、契約が終わったとき（`contract`）に一度だけ足す**。途中の契約を捨てたら、その契約のぶんは残らない〔論点18〕。`settle` は `contract` でない state には何も足さず、同じ契約を2回渡しても1回分しか足さない
+`profile` の形（画面は中を読まない。読むのは `profileView`）：
+
+```js
+profile = {
+  prestige, contracts, wins,     // 名門度、契約を終えた回数（減らない）、優勝の回数。最初は 0
+  bestRank,                      // 総合の最高順位。なければ null
+  records: [null | { time, holder: { name, school } }],   // 1区から順に8つ。null は「まだ最初の値」。school は大学名の文字列
+  alumni: [Alumnus],             // 足した順（古い → 新しい）。id は下の決まりで付け替えたもの
+  lastSeed                       // 最後に足した契約の state.seed。なければ null。profileView には出さない
+}
+```
+
+- **二重に足さない目印は `lastSeed`**：`settle` は、`state.seed === profile.lastSeed` なら何も足さない。足したら `lastSeed` を `state.seed` にする。覚えるのは最後の1つだけでよい（契約は1つずつしか進まず、足すのと同じ書き込みで `run` が `null` になる）。はじめるたびに UI が新しい `seed` を作ることが前提なので、テストで何回も足すときは契約ごとに違う `seed` を使う
+- **名鑑の `id` は `c{契約の番号}-{部員の id}`**（例：`c3-m014`）。契約の番号は、その契約を足したあとの `contracts`（最初の契約が 1）。部員の id は契約ごとに同じものが出るので、`settle` が足すときに付け替える（`state` と `view.contract.alumni` の id は部員の id のまま）。`seed` は id に使わない
+- **年の区切り＝毎年の春、勧誘の画面に着いたとき**（`phase === 'recruit'`。1年目の `create` の直後も）。続きからは、その年の春からやり直す。乱数は年と用途で決まるので、同じ選びなら同じ結果になる
+- **周回で残るものは、契約が終わったとき（`contract`）に一度だけ足す**。途中の契約を捨てたら、その契約のぶんは残らない。`settle` は `contract` でない state には何も足さず、同じ契約を2回渡しても1回分しか足さない
 - UI の手順（読み書きは `src/ui/storage.js`。必ず try/catch）：
 
 | いつ | すること |
@@ -390,9 +408,9 @@ ProfileView = {
 
 | 残るもの | 決まり |
 | --- | --- |
-| 名門度 | 終わり方ごとに1回：名将 +20、続投の打診 +8、任期満了 +3、解任 −5。0〜100 に収める。接待でも同じ〔論点7〕。効くのは勧誘の候補の初期能力（+名門度 ÷ 100 × 8）だけ |
-| 名鑑 | 在学中に区間賞を取り、この契約の間に**卒業した**部員（最後の年の4年生を含む）〔論点18〕。20人を超えたら古い順に消す |
-| 記録 | 区間の記録は、`carry` で渡した値とこの契約での区間新のうち速いほう。1件もないときは `config` の最初の値を使う（`profile` には書かない）〔論点9〕。通常と接待は分けない |
+| 名門度 | 終わり方ごとに1回：名将 +20、続投の打診 +8、任期満了 +3、解任 −5。0〜100 に収める。接待でも同じ。効くのは勧誘の候補の初期能力（+名門度 ÷ 100 × 8）だけ |
+| 名鑑 | 在学中に区間賞を取り、この契約の間に**卒業した**部員（最後の年の4年生を含む）。20人を超えたら古い順に消す |
+| 記録 | 区間の記録は、`carry` で渡した値とこの契約での区間新のうち速いほう。1件もない区間（`null`）は最初の値を使う。最初の値は、`config.race.firstRecord`（適性80・激走）から、区間のタイムを出すのと同じ関数で計算する（`Dopa.race.firstRecords()`。`profile` には書かない）。通常と接待は分けない |
 
 ## 9. 画面の約束（tools/shot.mjs と e2e と品質ゲートが読む）
 
@@ -459,9 +477,10 @@ Dopa.sim.careers({ n, mode, prestige, ai, seedFrom }) -> [row]
 Dopa.sim.summary(rows) -> { n, winRate, noSeedRate, dismissedRate, firstQualifierFailRate, meanRank, meanRankByYear: [4], unfinished, spinsOk }
 ```
 
-- `ai`：`{ recruit: 'rumor' | 'random', policy: 'random', lineup: 'fit' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' }`。それぞれの中身は `docs/backlog.md` の「自動プレイの決め方」〔論点19・20〕。`choose` が読むのは `view` だけ（人が知らない値を使わない）
+- `ai`：`{ recruit: 'rumor' | 'random', policy: 'random', lineup: 'fit' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' }`。それぞれの中身は `docs/backlog.md` の「自動プレイの決め方」。`recruit: 'random'` は、6人から重なりなしで3人を抽選する。`fit` は、`view.entry.fits` の `sec` の合計がいちばん小さい並び（総当たりとの突き合わせも `sec` で行う）。`choose` が読むのは `view` だけ（人が知らない値を使わない）
 - AI の抽選は、ゲームとは別の流れから引く。同じ `seed` なら、どの AI でもライバルと候補は同じ（B7 は同じ `seed` どうしで比べる）
 - `row`：`{ seed, mode, ending, wins, seeds, bestRank, years: [{ year, exempt, passed, ran, rank, spins }], spins, ended }`
+- `winRate` は、優勝が1回以上の割合（解任で終わったものも含む）。クリアの割合とは別
 - 平均順位は、正月を走った年だけで数える
 - `tools/sim.mjs` は、この入口だけを使って企画書「バランス設計」の不変条件を測る（`docs/dev-plan.md` 8節）。画面の見本は `choose` で局面を進めてよい（`ui` にゲームの判断を書かない）
 

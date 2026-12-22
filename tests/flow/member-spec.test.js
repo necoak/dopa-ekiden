@@ -10,9 +10,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngineFast } = require('../helpers/engine.js');
 
-const Dopa = loadEngine();
+const Dopa = loadEngineFast();
 const { member, names } = Dopa;
 const [NORMAL, EASY] = Dopa.config.modes;
 const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve']; // 企画書4節の表の順
@@ -154,7 +154,7 @@ test('qa 3節：1年目に残っている部員は2〜4年生の9人。新入生
 
 test('qa 4節：能力は 1〜100（ぶれと底上げを大げさにした写しでも、はみ出さない）', () => {
   for (const meanValue of [-500, 500]) {
-    const D = loadEngine();
+    const D = loadEngineFast();
     D.config.member.rookie.mean = meanValue;
     const list = [...D.member.createVeterans(3), ...D.member.createCandidates({ seed: 3, year: 1, mode: D.config.modes[1], prestige: 100, members: [] })];
     for (const m of list) for (const k of KEYS) assert.equal(m.abilities[k], meanValue < 0 ? 1 : 100);

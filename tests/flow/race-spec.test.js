@@ -7,9 +7,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngineFast } = require('../helpers/engine.js');
 
-const Dopa = loadEngine();
+const Dopa = loadEngineFast();
 const { race } = Dopa;
 const plain = (v) => structuredClone(v);
 
@@ -312,7 +312,7 @@ test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準
   const even = [...Array(12).keys()].map((i) => person(i + 1, 52));
   assert.equal(race.qualifyChance(even), 50);
   // 「超えたら」と秒の見せ方は、ぶれを 0 にした別のエンジンで境を確かめる
-  const still = loadEngine();
+  const still = loadEngineFast();
   still.config.qualifier.spread = 0;
   for (const [value, passed, marginSec] of [[52, false, -1], [52.01, true, 1], [51.99, false, -1], [53.2, true, 12]]) {
     const members = [...Array(12).keys()].map((i) => person(i + 1, value));

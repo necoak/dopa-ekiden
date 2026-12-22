@@ -6,9 +6,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { loadEngine, ROOT } = require('../helpers/engine.js');
+const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const Dopa = loadEngine();
+const Dopa = loadEngineFast();
 const names = structuredClone({
   surnames: Dopa.names.surnames, givenNames: Dopa.names.givenNames, rivals: Dopa.names.rivals, schools: Dopa.names.schools,
 });

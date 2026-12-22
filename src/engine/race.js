@@ -28,9 +28,10 @@
   // 予選会（企画書6節「予選会・シード権・繰り上げ」）
   // =========================================================================
 
-  // 走れる部員のうち、総合の上位8人の平均。中の値
-  race.qualifierScore = function (members) {
-    const totals = members.filter(Dopa.member.canRun).map(Dopa.member.total);
+  // 走れる部員のうち、総合の上位8人の平均。中の値。
+  // everyone：故障中の部員も数える（秋の練習が終わるまで。いまの故障は、秋までに治る）
+  race.qualifierScore = function (members, everyone) {
+    const totals = members.filter((m) => everyone || Dopa.member.canRun(m)).map(Dopa.member.total);
     totals.sort((a, b) => b - a);
     return Dopa.util.average(totals.slice(0, Dopa.config.qualifier.runners));
   };
@@ -46,10 +47,10 @@
     return { passed, marginSec: passed ? sec : -sec };
   };
 
-  // いまの部員のままなら突破できる見込み（1〜99 の整数、%）
-  race.qualifyChance = function (members) {
+  // いまの部員のままなら突破できる見込み（1〜99 の整数、%）。everyone は qualifierScore と同じ
+  race.qualifyChance = function (members, everyone) {
     const cfg = Dopa.config.qualifier;
-    const chance = Dopa.util.normalCdf((race.qualifierScore(members) - cfg.line) / cfg.spread);
+    const chance = Dopa.util.normalCdf((race.qualifierScore(members, everyone) - cfg.line) / cfg.spread);
     return Dopa.util.clamp(Math.round(chance * 100), cfg.chanceRange[0], cfg.chanceRange[1]);
   };
 

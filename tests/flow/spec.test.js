@@ -1,101 +1,548 @@
 'use strict';
-// 企画書から書いたテスト（持ち主：qa）。テンプレートの見本のゲームのもの。
+// 企画書から書いたテスト（持ち主：qa）。テスト名の番号は docs/game-design.md の節。
 //
-// ここは `docs/game-design.md` の文章だけから期待値を書き、実装（src/engine/）の中身は見ない。
-// 数字は企画書の表から写す（config.js から読まない。config と企画書が食い違ったら、ここが落ちて知らせる）。
-// 新しいゲームでは、企画書の節ごとに、この形で書き直す（テスト名に節の名前を入れる）。
+// 数字と言葉は企画書の表から写す（config.js から読まない。config と企画書が食い違ったら、ここが落ちて知らせる）。
+// 進めるのは入口（create・actions・apply・view）だけ。state は、手で計算するための小数の能力と、
+// 当日の値を読むのにだけ使う。config を書き換えるのは、結果を決め打ちにするときだけ（専用のエンジンを読み込む）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { load } = require('./entry.js');
 
-const Dopa = loadEngine();
+const { D, game } = load();
 
-// 企画書「1. 概要・コンセプト」「2. 基本ゲームループ」
-const TURNS = 10;
-const GOAL = 45;
-// 企画書「3. 選手作成」
-const START = [10, 25];
-const CAP = 100;
-// 企画書「7. 保存」
-const MAX_RECORDS = 20;
+// ---- 企画書から写した表 ----
+const ABILITIES = [['speed', 'スピード'], ['stamina', 'スタミナ'], ['climb', '上り'], ['descent', '下り'], ['nerve', '本番力']]; // 4節
+const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]]; // 4節
+const STARS = [32, 28, 24, 20, 0]; // 3節：★5〜★1 の下の境
+const GROWTH = { none: [0, 0], small: [1, 2], mid: [3, 4], big: [5, 6], huge: [8, 10], dopa: [14, 16] }; // 5節
+const POLICIES = [ // 5節
+  ['speed', 'スピード', { speed: 2 }, 1],
+  ['distance', '距離', { stamina: 2 }, 1],
+  ['hill', '山', { climb: 1.5, descent: 1.5 }, 1],
+  ['tune', '調整', { speed: 0.7, stamina: 0.7, climb: 0.7, descent: 0.7, nerve: 0.7 }, 0.25],
+];
+const TIER_SEC = { ブレーキ: 90, 粘り: 20, 好走: 0, 快走: -30, 激走: -60 }; // 5節
+const hms = (t) => t.split(':').reduce((a, v) => a * 60 + Number(v), 0);
+const SECTIONS = [ // 6節：効く能力、係数、基準のタイム、記録の最初の値
+  [{ nerve: 1 }, 1.0, '1:02:30', '1:01:00'],
+  [{ speed: 0.5, stamina: 0.5 }, 2.5, '1:08:00', '1:05:45'],
+  [{ speed: 1 }, 1.5, '1:01:30', '0:59:45'],
+  [{ climb: 1 }, 4.0, '1:12:30', '1:09:30'],
+  [{ descent: 1 }, 2.5, '1:00:00', '0:57:45'],
+  [{ speed: 1 }, 1.5, '1:03:00', '1:01:15'],
+  [{ stamina: 1 }, 2.5, '1:13:00', '1:10:45'],
+  [{ nerve: 0.5, stamina: 0.5 }, 2.0, '1:09:00', '1:07:00'],
+];
+const ENDINGS = { legend: ['名将', 20], renewal: ['続投の打診', 8], expired: ['任期満了', 3], dismissed: ['解任', -5] }; // 7節
 
-function play(seed, mode) {
-  let state = Dopa.engine.create({ seed, mode });
-  let spins = 0;
-  while (state.phase === 'play') {
-    state = Dopa.engine.apply(state, { type: 'spin' }).state;
-    spins += 1;
-  }
-  return { state, spins, view: Dopa.engine.view(state) };
+const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const rankOf = (v) => RANKS.find(([, min]) => Math.floor(v) >= min)[0];
+const totalOf = (m) => avg(ABILITIES.map(([k]) => m.abilities[k]));
+const fitOf = (m, i) => Object.entries(SECTIONS[i][0]).reduce((s, [k, w]) => s + m.abilities[k] * w, 0);
+const starsOf = (total) => 5 - STARS.findIndex((min) => total >= min);
+// 標準正規の下側（数値積分）
+const cdf = (z) => {
+  let sum = 0;
+  for (let x = -8; x < z; x += 0.001) sum += Math.exp(-((x + 0.0005) ** 2) / 2) * 0.001;
+  return sum / Math.sqrt(2 * Math.PI);
+};
+
+function step(G, state, action) {
+  const out = G.apply(state, action);
+  assert.ok(!out.events.some((e) => e.type === 'rejected'), `${state.phase} で断られた：${JSON.stringify(action)}`);
+  return out;
 }
 
-test('1・2節：10回スピンすると結果になり、総合が45以上ならクリア、未満なら届かず', () => {
-  let cleared = 0;
-  let missed = 0;
-  for (let seed = 1; seed <= 300; seed += 1) {
-    const r = play(seed, 'normal');
-    assert.equal(r.spins, TURNS);
-    assert.equal(r.view.phase, 'result');
-    assert.equal(r.view.result.cleared, r.view.total >= GOAL, `seed ${seed}：総合 ${r.view.total}`);
-    if (r.view.result.cleared) cleared += 1;
-    else missed += 1;
+// until が真になるか、契約が終わるまで。pick(actions, state) が操作を選ぶ。see(前, 操作, 結果) を1歩ごとに呼ぶ
+function drive(G, state, { pick = (a) => a[0], until = () => false, see = () => {} } = {}) {
+  for (let n = 0; n < 500; n += 1) {
+    const actions = G.actions(state);
+    if (!actions.length || until(state)) return state;
+    const action = pick(actions, state);
+    const out = step(G, state, action);
+    see(state, action, out);
+    state = out.state;
   }
-  assert.ok(cleared > 0 && missed > 0, 'クリアと届かずの両方が出る');
-});
+  throw new Error('契約が終わらない');
+}
 
-test('3節：初期能力は各能力 10〜25、能力は100を超えない', () => {
-  for (let seed = 1; seed <= 300; seed += 1) {
-    const start = Dopa.engine.view(Dopa.engine.create({ seed }));
-    for (const a of start.abilities) assert.ok(a.value >= START[0] && a.value <= START[1], `${a.label}=${a.value}`);
-    for (const a of play(seed, 'easy').view.abilities) assert.ok(a.value <= CAP, `${a.label}=${a.value}`);
+const start = (seed, over = {}) => game.create({ seed, mode: 'normal', school: { name: '検証大学', color: 'indigo' }, ...over });
+
+// ランダムな方針・声かけ・並び
+function chooser(seed, runtime = D) {
+  const rng = runtime.rng.stream(seed, 'qa-spec');
+  return (actions, s) => {
+    if (actions[0].type !== 'enter') return rng.pick(actions);
+    return { type: 'enter', lineup: rng.shuffle(s.members.filter((m) => m.rest === 0).map((m) => m.id)).slice(0, 8) };
+  };
+}
+
+// 多数の契約を1回だけ回して、下のテストで見る
+function career(seed) {
+  const steps = [];
+  const end = drive(game, start(seed, { mode: seed % 3 === 0 ? 'easy' : 'normal' }), {
+    pick: chooser(seed),
+    see: (before, action, out) => steps.push({ before, action, out, view: game.view(out.state) }),
+  });
+  return { seed, steps, end, view: game.view(end) };
+}
+const CAREERS = Array.from({ length: 120 }, (_, i) => career(i + 1));
+
+test('2節：1年は 春（勧誘・練習）→夏→秋（練習・予選会）→12月（エントリー）→正月（8区間・結果）。シード権があれば予選会を飛ばし、落ちたら結果を飛ばす', () => {
+  const seen = new Set();
+  for (const c of CAREERS) {
+    const years = [];
+    for (const s of c.steps) (years[s.before.year - 1] ||= []).push(`${s.action.type}@${game.view(s.before).season}`);
+    assert.ok(years.length >= 2 && years.length <= 4);
+    years.forEach((got, i) => {
+      const y = c.view.history[i];
+      const want = ['recruit@spring', 'train@spring', 'train@summer', 'train@autumn', 'next@autumn'];
+      if (!y.exempt) want.push('qualify@autumn', 'next@autumn');
+      if (y.ran) want.push('enter@winter', ...Array(8).fill('run@newyear'), 'next@newyear', 'next@newyear');
+      assert.deepEqual(got, want, `seed ${c.seed} ${i + 1}年目`);
+      seen.add(`${y.exempt}/${y.ran}`);
+    });
   }
+  assert.deepEqual([...seen].sort(), ['false/false', 'false/true', 'true/true']);
 });
 
-test('4節：能力は3つ（パワー・スピード・スタミナ）で、G〜Sで見せる。総合は平均の切り捨て', () => {
-  const v = play(5, 'normal').view;
-  assert.deepEqual(Array.from(v.abilities, (a) => a.label), ['パワー', 'スピード', 'スタミナ']); // vm の中の配列はこちらの realm に写して比べる
-  const ranks = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]];
-  for (const a of v.abilities) assert.equal(a.rank, ranks.find(([, min]) => a.value >= min)[0]);
-  const sum = v.abilities.reduce((s, a) => s + a.value, 0);
-  assert.ok(Math.abs(v.total - Math.floor(sum / 3)) <= 1, '総合は能力の平均（切り捨て。内部は小数のことがある）');
-});
-
-test('5節：1スピンで能力1つにつきリールが1本止まり、伸びは役の幅に入る', () => {
-  const growth = { none: [0, 0], small: [1, 2], mid: [3, 4], big: [5, 6], huge: [8, 10], dopa: [14, 16] };
-  let state = Dopa.engine.create({ seed: 77 });
-  for (let i = 0; i < TURNS; i += 1) {
-    const r = Dopa.engine.apply(state, { type: 'spin' });
-    const reels = r.events.filter((e) => e.type === 'reelStopped');
-    assert.equal(reels.length, 3);
-    for (const e of reels) {
-      const [lo, hi] = growth[e.tier];
-      // 上限100で切られたときだけ、幅より小さくてよい
-      assert.ok((e.growth >= lo && e.growth <= hi) || e.after === CAP, `${e.tier} の伸び ${e.growth}`);
+test('2・5節：最初の方針は「スピード」。回した方針が次も選ばれたままで、年が変わっても持ち越す', () => {
+  for (const c of CAREERS) {
+    let policy = 'speed';
+    for (const s of c.steps) {
+      const v = game.view(s.before);
+      if (v.phase !== 'train' || v.train.done) continue;
+      assert.equal(v.train.policy, policy, `seed ${c.seed} ${v.year}年目`);
+      assert.equal(game.actions(s.before)[0].policy, policy);
+      policy = s.action.policy;
     }
-    state = r.state;
   }
 });
 
-test('6節：接待は通常よりクリアしやすい', () => {
-  let normal = 0;
-  let easy = 0;
-  for (let seed = 1; seed <= 1000; seed += 1) {
-    if (play(seed, 'normal').view.result.cleared) normal += 1;
-    if (play(seed, 'easy').view.result.cleared) easy += 1;
+test('2・3節：1年目は2〜4年生が各3人の9人で、シード権はない。候補6人から3人で12人。正月のあと4年生3人が抜けて学年が上がる', () => {
+  for (const c of CAREERS.slice(0, 40)) {
+    const first = game.view(start(c.seed));
+    assert.deepEqual(first.members.map((m) => m.grade), [4, 4, 4, 3, 3, 3, 2, 2, 2]);
+    assert.equal(first.exempt, false);
+    for (const s of c.steps) {
+      const before = game.view(s.before);
+      if (before.phase === 'recruit') {
+        assert.equal(before.recruit.candidates.length, 6);
+        assert.equal(before.recruit.pick, 3);
+        for (const cand of before.recruit.candidates) {
+          // 見えるのは得意と噂の★だけ（能力・総合は入部するまで分からない）
+          assert.deepEqual(Object.keys(cand).sort(), ['id', 'index', 'name', 'specialty', 'stars', 'starsLabel', 'starsMax']);
+          assert.ok(cand.stars >= 1 && cand.stars <= 5 && cand.starsLabel === ['素材', 'まずまず', '有望', '逸材', '大物'][cand.stars - 1]);
+        }
+        assert.deepEqual([1, 2, 3, 4].map((g) => s.view.members.filter((m) => m.grade === g).length), [3, 3, 3, 3]);
+        for (const j of s.out.events.find((e) => e.type === 'joined').members) {
+          const person = s.out.state.members.find((m) => m.id === j.id);
+          assert.equal(j.total, Math.floor(totalOf(person)));
+          assert.ok(Math.abs(j.stars - starsOf(totalOf(person))) <= 1, `噂のずれは1つまで（★${j.stars} / 総合 ${totalOf(person)}）`);
+        }
+      }
+      if (s.view.phase === 'recruit' && s.view.year > before.year) {
+        const stay = before.members.filter((m) => m.grade < 4);
+        assert.deepEqual(s.view.members.map((m) => [m.id, m.grade]), stay.map((m) => [m.id, m.grade + 1]));
+        assert.equal(s.out.events.find((e) => e.type === 'graduated').members.length, 3);
+      }
+    }
   }
-  assert.ok(easy > normal, `接待 ${easy} / 通常 ${normal}`);
 });
 
-test('7節：名鑑に残るのはクリアした選手だけで、20人まで（古い順に消す）', () => {
-  const records = [];
-  for (let seed = 1; records.length < MAX_RECORDS + 5 && seed < 5000; seed += 1) {
-    const r = play(seed, 'easy');
-    const rec = Dopa.save.toRecord(r.state);
-    assert.equal(rec !== null, r.view.result.cleared);
-    if (rec) records.push(rec);
+test('docs/api.md 7節：季節、走れるか、故障中、新入生、増えた分（delta）、解任になる落選、最後の年', () => {
+  let benched = 0;
+  let early = 0;
+  for (const c of CAREERS) {
+    for (const s of c.steps) {
+      const v = s.view;
+      const state = s.out.state;
+      const trained = state.train.done >= 3;
+      const season = { recruit: 'spring', train: ['spring', 'summer', 'autumn', 'autumn'][state.train.done], qualifier: 'autumn', entry: 'winter', race: 'newyear', result: 'newyear', contract: 'newyear' }[v.phase];
+      assert.equal(v.season, season, `${v.phase} の season`);
+      // その局面の部分だけが入る（result では race も）。悔い（result）は、8区を走り終えた race にはまだ出ない
+      const inside = v.phase === 'result' ? ['race', 'result'] : [v.phase];
+      for (const part of ['recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract']) assert.equal(v[part] !== null, inside.includes(part), `${v.phase} の ${part}`);
+      for (const m of v.members) {
+        const rest = state.members.find((x) => x.id === m.id).rest;
+        assert.equal(m.injured, rest > 0);
+        assert.equal(m.isNew, m.grade === 1);
+        // 秋の練習が終わるまでは全員走れる。終わったら、秋に故障した部員だけ走れない
+        assert.equal(m.canRun, !trained || rest === 0, `seed ${c.seed} ${v.phase} ${m.id}`);
+        if (!m.canRun) benched += 1;
+      }
+      // 秋の練習が終わるまでの見込みは、故障中の部員も数える
+      if (v.qualifyChance !== null && !trained && state.members.some((m) => m.rest > 0)) {
+        const top = state.members.map(totalOf).sort((a, b) => b - a).slice(0, 8);
+        const z = (avg(top) - 52) / 3;
+        if (Math.abs(z) < 1) {
+          assert.ok(Math.abs(v.qualifyChance - cdf(z) * 100) <= 0.6, `seed ${c.seed}：見込み ${v.qualifyChance}`);
+          early += 1;
+        }
+      }
+      if (s.action.type === 'train') {
+        const before = game.view(s.before);
+        for (const m of v.members) {
+          const old = before.members.find((x) => x.id === m.id);
+          assert.deepEqual(m.abilities.map((a) => a.delta), m.abilities.map((a, i) => a.value - old.abilities[i].value));
+        }
+        assert.deepEqual(v.team.abilities.map((a) => a.delta), v.team.abilities.map((a, i) => a.value - before.team.abilities[i].value));
+      }
+      if (v.phase === 'recruit') assert.ok(v.members.every((m) => m.abilities.every((a) => a.delta === 0)) && v.team.abilities.every((a) => a.delta === 0));
+      if (v.phase === 'qualifier') {
+        const failed = v.qualifier.done && !v.qualifier.result.passed;
+        assert.equal(v.qualifier.done, s.action.type === 'qualify');
+        assert.equal(v.qualifier.dismissed, failed && v.failStreak === 2);
+        assert.equal(v.qualifier.isLastYear, v.year === 4);
+        assert.deepEqual(v.qualifier.graduates, failed ? v.members.filter((m) => m.grade === 4) : null);
+      }
+      if (v.phase === 'result') {
+        assert.equal(v.result.isLastYear, v.year === 4);
+        assert.deepEqual(v.result.graduates, v.members.filter((m) => m.grade === 4));
+        const past = v.history.filter((y) => y.ran).map((y) => y.rank);
+        assert.equal(v.result.newBestRank, past.every((r) => v.result.rank < r));
+      }
+    }
   }
-  const back = Dopa.save.parse(Dopa.save.serialize(records)).records;
-  assert.equal(back.length, MAX_RECORDS);
-  assert.equal(back[0].id, records[records.length - MAX_RECORDS].id, '残るのは新しいほうの20人');
+  assert.ok(benched > 0 && early > 0, `${benched} / ${early}`);
+});
+
+test('4節：能力は5つ（この順）で、G〜S。総合は5つの平均で、小数で計算して見せるときだけ切り捨てる', () => {
+  for (const c of CAREERS.slice(0, 30)) {
+    for (const s of c.steps) {
+      for (const m of s.view.members) {
+        const raw = s.out.state.members.find((x) => x.id === m.id);
+        assert.deepEqual(m.abilities.map((a) => [a.key, a.label]), ABILITIES);
+        for (const a of m.abilities) {
+          assert.equal(a.value, Math.floor(raw.abilities[a.key]));
+          assert.equal(a.rank, rankOf(raw.abilities[a.key]));
+        }
+        assert.equal(m.total, Math.floor(totalOf(raw)));
+        assert.equal(m.rank, rankOf(totalOf(raw)));
+      }
+      ABILITIES.forEach(([key], i) => assert.equal(s.view.team.abilities[i].value, Math.floor(avg(s.out.state.members.map((m) => m.abilities[key])))));
+      assert.equal(s.view.team.total, Math.floor(avg(s.out.state.members.map(totalOf))));
+    }
+  }
+});
+
+test('5節：練習は5本のリール。役の伸びは表の幅、方針4つの倍率と故障、夏だけ合宿', () => {
+  for (const c of CAREERS) {
+    for (const s of c.steps) {
+      if (s.action.type !== 'train') continue;
+      const t = s.view.train;
+      assert.deepEqual(t.policies.map((p) => [p.key, p.label, Object.fromEntries(p.effects.map((e) => [e.ability, e.times])), p.injuryTimes]), POLICIES);
+      assert.deepEqual(t.last.reels.map((r) => r.ability), ABILITIES.map(([k]) => k));
+      for (const r of t.last.reels) assert.ok(r.base >= GROWTH[r.tier][0] && r.base <= GROWTH[r.tier][1], `${r.tier} ${r.base}`);
+      assert.equal(t.last.camp, t.last.index === 2);
+    }
+  }
+});
+
+test('5節：声かけは1大会に3回まで。「落ち着け」はブレーキなし。秒は ブレーキ+90・粘り+20・好走0・快走−30・激走−60', () => {
+  let calm = 0;
+  for (const c of CAREERS) {
+    for (const s of c.steps) {
+      if (s.action.type !== 'run') continue;
+      const race = s.view.race;
+      const used = race.runs.filter((r) => r.call !== null).length;
+      assert.equal(race.callsMax, 3);
+      assert.ok(used <= 3 && race.callsLeft === 3 - used);
+      assert.deepEqual(race.calls.map((k) => k.label), ['行け！', '落ち着け']);
+      const run = race.runs.at(-1);
+      assert.equal(run.tierSec, TIER_SEC[run.tierLabel]);
+      if (run.call === 'calm') {
+        calm += 1;
+        assert.notEqual(run.tierLabel, 'ブレーキ');
+      }
+    }
+  }
+  assert.ok(calm > 100);
+});
+
+test('6節：区間のタイム＝基準のタイム−係数×（適性−50）＋役の秒数（整数の秒）。順位は16校の合計。区間賞・区間新・往路・復路・シード権', () => {
+  let records = 0;
+  for (const c of CAREERS) {
+    const best = SECTIONS.map((x) => hms(x[3])); // この契約の区間の記録（最初の値から）
+    for (const s of c.steps) {
+      if (s.action.type !== 'run') continue;
+      const race = s.view.race;
+      const n = race.runs.length;
+      const run = race.runs.at(-1);
+      const i = n - 1;
+      const who = s.out.state.members.find((m) => m.id === run.memberId);
+      assert.equal(run.time, Math.round(hms(SECTIONS[i][2]) - SECTIONS[i][1] * (fitOf(who, i) - 50) + run.tierSec), `seed ${c.seed} ${n}区`);
+      // 順位表：16校、合計の小さい順、同じ秒なら自分が上
+      const table = race.standings;
+      assert.equal(table.length, 16);
+      const mine = table.find((t) => t.isMine);
+      assert.equal(mine.total, race.runs.reduce((a, r) => a + r.time, 0));
+      for (let k = 1; k < 16; k += 1) assert.ok(table[k - 1].total <= table[k].total && !(table[k].isMine && table[k - 1].total === table[k].total));
+      assert.equal(mine.rank, run.rankAfter);
+      assert.equal(run.gapAfter, mine.total - table[0].total);
+      assert.equal(race.rank, mine.rank);
+      assert.deepEqual(race.rankHistory, race.runs.map((r) => r.rankAfter));
+      // 区間賞＝区間1位、区間新＝区間賞でその区間の記録を破った
+      const others = s.out.state.day.rivals.map((r) => r.times[i]);
+      assert.equal(run.sectionRank, 1 + others.filter((t) => t < run.time).length);
+      assert.equal(run.isPrize, run.sectionRank === 1);
+      assert.equal(run.isRecord, run.isPrize && run.time < best[i]);
+      if (run.isRecord) {
+        records += 1;
+        assert.equal(s.out.events.find((e) => e.type === 'sectionRecord').previous, best[i]);
+        best[i] = run.time;
+      }
+      // 往路は1〜4区、復路は5〜8区だけの合計
+      for (const [leg, from, to] of [['out', 0, 4], ['back', 4, 8]]) {
+        if (n < to) {
+          assert.equal(race.legs[leg], null);
+          continue;
+        }
+        const own = race.runs.slice(from, to).reduce((a, r) => a + r.time, 0);
+        const sums = s.out.state.day.rivals.map((r) => r.times.slice(from, to).reduce((a, b) => a + b, 0));
+        const rank = 1 + sums.filter((t) => t < own).length;
+        assert.deepEqual(race.legs[leg], { rank, time: own, won: rank === 1 });
+      }
+      // 繰り上げ：襷を渡すとき先頭から480秒以上の遅れ。4区から5区は数えない
+      const lost = race.runs.filter((r) => r.gapAfter >= 480 && r.section < 8 && r.section !== 4).map((r) => r.section + 1);
+      assert.deepEqual(race.handoffsLost, lost);
+      if (n === 8) {
+        const year = drive(game, s.out.state, { until: (x) => x.phase === 'result' });
+        const result = game.view(year).result;
+        assert.deepEqual([result.rank, result.total, result.seeded, result.won], [mine.rank, mine.total, mine.rank <= 8, mine.rank === 1]);
+      }
+    }
+    for (const [i, y] of c.view.history.entries()) {
+      assert.equal(y.seeded, y.ran && y.rank <= 8);
+      assert.equal(y.exempt, i > 0 && c.view.history[i - 1].seeded, 'シード権の翌年だけ予選会が免除');
+    }
+  }
+  assert.ok(records > 0);
+});
+
+test('6節：おまかせの並びは、1区から順に、残っている走れる部員の中で適性がいちばん高い人', () => {
+  let held = 0;
+  for (const c of CAREERS) {
+    for (const s of c.steps) {
+      if (s.action.type !== 'enter') continue;
+      const out = s.before.members.filter((m) => m.rest > 0).map((m) => m.id);
+      const rest = s.before.members.filter((m) => m.rest === 0);
+      const want = SECTIONS.map((_, i) => {
+        rest.sort((a, b) => fitOf(b, i) - fitOf(a, i) || totalOf(b) - totalOf(a) || (a.id < b.id ? -1 : 1));
+        return rest.shift().id;
+      });
+      const entry = game.view(s.before).entry;
+      assert.deepEqual(entry.auto, want);
+      assert.deepEqual([...entry.unavailable].sort(), out.sort());
+      held += out.length;
+    }
+  }
+  assert.ok(held > 0, '秋の故障で走れない部員がいる例がある');
+});
+
+test('6節：予選会は、走れる部員の総合の上位8人の平均＋ぶれが52を超えたら突破。差は秒（0秒なし）、回す前は見込みの%', () => {
+  let n = 0;
+  for (const c of CAREERS.slice(0, 40)) {
+    for (const s of c.steps) {
+      if (s.action.type !== 'qualify') continue;
+      const top = s.before.members.filter((m) => m.rest === 0).map(totalOf).sort((a, b) => b - a).slice(0, 8);
+      const chance = Math.min(99, Math.max(1, cdf((avg(top) - 52) / 3) * 100));
+      assert.ok(Math.abs(game.view(s.before).qualifyChance - chance) <= 0.6, `seed ${c.seed}`);
+      const { passed, marginSec } = s.view.qualifier.result;
+      assert.ok(passed ? marginSec >= 1 : marginSec <= -1);
+      assert.equal(s.view.qualifyChance, null);
+      n += 1;
+    }
+  }
+  assert.ok(n > 40);
+});
+
+test('6節：悔いの1区間。出来と声かけを区間に残して、1か所だけ入れ替えた並びを全部試し、いちばん速い1つ（入口からやり直して確かめる）', () => {
+  const kinds = new Set();
+  let meets = 0;
+  for (let seed = 1; meets < 24 && seed < 200; seed += 1) {
+    const entry = drive(game, start(seed), { pick: chooser(seed), until: (s) => s.phase === 'entry' });
+    if (entry.phase !== 'entry') continue;
+    meets += 1;
+    const runnable = game.view(entry).members.filter((m) => m.canRun).map((m) => m.id);
+    const lineup = D.rng.stream(seed, 'qa-regret').shuffle(runnable).slice(0, 8);
+    const calls = [null, 'push', null, 'calm', null, null, 'push', null];
+    const meet = (order) => {
+      let k = 0;
+      const s = drive(game, step(game, entry, { type: 'enter', lineup: order }).state, {
+        pick: (a) => (a[0].type === 'run' ? { type: 'run', call: calls[k++] } : a[0]),
+        until: (x) => x.phase === 'result',
+      });
+      return game.view(s).result;
+    };
+    const actual = meet(lineup);
+    const bench = runnable.filter((id) => !lineup.includes(id));
+    const swapped = (i, j) => lineup.map((id, k) => (k === i ? lineup[j] : k === j ? lineup[i] : id));
+    const replaced = (i, id) => lineup.map((x, k) => (k === i ? id : x));
+    let best = 0;
+    for (let i = 0; i < 8; i += 1) {
+      for (let j = i + 1; j < 8; j += 1) best = Math.max(best, actual.total - meet(swapped(i, j)).total);
+      for (const id of bench) best = Math.max(best, actual.total - meet(replaced(i, id)).total);
+    }
+    const r = actual.regret;
+    if (!r) {
+      assert.equal(best, 0, `seed ${seed}：直せる所があるのに null`);
+      continue;
+    }
+    kinds.add(r.kind);
+    assert.equal(r.gainSec, best, `seed ${seed}`);
+    assert.equal(r.a.memberId, lineup[r.a.section - 1]);
+    const order = r.kind === 'swap' ? swapped(r.a.section - 1, r.b.section - 1) : replaced(r.a.section - 1, r.b.memberId);
+    if (r.kind === 'bench') assert.ok(bench.includes(r.b.memberId) && r.b.section === null);
+    const again = meet(order);
+    assert.deepEqual([again.total, again.rank], [actual.total - r.gainSec, r.rank]);
+    const reach = again.won && !actual.won ? 'win' : again.seeded && !actual.seeded ? 'seed' : null;
+    assert.equal(r.reach, reach);
+  }
+  assert.equal(meets, 24);
+  assert.ok(kinds.has('bench') && kinds.has('swap'), [...kinds].join());
+});
+
+test('7節：終わり方は解任（2年続けて予選落ち。その時点で終わり）→名将（優勝）→続投の打診（シード権）→任期満了。名門度は1回だけ動く', () => {
+  const seen = new Set();
+  for (const c of CAREERS) {
+    const h = c.view.history;
+    const failed = h.map((y) => y.qualifier !== null && !y.qualifier.passed);
+    const firstTwo = failed.findIndex((f, i) => i > 0 && f && failed[i - 1]);
+    const want = firstTwo >= 0 ? 'dismissed' : h.some((y) => y.won) ? 'legend' : h.some((y) => y.seeded) ? 'renewal' : 'expired';
+    assert.equal(h.length, firstTwo >= 0 ? firstTwo + 1 : 4, `seed ${c.seed}：務めた年`);
+    const k = c.view.contract;
+    seen.add(want);
+    assert.deepEqual([k.ending, k.endingLabel, k.cleared], [want, ENDINGS[want][0], want === 'legend'], `seed ${c.seed}`);
+    const after = Math.max(0, Math.min(100, ENDINGS[want][1]));
+    assert.deepEqual(k.prestige, { before: 0, delta: after, after });
+    const moved = c.steps.filter((s) => s.view.prestige !== 0);
+    assert.equal(moved.length, 0, '契約の途中では名門度は動かない');
+  }
+  // でたらめな操作では名将がまず出ないので、下の決め打ちで見る
+  assert.ok(['dismissed', 'expired', 'renewal'].every((k) => seen.has(k)), [...seen].join());
+});
+
+test('7節：名将はクリアで名門度+20。優勝しても4年目まで続き、そのあと2年続けて落ちたら解任（優勝の回数は残る）', () => {
+  // 専用のエンジンで、ライバルの力と突破ラインを書き換えて結果を決め打ちにする
+  const run = (plan) => {
+    const one = load();
+    let s = one.game.create({ seed: 11 });
+    plan.forEach((kind, i) => {
+      one.D.config.qualifier.line = kind === 'fail' ? 1000 : -1000;
+      one.D.config.race.rivals.weakest = kind === 'win' ? -1000 : 1000;
+      s = drive(one.game, s, { until: (x) => x.year === i + 2 });
+    });
+    return one.game.view(s);
+  };
+  const legend = run(['win', 'lose', 'lose', 'lose']);
+  assert.deepEqual([legend.year, legend.contract.ending, legend.contract.endingLabel, legend.contract.cleared, legend.contract.wins], [4, 'legend', '名将', true, 1]);
+  assert.deepEqual(legend.contract.prestige, { before: 0, delta: 20, after: 20 });
+  const dropped = run(['win', 'lose', 'fail', 'fail']);
+  assert.deepEqual([dropped.contract.ending, dropped.contract.cleared, dropped.contract.wins], ['dismissed', false, 1]);
+});
+
+test('3・7節：名門度は新入生の初期能力に最大+8。接待でも終わり方の名門度は同じ。名鑑に入るのは区間賞のある卒業生', () => {
+  const carry = { prestige: 100, bestRank: null, records: Array(8).fill(null) };
+  const mean = (s) => avg(s.candidates.map(totalOf));
+  for (let seed = 1; seed <= 20; seed += 1) {
+    assert.ok(Math.abs(mean(start(seed, { carry })) - mean(start(seed)) - 8) < 1e-6);
+    assert.deepEqual(start(seed, { carry }).members, start(seed).members, '1年目に残っている部員には付かない');
+  }
+  let alumni = 0;
+  for (const c of CAREERS) {
+    const graduates = [];
+    for (const s of c.steps) if (s.out.events.some((e) => e.type === 'graduated')) graduates.push(...game.view(s.before).members.filter((m) => m.grade === 4));
+    assert.deepEqual(c.view.contract.alumni.map((a) => a.id), graduates.filter((m) => m.prizes > 0).map((m) => m.id), `seed ${c.seed}`);
+    alumni += c.view.contract.alumni.length;
+    const prizes = c.steps.filter((s) => s.action.type === 'run').map((s) => s.view.race.runs.at(-1));
+    assert.equal(c.view.contract.prizes, prizes.filter((r) => r.isPrize).length);
+    assert.equal(c.view.contract.records, prizes.filter((r) => r.isRecord).length);
+  }
+  assert.ok(alumni > 0);
+});
+
+test('7節：区間の記録は、区間新で書き換わり、次の年はその記録と比べる', () => {
+  // どの区間賞も区間新になる記録（99999秒）から始め、必ず勝つようにして4年走る
+  const one = load();
+  one.D.config.qualifier.line = -1000;
+  one.D.config.race.rivals.weakest = -1000;
+  const old = { time: 99999, holder: { name: '前の 人', school: '前の大学' } };
+  const best = Array(8).fill(old.time);
+  let beaten = 0;
+  let kept = 0;
+  drive(one.game, one.game.create({ seed: 3, carry: { prestige: 0, bestRank: null, records: Array(8).fill(old) } }), {
+    see: (before, action, out) => {
+      if (action.type !== 'run') return;
+      const run = out.events[0].run;
+      const i = run.section - 1;
+      assert.equal(run.isRecord, run.time < best[i], `${before.year}年目 ${run.section}区`);
+      if (!run.isRecord) {
+        kept += 1;
+        return;
+      }
+      assert.equal(out.events.find((e) => e.type === 'sectionRecord').previous, best[i]);
+      best[i] = run.time;
+      beaten += 1;
+    },
+  });
+  assert.ok(beaten >= 8 && kept > 0, `${beaten} / ${kept}`);
+});
+
+test('8節：接待は勧誘の候補の初期能力+6、特大以上がおよそ3倍、故障がおよそ半分', () => {
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const [n, e] = ['normal', 'easy'].map((mode) => start(seed, { mode }));
+    assert.ok(Math.abs(avg(e.candidates.map(totalOf)) - avg(n.candidates.map(totalOf)) - 6) < 1e-6);
+    assert.deepEqual(e.members, n.members);
+  }
+  const count = { normal: [0, 0, 0, 0], easy: [0, 0, 0, 0] }; // 特大以上、リール、故障、部員×回
+  for (let seed = 1; seed <= 250; seed += 1) {
+    for (const mode of ['normal', 'easy']) {
+      drive(game, start(seed, { mode }), {
+        until: (s) => s.phase === 'train' && s.train.done === 3,
+        see: (before, a, { state, events }) => {
+          if (a.type !== 'train') return;
+          const c = count[mode];
+          c[0] += state.train.last.reels.filter((r) => r.tier === 'huge' || r.tier === 'dopa').length;
+          c[1] += 5;
+          c[2] += events.filter((x) => x.type === 'injured').length;
+          c[3] += before.members.filter((m) => m.rest === 0).length;
+        },
+      });
+    }
+  }
+  const huge = (m) => count[m][0] / count[m][1]; // 通常 4%、接待 0.12/1.08＝11.1%
+  const hurt = (m) => count[m][2] / count[m][3]; // 通常 3%（夏は2倍）で平均 4%、接待はその半分
+  assert.ok(Math.abs(huge('normal') - 0.04) < 0.015 && Math.abs(huge('easy') - 0.111) < 0.025, `${huge('normal')} / ${huge('easy')}`);
+  assert.ok(Math.abs(hurt('normal') - 0.04) < 0.008 && Math.abs(hurt('easy') - 0.02) < 0.006, `${hurt('normal')} / ${hurt('easy')}`);
+});
+
+test('1・2節（乱数の約束3）：並び方と声かけを変えても、翌年の候補と練習のリールは同じ', () => {
+  let compared = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const springs = [0, 1].map((style) => {
+      const rows = {};
+      let k = 0;
+      drive(game, start(seed), {
+        pick: (a, s) => {
+          if (a[0].type === 'enter' && style) return { type: 'enter', lineup: a[0].lineup.slice().reverse() };
+          if (a[0].type === 'run' && style) return a[(k++ + seed) % a.length];
+          return a[0];
+        },
+        see: (before, a, { state }) => {
+          const v = game.view(state);
+          if (v.phase === 'recruit') rows[`r${v.year}`] = v.recruit.candidates;
+          if (a.type === 'train') rows[`t${v.year}-${state.train.done}`] = v.train.last.reels.map((r) => [r.tier, r.base]);
+        },
+      });
+      return rows;
+    });
+    for (const key of Object.keys(springs[0])) {
+      if (!springs[1][key]) continue; // 解任で年が減ることはある
+      assert.deepEqual(springs[1][key], springs[0][key], `seed ${seed} ${key}`);
+      compared += 1;
+    }
+  }
+  assert.ok(compared > 300);
 });

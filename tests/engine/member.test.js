@@ -3,9 +3,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngineFast } = require('../helpers/engine.js');
 
-const Dopa = loadEngine();
+const Dopa = loadEngineFast();
 const { member } = Dopa;
 const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
 const NORMAL = Dopa.config.modes[0];
@@ -14,7 +14,10 @@ const EASY = Dopa.config.modes[1];
 const candidates = (over) => structuredClone(member.createCandidates({ seed: 1, year: 1, mode: NORMAL, prestige: 0, members: [], ...over }));
 const veterans = (seed) => structuredClone(member.createVeterans(seed));
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
-const sd = (xs) => Math.sqrt(mean(xs.map((x) => (x - mean(xs)) ** 2)));
+const sd = (xs) => {
+  const m = mean(xs);
+  return Math.sqrt(mean(xs.map((x) => (x - m) ** 2)));
+};
 const near = (got, want, tol, label) => assert.ok(Math.abs(got - want) <= tol, `${label}：${got}（目標 ${want} ± ${tol}）`);
 // 企画書3節の★の表
 const starsOf = (total) => (total < 20 ? 1 : total < 24 ? 2 : total < 28 ? 3 : total < 32 ? 4 : 5);
@@ -114,7 +117,7 @@ test('1年目に残っている部員：2〜4年生が3人ずつの9人。学年
 });
 
 test('能力は1〜100に収まる（ぶれを大きくしても）', () => {
-  const D = loadEngine();
+  const D = loadEngineFast();
   D.config.member.rookie.abilitySpread = 80;
   const all = [];
   for (let seed = 1; seed <= 50; seed += 1) {

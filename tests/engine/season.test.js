@@ -1,0 +1,346 @@
+'use strict';
+// 年の流れ（企画書2・7節、docs/api.md 3〜6節）：始まり、局面、操作、断り方、イベント、乱数の約束3。
+// view の形は season-view.test.js、契約の終わりは season-contract.test.js、漏れは season-secret.test.js。
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadEngineFast } = require('../helpers/engine.js');
+const { step, randomChooser, play, at, deepFreeze, force } = require('../helpers/season.js');
+
+const Dopa = loadEngineFast();
+const { season } = Dopa;
+const newGame = (over = {}) => season.create({ seed: 1, mode: 'normal', school: { name: '青空大学', color: 'gold' }, ...over });
+
+// ---------------------------------------------------------------------------
+// 始まり
+// ---------------------------------------------------------------------------
+
+test('create：1年目の春。2〜4年生が9人、予選会の免除なし、候補6人、方針は「スピード」', () => {
+  const s = newGame();
+  assert.deepEqual([s.phase, s.year, s.exempt, s.failStreak], ['recruit', 1, false, 0]);
+  assert.deepEqual(s.members.map((m) => m.grade), [4, 4, 4, 3, 3, 3, 2, 2, 2]);
+  assert.equal(s.candidates.length, 6);
+  assert.equal(s.train.policy, 'speed');
+  assert.deepEqual(newGame(), s, '同じ options なら同じ state');
+  assert.notDeepEqual(newGame({ seed: 2 }).members, s.members);
+});
+
+test('create：大学名は前後の空白を取って8文字まで。空ならおまかせ。知らない色は先頭（藍）', () => {
+  const school = (v, seed = 7) => newGame({ school: v, seed }).school;
+  assert.deepEqual(school({ name: '　あいうえおかきくけこ ', color: 'white' }), { name: 'あいうえおかきく', color: 'white' });
+  assert.equal(school({ name: 'あいう 　かきく' }).name, 'あいう 　かきく', '途中の空白は残す');
+  for (const name of ['あいうえおかき くけ', ' あいうえおかき　くけ', 'あいうえおかき ']) assert.equal(school({ name }).name, 'あいうえおかき', '切ったあとの末尾の空白');
+  for (const name of ['', '   ', undefined, 5]) {
+    assert.deepEqual(school({ name, color: 'pink' }), { name: season.suggestSchool(7).name, color: 'indigo' });
+  }
+  assert.deepEqual(school(undefined), { name: season.suggestSchool(7).name, color: 'indigo' });
+  assert.equal(school({ name: '' }, 'abc').name, season.suggestSchool('abc').name, '文字列のシードでも同じおまかせ');
+});
+
+test('suggestSchool：同じシードなら同じ。名前は一覧から8文字まで、色は6色から。どれも出る', () => {
+  const rows = Array.from({ length: 500 }, (_, seed) => season.suggestSchool(seed));
+  assert.deepEqual(season.suggestSchool(3), rows[3]);
+  assert.deepEqual(new Set(rows.map((r) => r.name)), new Set(Dopa.names.schools));
+  assert.deepEqual(new Set(rows.map((r) => r.color)), new Set(['indigo', 'scarlet', 'gold', 'grass', 'wisteria', 'white']));
+  assert.ok(rows.every((r) => Array.from(r.name).length <= 8));
+});
+
+test('create：モードと名門度は1年目の候補に効く。知らないモードは通常。carry を省くと名門度0・記録なし', () => {
+  const mean = (s) => Dopa.util.average(s.candidates.map(Dopa.member.total));
+  const plain = newGame();
+  const gain = (over) => mean(newGame(over)) - mean(plain);
+  assert.ok(Math.abs(gain({ mode: 'easy' }) - 6) < 1e-6);
+  assert.ok(Math.abs(gain({ carry: { prestige: 50, bestRank: null, records: new Array(8).fill(null) } }) - 4) < 1e-6);
+  assert.equal(newGame({ mode: 'x' }).mode, 'normal');
+  assert.deepEqual([plain.prestige, plain.carryBest, plain.records], [0, null, new Array(8).fill(null)]);
+});
+
+// ---------------------------------------------------------------------------
+// 局面と操作
+// ---------------------------------------------------------------------------
+
+// 1年目のあいだの [局面, 操作] の並び
+function trace(D, seed = 1) {
+  const rows = [];
+  const end = play(D, D.season.create({ seed }), { until: (s) => s.year === 2, visit: (s, a) => rows.push(`${s.phase}:${a.type}`) });
+  return { rows, end };
+}
+const upToTraining = ['recruit:recruit', 'train:train', 'train:train', 'train:train', 'train:next'];
+const racing = ['entry:enter', ...new Array(8).fill('race:run'), 'race:next', 'result:next'];
+
+test('局面：突破した年は api.md 4節の並びで、翌年の春へ。落ちた年は result に行かない', () => {
+  const D = loadEngineFast();
+  force.pass(D);
+  assert.deepEqual(trace(D).rows, [...upToTraining, 'qualifier:qualify', 'qualifier:next', ...racing]);
+  force.fail(D);
+  const failed = trace(D);
+  assert.deepEqual(failed.rows, [...upToTraining, 'qualifier:qualify', 'qualifier:next']);
+  assert.deepEqual([failed.end.phase, failed.end.year, failed.end.failStreak], ['recruit', 2, 1]);
+});
+
+test('シード権（8位以内）を取った翌年は予選会がない。9位以下ならある', () => {
+  const D = loadEngineFast();
+  force.pass(D);
+  for (const [make, exempt, afterTraining] of [[force.win, true, 'entry'], [force.lose, false, 'qualifier']]) {
+    make(D);
+    const spring = trace(D).end;
+    assert.equal(spring.exempt, exempt);
+    const next = play(D, spring, { until: (s) => s.phase !== 'recruit' && s.phase !== 'train' });
+    assert.equal(next.phase, afterTraining);
+  }
+});
+
+test('年が変わると：4年生3人が卒業し、学年が1つ上がり、delta は0に戻る。方針と故障の休みは持ち越す', () => {
+  const D = loadEngineFast();
+  force.pass(D);
+  D.config.train.injury.prob = 0.4;
+  let s = play(D, D.season.create({ seed: 4 }), { until: at('entry'), choose: (a) => a.find((x) => x.policy === 'hill') || a[0] });
+  const hurt = s.members.filter((m) => m.rest > 0 && m.grade < 4).map((m) => m.id);
+  assert.ok(hurt.length > 0);
+  const old = s.members;
+  s = play(D, s, { until: at('recruit') });
+  assert.equal(s.train.policy, 'hill');
+  assert.equal(s.train.last, null);
+  assert.deepEqual(s.members.map((m) => [m.id, m.grade]), old.filter((m) => m.grade < 4).map((m) => [m.id, m.grade + 1]));
+  for (const m of s.members) {
+    assert.deepEqual(Object.values(m.delta), [0, 0, 0, 0, 0]);
+    assert.deepEqual(m.abilities, old.find((x) => x.id === m.id).abilities);
+  }
+  assert.deepEqual(s.members.filter((m) => m.rest > 0).map((m) => m.id), hurt);
+  // 翌年の春の1回が伸びない
+  s = step(D, s, { type: 'recruit', picks: [0, 1, 2] }).state;
+  const spring = step(D, s, { type: 'train', policy: 'hill' });
+  for (const id of hurt) assert.deepEqual(spring.state.members.find((m) => m.id === id).abilities, s.members.find((m) => m.id === id).abilities);
+  assert.deepEqual(spring.events.filter((e) => e.type === 'recovered').map((e) => e.memberId), hurt);
+});
+
+test('actions：勧誘は20通りを番号順、練習は前回の方針が先頭、エントリーはおまかせの1つ、本番は声なしが先頭', () => {
+  let s = newGame();
+  const picks = season.actions(s).map((a) => a.picks);
+  assert.equal(picks.length, 20);
+  assert.deepEqual([picks[0], picks[1], picks[19]], [[0, 1, 2], [0, 1, 3], [3, 4, 5]]);
+  s = step(Dopa, s, season.actions(s)[0]).state;
+  assert.deepEqual(season.actions(s).map((a) => a.policy), ['speed', 'distance', 'hill', 'tune']);
+  s = step(Dopa, s, { type: 'train', policy: 'hill' }).state;
+  assert.deepEqual(season.actions(s).map((a) => a.policy), ['hill', 'speed', 'distance', 'tune']);
+  const D = loadEngineFast();
+  force.pass(D);
+  s = play(D, D.season.create({ seed: 1 }), { until: at('entry') });
+  assert.deepEqual(D.season.actions(s), [{ type: 'enter', lineup: D.race.autoLineup(s.members) }]);
+  s = step(D, s, D.season.actions(s)[0]).state;
+  for (let i = 0; i < 3; i += 1) {
+    assert.deepEqual(D.season.actions(s).map((a) => a.call), [null, 'push', 'calm']);
+    s = step(D, s, { type: 'run', call: 'calm' }).state;
+  }
+  assert.deepEqual(D.season.actions(s), [{ type: 'run', call: null }], '残り0なら声なしだけ');
+});
+
+test('actions が返すものは、どの局面でもそのまま apply に渡せる。終わったら空', () => {
+  for (let seed = 0; seed < 6; seed += 1) {
+    const end = play(Dopa, newGame({ seed }), {
+      choose: randomChooser(Dopa, seed),
+      visit: (s) => {
+        for (const a of season.actions(s)) step(Dopa, s, a);
+      },
+    });
+    assert.equal(end.phase, 'contract');
+    assert.deepEqual(season.actions(end), []);
+  }
+});
+
+test('勧誘：選んだ3人だけが1年生で入る。選ぶ順は結果に影響しない', () => {
+  const s = newGame();
+  const a = step(Dopa, s, { type: 'recruit', picks: [5, 0, 2] });
+  assert.deepEqual(a.state.members.slice(9).map((m) => m.id), [0, 2, 5].map((i) => s.candidates[i].id));
+  assert.ok(a.state.members.slice(9).every((m) => m.grade === 1 && !('stars' in m) && !('index' in m)));
+  assert.equal(a.state.candidates, null);
+  assert.deepEqual(step(Dopa, s, { type: 'recruit', picks: [0, 2, 5] }), a);
+});
+
+// ---------------------------------------------------------------------------
+// 断る
+// ---------------------------------------------------------------------------
+
+test('断るべき操作は rejected を返し、state は渡されたものそのまま（例外は投げない）', () => {
+  const D = loadEngineFast();
+  force.pass(D);
+  D.config.train.injury.prob = 0.4;
+  const refuse = (s, action, label) => {
+    const before = JSON.stringify(s);
+    const out = D.season.apply(s, action);
+    assert.equal(out.state, s, label);
+    assert.equal(JSON.stringify(s), before, label);
+    assert.deepEqual(out.events.map((e) => Object.keys(e)), [['type', 'reason']], label);
+    assert.equal(out.events[0].type, 'rejected', label);
+    assert.ok(typeof out.events[0].reason === 'string' && out.events[0].reason.length > 0, label);
+  };
+
+  const all = [
+    { type: 'recruit', picks: [0, 1, 2] }, { type: 'train', policy: 'speed' }, { type: 'qualify' }, { type: 'enter', lineup: [] },
+    { type: 'run', call: null }, { type: 'next' },
+  ];
+  // 局面違い、知らない種類、操作でないもの。すべての局面で
+  const seen = {};
+  const end = play(D, D.season.create({ seed: 4 }), {
+    choose: (a, s) => {
+      if (s.phase === 'race' && s.day.calls.length === 3) seen.race = s;
+      const key = `${s.phase}:${a[0].type}`;
+      if (!seen[key]) seen[key] = s;
+      return a[0];
+    },
+  });
+  seen['contract:なし'] = end;
+  assert.equal(Object.keys(seen).length, 11); // 「局面：操作」10通り（race の途中を含む）＋ 契約の終わり
+  for (const [key, s] of Object.entries(seen)) {
+    const now = (D.season.actions(s)[0] || {}).type;
+    for (const a of all) if (a.type !== now) refuse(s, a, `${key} に ${a.type}`);
+    for (const a of [undefined, null, {}, 'next', { type: 'spin' }, { type: 'toString' }, { type: null }]) refuse(s, a, `${key} に ${JSON.stringify(a)}`);
+  }
+
+  const recruit = seen['recruit:recruit'];
+  for (const picks of [undefined, null, 3, 'abc', [], [0, 1], [0, 1, 2, 3], [0, 0, 1], [0, 1, 6], [-1, 0, 1], [0, 1, '2'], [0, 1, 1.5], [0, 1, null]]) {
+    refuse(recruit, { type: 'recruit', picks }, `picks ${JSON.stringify(picks)}`);
+  }
+  // 穴のある配列。JSON にすると穴が null になるので、中身は位置で書く
+  const sparse = (size, entries) => entries.reduce((list, [i, v]) => ((list[i] = v), list), new Array(size));
+  for (const at3 of [[[0, 0], [1, 1]], [[1, 0], [2, 1]], [[0, 0], [2, 1]], [[1, 0]], []]) {
+    refuse(recruit, { type: 'recruit', picks: sparse(3, at3) }, `穴のある picks ${JSON.stringify(at3)}`);
+  }
+  refuse(recruit, { type: 'recruit', picks: [0, 1, undefined] }, 'undefined のある picks');
+  for (const policy of [undefined, null, 'run', '', 0]) refuse(seen['train:train'], { type: 'train', policy }, `policy ${policy}`);
+
+  const entry = seen['entry:enter'];
+  const auto = D.race.autoLineup(entry.members);
+  const hurt = entry.members.find((m) => m.rest > 0).id;
+  for (const lineup of [undefined, null, 'abcdefgh', [], auto.slice(1), [...auto, auto[0]], [...auto.slice(1), auto[1]], [...auto.slice(1), 'm999'], [...auto.slice(1), null], [...auto.slice(1), hurt]]) {
+    refuse(entry, { type: 'enter', lineup }, `lineup ${JSON.stringify(lineup)}`);
+  }
+  for (let hole = 0; hole < 8; hole += 1) {
+    refuse(entry, { type: 'enter', lineup: sparse(8, auto.map((id, i) => [i, id]).filter(([i]) => i !== hole)) }, `${hole + 1}区が穴の lineup`);
+  }
+
+  for (const call of ['', 'go', 0, false, {}]) refuse(seen.race, { type: 'run', call }, `call ${JSON.stringify(call)}`);
+  let race = seen['race:run'];
+  for (const call of ['push', 'calm', 'push']) race = step(D, race, { type: 'run', call }).state;
+  for (const call of ['push', 'calm']) refuse(race, { type: 'run', call }, '残り0');
+  assert.deepEqual(D.season.apply(race, { type: 'run' }), D.season.apply(race, { type: 'run', call: null }), '省いたら声なし');
+});
+
+test('apply は渡された state と操作を書き換えない。state は JSON に出して戻しても同じで、そこから同じ続きになる', () => {
+  for (let seed = 0; seed < 4; seed += 1) {
+    play(Dopa, deepFreeze(newGame({ seed, mode: seed % 2 ? 'easy' : 'normal' })), {
+      choose: randomChooser(Dopa, seed),
+      visit: (s, a, out) => {
+        const back = JSON.parse(JSON.stringify(s));
+        assert.deepEqual(back, s);
+        assert.deepEqual(season.apply(back, a), out);
+        deepFreeze(a);
+        deepFreeze(out); // 次の1歩は、凍らせた state から
+        season.view(out.state);
+      },
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// イベント（docs/api.md 6節）
+// ---------------------------------------------------------------------------
+
+test('イベント：種類ごとの項目が文書のとおりで、出る操作も合っている', () => {
+  const fields = {
+    yearStarted: ['next', 'year exempt'],
+    joined: ['recruit', 'members'],
+    reelStopped: ['train', 'ability tier tierLabel base gain'],
+    awakened: ['train', 'memberId name abilities gain'],
+    injured: ['train', 'memberId name outForRace'],
+    recovered: ['train', 'memberId name'],
+    rankUp: ['train', 'memberId name rank'],
+    qualified: ['qualify', 'passed marginSec'],
+    raceStarted: ['enter', 'lineup'],
+    sectionRun: ['run', 'run rankBefore rankAfter gapBefore gapAfter'],
+    sectionRecord: ['run', 'section time previous'],
+    legFinished: ['run', 'leg rank won'],
+    handoffLost: ['run', 'section'],
+    raceFinished: ['run', 'rank seeded won'],
+    graduated: ['next', 'members'],
+    contractEnded: ['next', 'ending cleared'],
+  };
+  const seen = new Set();
+  for (let seed = 0; seed < 60; seed += 1) {
+    play(Dopa, newGame({ seed }), {
+      choose: randomChooser(Dopa, seed),
+      visit: (s, a, { state, events }) => {
+        for (const e of events) {
+          assert.ok(fields[e.type], e.type);
+          assert.equal(a.type, fields[e.type][0], e.type);
+          assert.deepEqual(Object.keys(e), ['type', ...fields[e.type][1].split(' ')], e.type);
+          seen.add(e.type);
+          if (e.type === 'joined') {
+            assert.deepEqual(e.members, a.picks.map((i) => s.candidates[i]).map((c) => {
+              const total = Dopa.member.total(c);
+              return { id: c.id, name: c.name, stars: c.stars, total: Math.floor(total), rank: Dopa.util.rankOf(total) };
+            }));
+          }
+          if (e.type === 'graduated') {
+            const old = s.members.filter((m) => m.grade === 4);
+            assert.deepEqual(e.members, old.map((m) => ({ id: m.id, name: m.name, prizes: m.prizes.length })));
+          }
+          if (e.type === 'yearStarted') assert.deepEqual([e.year, e.exempt], [state.year, state.exempt]);
+          if (e.type === 'sectionRecord') assert.equal(e.previous, s.day.records[e.section - 1]);
+        }
+        if (a.type === 'next') {
+          const kinds = events.map((e) => e.type);
+          const want = { recruit: ['graduated', 'yearStarted'], contract: ['graduated', 'contractEnded'] }[state.phase] || [];
+          assert.deepEqual(kinds, want);
+        }
+        if (a.type === 'train') assert.equal(events.filter((e) => e.type === 'reelStopped').length, 5);
+      },
+    });
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(fields).sort(), '全部の種類が1回以上出る');
+});
+
+// ---------------------------------------------------------------------------
+// 乱数の約束（docs/api.md 1節「守ること」3）
+// ---------------------------------------------------------------------------
+
+test('今年の並べ方と声かけを変えても、翌年からの候補（能力・得意・噂・名前）と練習のリールは変わらない', () => {
+  // 勧誘と方針は同じにして、並べ方と声だけを変える
+  const chooser = (style, seed) => {
+    const rng = Dopa.rng.stream(seed, 'test-lineup', style);
+    return (actions, s) => {
+      const type = actions[0].type;
+      if (type === 'recruit') return { type, picks: [1, 3, 5] };
+      if (type === 'train') return { type, policy: ['speed', 'distance', 'hill', 'tune'][(s.year + s.train.done) % 4] };
+      if (style === 0) return actions[0];
+      if (type === 'enter') return { type, lineup: rng.shuffle(s.members.filter((m) => m.rest === 0)).slice(0, 8).map((m) => m.id) };
+      return rng.pick(actions);
+    };
+  };
+  let pairs = 0;
+  let exemptDiffers = 0;
+  for (let seed = 0; seed < 60; seed += 1) {
+    const plays = [0, 1, 2].map((style) => {
+      const springs = {};
+      play(Dopa, newGame({ seed }), {
+        choose: chooser(style, seed),
+        visit: (s, a, { state }) => {
+          if (a.type === 'recruit') springs[s.year] = { exempt: s.exempt, candidates: s.candidates, reels: [] };
+          if (a.type === 'train') springs[s.year].reels.push(state.train.last);
+        },
+      });
+      return springs;
+    });
+    for (const other of plays.slice(1)) {
+      for (const year of [2, 3, 4]) {
+        const [a, b] = [plays[0][year], other[year]];
+        if (!a || !b) continue; // 解任の年は、並べ方で変わる
+        assert.deepEqual(b.candidates, a.candidates, `シード${seed} ${year}年目の候補`);
+        assert.deepEqual(b.reels, a.reels, `シード${seed} ${year}年目の練習`);
+        pairs += 1;
+        if (a.exempt !== b.exempt) exemptDiffers += 1;
+      }
+    }
+  }
+  assert.ok(pairs > 200 && exemptDiffers > 20, `${pairs}組、うち免除が違うもの ${exemptDiffers}`);
+});

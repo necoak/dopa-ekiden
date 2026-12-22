@@ -4,9 +4,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngineFast } = require('../helpers/engine.js');
 
-const Dopa = loadEngine();
+const Dopa = loadEngineFast();
 const { race } = Dopa;
 const plain = (v) => structuredClone(v);
 const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
@@ -209,7 +209,7 @@ test('予選会：走れる部員の総合の上位8人の平均。故障の部�
 });
 
 test('予選会：52 を超えたら突破。1点＝10秒、ぴったりは落選、0秒にはならない', () => {
-  const D = loadEngine();
+  const D = loadEngineFast();
   D.config.qualifier.spread = 0;
   const at = (v) => plain(D.race.qualify({ seed: 1, year: 1, members: team(v) }));
   assert.deepEqual(at(52), { passed: false, marginSec: -1 });
@@ -229,6 +229,12 @@ test('予選会：ぶれの標準偏差は3点（30秒）。突破の割合が�
     near(avg(rows.map((r) => r.marginSec)), (value - 52) * 10, 1, `総合${value} の秒の平均`);
     near(sdOf(rows.map((r) => r.marginSec)), 30, 1, `総合${value} の秒のぶれ`);
   }
+});
+
+test('突破の見込み：everyone を付けると、故障中の部員も数える（秋の練習が終わるまで）', () => {
+  const members = [...Array.from({ length: 4 }, (_, i) => person(i + 1, 60, {}, 1)), ...Array.from({ length: 8 }, (_, i) => person(i + 5, 50))];
+  assert.equal(race.qualifyChance(members), 25); // (50 − 52) ÷ 3
+  assert.equal(race.qualifyChance(members, true), 84); // (55 − 52) ÷ 3
 });
 
 test('突破の見込みは 1〜99%', () => {

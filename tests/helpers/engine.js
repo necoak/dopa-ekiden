@@ -28,6 +28,18 @@ function loadEngine() {
   return sandbox.Dopa;
 }
 
+// loadEngine と同じものを、別のコンテキストを作らずに読み込む（globalThis の名前だけを空の入れ物に差し替える）。
+// Math などを引くたびに vm の境を越えないので、2倍以上速い。何千回も回すテスト用。
+// 値はこちら側の realm のものになるので、structuredClone なしで assert.deepStrictEqual にかけられる
+function loadEngineFast() {
+  const box = {};
+  for (const file of engineFiles()) {
+    const code = fs.readFileSync(file, 'utf8');
+    vm.compileFunction(code, ['globalThis'], { filename: path.relative(ROOT, file) }).call(box, box);
+  }
+  return box.Dopa;
+}
+
 // config だけを、このテストの世界（realm）の素のオブジェクトとして返す。
 // vm の中で作られた配列は別の realm の Array なので、そのまま assert.deepStrictEqual に
 // かけるとプロトタイプ違いで落ちる。structuredClone でこちら側に写して使う。
@@ -35,4 +47,4 @@ function loadConfig() {
   return structuredClone(loadEngine().config);
 }
 
-module.exports = { loadEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR };
+module.exports = { loadEngine, loadEngineFast, loadConfig, engineFiles, ROOT, ENGINE_DIR };
