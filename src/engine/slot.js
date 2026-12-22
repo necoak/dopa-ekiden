@@ -35,5 +35,37 @@
     return rng.between(tier.growth[0], tier.growth[1]);
   };
 
+  // --- 本番のスピン（企画書5節「本番のスピン」「声かけ」「当日の出来」） ---
+
+  // 役ごとの確率（悪い順）。重み × 本番力（ブレーキだけ）× 声かけ を、合計が1になるように割り戻す。
+  // nerve：本番力。callKey：声かけ（config.call.kinds の key）。使わなければ null
+  slot.raceProbabilities = function (nerve, callKey) {
+    const race = Dopa.config.race;
+    const effect = race.nerveEffect;
+    const call = callKey === null ? null : Dopa.util.find(Dopa.config.call.kinds, callKey);
+    const raw = race.tiers.map((tier) => {
+      let weight = tier.weight;
+      if (tier.key === effect.tier) weight *= Math.max(0, effect.base - (nerve / effect.per) * effect.slope);
+      if (call && call.weightTimes[tier.key] !== undefined) weight *= call.weightTimes[tier.key];
+      return { tier, weight };
+    });
+    let sum = 0;
+    for (const row of raw) sum += row.weight;
+    return raw.map((row) => ({ tier: row.tier, prob: row.weight / sum }));
+  };
+
+  // 当日の出来（0以上1未満）→ 役。0に近いほど悪い役、1に近いほどよい役
+  slot.raceTier = function (form, nerve, callKey) {
+    let edge = 0;
+    let tier = null;
+    for (const row of slot.raceProbabilities(nerve, callKey)) {
+      if (row.prob <= 0) continue; // 起きない役（「落ち着け」のブレーキ）
+      tier = row.tier;
+      edge += row.prob;
+      if (form < edge) break;
+    }
+    return tier;
+  };
+
   Dopa.slot = slot;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

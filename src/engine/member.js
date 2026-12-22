@@ -26,6 +26,13 @@
     return Dopa.util.average(Dopa.config.member.abilities.map((a) => person.abilities[a.key]));
   };
 
+  // 区間の適性（効く能力の重み付きの平均。小数のまま。企画書6節「区間とタイム」）。section は config.race.sections の1つ
+  member.fit = function (person, section) {
+    let sum = 0;
+    for (const w of section.weights) sum += person.abilities[w.ability] * w.weight;
+    return sum;
+  };
+
   member.clampAbility = function (value) {
     const range = Dopa.config.member.range;
     return Dopa.util.clamp(value, range[0], range[1]);

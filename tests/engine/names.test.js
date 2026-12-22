@@ -46,6 +46,11 @@ test('部員の姓に、駅伝・長距離の有名な選手の姓がない', ()
   assert.deepEqual(names.surnames.filter((s) => RUNNER_SURNAMES.includes(s)), []);
 });
 
+test('部員の姓は120。作品の登場人物や実在の学校を思わせるので替えた姓が、戻っていない', () => {
+  assert.equal(names.surnames.length, 120);
+  assert.deepEqual(['有栖川', '来栖', '久我山'].filter((s) => names.surnames.includes(s)), []);
+});
+
 test('部員の名に「大」がない（○○大 が大学の略称に見えるため）', () => {
   assert.deepEqual(names.givenNames.filter((s) => s.includes('大')), []);
 });

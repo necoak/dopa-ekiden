@@ -58,6 +58,15 @@
     return 1 / (1 + Math.exp(-diff / scale));
   };
 
+  // 標準正規分布で z より小さい割合（Abramowitz・Stegun 26.2.17 の近似式。誤差は 0.0000001 未満）。
+  // 係数は近似式のもので、ゲームの数値ではない
+  util.normalCdf = function (z) {
+    const t = 1 / (1 + 0.2316419 * Math.abs(z));
+    const poly = t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    const tail = (Math.exp((-z * z) / 2) / Math.sqrt(2 * Math.PI)) * poly;
+    return z >= 0 ? 1 - tail : tail;
+  };
+
   util.find = function (list, key) {
     for (const item of list) if (item.key === key) return item;
     return null;

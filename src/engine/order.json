@@ -6,6 +6,7 @@
   "names.js",
   "member.js",
   "train.js",
+  "race.js",
   "engine.js",
   "save.js",
   "sim.js"
