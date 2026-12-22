@@ -152,6 +152,10 @@ test('T-202 の1・5〜10：練習の画面と上の帯の数が view と合う�
       if (view.exempt) seen.exempt += 1;
       if (warning.startsWith('次に')) seen.warned += 1;
 
+      // T-403 の1：リールの下の数に覚醒の分が入っていないことを、台の帯の言葉で言う
+      const kind = last && (last.camp ? '夏合宿' : `${last.index}回目の練習`);
+      assert.equal(texts(tree, 'strip')[0], last ? `${kind}の結果平均の伸び（覚醒は別）` : `${view.year}年目の練習`, where);
+
       // リール5本
       assert.deepEqual(texts(tree, 'reel'), t.reels.map((r, i) =>
         r.label + (last ? `${last.reels[i].tierLabel}+${last.reels[i].gain.toFixed(1)}` : '？')), where);

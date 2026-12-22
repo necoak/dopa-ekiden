@@ -64,6 +64,12 @@
     ]);
   }
 
+  // まとめのすぐ下に置く、名鑑へ送るボタン（開いた直後に、下に名鑑が続くと分かるように）。1人もいなければ出さない
+  function jump(kept, target) {
+    if (!kept.alumni.length) return null;
+    return parts.button({ label: '卒業生の名鑑（' + kept.alumni.length + '人）を見る', key: 'alumni', onclick: function () { target.scrollIntoView(); } });
+  }
+
   // 契約を続けて終えたあと
   function after(seeds) {
     ui.sample.career(seeds);
@@ -73,14 +79,16 @@
   ui.registerScreen('records', {
     render: function () {
       var kept = ui.profileView();
+      var list = alumni(kept);
       return parts.screen({
         name: 'records',
         scroll: true,
         head: parts.head({ title: '名鑑と記録' }),
         body: [
           totals(kept),
+          jump(kept, list),
           parts.card('区間の記録', [el('ul', { class: 'section-records' }, kept.sections.map(sectionRow))]),
-          alumni(kept),
+          list,
         ],
         foot: [parts.button({ label: 'タイトルへ', key: 'go', primary: true, onclick: function () { ui.toTitle(); } })],
       });

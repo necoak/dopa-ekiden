@@ -20,6 +20,19 @@
 .total-value { font-size: var(--fs-label); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 36px; }
 .total-value strong { margin-right: 2px; color: var(--accent-deep); font-size: 30px; font-weight: 800; }
 
+/* ---- 名鑑へ送るボタン：下向きの印を付ける ---- */
+.records .btn[data-key="alumni"]::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 10px;
+  border: solid var(--accent);
+  border-width: 0 2.5px 2.5px 0;
+  transform: translateY(-3px) rotate(45deg);
+}
+.records .card { scroll-margin-top: 10px; }
+
 /* ---- 区間の記録：破った区間だけ、時計と名前を濃く ---- */
 .section-records {
   margin: 0;

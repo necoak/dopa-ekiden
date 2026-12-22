@@ -36,9 +36,10 @@
     var r = v.race;
     var last = r.runs[r.runs.length - 1];
     var section = r.sections[(r.next || last.section) - 1];
+    var shown = last ? r.sections[last.section - 1] : section; // 台に出ている結果の区間（4区のあとも1日目）
     var none = last ? 'なし' : '—';
     var want = {
-      '.strip': v.raceName + (section.leg === 'out' ? '1日目（往路）' : '2日目（復路）'),
+      '.strip': v.raceName + (shown.leg === 'out' ? '1日目（往路）' : '2日目（復路）'),
       '.window': last ? last.tierLabel + ui.diff(last.tierSec) : '？',
       '.run': last
         ? r.sections[last.section - 1].name + last.name + ui.time(last.time) + '区間' + last.sectionRank + '位' + (last.isPrize ? '区間賞' : '') + (last.isRecord ? '区間新' : '')
@@ -62,7 +63,7 @@
     } else {
       var m = runnerOf(v);
       var nerve = m.abilities.filter(function (a) { return a.key === 'nerve'; })[0];
-      want['.relay-title'] = r.nextHandoffLost ? '襷がつながらない（繰り上げスタート）' : '次の走者';
+      want['.relay-title'] = r.nextHandoffLost ? '襷がつながらない（繰り上げスタート）' : shown.leg !== section.leg ? '次の走者（ここから2日目の復路）' : '次の走者';
       want['.relay-section'] = section.name + section.trait;
       want['.relay-runner'] = m.name + m.grade + '年本番力 ' + nerve.rank + ' ' + nerve.value;
       want['.calls .note'] = r.calls.map(function (c) { return c.note; }).join('｜');

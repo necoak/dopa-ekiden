@@ -20,6 +20,8 @@
   margin-left: 4px;
   border-color: var(--on-accent);
 }
+/* 藍は帯の紺に沈むので、上の帯の中だけ明るくする */
+.hud .sash[data-sash="indigo"] { --sash: #688bf0; }
 .hud-school {
   flex: 1;
   font-weight: 700;
@@ -173,7 +175,8 @@
 .tier[data-length="1"] { font-size: 30px; }
 .tier[data-length="2"] { font-size: 24px; }
 .tier[data-length="3"] { font-size: var(--fs-lead); line-height: 36px; }
-.tier[data-length="4"] { font-size: var(--fs-label); line-height: 36px; }
+.tier.split { font-size: var(--fs-body); line-height: 18px; }
+.tier.split span { display: block; }
 .gain { font-size: var(--fs-label); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 18px; }
 .window[data-tier="idle"] .tier { color: var(--line-strong); }
 .window[data-tier="none"],

@@ -28,6 +28,21 @@
     return kit.all(ctx, selector).map(function (n) { return n.textContent; });
   };
 
+  // 字そのものの箱（行の高さや余白を含まない）
+  kit.inkRect = function (node) {
+    var range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getBoundingClientRect();
+  };
+
+  // 卒業生の行の「得意」と「総合」（同じ大きさの字）の下端のずれ。1px 以上なら理由、合っていれば ''
+  kit.alumnusProblem = function (ctx) {
+    var bad = kit.all(ctx, '.alumnus-line').map(function (p) {
+      return Math.abs(kit.inkRect(p.children[1].firstChild).bottom - kit.inkRect(p.children[2].firstChild).bottom);
+    }).filter(function (d) { return d >= 1; });
+    return bad.length ? '「得意」と「総合」の字の下端が ' + bad[0].toFixed(2) + 'px ずれている' : '';
+  };
+
   // 主ボタン（ちょうど1つでなければ例外＝不合格）
   kit.primary = function (ctx) {
     var list = kit.all(ctx, '[data-primary]');

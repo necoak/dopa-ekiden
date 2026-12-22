@@ -1,4 +1,4 @@
-// 【動き】の完了条件のテスト：本番の画面（docs/backlog.md の T-204 の3〜5。持ち主：e2e）
+// 【動き】の完了条件のテスト：本番の画面（docs/backlog.md の T-204 の3〜5、T-403 の4。持ち主：e2e）
 // タイトルから入り、本物の操作（tap）で進める。声が渡ったか、何区間走ったかは、エンジンの見せる値（ui.view()）で確かめる
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
@@ -25,6 +25,8 @@ const read = (browser) => browser.evaluate(() => {
     ran: v.race.runs.map((x) => `${x.section} ${x.call}`),
     left: text('.calls-left'),
     day: text('.strip'),
+    title: text('.relay-title'),
+    lost: v.race.nextHandoffLost,
     next: text('.relay-section'),
     primary: text('[data-primary]'),
     picked: calls.filter((n) => n.getAttribute('aria-pressed') === 'true').map((n) => n.getAttribute('data-key').slice(5)).join(),
@@ -98,6 +100,10 @@ test('race call run', async ({ app, screen, browser }) => {
 });
 
 // T-204 の5：1タップで1区間。4区（1日目）と5区（2日目）のあいだでも止まらず、8タップで終わる。主ボタンも声のボタンも動かない
+// T-403 の4：台の帯の日は、下に出ている結果の区間の日（4区のあとも1日目）。次から2日目になることは、次の走者の見出しで分かる
+const DAY1 = '1日目（往路）';
+const DAY2 = '2日目（復路）';
+const dayOf = (section) => (section <= 4 ? DAY1 : DAY2);
 test('race eight spins', async ({ app, screen, browser }) => {
   const { net, start } = await enter({ app, screen, browser });
   const sections = await browser.evaluate(() => globalThis.Dopa.ui.view().race.sections.map((s) => s.name + s.trait));
@@ -105,13 +111,16 @@ test('race eight spins', async ({ app, screen, browser }) => {
   let now = start;
   for (let n = 1; n <= COUNT; n++) {
     expect.soft([now.primary, now.next]).toEqual(['スピン', sections[n - 1]]);
-    expect.soft(now.day).toContain(n <= 4 ? '1日目（往路）' : '2日目（復路）');
+    expect.soft(now.day).toContain(dayOf(Math.max(1, n - 1))); // 1区の前だけは、これから走る区間の日
+    if (n === 5) expect(now.lost).toBe(false); // 5区は翌日の出発なので、繰り上げは付かない（企画書）
+    if (!now.lost) expect.soft(now.title).toBe(n === 5 ? '次の走者（ここから2日目の復路）' : '次の走者');
     expect.soft(now.places).toEqual(start.places);
     await spin(browser);
     now = await read(browser);
     expect.soft([now.screen, now.ran.length]).toEqual(['race', n]);
   }
   expect.soft([now.primary, now.next, now.left]).toEqual(['結果へ', null, null]);
+  expect.soft(now.day).toContain(dayOf(COUNT));
   expect.soft(now.places.primary).toBe(start.places.primary);
   await spin(browser);
   expect.soft(await browser.evaluate(() => globalThis.Dopa.ui.view().phase)).toBe('result');

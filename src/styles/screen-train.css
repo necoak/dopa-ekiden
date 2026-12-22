@@ -115,7 +115,7 @@
   .train .tier[data-length="1"] { font-size: 48px; }
   .train .tier[data-length="2"] { font-size: 27px; line-height: 58px; }
   .train .tier[data-length="3"] { font-size: 18px; line-height: 58px; }
-  .train .tier[data-length="4"] { line-height: 58px; }
+  .train .tier.split { padding: 5px 0; font-size: 18px; line-height: 24px; }
   .train .gain { font-size: var(--fs-body); }
   .average { padding: 4px 0; }
   .plan { height: 112px; }

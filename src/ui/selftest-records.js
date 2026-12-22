@@ -22,6 +22,7 @@
         return m.name + '得意 ' + m.specialty.label + '総合 ' + m.rank + ' ' + m.total + m.school.name + (m.mode === 'easy' ? '接待' : '') + '区間賞' +
           m.prizes.map(function (x) { return x.year + '年目の' + x.section + '区' + (x.isRecord ? '区間新' : ''); }).join('');
       }).join('｜'),
+      '[data-key="alumni"]': kept.alumni.length ? '卒業生の名鑑（' + kept.alumni.length + '人）を見る' : '',
       '.no-alumni': kept.alumni.length ? '' : 'なし区間賞を取った部員が、卒業すると入る',
     };
     for (var selector in want) {
@@ -30,7 +31,7 @@
     }
     var colors = kit.all(ctx, '.grads .sash').map(function (n) { return n.getAttribute('data-sash'); }).join();
     if (colors !== kept.alumni.map(function (m) { return m.school.color; }).join()) return '襷の色が違う: ' + colors;
-    return kit.primaryProblem(ctx, 'タイトルへ') || kit.layoutProblem(ctx) || endProblem(ctx);
+    return kit.primaryProblem(ctx, 'タイトルへ') || kit.layoutProblem(ctx) || kit.alumnusProblem(ctx) || endProblem(ctx);
   }
 
   // いちばん下まで送ると、最後の札が主ボタンに隠れないか
@@ -64,6 +65,19 @@
   test('画面の文字が profileView のとおり', function (ctx) {
     return problem(ctx, ui.profileView()) || true;
   });
+
+  test('開いた直後に、名鑑へ送るボタンが見える。押すと、名鑑の見出しが見える所まで送り、画面は変わらない', kit.restoring(function (ctx) {
+    globalThis.scrollTo(0, 0);
+    var button = ctx.root.querySelector('[data-key="alumni"]');
+    if (!button) return !ui.profileView().alumni.length || 'ボタンがない';
+    var foot = ctx.root.querySelector('.foot').getBoundingClientRect().top;
+    if (button.getBoundingClientRect().bottom > foot) return 'ボタンが、送らないと見えない';
+    var before = ctx.root.textContent;
+    button.click();
+    var h2 = kit.all(ctx, '.card h2')[1].getBoundingClientRect();
+    if (h2.top < 0 || h2.bottom > foot) return '名鑑の見出しが見えない: ' + h2.top;
+    return (ctx.root.contains(button) && ctx.root.textContent === before) || '画面が変わった';
+  }));
 
   test('名鑑は新しい順で、終えたばかりの契約の卒業生が上に入っている', kit.restoring(function (ctx) {
     ui.sample.career([3], { seed: 8, until: function (v) { return v.phase === 'contract'; } });

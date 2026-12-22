@@ -53,10 +53,15 @@
     return (hours ? hours + '時間' : '') + Math.floor((sec % 3600) / 60) + '分' + (sec % 60) + '秒';
   };
 
-  // リールの窓：{ tier: 役の key, label: 役の名前, gain: 役の下に出す文字 }。回す前（null）は「？」
+  // リールの窓：{ tier: 役の key, label: 役の名前, gain: 役の下に出す文字, split }。回す前（null）は「？」
+  // split：細い窓。4文字の役（伸びなし）を2文字ずつの2行に分ける
   parts.reelWindow = function (o) {
+    var label = o ? o.label : '？';
+    var lines = o && o.split && label.length === 4 ? [label.slice(0, 2), label.slice(2)] : null;
     return el('div', { class: 'window', 'data-tier': o ? o.tier : 'idle' }, [
-      el('span', { class: 'tier', 'data-nowrap': true, 'data-length': o ? o.label.length : 1, text: o ? o.label : '？' }),
+      lines
+        ? el('span', { class: 'tier split' }, lines.map(function (t) { return el('span', { 'data-nowrap': true, text: t }); }))
+        : el('span', { class: 'tier', 'data-nowrap': true, 'data-length': label.length, text: label }),
       o ? el('span', { class: 'gain', 'data-nowrap': true, text: o.gain }) : null,
     ]);
   };
@@ -96,7 +101,7 @@
   // from：どの大学の卒業生かの行（要素）。契約の終わりの画面は1校だけなので、渡さない
   parts.alumnus = function (m, from) {
     return el('li', {}, [
-      el('p', { class: 'grad-line' }, [
+      el('p', { class: 'grad-line alumnus-line' }, [
         el('span', { class: 'grad-name', 'data-name': true, text: m.name }),
         el('span', { class: 'alumnus-specialty', 'data-nowrap': true, text: '得意 ' + m.specialty.label }),
         el('span', { 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),

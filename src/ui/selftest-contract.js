@@ -38,7 +38,7 @@
       if (one(ctx, selector) !== want[selector]) return selector + ' が「' + one(ctx, selector) + '」（「' + want[selector] + '」のはず）';
     }
     if (ctx.root.querySelector('.band').getAttribute('data-sash') !== v.school.color) return '襷の色が違う';
-    return kit.primaryProblem(ctx, 'タイトルへ') || kit.layoutProblem(ctx) || firstViewProblem(ctx);
+    return kit.primaryProblem(ctx, 'タイトルへ') || kit.layoutProblem(ctx) || kit.alumnusProblem(ctx) || firstViewProblem(ctx);
   }
 
   // 開いてすぐ（送らずに）、終わり方・最高順位・名門度が見えるか

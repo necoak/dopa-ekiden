@@ -38,7 +38,7 @@
   function machine(view) {
     var race = view.race;
     var last = race.runs[race.runs.length - 1];
-    var section = find(race.sections, 'no', race.next || last.section);
+    var section = find(race.sections, 'no', last ? last.section : race.next); // 下に出ている結果の日。4区のあとも1日目
     return el('section', { class: 'machine' }, [
       el('div', { class: 'strip' }, [text('', view.raceName), text('', section.leg === 'out' ? '1日目（往路）' : '2日目（復路）')]),
       el('div', { class: 'lane' }, [
@@ -104,10 +104,12 @@
     var section = find(race.sections, 'no', race.next);
     var runner = find(view.members, 'id', race.lineup[race.next - 1].memberId);
     var nerve = find(runner.abilities, 'key', 'nerve');
+    var last = race.runs[race.runs.length - 1];
+    var newDay = last && find(race.sections, 'no', last.section).leg !== section.leg;
     return el('section', { class: 'relay' }, [
       race.nextHandoffLost
         ? el('p', { class: 'relay-title lost', role: 'status', 'data-nowrap': true, text: '襷がつながらない（繰り上げスタート）' })
-        : el('p', { class: 'relay-title', 'data-nowrap': true, text: '次の走者' }),
+        : el('p', { class: 'relay-title', 'data-nowrap': true, text: newDay ? '次の走者（ここから2日目の復路）' : '次の走者' }),
       el('p', { class: 'relay-section' }, [text('relay-no', section.name), text('', section.trait)]),
       el('div', { class: 'relay-runner' }, [
         el('span', { class: 'relay-name', 'data-name': true, text: runner.name }),

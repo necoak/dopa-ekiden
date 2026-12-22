@@ -111,8 +111,8 @@ function expected(D, state, view, chosen) {
 
   const hud = `${view.school.name}正月${view.year}年目（全4年）` +
     (view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '');
-  const day2 = done || n >= 4;
-  const strip = `初日峠駅伝${day2 ? '2日目（復路）' : '1日目（往路）'}`;
+  // docs/backlog.md の T-403 の4：台の帯の日は、下に出ている結果の区間の日（4区のあとも1日目）。1区の前は1日目
+  const strip = `初日峠駅伝${n >= 5 ? '2日目（復路）' : '1日目（往路）'}`;
 
   let window = '？';
   let run = 'これからスタート1スピンで1区間を走る';
@@ -166,7 +166,9 @@ function expected(D, state, view, chosen) {
     const m = state.members.find((x) => x.id === day.lineup[n]);
     const nerve = view.members.find((x) => x.id === m.id).abilities.find((a) => a.key === 'nerve');
     assert.equal(nerve.value, Math.floor(m.abilities.nerve));
-    lower = `${lost ? '襷がつながらない（繰り上げスタート）' : '次の走者'}${next}区${TRAITS[n]}${m.name}${m.grade}年本番力 ${nerve.rank} ${nerve.value}` +
+    // T-403 の4：4区のあとは、次の走者の見出しで、2日目に変わることが分かる
+    const heading = next === 5 ? '次の走者（ここから2日目の復路）' : '次の走者';
+    lower = `${lost ? '襷がつながらない（繰り上げスタート）' : heading}${next}区${TRAITS[n]}${m.name}${m.grade}年本番力 ${nerve.rank} ${nerve.value}` +
       CALLS.map((c) => `${c.note}${c.label}`).join('') + `残り${left}回`;
     primary = chosen ? `「${CALLS.find((c) => c.key === chosen).label}」でスピン` : 'スピン';
   }

@@ -463,6 +463,8 @@ function readRecords(page) {
   const items = (name) => one(name).flatMap((list) => list.childNodes);
   return {
     totals: one('total').map((n) => squash(n.textContent)),
+    // T-403 の5（M4-7）：まとめのすぐ下の、名鑑へ送るボタン。1人もいなければ出さない
+    jump: find(root, (n) => n.attrs['data-key'] === 'alumni').map((n) => squash(n.textContent)),
     cards: page.all((n) => n.tag === 'h2').map((n) => squash(n.textContent)),
     max: one('alumni-max').map((n) => squash(n.textContent)),
     sections: items('section-records').map((n) => squash(n.textContent)),
@@ -476,6 +478,7 @@ function written(v) {
   return {
     totals: [`名門度${v.prestige}（100まで）`, `総合の最高順位${v.bestRank === null ? '—' : `${v.bestRank}位`}`, `務めた契約${v.contracts}回`, `優勝${v.wins}回`],
     cards: ['区間の記録', `卒業生の名鑑（${v.alumni.length}人）`],
+    jump: v.alumni.length ? [`卒業生の名鑑（${v.alumni.length}人）を見る`] : [],
     max: [`${MAX_ALUMNI}人まで。超えると古い順に消える`],
     sections: v.sections.map((s) => squash(`${s.name}${clock(s.time)}${s.holder ? `${s.holder.name}${s.holder.school}` : '前からの大会記録'}`)),
     alumni: v.alumni.map((m) => gradLine(m, m.school, m.mode)),
@@ -591,5 +594,5 @@ test('T-302 の2〜4：走らずに解任されただけなら、最高順位は
   const shown = readRecords(page);
   assert.equal(shown.totals[1], '総合の最高順位—');
   assert.ok(shown.sections.length === 8 && shown.sections.every((s) => s.endsWith('前からの大会記録')));
-  assert.deepEqual([shown.alumni, shown.none, shown.cards[1]], [[], [NO_ALUMNI], '卒業生の名鑑（0人）']);
+  assert.deepEqual([shown.alumni, shown.none, shown.cards[1], shown.jump], [[], [NO_ALUMNI], '卒業生の名鑑（0人）', []]);
 });

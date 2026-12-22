@@ -24,7 +24,7 @@
   function reel(r, result) {
     return el('div', { class: 'reel' }, [
       text('reel-name', r.label),
-      parts.reelWindow(result && { tier: result.tier, label: result.tierLabel, gain: '+' + result.gain.toFixed(1) }),
+      parts.reelWindow(result && { tier: result.tier, label: result.tierLabel, gain: '+' + result.gain.toFixed(1), split: true }),
     ]);
   }
 
@@ -33,7 +33,7 @@
     var last = train.last;
     var caption = last ? (last.camp ? '夏合宿' : last.index + '回目の練習') + 'の結果' : view.year + '年目の練習';
     return el('section', { class: 'machine' }, [
-      el('div', { class: 'strip' }, [text('', caption), last ? text('', '全員の平均の伸び') : null]),
+      el('div', { class: 'strip' }, [text('', caption), last ? text('', '平均の伸び（覚醒は別）') : null]), // gain に覚醒の分は入っていない
       el('div', { class: 'reels' }, train.reels.map(function (r, i) { return reel(r, last && last.reels[i]); })),
       el('div', { class: 'strip' }, [
         el('span', { 'data-nowrap': true }, ['チームの平均　総合 ', parts.rank(view.team.rank, view.team.total)]),

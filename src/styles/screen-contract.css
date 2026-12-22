@@ -133,6 +133,7 @@
 /* ---- 名鑑に入る卒業生（行の形は screen-result.css の .grads）。名鑑と記録の画面でも使う ---- */
 .contract .grad-name,
 .records .grad-name { flex: 1; }
+.alumnus-line { align-items: baseline; } /* 「得意」と「総合」の字の下端をそろえる */
 .alumnus-prizes {
   display: flex;
   flex-wrap: wrap;

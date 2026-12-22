@@ -31,8 +31,43 @@
     }).join();
   }
 
+  // 役と数の字が窓に入り、「伸びなし」と数は左右に4px 以上の余りを持つか。違えば理由、合っていれば ''
+  function windowProblem(ctx) {
+    var bad = kit.all(ctx, '.window').filter(function (w) {
+      var box = w.getBoundingClientRect();
+      return kit.all(ctx, '.window span').some(function (n) {
+        if (!w.contains(n) || n.children.length) return false;
+        var ink = kit.inkRect(n);
+        var room = n.closest('.gain, .split') ? 4 : 0;
+        return ink.left - box.left < room || box.right - ink.right < room || ink.top < box.top || ink.bottom > box.bottom;
+      });
+    });
+    return bad.length ? '窓の字に余りがない: ' + bad[0].textContent : '';
+  }
+
   test('上の帯が view のとおり', function (ctx) {
     return kit.hudProblem(ctx) || true;
+  });
+
+  // 帯と同じ青なので、明るさの比（WCAG の計算）が 3:1 以上あるかで見る。ほかの5色は色みが違う。
+  // いまある襷の色を替えて測ると、WebKit は替わる前の色を返す（動きを減らす設定の transition のため）。新しく作って入れて測る
+  test('藍の襷が、上の帯の中で見分けられる', function (ctx) {
+    function light(css) {
+      var c = css.match(/[\d.]+/g).slice(0, 3).map(function (x) {
+        var v = x / 255;
+        return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] + 0.05;
+    }
+    var hud = ctx.root.querySelector('.hud');
+    var sash = ui.parts.sash('indigo');
+    hud.querySelector('.hud-row').appendChild(sash);
+    try {
+      var ratio = light(getComputedStyle(sash).backgroundColor) / light(getComputedStyle(hud).backgroundColor);
+      return { ok: ratio >= 3, detail: ratio.toFixed(2) + ':1' };
+    } finally {
+      sash.remove();
+    }
   });
 
   test('見本の条件', function (ctx) {
@@ -58,6 +93,10 @@
       return r.label + (last ? last.reels[i].tierLabel + '+' + last.reels[i].gain.toFixed(1) : '？');
     }).join('／');
     if (kit.texts(ctx, '.reel').join('／') !== reels) return 'リールが違う: ' + kit.texts(ctx, '.reel').join('／');
+    // 覚醒の分は、リールの下の数に入らず、下の平均の伸びにだけ入る。それを言葉で言う
+    var caption = kit.all(ctx, '.strip')[0].lastChild.textContent;
+    if (last && caption !== '平均の伸び（覚醒は別）') return 'リールの上の言葉が違う: ' + caption;
+    if (windowProblem(ctx)) return windowProblem(ctx);
     var averages = v.team.abilities.map(function (a) { return a.rank + ' ' + a.value + (last ? '+' + a.delta : '−'); }).join('／');
     if (kit.texts(ctx, '.average').join('／') !== averages) return '平均が違う: ' + kit.texts(ctx, '.average').join('／');
     var strip = kit.texts(ctx, '.strip')[1];
@@ -141,6 +180,7 @@
         if (got !== c.want) return (i + 1) + '：知らせが ' + got + '（' + c.want + ' のはず）';
         if (c.done !== (ctx.root.textContent.indexOf('突破の見込み') < 0)) return (i + 1) + '：突破の見込みの出方が違う';
         var problem = kit.primaryProblem(ctx, c.done ? '区間エントリーへ' : 'スピン') || kit.hudProblem(ctx);
+        problem = problem || windowProblem(ctx);
         if (problem) return (i + 1) + '：' + problem;
         var bad = ui.fitProblems(ctx.root).concat(ui.nowrapProblems(ctx.root), ui.nameFitProblems(ctx.root));
         kit.all(ctx, '*').forEach(function (n) { if (n.clientWidth && n.scrollWidth > n.clientWidth + 1) bad.push(n.className + ' の中身がはみ出す'); });
