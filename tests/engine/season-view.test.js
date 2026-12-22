@@ -244,11 +244,11 @@ test('突破の見込み：秋の練習が終わるまでは故障中の部員�
     // 上位の4人（総合60）が故障中、残りは総合50
     members: s.members.map((m, i) => ({ ...m, rest: i < 4 ? 1 : 0, abilities: Object.fromEntries(KEYS.map((k) => [k, i < 4 ? 60 : 50])) })),
   });
-  // (55 − 52) ÷ 3 ＝ +1σ → 84%、(50 − 52) ÷ 3 ＝ −0.67σ → 25%
-  assert.equal(season.view(withStars(base, 1)).qualifyChance, 84);
-  assert.equal(season.view(withStars(base, 2)).qualifyChance, 84);
-  assert.equal(season.view(withStars(base, 3)).qualifyChance, 25);
-  assert.equal(season.view({ ...withStars(base, 3), phase: 'qualifier' }).qualifyChance, 25);
+  // (55 − 51.5) ÷ 3 ＝ +1.17σ → 88%、(50 − 51.5) ÷ 3 ＝ −0.5σ → 31%
+  assert.equal(season.view(withStars(base, 1)).qualifyChance, 88);
+  assert.equal(season.view(withStars(base, 2)).qualifyChance, 88);
+  assert.equal(season.view(withStars(base, 3)).qualifyChance, 31);
+  assert.equal(season.view({ ...withStars(base, 3), phase: 'qualifier' }).qualifyChance, 31);
   assert.equal(season.view({ ...withStars(base, 1), exempt: true }).qualifyChance, null);
 
   const D = loadEngineFast();

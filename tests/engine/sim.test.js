@@ -310,9 +310,9 @@ test('tools/sim.mjs --next：B1〜B10 を1行ずつ出し、最後の行は「�
 test('tools/sim.mjs --next：--set で値を替え、--seed-from で別の人たちを測る。知らない道・種類の違う値は断る（終了コード2）', () => {
   const line = (r, id) => r.out.split('\n').find((l) => l.startsWith(`| ${id} `));
   const few = ['--next', '--n', '40'];
-  const all = run(...few, '--set', 'qualifier.line=-1000', '--set', 'call.kinds.push.weightTimes.brake=4');
-  assert.match(all.out, /qualifier\.line：52 → -1000/);
-  assert.match(all.out, /call\.kinds\.push\.weightTimes\.brake：3 → 4/);
+  const all = run(...few, '--set', 'qualifier.line=-1000', '--set', 'call.kinds.push.weightTimes.brake=15');
+  assert.match(all.out, /qualifier\.line：51\.5 → -1000/);
+  assert.match(all.out, /call\.kinds\.push\.weightTimes\.brake：14 → 15/);
   assert.match(line(all, 'B4'), / 0\.0% /, 'だれも予選会に落ちない');
   assert.match(line(run(...few, '--set', 'qualifier.line=1000'), 'B3'), / 100\.0% /, '全員が解任');
   assert.notEqual(line(run(...few), 'B6'), line(run(...few, '--seed-from', '5000'), 'B6'));

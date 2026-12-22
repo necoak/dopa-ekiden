@@ -175,7 +175,7 @@ test('docs/api.md 7節：季節、走れるか、故障中、新入生、増え�
       // 秋の練習が終わるまでの見込みは、故障中の部員も数える
       if (v.qualifyChance !== null && !trained && state.members.some((m) => m.rest > 0)) {
         const top = state.members.map(totalOf).sort((a, b) => b - a).slice(0, 8);
-        const z = (avg(top) - 52) / 3;
+        const z = (avg(top) - 51.5) / 3;
         if (Math.abs(z) < 1) {
           assert.ok(Math.abs(v.qualifyChance - cdf(z) * 100) <= 0.6, `seed ${c.seed}：見込み ${v.qualifyChance}`);
           early += 1;
@@ -341,13 +341,13 @@ test('6節：おまかせの並びは、1区から順に、残っている走れ
   assert.ok(held > 0, '秋の故障で走れない部員がいる例がある');
 });
 
-test('6節：予選会は、走れる部員の総合の上位8人の平均＋ぶれが52を超えたら突破。差は秒（0秒なし）、回す前は見込みの%', () => {
+test('6節：予選会は、走れる部員の総合の上位8人の平均＋ぶれが51.5を超えたら突破。差は秒（0秒なし）、回す前は見込みの%', () => {
   let n = 0;
   for (const c of CAREERS.slice(0, 40)) {
     for (const s of c.steps) {
       if (s.action.type !== 'qualify') continue;
       const top = s.before.members.filter((m) => m.rest === 0).map(totalOf).sort((a, b) => b - a).slice(0, 8);
-      const chance = Math.min(99, Math.max(1, cdf((avg(top) - 52) / 3) * 100));
+      const chance = Math.min(99, Math.max(1, cdf((avg(top) - 51.5) / 3) * 100));
       assert.ok(Math.abs(game.view(s.before).qualifyChance - chance) <= 0.6, `seed ${c.seed}`);
       const { passed, marginSec } = s.view.qualifier.result;
       assert.ok(passed ? marginSec >= 1 : marginSec <= -1);
@@ -443,11 +443,11 @@ test('7節：名将はクリアで名門度+20。優勝しても4年目まで続
   assert.deepEqual([dropped.contract.ending, dropped.contract.cleared, dropped.contract.wins], ['dismissed', false, 1]);
 });
 
-test('3・7節：名門度は新入生の初期能力に最大+8。接待でも終わり方の名門度は同じ。名鑑に入るのは区間賞のある卒業生', () => {
+test('3・7節：名門度は新入生の初期能力に最大+10。接待でも終わり方の名門度は同じ。名鑑に入るのは区間賞のある卒業生', () => {
   const carry = { prestige: 100, bestRank: null, records: Array(8).fill(null) };
   const mean = (s) => avg(s.candidates.map(totalOf));
   for (let seed = 1; seed <= 20; seed += 1) {
-    assert.ok(Math.abs(mean(start(seed, { carry })) - mean(start(seed)) - 8) < 1e-6);
+    assert.ok(Math.abs(mean(start(seed, { carry })) - mean(start(seed)) - 10) < 1e-6);
     assert.deepEqual(start(seed, { carry }).members, start(seed).members, '1年目に残っている部員には付かない');
   }
   let alumni = 0;

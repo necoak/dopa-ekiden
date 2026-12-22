@@ -11,6 +11,9 @@ const { load } = require('./entry.js');
 const { D, game } = load();
 const PRESTIGE = { legend: 20, renewal: 8, expired: 3, dismissed: -5 }; // 企画書7節
 const AI = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'smart' };
+// 任期満了（一度もシード権を取れずに4年）は、この AI だと約1%しか出ないので、そうなる契約を先頭に1つ置く。
+// 数値を動かしてここが任期満了でなくなったら、下の確かめが落ちる（別のシードを探す。確かめは外さない）
+const EXPIRED_SEED = 31102;
 
 // docs/api.md 8節の「UI の手順」のとおりに1契約を遊ぶ。disk は保存してある文字列
 function career(disk, seed, mode) {
@@ -64,7 +67,7 @@ function expected(seed, events) {
   return out;
 }
 
-test('60契約を1つの保存データで続ける：名門度・回数・優勝・最高順位・区間の記録・名鑑20人が、遊んだ出来事のとおり', () => {
+test('61契約を1つの保存データで続ける：名門度・回数・優勝・最高順位・区間の記録・名鑑20人が、遊んだ出来事のとおり', () => {
   const first = D.race.firstRecords();
   let disk = null;
   let prestige = 0;
@@ -75,9 +78,12 @@ test('60契約を1つの保存データで続ける：名門度・回数・優�
   const endings = new Set();
   let newRecords = 0;
   let cut = 0;
-  for (let n = 1; n <= 60; n += 1) {
-    const done = career(disk, 31000 + n * 7, n % 3 ? 'normal' : 'easy');
-    const want = expected(31000 + n * 7, done.log.events);
+  for (let n = 1; n <= 61; n += 1) {
+    // 1つ目は任期満了の契約。2つ目からの60契約は、シード 31007 から7ずつで、3つに1つが接待
+    const seed = n === 1 ? EXPIRED_SEED : 31000 + (n - 1) * 7;
+    const done = career(disk, seed, n > 1 && (n - 1) % 3 === 0 ? 'easy' : 'normal');
+    const want = expected(seed, done.log.events);
+    if (n === 1) assert.deepEqual([want.ending, done.profile.prestige], ['expired', 3], '先頭の契約は任期満了で、名門度 +3');
     disk = done.disk;
     endings.add(want.ending);
     prestige = Math.min(100, Math.max(0, prestige + PRESTIGE[want.ending]));

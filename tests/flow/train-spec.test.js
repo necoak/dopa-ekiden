@@ -66,13 +66,14 @@ test('qa 5節の役の表：通常は 20・42・24・10・3.5・0.5%。接待は
   }
 });
 
-test('qa 5節：伸び＝役 × 方針 × 合宿 1.4（夏だけ）× 部員のぶれ 0.7〜1.3。覚醒は倍率を掛けず、違う能力2つに +8', () => {
+test('qa 5節：伸び＝役 × 方針 × 合宿 1.4（夏だけ）× 部員のぶれ 0.8〜1.44。覚醒は倍率を掛けず、違う能力2つに +8', () => {
   const spreads = [];
   let awakenedSeen = 0;
   for (const policy of POLICIES) {
     for (const index of [1, 2, 3]) {
       for (let seed = 1; seed <= 400; seed += 1) {
-        const { members, result } = spin({ seed, index, policy });
+        // 能力は20から：いちばん大きい伸び（16×2×1.4×1.44＝64.5）と覚醒の8を足しても、上限の100に当たらない
+        const { members, result } = spin({ seed, index, policy, members: squad(20) });
         const camp = index === 2 ? 1.4 : 1;
         for (const m of members) {
           const woke = result.awakened.find((a) => a.memberId === m.id);
@@ -85,7 +86,7 @@ test('qa 5節：伸び＝役 × 方針 × 合宿 1.4（夏だけ）× 部員の�
           const extra = KEYS.map((k) => (woke && woke.abilities.includes(k) ? 8 : 0));
           const ratios = [];
           KEYS.forEach((k, i) => {
-            const grown = m.abilities[k] - 40 - extra[i];
+            const grown = m.abilities[k] - 20 - extra[i];
             if (units[i] === 0) near(grown, 0, 1e-9, `${policy} 伸びなしの能力 ${k}`);
             else ratios.push(grown / units[i]);
           });
@@ -96,9 +97,9 @@ test('qa 5節：伸び＝役 × 方針 × 合宿 1.4（夏だけ）× 部員の�
     }
   }
   assert.ok(awakenedSeen > 500);
-  assert.ok(Math.min(...spreads) >= 0.7 - 1e-9 && Math.max(...spreads) <= 1.3 + 1e-9);
-  near(avg(spreads), 1, 0.005, 'ぶれの平均');
-  near(sd(spreads), 0.6 / Math.sqrt(12), 0.005, 'ぶれの散り（0.7〜1.3 の一様）');
+  assert.ok(Math.min(...spreads) >= 0.8 - 1e-9 && Math.max(...spreads) <= 1.44 + 1e-9);
+  near(avg(spreads), 1.12, 0.005, 'ぶれの平均');
+  near(sd(spreads), 0.64 / Math.sqrt(12), 0.005, 'ぶれの散り（0.8〜1.44 の一様）');
 });
 
 test('qa 5節・8節：覚醒は4%（方針・合宿・接待で変わらない）。故障は3%、調整は4分の1、夏は2倍、接待は半分', () => {

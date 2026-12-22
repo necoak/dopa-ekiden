@@ -50,13 +50,13 @@ function runAll(day, members, calls = []) {
 
 test('区間のタイム：手で計算した例と合う（8区間、声かけ3通り）', () => {
   // 本番力50 だとブレーキの重みは 5×1.0。役の境目は
-  //   声なし（合計100）5 / 30 / 75 / 96％、行け！（15・25・45・42・8＝135）11.1 / 29.6 / 63.0 / 94.1％、
+  //   声なし（合計100）5 / 30 / 75 / 96％、行け！（70・25・45・63・12＝215）32.6 / 44.2 / 65.1 / 94.4％、
   //   落ち着け（0・25・45・10.5・2＝82.5）0 / 30.3 / 84.8 / 97.6％
   const p = person(1, 0, { speed: 62.4, stamina: 57.3, climb: 71.3, descent: 44.5, nerve: 50 });
   const cases = [
     // [区, 出来, 声, 役, 秒] 基準 − 係数×（適性−50）＋ 役
     [1, 0.03, null, 'ブレーキ', 3840], // 3750 − 0 + 90
-    [2, 0.2, 'push', '粘り', 4075], // 適性 59.85。4080 − 24.625 + 20 = 4075.375
+    [2, 0.4, 'push', '粘り', 4075], // 適性 59.85。4080 − 24.625 + 20 = 4075.375
     [3, 0.2, 'calm', '粘り', 3691], // 3690 − 18.6 + 20 = 3691.4
     [4, 0.8, null, '快走', 4235], // 4350 − 85.2 − 30 = 4234.8
     [5, 0.95, 'push', '激走', 3554], // 3600 + 13.75 − 60 = 3553.75
@@ -82,8 +82,8 @@ test('適性：効く能力の重み付きの平均（企画書6節の表）', (
   assert.deepEqual(plain(Dopa.config.race.sections.map((s) => Dopa.member.fit(p, s))), [50, 15, 10, 30, 40, 10, 20, 35]);
 });
 
-test('出来 → 役：悪い順に並び、出来がよいほど役が悪くならない。「落ち着け」は出来0でもブレーキにならない', () => {
-  for (const nerve of [1, 30, 60, 100]) {
+test('出来 → 役：悪い順に並び、出来がよいほど役が悪くならない。「落ち着け」と本番力70以上は、出来0でもブレーキにならない', () => {
+  for (const nerve of [1, 30, 60, 69, 70, 100]) {
     for (const call of CALLS) {
       let last = -1;
       for (let i = 0; i < 2000; i += 1) {
@@ -92,18 +92,23 @@ test('出来 → 役：悪い順に並び、出来がよいほど役が悪くな
         last = at;
       }
       assert.equal(last, 4);
-      assert.equal(Dopa.slot.raceTier(0, nerve, call).label, call === 'calm' ? '粘り' : 'ブレーキ');
+      assert.equal(Dopa.slot.raceTier(0, nerve, call).label, call === 'calm' || nerve >= 70 ? '粘り' : 'ブレーキ');
       assert.equal(Dopa.slot.raceTier(1 - 2 ** -32, nerve, call).label, '激走');
     }
   }
   assert.equal(Dopa.slot.raceTier(0.05, 50, null).label, '粘り'); // ブレーキは0以上0.05未満。境目ちょうどは次の役
+  // 重みは 0 で止まり、負にならない：70 から上は、ほかの役の確率も変わらない（25・45・21・4＝95）
+  for (const nerve of [70, 85, 100]) {
+    const probs = Dopa.slot.raceProbabilities(nerve, null).map((r) => r.prob);
+    [0, 25, 45, 21, 4].forEach((w, i) => near(probs[i], w / 95, 1e-12, `本番力${nerve} ${TIERS[i]}`));
+  }
 });
 
-test('声かけの試算の表（企画書5節）を、平均±0.5秒・ぶれ±1秒で再現する', () => {
+test('声かけの「計算した値」の表（企画書5節）を、平均±0.5秒・ぶれ±1秒で再現する', () => {
   const table = {
-    30: [[1.8, 30], [2.9, 40], [1.0, 18]],
-    60: [[0.1, 28], [-0.4, 37], [0.7, 18]],
-    90: [[-1.5, 26], [-4.0, 33], [0.8, 18]],
+    30: [[5.1, 34], [36.8, 55], [0.8, 18]],
+    60: [[-1.5, 25], [5.8, 46], [0.8, 18]],
+    90: [[-3.9, 21], [-14.6, 23], [0.8, 18]],
   };
   const n = 100000;
   for (const [nerve, row] of Object.entries(table)) {
@@ -208,33 +213,33 @@ test('予選会：走れる部員の総合の上位8人の平均。故障の部�
   assert.equal(race.qualifierScore(members), 53);
 });
 
-test('予選会：52 を超えたら突破。1点＝10秒、ぴったりは落選、0秒にはならない', () => {
+test('予選会：51.5 を超えたら突破。1点＝10秒、ぴったりは落選、0秒にはならない', () => {
   const D = loadEngineFast();
   D.config.qualifier.spread = 0;
   const at = (v) => plain(D.race.qualify({ seed: 1, year: 1, members: team(v) }));
-  assert.deepEqual(at(52), { passed: false, marginSec: -1 });
-  assert.deepEqual(at(52.01), { passed: true, marginSec: 1 });
-  assert.deepEqual(at(51.99), { passed: false, marginSec: -1 });
-  assert.deepEqual(at(53.24), { passed: true, marginSec: 12 });
-  assert.deepEqual(at(50.8), { passed: false, marginSec: -12 });
+  assert.deepEqual(at(51.5), { passed: false, marginSec: -1 });
+  assert.deepEqual(at(51.51), { passed: true, marginSec: 1 });
+  assert.deepEqual(at(51.49), { passed: false, marginSec: -1 });
+  assert.deepEqual(at(52.74), { passed: true, marginSec: 12 });
+  assert.deepEqual(at(50.3), { passed: false, marginSec: -12 });
 });
 
 test('予選会：ぶれの標準偏差は3点（30秒）。突破の割合が「見込み」の % と合う', () => {
   const n = 20000;
-  for (const [value, percent] of [[49, 16], [52, 50], [53.5, 69], [55, 84]]) {
+  for (const [value, percent] of [[48.5, 16], [51.5, 50], [53, 69], [54.5, 84]]) {
     const members = team(value);
     assert.equal(race.qualifyChance(members), percent);
     const rows = Array.from({ length: n }, (_, seed) => race.qualify({ seed, year: 1, members }));
     near((rows.filter((r) => r.passed).length / n) * 100, percent, 1.5, `総合${value} の突破`);
-    near(avg(rows.map((r) => r.marginSec)), (value - 52) * 10, 1, `総合${value} の秒の平均`);
+    near(avg(rows.map((r) => r.marginSec)), (value - 51.5) * 10, 1, `総合${value} の秒の平均`);
     near(sdOf(rows.map((r) => r.marginSec)), 30, 1, `総合${value} の秒のぶれ`);
   }
 });
 
 test('突破の見込み：everyone を付けると、故障中の部員も数える（秋の練習が終わるまで）', () => {
   const members = [...Array.from({ length: 4 }, (_, i) => person(i + 1, 60, {}, 1)), ...Array.from({ length: 8 }, (_, i) => person(i + 5, 50))];
-  assert.equal(race.qualifyChance(members), 25); // (50 − 52) ÷ 3
-  assert.equal(race.qualifyChance(members, true), 84); // (55 − 52) ÷ 3
+  assert.equal(race.qualifyChance(members), 31); // (50 − 51.5) ÷ 3
+  assert.equal(race.qualifyChance(members, true), 88); // (55 − 51.5) ÷ 3
 });
 
 test('突破の見込みは 1〜99%', () => {

@@ -134,7 +134,7 @@ const DESIGN = {
   練習: {
     時期: ['spring', 'summer', 'autumn'],
     回数: 3,
-    部員のぶれ: [0.7, 1.3],
+    部員のぶれ: [0.8, 1.44],
     方針: [
       ['スピード', [2, 1, 1, 1, 1], 1],
       ['距離', [1, 2, 1, 1, 1], 1],
@@ -152,9 +152,9 @@ const DESIGN = {
     解任の連続落選: 2,
     終わり方: [['名将', true, 20], ['続投の打診', false, 8], ['任期満了', false, 3], ['解任', false, -5]],
     名門度の範囲: [0, 100],
-    名門度の加算の最大: 8,
+    名門度の加算の最大: 10,
   },
-  予選会: { runners: 8, spread: 3, line: 52, secPerPoint: 10, minMarginSec: 1, chanceRange: [1, 99] },
+  予選会: { runners: 8, spread: 3, line: 51.5, secPerPoint: 10, minMarginSec: 1, chanceRange: [1, 99] },
   区間: SECTION_ROWS.map(([trait, weights, k, base], i) => [
     i + 1,
     `${i + 1}区`,
@@ -166,15 +166,17 @@ const DESIGN = {
   ]),
   基準の適性: 50,
   本番の役: [['ブレーキ', 90, 5], ['粘り', 20, 25], ['好走', 0, 45], ['快走', -30, 21], ['激走', -60, 4]],
-  本番力の式: { tier: 'brake', base: 1.6, slope: 1.2, per: 100 },
+  本番力の式: { tier: 'brake', base: 3.5, slope: 5, per: 100 },
   ライバル: { count: 15, weakest: 45, step: 2.5, yearSpread: 3, sectionSpread: 7, nerve: 50 },
   シード権の順位: 8,
   繰り上げ: { limitSec: 480, exemptSections: [5] },
   記録の最初: { fit: 80, tier: 'blaze' },
   声かけの回数: 3,
   声かけ: [
-    ['行け！', '追うとき。本番力の高い部員に', { brake: 3, hold: 1, good: 1, fast: 2, blaze: 2 }],
-    ['落ち着け', '守るとき。本番力の低い部員に', { brake: 0, hold: 1, good: 1, fast: 0.5, blaze: 0.5 }],
+    // 画面に出す一言は、企画書が一字一句を決めていない。中身（向くランク）は下の別のテストで企画書の表と突き合わせ、
+    // ここは、知らないうちに文が変わらないように全文で押さえる
+    ['行け！', '本番力A以上に。低いと大失速しやすい', { brake: 14, hold: 1, good: 1, fast: 3, blaze: 3 }],
+    ['落ち着け', '大失速しない。本番力D以下に', { brake: 0, hold: 1, good: 1, fast: 0.5, blaze: 0.5 }],
   ],
   自動プレイ: { push: { fromSection: 1 }, smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } } },
   モード: [['normal', '通常', 1, 0, 1], ['easy', '接待', 3, 6, 0.5]],
@@ -193,7 +195,27 @@ test('企画書6節：config の firstRecord・係数・役の秒から出した
   assert.deepEqual(got, SECTION_ROWS.map((row) => sec(row[4])));
 });
 
+test('企画書5節：声かけの一言が言う「向くランク」が、声かけの表の「向いているとき」と合う', () => {
+  const row = (label) => DOC.split('\n').find((line) => line.startsWith(`| 「${label}」 |`));
+  const push = row('行け！').match(/（([SABCDEFG])以上なら得/);
+  const calm = row('落ち着け').match(/（([SABCDEFG])以下なら得/);
+  assert.ok(push && calm, '企画書の表から向くランクが読めない');
+  const note = Object.fromEntries(config.call.kinds.map((k) => [k.label, k.note]));
+  assert.ok(note['行け！'].includes(`本番力${push[1]}以上`), note['行け！']);
+  assert.ok(note['落ち着け'].includes(`本番力${calm[1]}以下`), note['落ち着け']);
+  assert.match(row('落ち着け'), /ブレーキなし/);
+  assert.match(note['落ち着け'], /大失速しない/);
+});
+
 test('写し間違いの自己点検：区間の2つの時刻の行と確率の列が、企画書の本文にそのままある', () => {
+  // T-105 で動かした数値の書き方も、本文にそのままある
+  for (const text of [
+    '0.8〜1.44 倍（平均 1.12倍）',
+    '×（3.5 − 本番力 ÷ 100 × 5）。0 より小さくしない',
+    '快走・激走の重み 3倍、ブレーキの重み 14倍',
+    '51.5 を超えたら突破',
+    '名門度 ÷ 100 × 10',
+  ]) assert.ok(DOC.includes(text), text);
   for (const col of [3, 4]) {
     const line = `| ${SECTION_ROWS.map((row) => row[col]).join(' | ')} |`;
     assert.ok(DOC.includes(line), line);

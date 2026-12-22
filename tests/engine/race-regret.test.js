@@ -17,8 +17,8 @@ const SECTIONS = [
   [3600, 2.5, (a) => a.descent], [3780, 1.5, (a) => a.speed], [4380, 2.5, (a) => a.stamina], [4140, 2, (a) => a.nerve * 0.5 + a.stamina * 0.5],
 ];
 function tierSec(form, nerve, call) {
-  const w = [5 * (1.6 - (nerve / 100) * 1.2), 25, 45, 21, 4];
-  if (call === 'push') { w[0] *= 3; w[3] *= 2; w[4] *= 2; }
+  const w = [5 * Math.max(0, 3.5 - (nerve / 100) * 5), 25, 45, 21, 4];
+  if (call === 'push') { w[0] *= 14; w[3] *= 3; w[4] *= 3; }
   if (call === 'calm') { w[0] = 0; w[3] /= 2; w[4] /= 2; }
   let left = form * w.reduce((x, y) => x + y);
   const i = w.findIndex((v) => (left -= v) < 0);

@@ -138,7 +138,7 @@
   const train = {
     seasons: trainSeasons,
     count: trainSeasons.length, // 1年の練習の回数（3回）
-    memberSpread: [0.7, 1.3], // 部員ごとの伸びのぶれ（倍率の幅。1回に1つ、5能力共通）
+    memberSpread: [0.8, 1.44], // 部員ごとの伸びのぶれ（倍率の幅。1回に1つ、5能力共通）
     // 企画書5節の方針の表。effects は伸びの倍率（書いていない能力は1倍）、injuryTimes は故障の倍率
     policies: [
       { key: 'speed', label: 'スピード', effects: [{ ability: 'speed', times: 2 }], injuryTimes: 1 },
@@ -204,7 +204,7 @@
   const prestige = {
     range: [0, 100],
     byEnding: { legend: 20, renewal: 8, expired: 3, dismissed: -5 }, // 契約の終わりに1回だけ動く。key は contract.endings
-    rookieBonusMax: 8, // 新入生の初期能力に足す数：名門度 ÷ 100（range の上）× これ
+    rookieBonusMax: 10, // 新入生の初期能力に足す数：名門度 ÷ 100（range の上）× これ
   };
 
   // =========================================================================
@@ -213,7 +213,7 @@
   const qualifier = {
     runners: 8, // 走れる部員のうち、総合の上位何人の平均か
     spread: 3, // 平均に足すぶれ（標準偏差）
-    line: 52, // 突破ライン。これを超えたら突破（ぴったりは落選）
+    line: 51.5, // 突破ライン。これを超えたら突破（ぴったりは落選）
     secPerPoint: 10, // 秒での見せ方：1点＝10秒
     minMarginSec: 1, // 突破は +1秒以上、落選は −1秒以下で見せる（docs/backlog.md 論点14。0秒にしない）
     chanceRange: [1, 99], // 「突破の見込み ○%」の範囲（docs/api.md 7節 qualifyChance）
@@ -248,8 +248,8 @@
       { key: 'fast', label: '快走', sec: -30, weight: 21 },
       { key: 'blaze', label: '激走', sec: -60, weight: 4 },
     ],
-    // 本番力で変わる重み：tier の重み ×（base − 本番力 ÷ per × slope）
-    nerveEffect: { tier: 'brake', base: 1.6, slope: 1.2, per: 100 },
+    // 本番力で変わる重み：tier の重み ×（base − 本番力 ÷ per × slope）。0 より小さくしない（本番力50で ×1、70以上は 0）
+    nerveEffect: { tier: 'brake', base: 3.5, slope: 5, per: 100 },
     // 企画書6節「ライバル15校」。力は弱い校から weakest、weakest ＋ step、…（45〜80）
     rivals: {
       count: 15,
@@ -272,8 +272,8 @@
   const call = {
     max: 3, // 1大会に使える回数
     kinds: [
-      { key: 'push', label: '行け！', note: '追うとき。本番力の高い部員に', weightTimes: { brake: 3, fast: 2, blaze: 2 } },
-      { key: 'calm', label: '落ち着け', note: '守るとき。本番力の低い部員に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 } },
+      { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 } },
+      { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 } },
     ],
   };
 

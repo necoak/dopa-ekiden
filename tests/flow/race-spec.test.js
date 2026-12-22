@@ -32,10 +32,10 @@ const SECTIONS = [
 const BASE = SECTIONS.map((s) => s[0]);
 const RECORDS = [3660, 3945, 3585, 4170, 3465, 3675, 4245, 4020]; // 記録の最初の値の表
 
-// 企画書5節：役の重み（悪い順）。本番力はブレーキだけ、声かけは書いてある役だけ
+// 企画書5節：役の重み（悪い順）。本番力はブレーキだけ（0 より小さくしない）、声かけは書いてある役だけ
 function weights(nerve, call) {
-  const w = [5 * (1.6 - (nerve / 100) * 1.2), 25, 45, 21, 4];
-  if (call === 'push') [w[0], w[3], w[4]] = [w[0] * 3, w[3] * 2, w[4] * 2];
+  const w = [5 * Math.max(0, 3.5 - (nerve / 100) * 5), 25, 45, 21, 4];
+  if (call === 'push') [w[0], w[3], w[4]] = [w[0] * 14, w[3] * 3, w[4] * 3];
   if (call === 'calm') [w[0], w[3], w[4]] = [0, w[3] / 2, w[4] / 2];
   return w;
 }
@@ -115,8 +115,8 @@ function runAll(day, members, calls) {
 const byId = (members) => new Map(members.map((m) => [m.id, m]));
 const rankOf = (mine, others) => 1 + others.filter((t) => t < mine).length; // 同じ秒なら自分が上
 
-test('qa 5節：役の確率の境目が、本番力と声かけの重みのとおり。試算の表を perform で再現する', () => {
-  for (const nerve of [1, 30, 50, 60, 90, 100]) {
+test('qa 5節：役の確率の境目が、本番力と声かけの重みのとおり。「計算した値」の表を perform で再現する', () => {
+  for (const nerve of [1, 30, 50, 60, 69, 70, 90, 100]) {
     for (const call of CALLS) {
       const w = weights(nerve, call);
       let edge = 0;
@@ -131,7 +131,7 @@ test('qa 5節：役の確率の境目が、本番力と声かけの重みのと�
       }
     }
   }
-  const table = { 30: [[1.8, 30], [2.9, 40], [1.0, 18]], 60: [[0.1, 28], [-0.4, 37], [0.7, 18]], 90: [[-1.5, 26], [-4.0, 33], [0.8, 18]] };
+  const table = { 30: [[5.1, 34], [36.8, 55], [0.8, 18]], 60: [[-1.5, 25], [5.8, 46], [0.8, 18]], 90: [[-3.9, 21], [-14.6, 23], [0.8, 18]] };
   const section = Dopa.config.race.sections[3]; // 4区。上り50なら、タイム−基準＝役の秒数
   const n = 20000;
   for (const nerve of [30, 60, 90]) {
@@ -280,7 +280,7 @@ test('qa 6節：区間新は区間賞で記録より速いときだけ。渡し�
   assert.deepEqual(plain(end.records), records.map((r, i) => r || RECORDS[i]));
 });
 
-test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準偏差3、52超で突破。1点＝10秒。見込み%と突破の割合が合う', () => {
+test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準偏差3、51.5超で突破。1点＝10秒。見込み%と突破の割合が合う', () => {
   const rnd = random(52);
   const n = 8000;
   let teams = 0;
@@ -305,16 +305,16 @@ test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準
       }
     }
     near((passed / n) * 100, chance, 2.5, `総合上位8人の平均 ${score.toFixed(2)} の突破の割合`);
-    near(avg(margins), (score - 52) * 10, 2, '秒の平均');
+    near(avg(margins), (score - 51.5) * 10, 2, '秒の平均');
     near(sd(margins), 30, 1.5, '秒のぶれ');
     teams += 1;
   }
-  const even = [...Array(12).keys()].map((i) => person(i + 1, 52));
+  const even = [...Array(12).keys()].map((i) => person(i + 1, 51.5));
   assert.equal(race.qualifyChance(even), 50);
   // 「超えたら」と秒の見せ方は、ぶれを 0 にした別のエンジンで境を確かめる
   const still = loadEngineFast();
   still.config.qualifier.spread = 0;
-  for (const [value, passed, marginSec] of [[52, false, -1], [52.01, true, 1], [51.99, false, -1], [53.2, true, 12]]) {
+  for (const [value, passed, marginSec] of [[51.5, false, -1], [51.51, true, 1], [51.49, false, -1], [52.7, true, 12]]) {
     const members = [...Array(12).keys()].map((i) => person(i + 1, value));
     assert.deepEqual(plain(still.race.qualify({ seed: 1, year: 1, members })), { passed, marginSec }, `平均 ${value}`);
   }

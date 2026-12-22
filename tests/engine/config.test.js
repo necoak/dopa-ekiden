@@ -110,7 +110,7 @@ test('企画書5節：練習の回数・ぶれ・方針・合宿・覚醒・故�
   const t = config.train;
   assert.deepEqual(t.seasons, ['spring', 'summer', 'autumn']);
   assert.equal(t.count, 3);
-  assert.deepEqual(t.memberSpread, [0.7, 1.3]);
+  assert.deepEqual(t.memberSpread, [0.8, 1.44]);
 
   // 方針の表を、5能力ぶんの倍率（スピード・スタミナ・上り・下り・本番力）に直して比べる
   const table = t.policies.map((p) => {
@@ -158,7 +158,7 @@ test('企画書7節：契約の長さ・解任の数・終わり方と名門度'
   );
   assert.equal(Object.keys(config.prestige.byEnding).length, config.contract.endings.length);
   assert.deepEqual(config.prestige.range, [0, 100]);
-  assert.equal(config.prestige.rookieBonusMax, 8);
+  assert.equal(config.prestige.rookieBonusMax, 10);
   assert.equal(config.storage.maxAlumni, 20);
 });
 
@@ -166,7 +166,7 @@ test('企画書6節：予選会', () => {
   assert.deepEqual(config.qualifier, {
     runners: 8,
     spread: 3,
-    line: 52,
+    line: 51.5,
     secPerPoint: 10,
     minMarginSec: 1,
     chanceRange: [1, 99],
@@ -233,7 +233,7 @@ test('企画書5節：本番の役は悪い順。秒と重み、本番力の式�
   ]);
   for (let i = 1; i < tiers.length; i += 1) assert.ok(tiers[i].sec < tiers[i - 1].sec, tiers[i].key);
   assert.equal(sumOf(tiers, (t) => t.weight), 100);
-  assert.deepEqual(nerveEffect, { tier: 'brake', base: 1.6, slope: 1.2, per: 100 });
+  assert.deepEqual(nerveEffect, { tier: 'brake', base: 3.5, slope: 5, per: 100 });
 });
 
 test('企画書6節：ライバル15校の力とぶれ', () => {
@@ -260,8 +260,8 @@ test('企画書5節：声かけは3回まで、2つの声と重みの倍率', ()
   const { max, kinds } = config.call;
   assert.equal(max, 3);
   assert.deepEqual(kinds.map((k) => [k.key, k.label, k.note, k.weightTimes]), [
-    ['push', '行け！', '追うとき。本番力の高い部員に', { brake: 3, fast: 2, blaze: 2 }],
-    ['calm', '落ち着け', '守るとき。本番力の低い部員に', { brake: 0, fast: 0.5, blaze: 0.5 }],
+    ['push', '行け！', '本番力A以上に。低いと大失速しやすい', { brake: 14, fast: 3, blaze: 3 }],
+    ['calm', '落ち着け', '大失速しない。本番力D以下に', { brake: 0, fast: 0.5, blaze: 0.5 }],
   ]);
   for (const k of kinds) {
     for (const key of Object.keys(k.weightTimes)) {

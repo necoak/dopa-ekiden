@@ -110,12 +110,12 @@ test('qa 3節の★の表の境目：20未満・20〜23・24〜27・28〜31・32
   }
 });
 
-test('qa 7節・8節：名門度 ÷ 100 × 8 と、接待の +6 は、候補の各能力だけに足される。得意と噂のずれは同じ', () => {
+test('qa 7節・8節：名門度 ÷ 100 × 10 と、接待の +6 は、候補の各能力だけに足される。得意と噂のずれは同じ', () => {
   const cases = [
-    [{ prestige: 100 }, 8],
-    [{ prestige: 25 }, 2],
+    [{ prestige: 100 }, 10],
+    [{ prestige: 25 }, 2.5],
     [{ mode: EASY }, 6],
-    [{ mode: EASY, prestige: 100 }, 14],
+    [{ mode: EASY, prestige: 100 }, 16],
   ];
   for (const [over, bonus] of cases) {
     for (let seed = 1; seed <= 100; seed += 1) {

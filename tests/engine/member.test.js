@@ -89,15 +89,15 @@ function assertShifted(over, bonus) {
   }
 }
 
-test('名門度：100 で候補の各能力が +8、50 で +4、0 で 0', () => {
-  assertShifted({ prestige: 100 }, 8);
-  assertShifted({ prestige: 50 }, 4);
+test('名門度：100 で候補の各能力が +10、50 で +5、0 で 0', () => {
+  assertShifted({ prestige: 100 }, 10);
+  assertShifted({ prestige: 50 }, 5);
   assert.equal(member.prestigeBonus(0), 0);
 });
 
 test('接待：候補の各能力が +6。名門度の分と重なる', () => {
   assertShifted({ mode: EASY }, 6);
-  assertShifted({ mode: EASY, prestige: 100 }, 14);
+  assertShifted({ mode: EASY, prestige: 100 }, 16);
 });
 
 test('1年目に残っている部員：2〜4年生が3人ずつの9人。学年が1つ上がるごとに +8.5', () => {

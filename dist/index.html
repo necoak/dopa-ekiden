@@ -160,7 +160,7 @@ const trainSeasons = ['spring', 'summer', 'autumn'];
 const train = {
 seasons: trainSeasons,
 count: trainSeasons.length,
-memberSpread: [0.7, 1.3],
+memberSpread: [0.8, 1.44],
 
 policies: [
 { key: 'speed', label: 'スピード', effects: [{ ability: 'speed', times: 2 }], injuryTimes: 1 },
@@ -226,7 +226,7 @@ endings: [
 const prestige = {
 range: [0, 100],
 byEnding: { legend: 20, renewal: 8, expired: 3, dismissed: -5 },
-rookieBonusMax: 8,
+rookieBonusMax: 10,
 };
 
 
@@ -235,7 +235,7 @@ rookieBonusMax: 8,
 const qualifier = {
 runners: 8,
 spread: 3,
-line: 52,
+line: 51.5,
 secPerPoint: 10,
 minMarginSec: 1,
 chanceRange: [1, 99],
@@ -271,7 +271,7 @@ tiers: [
 { key: 'blaze', label: '激走', sec: -60, weight: 4 },
 ],
 
-nerveEffect: { tier: 'brake', base: 1.6, slope: 1.2, per: 100 },
+nerveEffect: { tier: 'brake', base: 3.5, slope: 5, per: 100 },
 
 rivals: {
 count: 15,
@@ -294,8 +294,8 @@ firstRecord: { fit: 80, tier: 'blaze' },
 const call = {
 max: 3,
 kinds: [
-{ key: 'push', label: '行け！', note: '追うとき。本番力の高い部員に', weightTimes: { brake: 3, fast: 2, blaze: 2 } },
-{ key: 'calm', label: '落ち着け', note: '守るとき。本番力の低い部員に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 } },
+{ key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 } },
+{ key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 } },
 ],
 };
 

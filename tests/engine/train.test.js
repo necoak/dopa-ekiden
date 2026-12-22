@@ -58,19 +58,19 @@ test('接待：特大以上の重みが3倍', () => {
   near(huge / (n * 5), 0.12 / 1.08, 0.007, '特大以上');
 });
 
-test('伸び＝役 × 方針 × 合宿 × 部員のぶれ（0.7〜1.3。5能力共通）', () => {
+test('伸び＝役 × 方針 × 合宿 × 部員のぶれ（0.8〜1.44。5能力共通）', () => {
   const D = withoutAwakening();
   const times = {
     speed: [2, 1, 1, 1, 1], distance: [1, 2, 1, 1, 1], hill: [1, 1, 1.5, 1.5, 1], tune: [0.7, 0.7, 0.7, 0.7, 0.7],
   };
-  const spreads = [];
+  const spreads = []; // 能力は20から：いちばん大きい伸び（16×2×1.4×1.44＝64.5）でも、上限の100に当たらない
   for (const [policy, row] of Object.entries(times)) {
     for (const [index, camp] of [[SPRING, 1], [SUMMER, 1.4], [AUTUMN, 1]]) {
       for (let seed = 0; seed < 60; seed += 1) {
-        const { members, result } = spin({ seed, index, policy }, D);
+        const { members, result } = spin({ seed, index, policy, members: team(12, 20) }, D);
         assert.equal(result.camp, index === SUMMER);
         for (const m of members) {
-          const own = KEYS.map((k, i) => [m.abilities[k] - 40, result.reels[i].base * row[i] * camp]);
+          const own = KEYS.map((k, i) => [m.abilities[k] - 20, result.reels[i].base * row[i] * camp]);
           for (const [got, unit] of own) if (unit === 0) assert.equal(got, 0);
           const ratios = own.filter(([, unit]) => unit > 0).map(([got, unit]) => got / unit);
           for (const r of ratios) near(r, ratios[0], 1e-9, `${policy} 5能力で同じぶれ`);
@@ -79,9 +79,9 @@ test('伸び＝役 × 方針 × 合宿 × 部員のぶれ（0.7〜1.3。5能力�
       }
     }
   }
-  assert.ok(Math.min(...spreads) >= 0.7 - 1e-9 && Math.min(...spreads) < 0.71);
-  assert.ok(Math.max(...spreads) <= 1.3 + 1e-9 && Math.max(...spreads) > 1.29);
-  near(spreads.reduce((a, b) => a + b, 0) / spreads.length, 1, 0.01, 'ぶれの平均');
+  assert.ok(Math.min(...spreads) >= 0.8 - 1e-9 && Math.min(...spreads) < 0.81);
+  assert.ok(Math.max(...spreads) <= 1.44 + 1e-9 && Math.max(...spreads) > 1.43);
+  near(spreads.reduce((a, b) => a + b, 0) / spreads.length, 1.12, 0.01, 'ぶれの平均');
 });
 
 test('覚醒：部員ごとに4%。違う能力2つが +8（方針・合宿の倍率は掛からない）', () => {
