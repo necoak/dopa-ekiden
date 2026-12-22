@@ -2,7 +2,7 @@
 // e2e の版を上げたときなどに、網や固定が黙って外れて「0件で合格」になるのを防ぐ
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, readSelftest, waitReady } from './support.mjs';
+import { PAGE, guard, readSelftest, waitReady, watchStorage } from './support.mjs';
 
 test('harness net', async ({ app, browser }) => {
   const net = await guard(browser);
@@ -43,4 +43,20 @@ test('harness selftest page', async ({ app, browser }) => {
   expect(r.count).toBeGreaterThan(0);
   const has = await browser.evaluate(() => typeof globalThis.Dopa.ui.runSelfTest === 'function');
   expect(has).toBe(true);
+});
+
+// 保存の見張り（watchStorage）が、書き込みを捕まえること。file:// で localStorage が使えない環境では、ここで落ちて分かる
+test('harness storage', async ({ app, browser }) => {
+  await guard(browser);
+  await watchStorage(browser);
+  await app.open(PAGE);
+  await waitReady(browser);
+  const r = await browser.evaluate(() => {
+    const before = localStorage.length;
+    localStorage.setItem('harness', '1');
+    const kept = localStorage.length;
+    localStorage.removeItem('harness');
+    return { before, kept, seen: window.__dopaStorage };
+  });
+  expect(r).toEqual({ before: 0, kept: 1, seen: ['setItem: harness = 1', 'removeItem: harness'] });
 });

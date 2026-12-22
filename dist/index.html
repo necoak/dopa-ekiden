@@ -9,10 +9,10 @@
 <title>ドパ襷</title>
 <style>
 /* ---- src/styles/base.css ---- */
-:root{--bg:#f2f4f7;--canvas:#ffffff;--ink:#1b2430;--ink-weak:#4d5a68;--line:#c9d2dc;--accent:#1f5fa8;--gold:#a8730a;--win:#1d7a4b;--lose:#8a3b3b;--fs-min:12px;--fs-label:13px;--fs-body:15px;--fs-head:20px;--tap-min:44px;--app-max:430px}*{box-sizing:border-box}html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:var(--fs-body);line-height:1.5;-webkit-text-size-adjust:100%}body{overflow-x:hidden}#app{max-width:var(--app-max);margin:0 auto;min-height:100vh;background:var(--canvas);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.noscript{margin:24px 16px;font-size:var(--fs-body)}@media (prefers-reduced-motion:reduce){*{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important}}
+:root{--bg:#e3eefa;--canvas:#f7fbff;--ink:#14253d;--ink-weak:#45597a;--line:#a9c3e0;--accent:#1a5fc4;--fs-min:12px;--fs-label:13px;--fs-body:15px;--tap-min:44px;--app-max:430px}*{box-sizing:border-box}html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:var(--fs-body);line-height:1.5;-webkit-text-size-adjust:100%}body{overflow-x:hidden}#app{max-width:var(--app-max);margin:0 auto;min-height:100vh;background:var(--canvas);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.noscript{margin:24px 16px;font-size:var(--fs-body)}@media (prefers-reduced-motion:reduce){*{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important}}
 
 /* ---- src/styles/screens.css ---- */
-.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body)}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:15vh;text-align:center}.title-head h1{margin:0;font-size:32px;letter-spacing:0.08em}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}.title .series{margin:auto 0 0;color:var(--ink-weak);font-size:var(--fs-label);font-weight:400;text-align:center;overflow-wrap:anywhere}.title .series .host{white-space:nowrap}.title .series + .actions{margin-top:0}.title .series a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);min-width:var(--tap-min);padding:0 8px;color:var(--ink-weak);white-space:nowrap}.bar{display:flex;align-items:center;gap:8px;font-size:var(--fs-label)}.bar .name{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:700;font-size:var(--fs-body)}.bar .mode,.bar .turn{white-space:nowrap;color:var(--ink-weak)}.abilities{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.ability{display:grid;grid-template-columns:1fr 2em 3em 6em;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px}.ability .label{white-space:nowrap;font-size:var(--fs-label)}.ability .rank{font-weight:700;text-align:center}.ability .value{text-align:right;font-variant-numeric:tabular-nums}.ability .reel{white-space:nowrap;text-align:right;color:var(--ink-weak);font-size:var(--fs-label)}.ability .reel.tier-huge,.ability .reel.tier-dopa{color:var(--gold);font-weight:700}.total{margin:0;text-align:center}.result h2{margin:24px 0 0;text-align:center;font-size:var(--fs-head)}.result h2.win{color:var(--win)}.result h2.lose{color:var(--lose)}.result .player{margin:0;text-align:center;font-weight:700;overflow-wrap:anywhere}
+.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body)}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:15vh;text-align:center}.title-head h1{margin:0;font-size:32px;letter-spacing:0.08em;color:var(--accent)}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}.title .series{margin:auto 0 0;color:var(--ink-weak);font-size:var(--fs-label);font-weight:400;text-align:center;overflow-wrap:anywhere}.title .series .host{white-space:nowrap}.title .series + .actions{margin-top:0}.title .series a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);min-width:var(--tap-min);padding:0 8px;color:var(--ink-weak);white-space:nowrap}.play .note{margin:auto 0}.play .actions{margin-top:0}
 </style>
 </head>
 <body>
@@ -643,6 +643,7 @@ tests.push({ name: String(name), fn: fn, screen: opts && opts.screen ? String(op
 /* ---- src/ui/storage.js ---- */
 
 
+
 (function () {
 'use strict';
 var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -676,16 +677,6 @@ return true;
 } catch (e) {
 return false;
 }
-};
-
-
-store.loadRecords = function () {
-return Dopa.save.parse(store.read(Dopa.config.storage.key));
-};
-store.addRecord = function (record) {
-if (!record) return false;
-var list = store.loadRecords().records.concat([record]);
-return store.write(Dopa.config.storage.key, Dopa.save.serialize(list));
 };
 
 ui.store = store;
@@ -725,16 +716,12 @@ return null;
 };
 
 
-var SCREENS = ['title', 'play', 'result'];
+var SCREENS = ['title', 'play'];
 
 
 var PRESETS = [
 { screen: 'title', preset: 'series-link', series: 'link' },
 { screen: 'title', preset: 'moved', series: 'moved' },
-{ screen: 'play', preset: 'mid' },
-{ screen: 'play', preset: 'last' },
-{ screen: 'result', preset: 'clear' },
-{ screen: 'result', preset: 'miss' },
 ];
 ui.listScreens = function () {
 return SCREENS.slice();
@@ -745,11 +732,10 @@ return { screen: p.screen, preset: p.preset };
 });
 };
 
-var LONG_NAME = 'ドパドパ長太郎丸';
 var DEFAULT_SEED = 1;
 
 
-var app = { state: null, events: [], screen: 'title', seriesKind: undefined };
+var app = { state: null, screen: 'title', seriesKind: undefined };
 
 
 function el(tag, attrs, children) {
@@ -778,56 +764,21 @@ return new globalThis.URLSearchParams('');
 }
 }
 
-function nameFromParams() {
-return ui.params && ui.params.name === 'long' ? LONG_NAME : null;
+
+function seedFromParams() {
+var raw = ui.params ? ui.params.seed : null;
+if (raw === null || raw === undefined || raw === '') return null;
+var n = Number(raw);
+return Number.isFinite(n) ? n : DEFAULT_SEED;
 }
 
 
-function newGame(mode, seed) {
-var s = seed;
-if (s === null || s === undefined) s = Math.floor(Math.random() * 4294967296);
-app.state = Dopa.engine.create({ seed: s, mode: mode, name: nameFromParams() || undefined });
-app.events = [];
-}
-
-function act(action) {
-var r = Dopa.engine.apply(app.state, action);
-app.state = r.state;
-app.events = r.events;
-return r;
-}
-
-function spinTimes(n) {
-for (var i = 0; i < n && app.state.phase === 'play'; i++) act({ type: 'spin' });
-}
-
-
-function loadPreset(screen, preset, seed) {
-var turns = Dopa.config.game.turns;
+function loadPreset(screen, preset) {
 for (var i = 0; i < PRESETS.length; i++) {
-if (PRESETS[i].screen === screen && PRESETS[i].preset === preset && PRESETS[i].series) {
+if (PRESETS[i].screen === screen && PRESETS[i].preset === preset) {
 app.seriesKind = PRESETS[i].series;
 return true;
 }
-}
-if (screen === 'play' && preset === 'mid') {
-newGame('normal', seed);
-spinTimes(Math.floor(turns / 2));
-return true;
-}
-if (screen === 'play' && preset === 'last') {
-newGame('normal', seed);
-spinTimes(turns - 1);
-return true;
-}
-if (screen === 'result' && (preset === 'clear' || preset === 'miss')) {
-var want = preset === 'clear';
-for (var s = seed; s < seed + 200; s++) {
-newGame('normal', s);
-spinTimes(turns);
-if (app.state.cleared === want) return true;
-}
-return false;
 }
 return false;
 }
@@ -859,7 +810,6 @@ return [text.slice(0, m.index), el('span', { class: 'host', text: m[0] }), text.
 }
 
 function renderTitle(root) {
-var saved = ui.store.loadRecords().records.length;
 root.appendChild(
 el('div', { class: 'screen title' }, [
 el('div', { class: 'title-head' }, [
@@ -867,8 +817,6 @@ el('h1', { text: 'ドパ襷' }),
 el('p', { class: 'sub', text: '監督は、走れない。' }),
 el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }),
 ]),
-el('p', { class: 'note', text: Dopa.config.game.turns + '回スピンして、総合 ' + Dopa.config.game.goalTotal + ' を目指す' }),
-el('p', { class: 'note', text: '名鑑 ' + saved + '人' }),
 seriesNote(),
 el('div', { class: 'actions' }, [
 el('button', { type: 'button', text: '接待ではじめる', onclick: function () { start('easy'); } }),
@@ -878,79 +826,35 @@ el('button', { type: 'button', 'data-primary': true, class: 'primary', text: '�
 );
 }
 
-function abilityRows(view) {
-return el(
-'ul',
-{ class: 'abilities' },
-view.abilities.map(function (a) {
-var stopped = null;
-app.events.forEach(function (e) {
-if (e.type === 'reelStopped' && e.ability === a.key) stopped = e;
-});
-var tier = stopped ? Dopa.util.find(Dopa.config.reel.tiers, stopped.tier) : null;
-return el('li', { class: 'ability' }, [
-el('span', { class: 'label', 'data-nowrap': true, text: a.label }),
-el('span', { class: 'rank rank-' + a.rank, text: a.rank }),
-el('span', { class: 'value', text: String(a.value) }),
-el('span', { class: 'reel' + (stopped ? ' tier-' + stopped.tier : ''), 'data-nowrap': true, text: tier ? tier.label + (stopped.growth ? ' +' + stopped.growth : '') : '—' }),
-]);
-}),
-);
-}
-
 function renderPlay(root) {
-var v = Dopa.engine.view(app.state);
 root.appendChild(
 el('div', { class: 'screen play' }, [
-el('div', { class: 'bar' }, [
-el('span', { class: 'name', 'data-name': 'clip', title: v.name, text: v.name }),
-el('span', { class: 'mode', 'data-nowrap': true, text: v.modeLabel }),
-el('span', { class: 'turn', 'data-nowrap': true, text: v.turn + ' / ' + v.turns }),
-]),
-abilityRows(v),
-el('p', { class: 'total' }, [el('span', { text: '総合 ' }), el('strong', { text: v.total + '（' + v.totalRank + '）' }), el('span', { text: ' ／ 目標 ' + v.goalTotal })]),
+el('p', { class: 'note', text: '作りかけの仮の画面です' }),
 el('div', { class: 'actions' }, [
-el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'スピン（残り' + v.turnsLeft + '回）', onclick: onSpin }),
+el('button', { type: 'button', 'data-primary': true, class: 'primary', text: '進む', onclick: advance }),
 ]),
 ]),
 );
 }
 
-function renderResult(root) {
-var v = Dopa.engine.view(app.state);
-var r = v.result || { cleared: false, total: v.total, totalRank: v.totalRank };
-root.appendChild(
-el('div', { class: 'screen result' }, [
-el('h2', { class: r.cleared ? 'win' : 'lose', text: r.cleared ? 'クリア！' : '目標に届かず' }),
-el('p', { class: 'player', 'data-name': '', text: v.name }),
-el('p', { class: 'total' }, [el('span', { text: '総合 ' }), el('strong', { text: r.total + '（' + r.totalRank + '）' }), el('span', { text: ' ／ 目標 ' + v.goalTotal })]),
-abilityRows({ abilities: v.abilities }),
-el('p', { class: 'note', text: r.cleared ? '名鑑に残ります' : '名鑑には残りません' }),
-el('div', { class: 'actions' }, [
-el('button', { type: 'button', text: 'タイトルへ', onclick: function () { finish(); show('title'); } }),
-el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'もう一度', onclick: function () { var m = app.state.mode; finish(); start(m); } }),
-]),
-]),
-);
+var RENDER = { title: renderTitle, play: renderPlay };
+
+
+function newGame(mode, seed) {
+app.state = Dopa.engine.create({ seed: seed, mode: mode });
 }
-
-var RENDER = { title: renderTitle, play: renderPlay, result: renderResult };
-
 
 function start(mode) {
-newGame(mode, null);
+var seed = seedFromParams();
+newGame(mode, seed === null ? Math.floor(Math.random() * 4294967296) : seed);
 show('play');
 }
 
-function onSpin() {
-act({ type: 'spin' });
-show(app.state.phase === 'result' ? 'result' : 'play');
-}
 
-function finish() {
-if (!app.state || app.state.finished) return;
-act({ type: 'finish' });
-ui.store.addRecord(Dopa.save.toRecord(app.state));
+function advance() {
+var actions = Dopa.engine.actions(app.state);
+if (actions.length) app.state = Dopa.engine.apply(app.state, actions[0]).state;
+show(Dopa.engine.actions(app.state).length ? 'play' : 'title');
 }
 
 function show(screen) {
@@ -969,25 +873,21 @@ var root = doc.getElementById('app');
 if (!root) return;
 var html = doc.documentElement;
 var q = params();
-ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), name: q.get('name'), selftest: q.has('selftest') };
+ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), selftest: q.has('selftest') };
 if (q.has('seed') || q.has('screen') || q.has('preset') || q.has('selftest')) ui.store.disable();
 
 var want = ui.params.screen || 'title';
 var known = SCREENS.indexOf(want) >= 0;
 var screen = known ? want : 'title';
-var seed = ui.params.seed !== null && ui.params.seed !== '' ? Number(ui.params.seed) : DEFAULT_SEED;
-if (!Number.isFinite(seed)) seed = DEFAULT_SEED;
+var seed = seedFromParams();
 
 var failure = null;
 try {
 if (ui.params.preset) {
-if (!loadPreset(screen, ui.params.preset, seed)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
+if (!loadPreset(screen, ui.params.preset)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
 html.setAttribute('data-preset', ui.params.preset);
 } else if (screen === 'play') {
-newGame('normal', seed);
-} else if (screen === 'result') {
-newGame('normal', seed);
-spinTimes(Dopa.config.game.turns);
+newGame('normal', seed === null ? DEFAULT_SEED : seed);
 }
 show(screen);
 if (!known) root.setAttribute('data-screen-unknown', want);

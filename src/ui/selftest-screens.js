@@ -1,14 +1,22 @@
-// 画面ごとの自己テスト（テンプレートの見本の画面のもの）。検査用の1枚 dist/index.test.html にだけ入る。
+// 画面ごとの自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 // 画面を足したら、その画面の確かめごとをここ（か selftest-<画面>.js）に足す（docs/api.md 9節）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
 
-  ui.registerSelfTest('タイトル：主ボタンがいちばん下にある', function (ctx) {
-    var buttons = ctx.root.querySelectorAll('.actions button');
-    if (!buttons.length) return 'ボタンがない';
-    return buttons[buttons.length - 1].hasAttribute('data-primary') || 'いちばん下のボタンが主ボタンでない';
+  ui.registerSelfTest('タイトル：ボタンは接待・通常の順で、いちばん下の通常が主ボタン', function (ctx) {
+    var buttons = ctx.root.querySelectorAll('button');
+    var texts = Array.prototype.map.call(buttons, function (b) { return b.textContent; }).join('、');
+    if (texts !== '接待ではじめる、通常ではじめる') return 'ボタンが違う: ' + texts;
+    if (buttons[0].hasAttribute('data-primary') || !buttons[1].hasAttribute('data-primary')) return '主ボタンが「通常ではじめる」だけでない';
+    return buttons[0].getBoundingClientRect().bottom <= buttons[1].getBoundingClientRect().top || '主ボタンがいちばん下でない';
+  }, { screen: 'title' });
+
+  ui.registerSelfTest('タイトル：作品名・ひとこと・版が出ている', function (ctx) {
+    var got = ctx.root.querySelector('.title-head').textContent;
+    var want = 'ドパ襷' + '監督は、走れない。' + 'ver ' + Dopa.config.version;
+    return got === want || '文字が違う: ' + got;
   }, { screen: 'title' });
 
   // ---- タイトルのシリーズの案内（S-09。docs/api.md 9節） ----
@@ -85,21 +93,10 @@
     return { ok: true, detail: '下端 ' + Math.round(nr.bottom) + ' < 主ボタン ' + Math.round(pr.top) + '、文字 ' + nf + 'px < ' + pf + 'px' };
   }, { screen: 'title' });
 
-  ui.registerSelfTest('プレイ：能力の行が能力の数だけある', function (ctx) {
-    var n = ctx.root.querySelectorAll('.ability').length;
-    return n === Dopa.config.abilityKeys.length || '能力の行が ' + n + ' 行（' + Dopa.config.abilityKeys.length + ' 行のはず）';
+  ui.registerSelfTest('プレイ：1行と主ボタン「進む」だけ', function (ctx) {
+    var buttons = ctx.root.querySelectorAll('button');
+    if (buttons.length !== 1) return 'ボタンが ' + buttons.length + ' 個（1個のはず）';
+    if (!buttons[0].hasAttribute('data-primary')) return 'ボタンが主ボタンでない';
+    return ctx.root.textContent === '作りかけの仮の画面です進む' || '文字が違う: ' + ctx.root.textContent;
   }, { screen: 'play' });
-
-  ui.registerSelfTest('プレイ：残りの回数がエンジンの view と同じ', function (ctx) {
-    var v = Dopa.engine.view(ui.app.state);
-    var btn = ctx.root.querySelector('[data-primary]');
-    return (btn && btn.textContent.indexOf('残り' + v.turnsLeft + '回') >= 0) || '主ボタンの残りの回数が view.turnsLeft と違う';
-  }, { screen: 'play' });
-
-  ui.registerSelfTest('結果：見出しがクリアかどうかと合う', function (ctx) {
-    var h = ctx.root.querySelector('h2');
-    var cleared = !!ui.app.state.cleared;
-    if (!h) return '見出しがない';
-    return h.classList.contains(cleared ? 'win' : 'lose') || '見出しがエンジンの cleared と合わない';
-  }, { screen: 'result' });
 })();

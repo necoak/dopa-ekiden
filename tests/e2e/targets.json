@@ -14,25 +14,5 @@
  {
   "screen": "play",
   "preset": null
- },
- {
-  "screen": "play",
-  "preset": "mid"
- },
- {
-  "screen": "play",
-  "preset": "last"
- },
- {
-  "screen": "result",
-  "preset": null
- },
- {
-  "screen": "result",
-  "preset": "clear"
- },
- {
-  "screen": "result",
-  "preset": "miss"
  }
 ]

@@ -76,6 +76,22 @@ export async function guard(browser, { active = false } = {}) {
   return net;
 }
 
+// app.open の前に呼ぶ。localStorage・sessionStorage を変える操作（setItem・removeItem・clear）を window.__dopaStorage に記録する。
+// 操作は止めない。プロパティへの代入（localStorage.x = …）は記録に出ないので、localStorage.length も合わせて見る
+export async function watchStorage(browser) {
+  await browser.addInitScript(() => {
+    const w = window;
+    w.__dopaStorage = [];
+    for (const name of ['setItem', 'removeItem', 'clear']) {
+      const original = Storage.prototype[name];
+      Storage.prototype[name] = function (...a) {
+        w.__dopaStorage.push(`${name}: ${a.map(String).join(' = ')}`);
+        return original.apply(this, a);
+      };
+    }
+  });
+}
+
 // ?selftest の結果（html[data-selftest] と pre#selftest-result。docs/api.md 9節）を待って読む。横スクロールと記録した問題も返す
 export async function readSelftest(browser, { timeoutMs = 30_000 } = {}) {
   const until = Date.now() + timeoutMs;

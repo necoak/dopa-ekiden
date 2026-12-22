@@ -1,7 +1,7 @@
-// ドパ襷の画面（テンプレートの見本：タイトル → プレイ → 結果）。
-// UI はゲームのルールを持たない（CLAUDE.md「コードの決まり」）。Dopa.engine の create / apply / view / actions を呼び、
-// 返ってきた状態とイベントを描くだけ。画面と見本は Dopa.ui.listScreens()・listPresets() に登録する（docs/api.md 9節）。
-// 新しいゲームでは、この形（画面の登録、見本、render の流れ、data-ready）を残して画面を作り替える。
+// ドパ襷の画面。いまは作りかけの仮のもの（タイトルとプレイだけ。docs/backlog.md「見本のゲームからの乗り換え方」）。
+// エンジンが入れ替わっても直さずに動くように、使うのは Dopa.config.version と Dopa.engine の create・actions・apply だけにする。
+// 局面の名前や数など、エンジンによって変わるものは文字で出さない。保存の読み書きもしない。M2 で本物の画面に作り替える。
+// 画面と見本は Dopa.ui.listScreens()・listPresets() に登録する（docs/api.md 9節）。
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -29,16 +29,12 @@
   };
 
   // 画面の一覧（tools/shot.mjs と e2e が読む）
-  var SCREENS = ['title', 'play', 'result'];
+  var SCREENS = ['title', 'play'];
   // 見本：開くたびに同じ見た目になる状態（乱数は固定。時刻や終わらないアニメーションを入れない）
   // series：タイトルの見本でシリーズの見分けを上書きする値（ホスト名を見ない）
   var PRESETS = [
     { screen: 'title', preset: 'series-link', series: 'link' },
     { screen: 'title', preset: 'moved', series: 'moved' },
-    { screen: 'play', preset: 'mid' },
-    { screen: 'play', preset: 'last' },
-    { screen: 'result', preset: 'clear' },
-    { screen: 'result', preset: 'miss' },
   ];
   ui.listScreens = function () {
     return SCREENS.slice();
@@ -49,11 +45,10 @@
     });
   };
 
-  var LONG_NAME = 'ドパドパ長太郎丸'; // ?name=long の見本の名前（8文字）
-  var DEFAULT_SEED = 1; // 見本と ?screen= で開くときのシード（ゲームの数値ではない）
+  var DEFAULT_SEED = 1; // ?screen= で開くときのシード（ゲームの数値ではない）
 
   // seriesKind：見本で上書きしたシリーズの見分け（undefined なら location.hostname で決める）
-  var app = { state: null, events: [], screen: 'title', seriesKind: undefined };
+  var app = { state: null, screen: 'title', seriesKind: undefined };
 
   // ---- 道具 ----
   function el(tag, attrs, children) {
@@ -82,56 +77,21 @@
     }
   }
 
-  function nameFromParams() {
-    return ui.params && ui.params.name === 'long' ? LONG_NAME : null;
+  // ?seed= の値。なければ null（数でなければ既定のシード）
+  function seedFromParams() {
+    var raw = ui.params ? ui.params.seed : null;
+    if (raw === null || raw === undefined || raw === '') return null;
+    var n = Number(raw);
+    return Number.isFinite(n) ? n : DEFAULT_SEED;
   }
 
-  // ---- 状態の作り方（エンジンを呼ぶだけ） ----
-  function newGame(mode, seed) {
-    var s = seed;
-    if (s === null || s === undefined) s = Math.floor(Math.random() * 4294967296); // 本番の1回ごとのシード
-    app.state = Dopa.engine.create({ seed: s, mode: mode, name: nameFromParams() || undefined });
-    app.events = [];
-  }
-
-  function act(action) {
-    var r = Dopa.engine.apply(app.state, action);
-    app.state = r.state;
-    app.events = r.events;
-    return r;
-  }
-
-  function spinTimes(n) {
-    for (var i = 0; i < n && app.state.phase === 'play'; i++) act({ type: 'spin' });
-  }
-
-  // 見本の状態を作る。result:clear と result:miss は、決まった範囲のシードから最初に当てはまるものを使う
-  function loadPreset(screen, preset, seed) {
-    var turns = Dopa.config.game.turns;
+  // 見本の状態を作る。いまの見本はタイトルのシリーズの案内だけ
+  function loadPreset(screen, preset) {
     for (var i = 0; i < PRESETS.length; i++) {
-      if (PRESETS[i].screen === screen && PRESETS[i].preset === preset && PRESETS[i].series) {
+      if (PRESETS[i].screen === screen && PRESETS[i].preset === preset) {
         app.seriesKind = PRESETS[i].series;
         return true;
       }
-    }
-    if (screen === 'play' && preset === 'mid') {
-      newGame('normal', seed);
-      spinTimes(Math.floor(turns / 2));
-      return true;
-    }
-    if (screen === 'play' && preset === 'last') {
-      newGame('normal', seed);
-      spinTimes(turns - 1);
-      return true;
-    }
-    if (screen === 'result' && (preset === 'clear' || preset === 'miss')) {
-      var want = preset === 'clear';
-      for (var s = seed; s < seed + 200; s++) {
-        newGame('normal', s);
-        spinTimes(turns);
-        if (app.state.cleared === want) return true;
-      }
-      return false;
     }
     return false;
   }
@@ -163,7 +123,6 @@
   }
 
   function renderTitle(root) {
-    var saved = ui.store.loadRecords().records.length;
     root.appendChild(
       el('div', { class: 'screen title' }, [
         el('div', { class: 'title-head' }, [
@@ -171,8 +130,6 @@
           el('p', { class: 'sub', text: '監督は、走れない。' }),
           el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }),
         ]),
-        el('p', { class: 'note', text: Dopa.config.game.turns + '回スピンして、総合 ' + Dopa.config.game.goalTotal + ' を目指す' }),
-        el('p', { class: 'note', text: '名鑑 ' + saved + '人' }),
         seriesNote(),
         el('div', { class: 'actions' }, [
           el('button', { type: 'button', text: '接待ではじめる', onclick: function () { start('easy'); } }),
@@ -182,79 +139,35 @@
     );
   }
 
-  function abilityRows(view) {
-    return el(
-      'ul',
-      { class: 'abilities' },
-      view.abilities.map(function (a) {
-        var stopped = null;
-        app.events.forEach(function (e) {
-          if (e.type === 'reelStopped' && e.ability === a.key) stopped = e;
-        });
-        var tier = stopped ? Dopa.util.find(Dopa.config.reel.tiers, stopped.tier) : null;
-        return el('li', { class: 'ability' }, [
-          el('span', { class: 'label', 'data-nowrap': true, text: a.label }),
-          el('span', { class: 'rank rank-' + a.rank, text: a.rank }),
-          el('span', { class: 'value', text: String(a.value) }),
-          el('span', { class: 'reel' + (stopped ? ' tier-' + stopped.tier : ''), 'data-nowrap': true, text: tier ? tier.label + (stopped.growth ? ' +' + stopped.growth : '') : '—' }),
-        ]);
-      }),
-    );
-  }
-
   function renderPlay(root) {
-    var v = Dopa.engine.view(app.state);
     root.appendChild(
       el('div', { class: 'screen play' }, [
-        el('div', { class: 'bar' }, [
-          el('span', { class: 'name', 'data-name': 'clip', title: v.name, text: v.name }),
-          el('span', { class: 'mode', 'data-nowrap': true, text: v.modeLabel }),
-          el('span', { class: 'turn', 'data-nowrap': true, text: v.turn + ' / ' + v.turns }),
-        ]),
-        abilityRows(v),
-        el('p', { class: 'total' }, [el('span', { text: '総合 ' }), el('strong', { text: v.total + '（' + v.totalRank + '）' }), el('span', { text: ' ／ 目標 ' + v.goalTotal })]),
+        el('p', { class: 'note', text: '作りかけの仮の画面です' }),
         el('div', { class: 'actions' }, [
-          el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'スピン（残り' + v.turnsLeft + '回）', onclick: onSpin }),
+          el('button', { type: 'button', 'data-primary': true, class: 'primary', text: '進む', onclick: advance }),
         ]),
       ]),
     );
   }
 
-  function renderResult(root) {
-    var v = Dopa.engine.view(app.state);
-    var r = v.result || { cleared: false, total: v.total, totalRank: v.totalRank };
-    root.appendChild(
-      el('div', { class: 'screen result' }, [
-        el('h2', { class: r.cleared ? 'win' : 'lose', text: r.cleared ? 'クリア！' : '目標に届かず' }),
-        el('p', { class: 'player', 'data-name': '', text: v.name }),
-        el('p', { class: 'total' }, [el('span', { text: '総合 ' }), el('strong', { text: r.total + '（' + r.totalRank + '）' }), el('span', { text: ' ／ 目標 ' + v.goalTotal })]),
-        abilityRows({ abilities: v.abilities }),
-        el('p', { class: 'note', text: r.cleared ? '名鑑に残ります' : '名鑑には残りません' }),
-        el('div', { class: 'actions' }, [
-          el('button', { type: 'button', text: 'タイトルへ', onclick: function () { finish(); show('title'); } }),
-          el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'もう一度', onclick: function () { var m = app.state.mode; finish(); start(m); } }),
-        ]),
-      ]),
-    );
-  }
-
-  var RENDER = { title: renderTitle, play: renderPlay, result: renderResult };
+  var RENDER = { title: renderTitle, play: renderPlay };
 
   // ---- 操作 ----
+  function newGame(mode, seed) {
+    app.state = Dopa.engine.create({ seed: seed, mode: mode });
+  }
+
   function start(mode) {
-    newGame(mode, null);
+    var seed = seedFromParams();
+    newGame(mode, seed === null ? Math.floor(Math.random() * 4294967296) : seed); // 本番の1回ごとのシード
     show('play');
   }
 
-  function onSpin() {
-    act({ type: 'spin' });
-    show(app.state.phase === 'result' ? 'result' : 'play');
-  }
-
-  function finish() {
-    if (!app.state || app.state.finished) return;
-    act({ type: 'finish' });
-    ui.store.addRecord(Dopa.save.toRecord(app.state));
+  // 何も選ばずに進むときの操作（actions の先頭）を渡す。出せる操作がなくなったらタイトルに戻る
+  function advance() {
+    var actions = Dopa.engine.actions(app.state);
+    if (actions.length) app.state = Dopa.engine.apply(app.state, actions[0]).state;
+    show(Dopa.engine.actions(app.state).length ? 'play' : 'title');
   }
 
   function show(screen) {
@@ -273,25 +186,21 @@
     if (!root) return;
     var html = doc.documentElement;
     var q = params();
-    ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), name: q.get('name'), selftest: q.has('selftest') };
+    ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), selftest: q.has('selftest') };
     if (q.has('seed') || q.has('screen') || q.has('preset') || q.has('selftest')) ui.store.disable();
 
     var want = ui.params.screen || 'title';
     var known = SCREENS.indexOf(want) >= 0;
     var screen = known ? want : 'title';
-    var seed = ui.params.seed !== null && ui.params.seed !== '' ? Number(ui.params.seed) : DEFAULT_SEED;
-    if (!Number.isFinite(seed)) seed = DEFAULT_SEED;
+    var seed = seedFromParams();
 
     var failure = null;
     try {
       if (ui.params.preset) {
-        if (!loadPreset(screen, ui.params.preset, seed)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
+        if (!loadPreset(screen, ui.params.preset)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
         html.setAttribute('data-preset', ui.params.preset);
       } else if (screen === 'play') {
-        newGame('normal', seed);
-      } else if (screen === 'result') {
-        newGame('normal', seed);
-        spinTimes(Dopa.config.game.turns);
+        newGame('normal', seed === null ? DEFAULT_SEED : seed);
       }
       show(screen);
       if (!known) root.setAttribute('data-screen-unknown', want);
