@@ -57,6 +57,7 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | ビルド | `node tools/build.mjs` |
 | テスト | `node --test tests/` |
 | バランス検証 | `node tools/sim.mjs` |
+| 通しプレイ1万回と保存の往復（ふだんのテストには100契約だけ入っている。M3 と M5 の終わりに回す） | `node tests/flow/long-play.js`（`--n`・`--from`。約1分） |
 | 静的チェック | `node tools/check.mjs` |
 | 画面のスクリーンショットと自己テスト | `node tools/shot.mjs`（ヘッドレスChrome、`$CHROME_PATH`。幅320は `--sizes 320x568`） |
 | 画面の回帰テスト（基準画像との比較と自己テスト。回すのはテストエージェント `e2e`） | `npm run e2e`（絞るときは `npm run e2e -- --grep title`、`-- --target chromium-390x844`） |
