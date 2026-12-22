@@ -66,7 +66,7 @@ Dopa.rng.stream(seed, ...labels) -> rng   // 例：stream(seed, 'form', year, me
 | `Dopa.sim` | `sim.js` | 自動プレイ（`tools/sim.mjs` と、画面の見本づくりが使う） | dev-engine |
 | `Dopa.ui` | `src/ui/` | 画面 | dev-ui |
 
-**画面が使ってよいもの**：`Dopa.engine`、`Dopa.save`、`Dopa.config` のうち `version`・`modes`・`school`・`storage`・`race.seedRank`（「シード権は8位以内」の文にだけ使う。シード権の判定は `view` の `seeded` を読む）、見本を作るときの `Dopa.sim.choose`。ほかの数値や名前（役の名前、方針の倍率など）は `view` から受け取る。
+**画面が使ってよいもの**：`Dopa.engine`、`Dopa.save`、`Dopa.config` のうち `version`・`modes`・`school`・`storage`・`race.seedRank`（「シード権は8位以内」の文にだけ使う。シード権の判定は `view` の `seeded` を読む）・`prestige.range`（「名門度 47（100まで）」の文にだけ使う）、見本を作るときの `Dopa.sim.choose`。ほかの数値や名前（役の名前、方針の倍率など）は `view` から受け取る。
 
 ## 3. エンジンの入口
 

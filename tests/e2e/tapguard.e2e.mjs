@@ -37,7 +37,8 @@ async function open({ app, browser }, path = PAGE) {
     w.__skipTo = (until) => {
       for (let i = 0; i < 400; i++) {
         if (w.__mark().startsWith(until)) return;
-        document.querySelectorAll('#app .candidate[aria-pressed="false"]').forEach((n, k) => { if (k < 3) n.click(); });
+        // 候補は番号の小さい順に3人。押すたびに描き直されるので、毎回いまの札を探す（古い札を続けて押すと、選んだものが積み上がらない）
+        for (const k of [0, 1, 2]) document.querySelector(`#app [data-key="candidate-${k}"][aria-pressed="false"]`)?.click();
         document.querySelector('#app [data-primary]').click();
       }
       throw new Error(`${until} に着かない`);

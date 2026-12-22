@@ -235,8 +235,9 @@ test('T-201 の7：create に渡すのは seed・mode・school と、空の carr
   assert.equal(calls[0].carry.prestige, 0);
 });
 
-// T-205 で仮の play を消したあとの約束（docs/api.md 4節：phase と画面は1対1）。画面は本番の読み込み順のとおりに全部読む
-test('T-201 の2・T-205 の8：どの局面でも同じ名前の画面が出て、描ける。画面は title・school と7つの局面の9つだけ（仮の play はない）', () => {
+// T-205 で仮の play を消したあとの約束（docs/api.md 4節：phase と画面は1対1。エンジンの外の画面は title・school と、T-302 の records）。
+// 画面は本番の読み込み順のとおりに全部読む
+test('T-201 の2・T-205 の8：どの局面でも同じ名前の画面が出て、描ける。画面は title・school・records と7つの局面の10だけ（仮の play はない）', () => {
   const D = loadEngineFast();
   const tags = [];
   const box = { Dopa: D, scrollTo() {} };
@@ -249,7 +250,9 @@ test('T-201 の2・T-205 の8：どの局面でも同じ名前の画面が出て
   ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
   ui.show = (name, local) => { ui.app.screen = name; ui.app.local = local || {}; };
   ui.redraw = () => {};
-  assert.deepEqual(ui.listScreens(), ['title', 'school', 'recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract']);
+  assert.deepEqual(ui.listScreens(), ['title', 'school', 'recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract', 'records']);
+  ui.app.state = null;
+  assert.ok(ui.findScreen('records').render({}), 'records は、契約の state がなくても描ける');
   const seen = new Set();
   for (const [seed, mode] of [[2, 'normal'], [16, 'normal'], [48, 'normal'], [72, 'normal'], [3, 'easy']]) {
     for (const state of states(D, seed, mode)) {

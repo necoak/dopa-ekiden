@@ -15,7 +15,7 @@
   var screens = {}; // 登録した順（listScreens の順＝撮る順）
 
   // state：エンジンの state。profile：周回で残るもの。run：続きから始める契約（この年の春の state）か null。
-  // どれも中は読まない（読むのは ui.view()・ui.runView()・Dopa.save.profileView()）。
+  // どれも中は読まない（読むのは ui.view()・ui.runView()・ui.profileView()）。
   // profile と run は、保存できない端末でも、開いているあいだはここにあるものを使う。unsaved：最後に書こうとして、書けなかった
   var app = { screen: null, local: {}, state: null, profile: Dopa.save.emptyProfile(), run: null, unsaved: false };
 
@@ -149,6 +149,12 @@
   ui.runView = function () {
     var run = Dopa.save.runView(app.run);
     return run && ui.longName.on() ? ui.longName.applyRun(run) : run;
+  };
+
+  // 周回で残るものの、画面が読む形。?name=long のときは名前だけを差し替える
+  ui.profileView = function () {
+    var kept = Dopa.save.profileView(app.profile);
+    return ui.longName.on() ? ui.longName.applyProfile(kept) : kept;
   };
 
   // 画面が読む形。?name=long のときは名前だけを差し替える

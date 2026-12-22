@@ -7,13 +7,28 @@ import { SHORT_SCREENS, SHORT_VIEWPORT, guard, loadTargets, readSelftest } from 
 // 約束の長さ（docs/api.md 9節）：大学名8文字、部員の名前7文字（姓3・空白・名3）
 const LENGTHS = { school: 8, member: 7 };
 
-// 差し替えが効いているか：short は約束の長さでない名前、left は画面に残っている元の名前（部員・候補・大学）
+// 差し替えが効いているか：short は約束の長さでない名前、left は画面に残っている元の名前（部員・候補・大学。契約の外の画面では、続きの大学と、名鑑・区間の記録）
 const readNames = (browser) => browser.evaluate((len) => {
-  const { ui, engine } = globalThis.Dopa;
+  const { ui, engine, save } = globalThis.Dopa;
   const root = document.getElementById('app');
   const shown = root.textContent;
   const people = (v) => [...v.members, ...(v.recruit ? v.recruit.candidates : [])].map((x) => x.name);
-  if (!ui.app.state) return { short: [], left: [] }; // 契約の始まる前の画面（大学名の入力欄は、画面の自己テストが見る）
+  if (!ui.app.state) {
+    // 契約の外の画面（title・records）。大学名の入力欄は、画面の自己テストが見る
+    const names = (run, kept) => {
+      const holders = kept.sections.map((s) => s.holder).filter(Boolean);
+      return {
+        schools: [...(run ? [run.school.name] : []), ...holders.map((h) => h.school), ...kept.alumni.map((m) => m.school.name)],
+        members: [...holders, ...kept.alumni].map((m) => m.name),
+      };
+    };
+    const now = names(ui.runView(), ui.profileView());
+    const own = names(save.runView(ui.app.run), save.profileView(ui.app.profile));
+    return {
+      short: now.schools.filter((n) => n.length !== len.school).concat(now.members.filter((n) => n.length !== len.member)),
+      left: [...own.schools, ...own.members].filter((n) => shown.includes(n) && n !== ui.longName.school), // title:full の大学は、もともといちばん長い名前
+    };
+  }
   const long = ui.view();
   const v = engine.view(ui.app.state);
   return {

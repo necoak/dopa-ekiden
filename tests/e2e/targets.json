@@ -154,5 +154,17 @@
  {
   "screen": "contract",
   "preset": "end"
+ },
+ {
+  "screen": "records",
+  "preset": null
+ },
+ {
+  "screen": "records",
+  "preset": "new"
+ },
+ {
+  "screen": "records",
+  "preset": "end"
  }
 ]

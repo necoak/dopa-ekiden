@@ -21,20 +21,31 @@
     return !!ui.params && ui.params.name === 'long';
   };
 
-  // view の写しを作り、部員と大学の名前と同じ文字を、どこにあっても差し替える（区間の結果・悔い・名鑑などの中も）
-  longName.apply = function (view) {
+  // view の写しを作り、部員（people の name）と大学（schools）の名前と同じ文字を、どこにあっても差し替える
+  function rename(view, people, schools) {
     var map = {};
-    var people = view.members
-      .concat(view.recruit ? view.recruit.candidates : [])
-      .concat(view.contract ? view.contract.alumni : []);
     var n = 0;
     people.forEach(function (p) {
       if (!(p.name in map)) map[p.name] = memberName(n++);
     });
-    map[view.school.name] = SCHOOL;
+    schools.forEach(function (name) { map[name] = SCHOOL; });
     return JSON.parse(JSON.stringify(view), function (key, value) {
       return typeof value === 'string' && Object.prototype.hasOwnProperty.call(map, value) ? map[value] : value;
     });
+  }
+
+  // Dopa.engine.view の写し（区間の結果・悔い・名鑑などの中も差し替わる）
+  longName.apply = function (view) {
+    var people = view.members
+      .concat(view.recruit ? view.recruit.candidates : [])
+      .concat(view.contract ? view.contract.alumni : []);
+    return rename(view, people, [view.school.name]);
+  };
+
+  // Dopa.save.profileView の写し（区間の記録を出した部員と、名鑑の卒業生。大学は契約ごとに違う）
+  longName.applyProfile = function (kept) {
+    var holders = kept.sections.map(function (s) { return s.holder; }).filter(Boolean);
+    return rename(kept, holders.concat(kept.alumni), holders.map(function (h) { return h.school; }).concat(kept.alumni.map(function (m) { return m.school.name; })));
   };
 
   // Dopa.save.runView の写しの大学名を差し替える

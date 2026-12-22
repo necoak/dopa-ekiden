@@ -130,8 +130,9 @@
   line-height: 22px;
 }
 
-/* ---- 名鑑に入る卒業生（行の形は screen-result.css の .grads） ---- */
-.contract .grad-name { flex: 1; }
+/* ---- 名鑑に入る卒業生（行の形は screen-result.css の .grads）。名鑑と記録の画面でも使う ---- */
+.contract .grad-name,
+.records .grad-name { flex: 1; }
 .alumnus-prizes {
   display: flex;
   flex-wrap: wrap;

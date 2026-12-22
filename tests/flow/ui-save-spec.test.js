@@ -441,3 +441,155 @@ test('T-301 の4：確認用の URL では、保存を読まず、遊んでも�
     assert.deepEqual([storage.reads, storage.writes, storage.raw === prior], [0, 0, true], search);
   }
 });
+
+// ---- 名鑑と記録（T-302。企画書7節、docs/backlog.md の T-302 の1〜5、docs/api.md 4節・8節） ----
+// 画面の文字を2つと比べる：Dopa.save.profileView の返すもの（画面は数え直さない）と、
+// 契約ごとの終わりの view から、ここで企画書の表のとおりに足した帳面（名鑑は20人まで・区間は速いほう・名門度は終わり方で動く）
+
+const NO_ALUMNI = 'なし区間賞を取った部員が、卒業すると入る';
+const MAX_ALUMNI = 20; // 企画書7節
+const clock = (sec) => `${sec >= 3600 ? `${Math.floor(sec / 3600)}時間` : ''}${Math.floor((sec % 3600) / 60)}分${sec % 60}秒`;
+const squash = (text) => text.replace(/\s+/g, '');
+const byClass = (node, name) => find(node, (n) => String(n.className || '').split(' ').includes(name));
+const gradLine = (m, school, mode) => squash(
+  `${m.name}得意${m.specialty.label}総合${m.rank}${m.total}${school.name}${mode === 'easy' ? '接待' : ''}区間賞`
+  + m.prizes.map((p) => `${p.year}年目の${p.section}区${p.isRecord ? '区間新' : ''}`).join(''),
+) + `/${school.color}`;
+
+function readRecords(page) {
+  const root = page.all((n) => String(n.className || '').split(' ').includes('screen'))[0];
+  assert.ok(root && String(root.className).split(' ').includes('records'), '名鑑と記録の画面でない');
+  const one = (name) => byClass(root, name);
+  const items = (name) => one(name).flatMap((list) => list.childNodes);
+  return {
+    totals: one('total').map((n) => squash(n.textContent)),
+    cards: page.all((n) => n.tag === 'h2').map((n) => squash(n.textContent)),
+    max: one('alumni-max').map((n) => squash(n.textContent)),
+    sections: items('section-records').map((n) => squash(n.textContent)),
+    alumni: items('grads').map((n) => `${squash(n.textContent)}/${find(n, (x) => x.attrs.class === 'sash' || x.className === 'sash')[0].attrs['data-sash']}`),
+    none: one('no-alumni').map((n) => squash(n.textContent)),
+  };
+}
+
+// まとめ・区間・名鑑の値 → 画面に出るはずの文字
+function written(v) {
+  return {
+    totals: [`名門度${v.prestige}（100まで）`, `総合の最高順位${v.bestRank === null ? '—' : `${v.bestRank}位`}`, `務めた契約${v.contracts}回`, `優勝${v.wins}回`],
+    cards: ['区間の記録', `卒業生の名鑑（${v.alumni.length}人）`],
+    max: [`${MAX_ALUMNI}人まで。超えると古い順に消える`],
+    sections: v.sections.map((s) => squash(`${s.name}${clock(s.time)}${s.holder ? `${s.holder.name}${s.holder.school}` : '前からの大会記録'}`)),
+    alumni: v.alumni.map((m) => gradLine(m, m.school, m.mode)),
+    none: v.alumni.length ? [] : [NO_ALUMNI],
+  };
+}
+
+function ledger(D) {
+  const first = D.race.firstRecords();
+  return {
+    prestige: 0,
+    contracts: 0,
+    wins: 0,
+    bestRank: null,
+    sections: D.config.race.sections.map((s, i) => ({ name: s.name, time: first[i], holder: null })),
+    grads: [], // 契約ごとの卒業生の行。新しい契約が先
+  };
+}
+
+function enter(book, page) {
+  const view = page.view();
+  const c = view.contract;
+  book.contracts += 1;
+  book.wins += c.wins;
+  book.prestige = Math.max(0, Math.min(100, book.prestige + MOVES[c.ending]));
+  if (c.bestRank !== null && (book.bestRank === null || c.bestRank < book.bestRank)) book.bestRank = c.bestRank;
+  page.ui.app.state.records.forEach((r, i) => {
+    if (r && r.time < book.sections[i].time) book.sections[i] = { name: book.sections[i].name, time: r.time, holder: r.holder };
+  });
+  book.grads.unshift(c.alumni.map((m) => gradLine(m, view.school, view.mode.key)));
+}
+
+// records の画面へ行って、profileView と帳面の両方と比べ、タイトルへ戻る。戻り値は profileView
+function checkRecords(page, storage, book, label) {
+  const [writes, raw, run] = [storage.writes, storage.raw, page.resume()];
+  page.press('records');
+  assert.equal(page.screen(), 'records', label);
+  assert.equal(page.primary().textContent, 'タイトルへ', label);
+  const shown = readRecords(page);
+  const kept = page.D.save.profileView(page.ui.app.profile);
+  assert.deepEqual(shown, written(kept), `${label}：profileView と違う`);
+
+  const total = book.grads.reduce((n, g) => n + g.length, 0);
+  const own = written({ ...book, alumni: [] });
+  assert.deepEqual([shown.totals, shown.sections], [own.totals, own.sections], `${label}：まとめか区間の記録`);
+  assert.equal(shown.alumni.length, Math.min(total, MAX_ALUMNI), `${label}：名鑑の人数`);
+  assert.deepEqual(shown.cards, ['区間の記録', `卒業生の名鑑（${Math.min(total, MAX_ALUMNI)}人）`], label);
+  // 新しい契約が上。あふれた古い契約は、残りの枠に入るぶんだけ
+  let at = 0;
+  for (const block of book.grads) {
+    const part = shown.alumni.slice(at, at + block.length);
+    if (part.length === block.length) assert.deepEqual([...part].sort(), [...block].sort(), `${label}：${at + 1}人目から`);
+    else part.forEach((row) => assert.ok(block.includes(row), `${label}：古い契約の残りに ${row}`));
+    at += block.length;
+  }
+  page.click(page.primary());
+  assert.deepEqual([page.screen(), storage.writes, storage.raw === raw, page.resume()], ['title', writes, true, run], `${label}：行き来で変わった`);
+  return kept;
+}
+
+test('T-302 の1〜5：名鑑と記録の文字は profileView のとおりで、契約を重ねた帳面とも合う（0回から40回まで）', () => {
+  const storage = fakeStorage();
+  let page = openPage(storage);
+  assert.equal(page.button('records'), undefined, '契約を終える前にボタンがある');
+  const book = ledger(page.D);
+  const seen = new Set();
+  for (let seed = 1; seed <= 40; seed += 1) {
+    page.weak = seed % 7 === 0;
+    page.startNew(seed, seed % 3 ? 'normal' : 'easy');
+    assert.equal(page.button('records'), undefined);
+    page.until('contract');
+    enter(book, page);
+    page.click(page.primary());
+    assert.ok(page.button('records'), `seed ${seed}：ボタンがない`);
+    const kept = checkRecords(page, storage, book, `${seed}回`);
+    if (!kept.alumni.length) seen.add('名鑑なし');
+    if (book.grads.reduce((n, g) => n + g.length, 0) > MAX_ALUMNI) seen.add('あふれた');
+    if (kept.alumni.some((m) => m.mode === 'easy')) seen.add('接待');
+    if (kept.alumni.some((m) => m.prizes.some((p) => p.isRecord))) seen.add('区間新');
+    if (kept.alumni.some((m) => m.prizes.length > 1)) seen.add('区間賞が2つ以上');
+    if (kept.sections.some((s) => s.holder) && kept.sections.some((s) => !s.holder)) seen.add('破った区間と前からの区間');
+    if (kept.wins > 0) seen.add('優勝');
+    if (seed === 3) {
+      // 次の契約の途中（続きあり）でも行き来できて、開き直しても同じ
+      page.startNew(500);
+      page.until('recruit', 2);
+      page.press('title');
+      checkRecords(page, storage, book, '続きあり');
+      page.press('records');
+      const before = readRecords(page);
+      page = openPage(storage);
+      page.press('records');
+      assert.deepEqual(readRecords(page), before, '開き直して変わった');
+      page.click(page.primary());
+    }
+  }
+  for (const want of ['あふれた', '接待', '区間新', '区間賞が2つ以上', '破った区間と前からの区間', '優勝']) assert.ok(seen.has(want), `一度も通らない：${want}`);
+});
+
+test('T-302 の2〜4：走らずに解任されただけなら、最高順位は「—」、区間はどれも前からの大会記録、名鑑は「なし」', () => {
+  const storage = fakeStorage();
+  const page = openPage(storage);
+  page.startNew(16);
+  page.weak = true;
+  const book = ledger(page.D);
+  page.until('contract');
+  assert.equal(page.view().contract.ending, 'dismissed');
+  assert.equal(page.view().contract.bestRank, null, '正月を走ってしまった');
+  enter(book, page);
+  page.click(page.primary());
+  checkRecords(page, storage, book, '解任1回');
+  page.press('records');
+  const shown = readRecords(page);
+  assert.equal(shown.totals[1], '総合の最高順位—');
+  assert.ok(shown.sections.length === 8 && shown.sections.every((s) => s.endsWith('前からの大会記録')));
+  assert.deepEqual([shown.alumni, shown.none, shown.cards[1]], [[], [NO_ALUMNI], '卒業生の名鑑（0人）']);
+});

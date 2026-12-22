@@ -16,6 +16,7 @@
   "screen-race.js",
   "screen-result.js",
   "screen-contract.js",
+  "screen-records.js",
   "selftest.js",
   "selftest-kit.js",
   "selftest-title.js",
@@ -27,5 +28,6 @@
   "selftest-race.js",
   "selftest-result.js",
   "selftest-contract.js",
+  "selftest-records.js",
   "boot.js"
 ]

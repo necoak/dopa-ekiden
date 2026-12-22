@@ -1,0 +1,80 @@
+/* 名鑑と記録の画面。縦に長い。卒業生の行の形は screen-result.css の .grads と screen-contract.css。 */
+
+.records .body { gap: 10px; padding: 10px var(--gap) var(--gap-s); }
+.records .foot { padding-left: var(--gap); padding-right: var(--gap); }
+
+/* ---- これまでのまとめ：2×2 ---- */
+.totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 2px solid var(--accent-deep);
+  border-radius: var(--radius);
+  background: linear-gradient(#bcd4f5, #eef5ff 60%);
+  text-align: center;
+  overflow: hidden;
+}
+.total { padding: 6px 0 4px; }
+.total:nth-child(even) { border-left: 1px solid var(--line); }
+.total:nth-child(n + 3) { border-top: 1px solid var(--line); }
+.total-label { display: block; font-size: var(--fs-label); line-height: 18px; }
+.total-value { font-size: var(--fs-label); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 36px; }
+.total-value strong { margin-right: 2px; color: var(--accent-deep); font-size: 30px; font-weight: 800; }
+
+/* ---- 区間の記録：破った区間だけ、時計と名前を濃く ---- */
+.section-records {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.section-records li {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+}
+.record-no {
+  border-radius: 6px;
+  background: #dbe9ff;
+  color: var(--accent-deep);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+}
+.record-time { font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
+.record-by { line-height: 19px; text-align: right; }
+.record-by [data-name] { display: block; }
+[data-broken] .record-no { background: var(--accent-deep); color: var(--on-accent); }
+[data-broken] .record-time { color: var(--accent-deep); font-weight: 800; }
+[data-broken] .record-name { color: var(--ink); font-size: var(--fs-body); font-weight: 700; }
+
+/* ---- 卒業生の名鑑 ---- */
+.records .card h2 { margin-bottom: 4px; }
+.alumni-max {
+  margin-bottom: var(--gap-s);
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+}
+.alumnus-from {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+  font-size: var(--fs-label);
+}
+.alumnus-from .sash { width: 22px; height: 12px; margin-left: 3px; }
+.mode-mark {
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--accent-deep);
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 16px;
+}
+.records .no-alumni { padding-top: 6px; border-top: 1px solid var(--line); }

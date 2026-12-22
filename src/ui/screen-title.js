@@ -84,13 +84,14 @@
     });
   }
 
-  // 名門度。契約を1回でも終えるまでは出さない
-  function prestige() {
-    var kept = Dopa.save.profileView(ui.app.profile);
-    if (!kept.contracts) return null;
-    return el('p', { class: 'prestige' }, [
-      el('strong', { 'data-nowrap': true, text: '名門度 ' + kept.prestige }),
-      el('span', { 'data-nowrap': true, text: '高いほど、強い新入生が来る' }),
+  // 名門度と、名鑑と記録（records）へのボタン。契約を1回でも終えるまでは、どちらも出さない
+  function career(kept) {
+    return el('div', { class: 'career' }, [
+      el('p', { class: 'prestige' }, [
+        el('strong', { 'data-nowrap': true, text: '名門度 ' + kept.prestige }),
+        el('span', { 'data-nowrap': true, text: '高いほど、強い新入生が来る' }),
+      ]),
+      parts.button({ label: '名鑑と記録', key: 'records', onclick: function () { ui.show('records'); } }),
     ]);
   }
 
@@ -103,8 +104,9 @@
   ui.registerScreen('title', {
     render: function (local) {
       var run = ui.runView();
+      var kept = ui.profileView();
       return parts.screen({
-        name: run ? 'title has-run' : 'title',
+        name: 'title' + (run ? ' has-run' : '') + (kept.contracts ? ' has-career' : ''),
         head: el('div', { class: 'title-head' }, [
           el('h1', { text: 'ドパ襷' }),
           el('p', { class: 'sub', text: '監督は、走れない。' }),
@@ -112,7 +114,7 @@
         ]),
         body: [
           local.broken ? parts.notice(BROKEN_TEXT) : null,
-          prestige(),
+          kept.contracts ? career(kept) : null,
           seriesNote(local),
           local.confirm ? parts.notice(CONFIRM_TEXT) : null,
         ],

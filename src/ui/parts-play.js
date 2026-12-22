@@ -1,4 +1,4 @@
-// プレイ中の共通の部品（上の帯、ランクと値、秒の見せ方、リールの窓、5つの能力、★の噂、部員の札）。見た目は src/styles/parts-play.css。
+// プレイ中の共通の部品（上の帯、ランクと値、秒の見せ方、リールの窓、5つの能力、★の噂、部員の札、卒業生の行）。見た目は src/styles/parts-play.css。
 // parts.js と同じく、要素を返すだけで状態を持たない。渡すのは ui.view() の中の形のまま（docs/api.md 7節）。
 (function () {
   'use strict';
@@ -90,5 +90,29 @@
         open ? parts.abilities(m.abilities) : null,
       ]);
     })));
+  };
+
+  // 名鑑の卒業生の1行（ul.grads の中に並べる）。m は Alumnus（docs/api.md 7節）。
+  // from：どの大学の卒業生かの行（要素）。契約の終わりの画面は1校だけなので、渡さない
+  parts.alumnus = function (m, from) {
+    return el('li', {}, [
+      el('p', { class: 'grad-line' }, [
+        el('span', { class: 'grad-name', 'data-name': true, text: m.name }),
+        el('span', { class: 'alumnus-specialty', 'data-nowrap': true, text: '得意 ' + m.specialty.label }),
+        el('span', { 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),
+      ]),
+      from || null,
+      el('p', { class: 'alumnus-prizes' }, [el('span', { class: 'medal', 'data-nowrap': true, text: '区間賞' })].concat(m.prizes.map(function (p) {
+        return el('span', { class: 'alumnus-prize', 'data-nowrap': true }, [p.year + '年目の' + p.section + '区', p.isRecord ? el('span', { class: 'medal record', text: '区間新' }) : null]);
+      }))),
+    ]);
+  };
+
+  // 卒業生が1人もいないとき：入る条件を添える
+  parts.noAlumni = function () {
+    return el('p', { class: 'no-alumni' }, [
+      el('span', { 'data-nowrap': true, text: 'なし' }),
+      el('span', { class: 'sub', 'data-nowrap': true, text: '区間賞を取った部員が、卒業すると入る' }),
+    ]);
   };
 })();

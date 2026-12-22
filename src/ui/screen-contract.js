@@ -65,24 +65,11 @@
 
   // ---- 名鑑に入る卒業生 ----
 
-  function alumnus(m) {
-    return el('li', {}, [
-      el('p', { class: 'grad-line' }, [
-        el('span', { class: 'grad-name', 'data-name': true, text: m.name }),
-        text('alumnus-specialty', '得意 ' + m.specialty.label),
-        el('span', { 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),
-      ]),
-      el('p', { class: 'alumnus-prizes' }, [text('medal', '区間賞')].concat(m.prizes.map(function (p) {
-        return el('span', { class: 'alumnus-prize', 'data-nowrap': true }, [p.year + '年目の' + p.section + '区', p.isRecord ? el('span', { class: 'medal record', text: '区間新' }) : null]);
-      }))),
-    ]);
-  }
-
   function alumni(list) {
     return parts.card('名鑑に入る卒業生' + (list.length ? '（' + list.length + '人）' : ''), [
       list.length
-        ? el('ul', { class: 'grads' }, list.map(alumnus))
-        : el('p', { class: 'no-alumni' }, [text('', 'なし'), text('sub', '区間賞を取った部員が、卒業すると入る')]),
+        ? el('ul', { class: 'grads' }, list.map(function (m) { return parts.alumnus(m); }))
+        : parts.noAlumni(),
     ]);
   }
 

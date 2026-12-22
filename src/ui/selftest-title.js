@@ -13,11 +13,11 @@
     return ctx.root.querySelector('[data-key="' + key + '"]');
   }
 
-  ui.registerSelfTest('タイトル：ボタンの順と主ボタン（続きがなければ通常、あれば続きから）', function (ctx) {
+  ui.registerSelfTest('タイトル：ボタンの順と主ボタン（続きがなければ通常、あれば続きから）。名鑑と記録は、契約を終えていればいちばん上', function (ctx) {
     var run = ui.app.run;
-    var want = Dopa.config.modes.map(function (m) {
+    var want = (Dopa.save.profileView(ui.app.profile).contracts ? ['名鑑と記録'] : []).concat(Dopa.config.modes.map(function (m) {
       return run && ui.app.local.confirm === m.key ? AGAIN : m.label + 'ではじめる';
-    }).reverse().concat(run ? '続きから' : []);
+    }).reverse(), run ? '続きから' : []);
     var got = kit.texts(ctx, 'button');
     if (got.join('、') !== want.join('、')) return 'ボタンが違う: ' + got.join('、');
     var confirms = kit.all(ctx, '[data-confirm]').length;
@@ -76,15 +76,37 @@
     }
   }), { screen: 'title' });
 
-  // いちばん文字が多い状態に、2回押しの知らせと、公開先で出るシリーズの案内が重なっても
-  ui.registerSelfTest('タイトル：続きがあるとき、知らせが重なっても1画面に収まる', kit.restoring(function (ctx) {
-    if (!ui.app.run) return { ok: true, detail: '続きなし' };
+  // どの状態にも、出うる知らせ（読めなかった、2回押しの1回目、公開先で出るシリーズの案内の2通り）を全部重ねる
+  ui.registerSelfTest('タイトル：知らせが重なっても1画面に収まる', kit.restoring(function (ctx) {
+    var keys = Dopa.config.modes.map(function (m) { return m.key; });
     var bad = [];
-    Dopa.config.modes.forEach(function (mode) {
-      ui.show('title', { broken: ui.app.local.broken, confirm: mode.key, series: 'link' });
-      bad = bad.concat(ui.fitProblems(ctx.root), kit.layoutProblem(ctx) || []);
+    ['link', 'moved'].forEach(function (series) {
+      (ui.app.run ? keys : [null]).forEach(function (key) {
+        ui.show('title', { broken: true, confirm: key, series: series });
+        ui.fitProblems(ctx.root).concat(kit.layoutProblem(ctx) || []).forEach(function (p) { bad.push(series + '：' + p); });
+      });
     });
     return bad[0] || true;
+  }), { screen: 'title' });
+
+  // 書く所を見張って、行き来しただけでは書かないことも見る
+  ui.registerSelfTest('タイトル：「名鑑と記録」へ行って戻れる。書かず、続きも消えない', kit.restoring(function (ctx) {
+    var button = ctx.root.querySelector('[data-key="records"]');
+    if (!Dopa.save.profileView(ui.app.profile).contracts) return !button || 'まだ契約を終えていないのに、ボタンがある';
+    var run = ui.app.run;
+    var profile = ui.app.profile;
+    var original = ui.store.save;
+    var writes = 0;
+    ui.store.save = function () { writes += 1; return true; };
+    try {
+      button.click();
+      if (ui.app.screen !== 'records') return '押しても ' + ui.app.screen;
+      kit.primary(ctx).click();
+      if (ui.app.screen !== 'title' || ui.app.run !== run || ui.app.profile !== profile || writes) return '戻ると、画面か続きか記録が変わる（書いた回数 ' + writes + '）';
+      return kit.texts(ctx, '.notice').length === 0 || '戻ったあとに知らせが出る';
+    } finally {
+      ui.store.save = original;
+    }
   }), { screen: 'title' });
 
   ui.registerSelfTest('タイトル：作品名・ひとこと・版が出ている', function (ctx) {
@@ -196,15 +218,15 @@
     return bad.length ? bad.join(' / ') : true;
   }, { screen: 'title' });
 
-  ui.registerSelfTest('タイトル：知らせは、保存が壊れていたときと、2回押しの1回目だけ。ボタンより上に出る', function (ctx) {
+  ui.registerSelfTest('タイトル：知らせは、保存が壊れていたときと、2回押しの1回目だけ。はじめるボタンより上に出る', function (ctx) {
     var preset = ctx.params.preset;
     var want = [preset === 'broken' || preset === 'full' ? BROKEN : '', preset === 'confirm' ? CONFIRM : ''].filter(Boolean).join('｜');
     var notices = kit.all(ctx, '.notice');
     var got = kit.texts(ctx, '.notice').join('｜');
     if (got !== want) return '知らせが「' + got + '」（「' + want + '」のはず）';
     return notices.every(function (n) {
-      return n.getBoundingClientRect().bottom <= ctx.root.querySelector('button').getBoundingClientRect().top;
-    }) || 'ボタンより上にない';
+      return n.getBoundingClientRect().bottom <= modeButton(ctx, Dopa.config.modes[Dopa.config.modes.length - 1].key).getBoundingClientRect().top;
+    }) || 'はじめるボタンより上にない';
   }, { screen: 'title' });
 
   ui.registerSelfTest('タイトル：続きがなければ、どちらのボタンも1回で、そのモードの大学の画面へ行く', kit.restoring(function (ctx) {

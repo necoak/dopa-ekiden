@@ -1,4 +1,4 @@
-// 【動き】の完了条件のテスト：保存と続きから（docs/backlog.md の T-301 の1〜4・6・7・9〜12、docs/api.md 8節。持ち主：e2e）
+// 【動き】の完了条件のテスト：保存と続きから、名鑑と記録（docs/backlog.md の T-301 の1〜4・6・7・9〜12 と T-302 の1・6、docs/api.md 8節。持ち主：e2e）
 // - 閉じて開き直すのは、同じブラウザで app.open をもう一度（ページは作り直され、localStorage だけが残る）
 // - 確かめたい所は本物の押し（tap）で、そこまでの道は、ページの中の click() で主ボタンを押して飛ばす（ui.step を通るのは同じ）
 // - 1契約を1手ずつ押して「書く時」を数えるのは flow.e2e.mjs。2回押しの連打は tapguard.e2e.mjs
@@ -29,7 +29,8 @@ async function prepare(browser) {
       for (let i = 0; i < 400; i++) {
         const v = ui.app.state ? ui.view() : null;
         if (v ? v.phase === phase && (!year || v.year === year) : ui.app.screen === phase) return;
-        document.querySelectorAll('#app .candidate[aria-pressed="false"]').forEach((n, k) => { if (k < 3) n.click(); });
+        // 候補は番号の小さい順に3人。押すたびに描き直されるので、毎回いまの札を探す（古い札を続けて押すと、選んだものが積み上がらない）
+        for (const k of [0, 1, 2]) document.querySelector(`#app [data-key="candidate-${k}"][aria-pressed="false"]`)?.click();
         document.querySelector('#app [data-primary]').click();
       }
       throw new Error(`${phase} に着かない`);
@@ -391,3 +392,116 @@ for (const u of UNUSABLE) {
     await noProblems(browser, net);
   });
 }
+
+// T-302 の1：「名鑑と記録」は、契約を1回終えるまで出ない。行き来で書かれず、続きも消えない
+test('records button', async ({ app, browser }) => {
+  const net = await prepare(browser);
+  const buttons = () => browser.evaluate(() => [...document.querySelectorAll('#app button')].map((n) => n.getAttribute('data-key')));
+  await open({ app, browser });
+  expect.soft(await buttons()).toEqual(['easy', 'normal']);
+
+  // 1回目の契約の途中では、続きがあっても、開き直しても、まだ出ない。解任で終える道を選ぶ（名門度0・名鑑なしでも、終えれば出る）
+  const road = (await readRoads(browser)).find((r) => r.ending === 'dismissed' && r.alumni === 0 && r.phases.filter((p) => p === 'recruit').length >= 2);
+  expect(road).toBeDefined();
+  await useSeed(browser, road.seed);
+  await skipTo(browser, 'recruit', 2);
+  await press(browser, 'title');
+  expect.soft(await buttons()).toEqual(['easy', 'normal', 'resume']);
+  await open({ app, browser });
+  expect.soft(await buttons()).toEqual(['easy', 'normal', 'resume']);
+  await skipTo(browser, 'contract');
+  const end = await read(browser);
+  expect.soft([end.ending, end.kept.contracts]).toEqual(['dismissed', 1]);
+  await browser.locator('#app [data-primary]').tap();
+  expect.soft(await buttons()).toEqual(['records', 'easy', 'normal']);
+
+  // 行って戻る。続きがないときと、次の契約の途中（2回押しの1回目のあとも）
+  const visit = async (label, keys) => {
+    const before = await read(browser);
+    await press(browser, 'records');
+    let r = await read(browser);
+    expect.soft([label, r.screen, r.primary, r.writes, r.raw === before.raw]).toEqual([label, 'records', 'タイトルへ', before.writes, true]);
+    await browser.locator('#app [data-primary]').tap();
+    r = await read(browser);
+    expect.soft([label, r.screen, r.resume, r.prestige, r.confirm, r.writes, r.raw === before.raw]).toEqual([label, 'title', before.resume, before.prestige, false, before.writes, true]);
+    expect.soft([label, ...(await buttons())]).toEqual([label, ...keys]);
+  };
+  await visit('続きなし', ['records', 'easy', 'normal']);
+  await takeRoad(browser);
+  await skipTo(browser, 'recruit', 2);
+  const spring = await read(browser);
+  await press(browser, 'title');
+  const keys = ['records', 'easy', 'normal', 'resume'];
+  await visit('続きあり', keys);
+  await press(browser, 'normal');
+  await visit('2回押しの1回目のあと', keys);
+  await open({ app, browser });
+  expect.soft(await buttons()).toEqual(keys);
+  await visit('開き直したあと', keys);
+  await press(browser, 'resume');
+  const r = await read(browser);
+  expect.soft([r.at, r.view === spring.view, r.writes, r.raw === spring.raw, r.session]).toEqual(['recruit 2年目', true, 0, true, 0]);
+  await noProblems(browser, net);
+});
+
+// T-302 の6：契約を終えて「タイトルへ」→「名鑑と記録」で、終えた契約の卒業生が入っている。開き直しても同じ
+test('records alumni', async ({ app, browser }) => {
+  const net = await prepare(browser);
+  // 契約の判定の画面で、名鑑に入る卒業生（あるべき行。エンジンの view から）
+  const graduates = () => browser.evaluate(() => {
+    const v = globalThis.Dopa.ui.view();
+    return v.contract.alumni.map((m) => [
+      m.name, `得意 ${m.specialty.label}`, `総合 ${m.rank} ${m.total}`, v.school.color, v.school.name,
+      ...m.prizes.map((p) => `${p.year}年目の${p.section}区${p.isRecord ? '区間新' : ''}`),
+    ].join('｜'));
+  });
+  // 名鑑と記録の画面に、いま出ているもの（文字と襷の色）
+  const shown = () => browser.evaluate(() => {
+    const all = (n, css) => [...n.querySelectorAll(css)];
+    const app = document.getElementById('app');
+    return {
+      totals: all(app, '.total-value').map((n) => n.textContent),
+      rows: all(app, '.grads li').map((n) => [
+        n.querySelector('.grad-name').textContent, ...all(n, '.grad-line > span:not(.grad-name)').map((x) => x.textContent),
+        n.querySelector('.sash').getAttribute('data-sash'), n.querySelector('.alumnus-from [data-name]').textContent,
+        ...all(n, '.alumnus-prize').map((x) => x.textContent),
+      ].join('｜')),
+      html: app.innerHTML,
+    };
+  });
+  await open({ app, browser });
+  const kept = []; // 契約ごとの卒業生。新しい契約が先
+  const used = [];
+  for (const count of [1, 2]) {
+    const road = (await readRoads(browser)).find((r) => r.alumni > 0 && !used.includes(r.seed));
+    expect(road).toBeDefined();
+    used.push(road.seed);
+    await useSeed(browser, road.seed);
+    await skipTo(browser, 'contract');
+    const end = await read(browser);
+    const entered = await graduates();
+    expect(entered.length).toBe(road.alumni);
+    kept.unshift(entered);
+    await browser.locator('#app [data-primary]').tap();
+    await press(browser, 'records');
+    const first = await shown();
+    expect.soft([first.totals[0], first.totals[2]]).toEqual([`${end.after}（100まで）`, `${count}回`]);
+    // 新しい契約が上。1つの契約の中の並びは問わない
+    let at = 0;
+    for (const list of kept) {
+      expect.soft(first.rows.slice(at, at + list.length).sort()).toEqual([...list].sort());
+      at += list.length;
+    }
+    expect.soft(first.rows.length).toBe(at);
+
+    await open({ app, browser });
+    await press(browser, 'records');
+    const again = await shown();
+    expect.soft(again.rows).toEqual(first.rows);
+    expect.soft(again.html === first.html).toBe(true); // まとめと区間の記録も同じ
+    const r = await read(browser);
+    expect.soft([r.writes, r.raw === end.raw, r.session]).toEqual([0, true, 0]);
+    await browser.locator('#app [data-primary]').tap();
+  }
+  await noProblems(browser, net);
+});
