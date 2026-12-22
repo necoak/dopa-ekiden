@@ -43,9 +43,11 @@
   --app-max: 430px;
 }
 
-/* 襷の色（config.school.colors の key）。[data-sash] を付けた要素の中で var(--sash) が使える */
-[data-sash="indigo"] { --sash: #24408e; }
-[data-sash="scarlet"] { --sash: #d8341f; }
+/* 襷の色（config.school.colors の key）。[data-sash] を付けた要素の中で var(--sash) が使える。
+   襷の上に文字を置くときの色は var(--sash-ink)（どの色でも 4.5:1 以上） */
+[data-sash] { --sash-ink: var(--ink); }
+[data-sash="indigo"] { --sash: #24408e; --sash-ink: #ffffff; }
+[data-sash="scarlet"] { --sash: #d8341f; --sash-ink: #ffffff; }
 [data-sash="gold"] { --sash: #e3aa12; }
 [data-sash="grass"] { --sash: #93bf2c; }
 [data-sash="wisteria"] { --sash: #a186d6; }

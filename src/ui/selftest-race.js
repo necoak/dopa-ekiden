@@ -131,8 +131,8 @@
   });
 
   test('タイムの見せ方', function () {
-    var got = [3792, 3600, 7199, 31430].map(ui.time).join('／');
-    return got === '1時間3分12秒／1時間0分0秒／1時間59分59秒／8時間43分50秒' || got;
+    var got = [3792, 3600, 7199, 31430, 3518, 3599].map(ui.time).join('／');
+    return got === '1時間3分12秒／1時間0分0秒／1時間59分59秒／8時間43分50秒／58分38秒／59分59秒' || got;
   });
 
   test('声のボタンは選ぶだけ。もう一度押すと外れ、もう片方を押すと替わる', fromStart(function (ctx) {
@@ -180,7 +180,7 @@
       if (problem(ctx, null)) return where + '8区のあと：' + problem(ctx, null);
       if (places(ctx) !== at.split(',')[0]) return where + '8区のあとに主ボタンが動いた';
       kit.primary(ctx).click();
-      if (ui.view().phase !== 'result') return where + '次の局面が ' + ui.view().phase;
+      if (ui.app.screen !== 'result') return where + '次の画面が ' + ui.app.screen;
     }
     return true;
   }));

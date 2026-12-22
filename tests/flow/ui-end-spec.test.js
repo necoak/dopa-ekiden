@@ -1,0 +1,278 @@
+'use strict';
+// 大会の結果と契約の終わりの画面（T-205）のうち、ブラウザなしで確かめられる所（持ち主：qa）。
+// 正は docs/game-design.md 2・6・7節、docs/api.md 7節 result・contract、docs/backlog.md の T-205 の完了条件。
+// 画面の文字の全部を、こちらで組み立てた1本の文字と比べる（余計な文字があれば落ちる）。
+// 契約の値（年ごとの行、4つの数、名門度、名鑑）は view を写さず、区間ごとのイベントと中の値から自分で数え直す。
+// 悔いの文は、言っているとおりに入れ替えて同じ年を走り直し、秒と順位が本当にそうなるかを見る。
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { loadEngineFast, ROOT } = require('../helpers/engine.js');
+
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-title.js', 'screen-result.js', 'screen-contract.js'];
+const SEEDS = 700;
+
+// 企画書7節・D-007 から写した値
+const ENDINGS = { legend: ['名将', 20], renewal: ['続投の打診', 8], expired: ['任期満了', 3], dismissed: ['解任', -5] };
+const SEED_RANK = 8;
+const LETTERS = [[80, 'S'], [70, 'A'], [60, 'B'], [50, 'C'], [40, 'D'], [30, 'E'], [20, 'F'], [0, 'G']];
+
+function fakeDocument() {
+  return {
+    activeElement: null,
+    createElement(tag) {
+      const node = {
+        tag,
+        attrs: {},
+        on: {},
+        childNodes: [],
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        appendChild(c) { this.childNodes.push(c); return c; },
+        addEventListener(type, fn) { this.on[type] = fn; },
+      };
+      Object.defineProperty(node, 'textContent', {
+        set(v) { node.childNodes = [{ text: String(v) }]; },
+        get() { return node.childNodes.map((c) => ('text' in c ? c.text : c.textContent)).join(''); },
+      });
+      return node;
+    },
+    createTextNode: (s) => ({ text: String(s) }),
+  };
+}
+
+function loadUi() {
+  const D = loadEngineFast();
+  const box = { Dopa: D, scrollTo() {} };
+  for (const name of UI_FILES) {
+    const code = fs.readFileSync(path.join(ROOT, 'src', 'ui', name), 'utf8');
+    vm.compileFunction(code, ['globalThis', 'document'], { filename: `src/ui/${name}` })(box, fakeDocument());
+  }
+  D.ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
+  D.ui.redraw = () => {};
+  D.ui.show = (name) => { D.ui.app.screen = name; };
+  return { D, ui: D.ui };
+}
+
+function find(node, match, out = []) {
+  if (!('text' in node)) {
+    if (match(node)) out.push(node);
+    node.childNodes.forEach((c) => find(c, match, out));
+  }
+  return out;
+}
+const primaryOf = (tree) => {
+  const p = find(tree, (x) => 'data-primary' in x.attrs);
+  assert.equal(p.length, 1);
+  return p[0];
+};
+
+const span = (sec) => {
+  const s = Math.abs(sec);
+  const m = Math.floor(s / 60);
+  if (!m) return `${s}秒`;
+  return s % 60 ? `${m}分${s % 60}秒` : `${m}分`;
+};
+const clock = (sec) => `${sec >= 3600 ? `${Math.floor(sec / 3600)}時間` : ''}${Math.floor((sec % 3600) / 60)}分${sec % 60}秒`;
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const rankOf = (mine, others) => 1 + others.filter((o) => o < mine).length;
+const letter = (v) => LETTERS.find(([min]) => v >= min)[1];
+
+// 企画書6節の例の形
+function regretSentence(rank, g) {
+  if (!g) return 'これ以上の並びはなかった';
+  const head = g.kind === 'swap' ? `${g.a.section}区と${g.b.section}区が逆なら、` : `${g.a.section}区が${g.b.name}なら、`;
+  if (g.rank === rank) return `${head}${span(g.gainSec)}速い（順位は同じ${g.rank}位）`;
+  const reach = g.reach === 'win' ? '＝総合優勝' : g.reach === 'seed' ? '＝シード権' : '';
+  return `${head}${span(g.gainSec)}速くて${g.rank}位${reach}`;
+}
+
+// 同じ年を、悔いの言う1か所だけ入れ替えて、声は区間に付けたまま走り直す
+function replay(D, entryState, calls, g) {
+  const lineup = D.engine.actions(entryState)[0].lineup.slice();
+  lineup.splice(0, 8, ...g.lineup);
+  lineup[g.a.section - 1] = g.b.memberId;
+  if (g.kind === 'swap') lineup[g.b.section - 1] = g.a.memberId;
+  let s = D.engine.apply(entryState, { type: 'enter', lineup }).state;
+  assert.equal(s.phase, 'race', '入れ替えた並びを出せない');
+  for (const call of calls) s = D.engine.apply(s, { type: 'run', call }).state;
+  const view = D.engine.view(D.engine.apply(s, { type: 'next' }).state);
+  return { rank: view.result.rank, total: view.result.total };
+}
+
+test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直した値と合い、悔いの文は入れ替えて走り直したとおり', () => {
+  const { D, ui } = loadUi();
+  const seen = {
+    results: 0, 'swap-reach': 0, 'swap-miss': 0, 'bench-reach': 0, 'bench-miss': 0, none: 0, swapSame: 0, benchSame: 0, reachWin: 0, reachSeed: 0,
+    won: 0, seeded: 0, missed: 0, newBest: 0, call: 0, lost: 0, record: 0, underHour: 0, legend: 0, renewal: 0, expired: 0, dismissed: 0,
+    noAlumni: 0, alumni: 0, capped: 0, easy: 0, noRun: 0,
+  };
+  for (let seed = 1; seed <= SEEDS; seed += 1) {
+    const mode = seed % 3 ? 'normal' : 'easy';
+    const prestige = [0, 0, 50, 90, 100, 3][seed % 6];
+    const ai = { recruit: 'rumor', policy: 'random', lineup: ['fit', 'auto', 'total', 'random'][seed % 4], call: seed % 2 ? 'push' : 'smart' };
+    const carry = { ...D.save.carry(D.save.emptyProfile()), prestige };
+    ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed), carry });
+    const years = []; // { ran, rank, seeded, won, handoffs }
+    const prizesOf = new Map(); // 部員 id → [{ year, section, isRecord }]
+    const graduated = []; // 卒業した部員 id
+    let prizes = 0;
+    let records = 0;
+    let entryState = null;
+    let lineup = null;
+    let failStreak = 0;
+    let fails = 0;
+    for (let guard = 0; D.engine.actions(ui.app.state).length; guard += 1) {
+      assert.ok(guard < 1000, '契約が終わらない');
+      const state = ui.app.state;
+      const view = D.engine.view(state);
+      const where = `seed ${seed}・${view.year}年目・${view.phase}`;
+      let action = D.sim.choose(state, ai);
+
+      if (view.phase === 'entry') { entryState = state; lineup = action.lineup.slice(); }
+
+      if (view.phase === 'result') {
+        const day = state.day;
+        const times = view.race.runs.map((x) => x.time);
+        const total = sum(times);
+        const rank = rankOf(total, day.rivals.map((t) => sum(t.times)));
+        const legRank = (from) => rankOf(sum(times.slice(from, from + 4)), day.rivals.map((t) => sum(t.times.slice(from, from + 4))));
+        const won = rank === 1;
+        const seeded = rank <= SEED_RANK;
+        const before = [carry.bestRank, ...years.filter((y) => y.ran).map((y) => y.rank)].filter((x) => x !== null);
+        const newBest = !before.length || rank < Math.min(...before);
+        const g = view.result.regret;
+
+        // 悔い：文のとおりに入れ替えて走り直すと、その秒だけ速く、その順位になる
+        if (g) {
+          assert.ok(g.gainSec >= 1, where);
+          assert.equal(g.a.name, state.members.find((m) => m.id === lineup[g.a.section - 1]).name, where);
+          assert.equal(g.b.name, state.members.find((m) => m.id === g.b.memberId).name, where);
+          assert.equal(g.kind === 'swap', lineup.includes(g.b.memberId), where);
+          if (g.kind === 'swap') assert.equal(lineup[g.b.section - 1], g.b.memberId, where);
+          const again = replay(D, entryState, day.calls, { ...g, lineup });
+          assert.deepEqual(again, { rank: g.rank, total: total - g.gainSec }, `${where}：走り直し`);
+          const reach = !won && g.rank === 1 ? 'win' : !seeded && g.rank <= SEED_RANK ? 'seed' : null;
+          assert.equal(g.reach, reach, where);
+          seen[`${g.kind}-${reach ? 'reach' : 'miss'}`] += 1;
+          if (g.rank === rank) seen[`${g.kind}Same`] += 1;
+          if (reach) seen[reach === 'win' ? 'reachWin' : 'reachSeed'] += 1;
+        } else seen.none += 1;
+
+        // 区間ごとの8行
+        const rows = view.race.runs.map((x, i) => {
+          const id = lineup[i];
+          const sectionRank = rankOf(times[i], day.rivals.map((t) => t.times[i]));
+          const prize = sectionRank === 1;
+          const record = prize && times[i] < day.records[i];
+          if (prize) {
+            prizes += 1;
+            if (!prizesOf.has(id)) prizesOf.set(id, []);
+            prizesOf.get(id).push({ year: view.year, section: i + 1, isRecord: record });
+          }
+          if (record) { records += 1; seen.record += 1; }
+          const call = { push: '行け！', calm: '落ち着け' }[day.calls[i]] || null;
+          const lost = view.race.handoffsLost.includes(i + 1);
+          if (call) seen.call += 1;
+          if (lost) seen.lost += 1;
+          if (times[i] < 3600) seen.underHour += 1;
+          const name = state.members.find((m) => m.id === id).name;
+          return `${i + 1}区${name}${clock(times[i])}区間${sectionRank}位${call ? `声かけ「${call}」` : ''}${lost ? '繰り上げスタート' : ''}` +
+            `${prize ? '区間賞' : ''}${record ? '区間新' : ''}${x.tierLabel}`;
+        });
+
+        // 卒業する4年生
+        const four = state.members.filter((m) => m.grade === 4);
+        assert.equal(four.length, 3, where);
+        const order = view.result.graduates.map((m) => m.id);
+        assert.deepEqual(order.slice().sort(), four.map((m) => m.id).sort(), where);
+        const grads = order.map((id) => {
+          const m = four.find((x) => x.id === id);
+          const value = Math.floor(sum(Object.values(m.abilities)) / 5);
+          const n = (prizesOf.get(id) || []).length;
+          const label = { speed: 'スピード', stamina: 'スタミナ', climb: '上り', descent: '下り', nerve: '本番力' }[m.specialty];
+          return `${m.name}総合 ${letter(value)} ${value}得意 ${label}在学中の区間賞 ${n ? `${n}回` : 'なし'}`;
+        });
+
+        const leg = (label, from) => `${label}${legRank(from)}位${legRank(from) === 1 ? `${label}優勝` : ''}`;
+        const primary = view.year === 4 ? '契約の判定へ' : '来年の春へ';
+        const want = `${view.school.name}正月${view.year}年目（全4年）` +
+          `${won ? '総合優勝' : seeded ? 'シード権獲得' : 'シード権を逃した'}総合${rank}位${newBest ? '最高順位を更新' : ''}` +
+          `${leg('往路', 0)}${leg('復路', 4)}合計${clock(total)}` +
+          (g
+            ? `悔いの1区間その日の出来のまま、1か所だけ替えると${regretSentence(rank, g)}` +
+              `${g.a.section}区${g.a.name}→${g.b.name}${g.kind === 'swap' ? `${g.b.section}区${g.b.name}→${g.a.name}` : ''}`
+            : '悔いの1区間これ以上の並びはなかったどこを1か所替えても、これより速くならない') +
+          `区間ごとの記録${rows.join('')}卒業する4年生${grads.join('')}${primary}`;
+        const tree = ui.findScreen('result').render({});
+        assert.equal(tree.textContent, want, where);
+        assert.equal(primaryOf(tree).textContent, primary, where);
+        assert.doesNotMatch(tree.textContent, /[0-9]+月[0-9]+日|(^|[^0-9])0時間/, where);
+        seen.results += 1;
+        seen[won ? 'won' : seeded ? 'seeded' : 'missed'] += 1;
+        if (newBest) seen.newBest += 1;
+
+        years.push({ ran: true, rank, seeded, won, handoffs: view.race.handoffsLost.length });
+        failStreak = 0;
+        graduated.push(...four.map((m) => m.id));
+        primaryOf(tree).on.click(); // 画面の主ボタンで次へ
+        assert.equal(ui.app.screen, view.year === 4 ? 'contract' : 'recruit', where);
+        continue;
+      }
+
+      const next = D.engine.apply(state, action).state;
+      if (view.phase === 'qualifier') {
+        const q = D.engine.view(next).qualifier;
+        if (q && q.done && !q.result.passed) {
+          years.push({ ran: false });
+          fails += 1;
+          failStreak += 1;
+          graduated.push(...state.members.filter((m) => m.grade === 4).map((m) => m.id));
+        }
+      }
+      ui.app.state = next;
+    }
+
+    // ---- 契約の終わり ----
+    const view = D.engine.view(ui.app.state);
+    const where = `seed ${seed}：契約`;
+    assert.equal(view.phase, 'contract', where);
+    const ran = years.filter((y) => y.ran);
+    const wins = ran.filter((y) => y.won).length;
+    const seeds = ran.filter((y) => y.seeded).length;
+    const ending = failStreak >= 2 ? 'dismissed' : wins ? 'legend' : seeds ? 'renewal' : 'expired';
+    if (ending !== 'dismissed') assert.equal(years.length, 4, where);
+    const [label, move] = ENDINGS[ending];
+    const after = Math.max(0, Math.min(100, prestige + move));
+    const delta = after - prestige;
+    const best = ran.length ? Math.min(...ran.map((y) => y.rank)) : null;
+    const entering = graduated.filter((id) => prizesOf.has(id));
+    const alumni = view.contract.alumni;
+    assert.deepEqual(alumni.map((a) => a.id).sort(), entering.slice().sort(), `${where}：名鑑に入る部員`);
+    const alumniText = alumni.map((a) => {
+      assert.deepEqual(a.prizes.map((p) => [p.year, p.section, p.isRecord]), prizesOf.get(a.id).map((p) => [p.year, p.section, p.isRecord]), `${where}：${a.id}`);
+      return `${a.name}得意 ${a.specialty.label}総合 ${letter(a.total)} ${a.total}区間賞` +
+        prizesOf.get(a.id).map((p) => `${p.year}年目の${p.section}区${p.isRecord ? '区間新' : ''}`).join('');
+    }).join('');
+    const yearText = years.map((y, i) => `${i + 1}年目${y.ran ? `${y.rank}位` : '予選落ち'}${y.won ? '優勝' : ''}${y.seeded ? 'シード権' : ''}${y.handoffs ? `繰り上げ${y.handoffs}回` : ''}`).join('');
+    const want = `契約の判定${view.school.name}${label}${ending === 'legend' ? 'クリア' : ''}` +
+      `最高順位${best === null ? '—' : `${best}位`}${seeds ? '' : `シード権は${SEED_RANK}位以内`}` +
+      `名門度${prestige} → ${after}${delta > 0 ? `+${delta}` : delta < 0 ? `−${-delta}` : '±0'}` +
+      `${yearText}優勝${wins}シード権${seeds}区間賞${prizes}区間新${records}ドパ襷 ver ${D.config.version}${mode === 'easy' ? '接待' : '通常'}モード` +
+      `名鑑に入る卒業生${alumni.length ? `（${alumni.length}人）${alumniText}` : 'なし区間賞を取った部員が、卒業すると入る'}タイトルへ`;
+    const tree = ui.findScreen('contract').render({});
+    assert.equal(tree.textContent, want, where);
+    seen[ending] += 1;
+    seen[alumni.length ? 'alumni' : 'noAlumni'] += 1;
+    if (delta !== move) seen.capped += 1;
+    if (mode === 'easy') seen.easy += 1;
+    if (best === null) seen.noRun += 1;
+    assert.ok(fails >= 0);
+    primaryOf(tree).on.click();
+    assert.deepEqual([ui.app.screen, ui.app.state], ['title', null], where);
+  }
+  assert.ok(seen.results > 1500, `大会の結果が ${seen.results} 件しかない`);
+  for (const [k, v] of Object.entries(seen)) assert.ok(v > 0, `${k} の場面がない ${JSON.stringify(seen)}`);
+});

@@ -13,7 +13,8 @@
   // 上の帯：parts.screen の head に渡す。襷の色・大学名・時期／何年目か・シード権か解任の知らせ。高さはいつも同じ
   parts.hud = function (view) {
     var state = null;
-    if (view.exempt) state = el('span', { class: 'hud-state', 'data-nowrap': true, text: 'シード権あり' });
+    if (view.result) state = null; // 大会の結果が出たあとは、今年の知らせを出さない（「シード権を逃した」とぶつかるため）
+    else if (view.exempt) state = el('span', { class: 'hud-state', 'data-nowrap': true, text: 'シード権あり' });
     else if (view.failStreak === 1 && view.year !== view.years) {
       state = el('span', { class: 'hud-state danger', 'data-nowrap': true, text: '次に予選会で落ちたら解任' });
     }
@@ -46,9 +47,10 @@
     return (sec < 0 ? '−' : sec > 0 ? '+' : '±') + ui.span(sec);
   };
 
-  // 区間のタイムと合計：「1時間3分12秒」（1時間より短いタイムは出ない）
+  // 区間のタイムと合計：「1時間3分12秒」。1時間を切ると「58分38秒」
   ui.time = function (sec) {
-    return Math.floor(sec / 3600) + '時間' + Math.floor((sec % 3600) / 60) + '分' + (sec % 60) + '秒';
+    var hours = Math.floor(sec / 3600);
+    return (hours ? hours + '時間' : '') + Math.floor((sec % 3600) / 60) + '分' + (sec % 60) + '秒';
   };
 
   // リールの窓：{ tier: 役の key, label: 役の名前, gain: 役の下に出す文字 }。回す前（null）は「？」

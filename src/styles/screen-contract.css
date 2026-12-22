@@ -1,0 +1,160 @@
+/* 契約の終わりの画面。結果カードは1枚の絵：襷の色の帯に大学名、終わり方を大きく、数、年ごとの行、版。
+   幅320・高さ568 でも、カードの全体がほぼ1画面に入る高さで組む。 */
+
+.contract .body { gap: 10px; padding: 10px var(--gap) var(--gap-s); }
+.contract .foot { padding-left: var(--gap); padding-right: var(--gap); }
+
+.result-card {
+  border: 2px solid var(--accent-deep);
+  border-radius: var(--radius);
+  background: var(--card);
+  overflow: hidden;
+}
+
+/* ---- 襷の帯と終わり方。地の色は終わり方で変わる ---- */
+.ending {
+  padding: 8px 0 6px;
+  background: linear-gradient(#bcd4f5, #eef5ff);
+  text-align: center;
+}
+[data-ending="legend"] { border-color: #b07a00; }
+[data-ending="legend"] .ending { background: linear-gradient(#ffc93a, #fff3cf); }
+[data-ending="expired"] .ending { background: linear-gradient(#c9d4e3, #f1f5fa); }
+[data-ending="dismissed"] { border-color: #59606e; }
+[data-ending="dismissed"] .ending { background: linear-gradient(#aab3c1, #e4eaf2); }
+
+/* 斜めに掛かる襷。濃い縁を付けて、白の襷も見えるようにする */
+.band {
+  position: relative;
+  height: 46px;
+  color: var(--sash-ink);
+  line-height: 46px;
+}
+.band::before,
+.band::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.band::before { background: var(--ink); clip-path: polygon(0 16%, 100% 0, 100% 84%, 0 100%); }
+.band::after { background: var(--sash); clip-path: polygon(0 calc(16% + 1.5px), 100% 1.5px, 100% calc(84% - 1.5px), 0 calc(100% - 1.5px)); }
+.band-name {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  transform: rotate(-1.2deg);
+}
+.ending-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--accent-deep);
+}
+.ending-name { font-size: 44px; font-weight: 800; line-height: 62px; }
+[data-ending="legend"] .ending-name { color: #8a3b00; font-size: 54px; }
+[data-ending="expired"] .ending-name,
+[data-ending="dismissed"] .ending-name { color: var(--ink); }
+.cleared {
+  padding: 0 12px;
+  border-radius: 6px;
+  background: #c81d33;
+  color: #ffffff;
+  font-size: var(--fs-head);
+  font-weight: 800;
+  line-height: 32px;
+  transform: rotate(-6deg);
+}
+
+/* ---- 最高順位と名門度 ---- */
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+.fact { display: flex; flex-direction: column; }
+.fact + .fact { border-left: 1px solid var(--line); }
+.fact-label { color: var(--ink-weak); font-size: var(--fs-label); line-height: 18px; }
+.fact-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 38px; }
+.fact-value strong { color: var(--accent-deep); font-size: 34px; font-weight: 800; }
+.fact-note { min-height: 18px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 18px; }
+.fact-note.delta { color: var(--accent-deep); font-size: var(--fs-label); font-weight: 700; }
+
+/* ---- 年ごとの行 ---- */
+.years {
+  margin: 0;
+  padding: 0 10px;
+  list-style: none;
+}
+.years li {
+  display: grid;
+  grid-template-columns: 42px 54px 1fr;
+  align-items: center;
+  gap: 4px;
+  line-height: 28px;
+}
+.years li + li { border-top: 1px solid var(--line); }
+.year-no { color: var(--ink-weak); font-size: var(--fs-label); }
+.year-rank { font-size: var(--fs-lead); font-weight: 700; font-variant-numeric: tabular-nums; }
+.year-rank.out { color: var(--ink-weak); font-size: var(--fs-label); }
+.year-marks { display: flex; justify-content: flex-end; gap: 3px; }
+.year-marks span { padding: 0 3px; border-radius: 4px; font-size: var(--fs-min); font-weight: 700; line-height: 18px; }
+.seed-mark { background: #dcf3e3; color: #0d5f33; }
+.year-lost { background: #fbe3e1; color: var(--danger); }
+
+/* ---- 4つの数と、版・モード ---- */
+.counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+.count { display: flex; flex-direction: column; }
+.count + .count { border-left: 1px solid var(--line); }
+.count-label { color: var(--ink-weak); font-size: var(--fs-label); line-height: 18px; }
+.count-value { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 26px; }
+.imprint {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 10px;
+  background: var(--canvas);
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 22px;
+}
+
+/* ---- 名鑑に入る卒業生（行の形は screen-result.css の .grads） ---- */
+.contract .grad-name { flex: 1; }
+.alumnus-prizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: var(--fs-label);
+}
+.alumnus-prize .medal { margin-left: 4px; }
+.no-alumni span { display: block; }
+.no-alumni .sub { color: var(--ink-weak); font-size: var(--fs-label); }
+
+@media (min-height: 700px) {
+  .contract .body { gap: var(--gap); padding-top: var(--gap); }
+  .ending { padding: 14px 0 12px; }
+  .band { height: 58px; line-height: 58px; }
+  .band-name { font-size: 24px; }
+  .ending-name { font-size: 56px; line-height: 92px; }
+  [data-ending="legend"] .ending-name { font-size: 76px; }
+  .facts { padding: 10px 0; }
+  .fact-value { margin-bottom: -8px; font-size: 24px; line-height: 54px; } /* 大きい数の下の、行の余りを詰める */
+  .fact-value strong { font-size: 48px; }
+  .years li { line-height: 40px; }
+  .counts { padding: 8px 0; }
+  .count-value { font-size: 26px; line-height: 34px; }
+  .imprint { line-height: 28px; }
+}

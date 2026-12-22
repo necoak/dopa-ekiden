@@ -6,7 +6,7 @@
 //     open(seed) → local,           // ?screen=名前 で開くとき。局面の画面は、ここで ui.app.state を用意する
 //     presets: [{ preset: '見本の名前', open(seed) → local, after(root) }],  // after：描いたあとにすること（下まで送るなど。なくてよい）
 //   })
-// 局面の画面は view.phase と同じ名前にする。登録すれば、その局面で自動で出る（まだない局面は、仮の play が出る）。
+// 局面の画面は view.phase と同じ名前にする。登録すれば、その局面で自動で出る。
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -91,12 +91,9 @@
     return ui.longName.on() ? ui.longName.apply(view) : view;
   };
 
-  // いまの局面の画面を出す。その名前の画面がまだなければ play。play しかなく、出せる操作もなければ契約の終わりなので title
+  // いまの局面の画面を出す（局面と画面は同じ名前。docs/api.md 4節）
   ui.showState = function () {
-    var phase = Dopa.engine.view(app.state).phase;
-    if (ui.findScreen(phase)) ui.show(phase);
-    else if (Dopa.engine.actions(app.state).length) ui.show('play');
-    else ui.toTitle();
+    ui.show(Dopa.engine.view(app.state).phase);
   };
 
   // 操作を1つ渡して、次の画面を出す

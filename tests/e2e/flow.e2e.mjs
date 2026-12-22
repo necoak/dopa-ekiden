@@ -1,23 +1,32 @@
-// 【動き】の完了条件のテスト：タイトルから主ボタンを押し続けると、1契約が最後まで進んでタイトルに戻る（M2 の「全タスクに共通」の2・7。持ち主：e2e）
-// 画面が増えても（T-202〜T-205）書き直さずに使う形にしてある：
+// 【動き】の完了条件のテスト：タイトルから主ボタンを押し続けると、1契約が最後まで進んでタイトルに戻る
+// （M2 の「全タスクに共通」の2・7、T-205 の7・9。持ち主：e2e）
 // - 押すのは、いつも「いまの画面の主ボタン」（data-primary）。勧誘の画面でだけ、先に候補を3人押す
-// - 局面の画面が登録されていれば、その画面が出るはず。なければ仮の play が出るはず（docs/backlog.md「仮の play からの乗り換え方」）
-// - 通った並びは、エンジンの局面（docs/api.md 4節）で確かめる。1契約が何年で終わるか、予選会に受かるかは前提にしない
+// - 局面と同じ名前の画面が出るはず（docs/api.md 4節）。通った並びは、エンジンの局面で確かめる
+// - 見たい道（通る局面と終わり方）は、シードを直書きせず、エンジンで調べて選ぶ（support.mjs の readRoads）
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { PAGE, guard, readRoads, useSeed, waitReady, watchStorage } from './support.mjs';
 
 const MAX_PRESSES = 400; // この回数までに終わる約束（docs/backlog.md の T-006 の5）
-const FIXED_RANDOM = 0.5; // 画面が決める1回ごとのシードを毎回同じにする（落ちたときに同じ道をたどれるように）
+const PHASES = ['recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract']; // 7つの局面
+const START = { normal: '通常ではじめる', easy: '接待ではじめる' };
 
-const MODES = [
-  { name: 'flow normal', key: 'normal', start: '通常ではじめる' },
-  { name: 'flow easy', key: 'easy', start: '接待ではじめる' },
-  // 予選会に落ちて翌年へ続く道と、受かってエントリーへ進む道を、1つの契約で両方通る（T-203）
-  { name: 'flow failed year', key: 'normal', start: '通常ではじめる', through: [['qualifier', 'recruit'], ['qualifier', 'entry']] },
-];
 const pairs = (list) => list.slice(1).map((to, i) => [list[i], to]);
 const passes = (list, [from, to]) => pairs(list).some(([a, b]) => a === from && b === to);
+const all = (list) => PHASES.every((p) => list.includes(p));
+const failsOnce = (list) => passes(list, ['qualifier', 'recruit']) && passes(list, ['qualifier', 'entry']);
+
+// want：この道で見たいこと。選んだシードと、画面で実際に通った道の、両方に使う
+const MODES = [
+  { name: 'flow normal', key: 'normal', want: (r) => all(r.phases) && r.ending !== 'dismissed' },
+  { name: 'flow easy', key: 'easy', want: (r) => all(r.phases) && r.ending !== 'dismissed' },
+  // 予選会に落ちて翌年へ続く道と、受かってエントリーへ進む道を、1つの契約で両方通る（T-203）
+  { name: 'flow failed year', key: 'normal', want: (r) => failsOnce(r.phases) },
+  // 正月を走ったあと、2年続けて予選会に落ちて解任される。7つの局面の画面も全部通る（T-205 の9）
+  { name: 'flow dismissed', key: 'normal', want: (r) => all(r.phases) && r.ending === 'dismissed' },
+  // 正月を一度も走らずに、2年目で解任される。いちばん短い契約
+  { name: 'flow dismissed early', key: 'normal', want: (r) => !r.phases.includes('race') && r.ending === 'dismissed' },
+];
 
 // 次に来てよいもの（docs/api.md 4節の図）。title と school はエンジンの外の画面
 const NEXT = {
@@ -32,19 +41,24 @@ const NEXT = {
   contract: ['title'],
 };
 
-// いまの画面と局面。at：局面の名前（契約がないときは画面の名前）。want：出ているはずの画面
+// いまの画面と局面。at：局面の名前（契約がないときは画面の名前）
 const readNow = (browser) => browser.evaluate(() => {
   const { ui, engine } = globalThis.Dopa;
-  const screen = document.getElementById('app').getAttribute('data-screen');
+  const app = document.getElementById('app');
   const view = ui.app.state ? engine.view(ui.app.state) : null;
-  const at = view ? view.phase : screen;
+  const screen = app.getAttribute('data-screen');
   return {
     screen,
-    at,
-    want: ui.listScreens().includes(at) ? at : 'play',
-    hasContract: ui.listScreens().includes('contract'),
+    at: view ? view.phase : screen,
+    primary: [...app.querySelectorAll('[data-primary]')].map((n) => n.textContent).join('｜'),
     school: view && view.school,
     mode: view && view.mode.key,
+    year: view && view.year,
+    members: view && view.members.map((m) => m.name).join(),
+    lastYear: Boolean(view && view.result && view.result.isLastYear),
+    ending: view && view.contract && view.contract.ending,
+    // 契約の終わりの画面に、終わり方の言葉が出ているか
+    endingShown: Boolean(view && view.contract && app.textContent.includes(view.contract.endingLabel)),
   };
 });
 
@@ -57,67 +71,95 @@ async function pickCandidates(browser) {
   for (const name of names) await browser.locator('#app button, #app label').filter({ hasText: name }).first().tap();
 }
 
+// 引数なしで開く。?seed などを付けると画面が保存を止めるので、「何も書かれない」を確かめたことにならない
+async function openTitle({ app, browser }) {
+  const net = await guard(browser);
+  await watchStorage(browser);
+  await app.open(PAGE);
+  await waitReady(browser);
+  expect((await readNow(browser)).screen).toBe('title');
+  return net;
+}
+
+// 見たい道を通るシードを、画面が次に決めるシードにする
+async function takeRoad(browser, { key, want }) {
+  const road = (await readRoads(browser, { mode: key, count: 200 })).find(want);
+  expect(road).toBeDefined();
+  await useSeed(browser, road.seed);
+  return road;
+}
+
+// タイトルから始めて、1契約を終わらせてタイトルに戻る。返すもの：契約の最初の画面（1年目の勧誘）の様子と、シード
+async function playContract({ screen, browser }, m) {
+  const road = await takeRoad(browser, m);
+  const path = ['title']; // 通った局面（同じものが続くあいだは1つ）
+  const screens = ['title']; // 出た画面（同じ）
+  const wrong = []; // 局面と違う画面が出たところ、主ボタンの文言が違うところ
+  let presses = 0;
+  let ending = null;
+  const arrive = async () => {
+    const now = await readNow(browser);
+    if (path.at(-1) !== now.at) path.push(now.at);
+    if (screens.at(-1) !== now.screen) screens.push(now.screen);
+    if (now.screen !== now.at) wrong.push(`${presses}回目のあと：局面 ${now.at} で画面 ${now.screen}`);
+    const label = { result: now.lastYear ? '契約の判定へ' : '来年の春へ', contract: 'タイトルへ' }[now.at];
+    if (label && now.primary !== label) wrong.push(`${presses}回目のあと：${now.at} の主ボタンが「${now.primary}」（「${label}」のはず）`);
+    if (now.at === 'contract') {
+      ending = now.ending;
+      if (!now.endingShown) wrong.push(`契約の終わりの画面に、終わり方（${ending}）が出ていない`);
+    }
+    return now;
+  };
+
+  await screen.getByRole('button', START[m.key]).tap();
+  let now = await arrive();
+  expect(now.screen).toBe('school');
+  const chosen = {
+    name: await screen.getByLabel('大学名').inputValue(),
+    color: await browser.evaluate(() => document.querySelector('#app input[type="radio"]:checked').value),
+  };
+  expect(chosen.name).not.toBe(''); // 開いたときから入っている（1タップで進める）
+
+  let first = null;
+  while (now.at !== 'title' && presses < MAX_PRESSES) {
+    if (now.screen === 'recruit') await pickCandidates(browser);
+    await browser.locator('#app [data-primary]').tap(); // 主ボタンが2つあれば、ここで落ちる
+    presses += 1;
+    now = await arrive();
+    first ??= now;
+  }
+  console.log(`${m.name}: シード${road.seed}、主ボタン${presses}回、終わり方 ${ending}。局面 ${path.join(' → ')}`);
+  expect.soft([first.at, first.year, first.mode, first.school]).toEqual(['recruit', 1, m.key, chosen]); // 見えていた名前と色で、1年目から始まる
+  expect.soft(now.at).toBe('title'); // 400回以内にタイトルへ戻る
+  expect.soft(wrong).toEqual([]);
+  expect.soft(screens).toEqual(path); // 本物の画面だけで通った
+  expect.soft(pairs(path).filter(([from, to]) => !(NEXT[from] || []).includes(to))).toEqual([]); // 並びが図のとおり
+  expect.soft([path.slice(2, -1), ending]).toEqual([road.phases, road.ending]); // 選んだ道のとおり（見たい局面と終わり方を通った）
+  return { ...first, seed: road.seed };
+}
+
+// 例外・console.error・外部への通信がなく、localStorage・sessionStorage に何も書かれていない
+async function checkClean(browser, net) {
+  const r = await browser.evaluate(() => ({ problems: window.__dopaProblems, writes: window.__dopaStorage, stored: localStorage.length }));
+  expect.soft([...r.problems, ...net]).toEqual([]);
+  expect.soft(r.writes).toEqual([]); // 書く・消す操作
+  expect.soft(r.stored).toBe(0); // 残っているもの
+}
+
 for (const m of MODES) {
   test(m.name, async ({ app, screen, browser }) => {
-    const net = await guard(browser);
-    await watchStorage(browser);
-    await browser.addInitScript((v) => {
-      Math.random = () => v;
-    }, FIXED_RANDOM);
-    // 引数なしで開く。?seed などを付けると画面が保存を止めるので、「何も書かれない」を確かめたことにならない
-    await app.open(PAGE);
-    await waitReady(browser);
-
-    const path = ['title']; // 通った局面（同じものが続くあいだは1つ）
-    const screens = ['title']; // 出た画面（同じ）
-    const wrong = []; // 局面と違う画面が出たところ
-    let presses = 0;
-    const arrive = async () => {
-      const now = await readNow(browser);
-      // 契約の終わりの画面ができるまで（T-205）は、契約の終わりから止まらずにタイトルへ戻る
-      if (now.at === 'title' && !now.hasContract && path.at(-1) !== 'contract') path.push('contract');
-      if (path.at(-1) !== now.at) path.push(now.at);
-      if (screens.at(-1) !== now.screen) screens.push(now.screen);
-      if (now.screen !== now.want) wrong.push(`${presses}回目のあと：局面 ${now.at} で画面 ${now.screen}（${now.want} のはず）`);
-      return now;
-    };
-
-    if (m.through) {
-      const road = (await readRoads(browser, { mode: m.key })).find((r) => m.through.every((p) => passes(r.phases, p)));
-      expect(road).toBeDefined(); // 見たい道を通るシードがある
-      await useSeed(browser, road.seed);
-    }
-    expect((await readNow(browser)).screen).toBe('title');
-    await screen.getByRole('button', m.start).tap();
-    let now = await arrive();
-    expect(now.screen).toBe('school');
-    const chosen = {
-      name: await screen.getByLabel('大学名').inputValue(),
-      color: await browser.evaluate(() => document.querySelector('#app input[type="radio"]:checked').value),
-    };
-    expect(chosen.name).not.toBe(''); // 開いたときから入っている（1タップで進める）
-
-    while (now.at !== 'title' && presses < MAX_PRESSES) {
-      if (now.screen === 'recruit') await pickCandidates(browser);
-      await browser.locator('#app [data-primary]').tap(); // 主ボタンが2つあれば、ここで落ちる
-      presses += 1;
-      now = await arrive();
-      if (presses === 1) {
-        expect.soft(now.school).toEqual(chosen); // 見えていた名前と色で始まる
-        expect.soft(now.mode).toBe(m.key);
-      }
-    }
-    console.log(`${m.name}: 主ボタン${presses}回。局面 ${path.join(' → ')} ／ 画面 ${screens.join(' → ')}`);
-    expect.soft(now.at).toBe('title'); // 400回以内にタイトルへ戻る
-    expect.soft(wrong).toEqual([]);
-    expect.soft(pairs(path).filter(([from, to]) => !(NEXT[from] || []).includes(to))).toEqual([]); // 並びが図のとおり
-    for (const p of m.through || []) expect.soft(passes(path, p) ? p : path).toEqual(p); // 見たい道を通った
-    expect.soft(path.slice(0, 4)).toEqual(['title', 'school', 'recruit', 'train']);
-    expect.soft(passes(screens, ['entry', 'race']) ? 'race' : screens).toBe('race'); // どの道も、本物の本番の画面を通る（T-204）
-
-    const r = await browser.evaluate(() => ({ problems: window.__dopaProblems, writes: window.__dopaStorage, stored: localStorage.length }));
-    expect.soft([...r.problems, ...net]).toEqual([]); // 例外・console.error・外部への通信
-    expect.soft(r.writes).toEqual([]); // 書く・消す操作
-    expect.soft(r.stored).toBe(0); // 残っているもの
+    const net = await openTitle({ app, browser });
+    await playContract({ screen, browser }, m);
+    await checkClean(browser, net);
   });
 }
+
+// T-205 の7：「タイトルへ」で戻ったあと、開き直さずに次の契約を始めて、最後まで遊べる。前の契約のもの（モード・大学・部員）は残らない
+test('flow next contract', async ({ app, screen, browser }) => {
+  const net = await openTitle({ app, browser });
+  const one = await playContract({ screen, browser }, { name: 'flow next contract 1', key: 'normal', want: (r) => r.ending === 'dismissed' });
+  const two = await playContract({ screen, browser }, { name: 'flow next contract 2', key: 'easy', want: (r) => r.seed !== one.seed && all(r.phases) });
+  expect.soft(two.members).not.toBe(one.members);
+  expect.soft(two.school).not.toEqual(one.school);
+  await checkClean(browser, net);
+});

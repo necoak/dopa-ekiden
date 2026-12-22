@@ -235,20 +235,31 @@ test('T-201 の7：create に渡すのは seed・mode・school と、空の carr
   assert.equal(calls[0].carry.prestige, 0);
 });
 
-test('T-201 の2：局面と同じ名前の画面があればそれ、なければ play。契約が終わって画面がなければ title', () => {
-  for (const extra of [[], ['recruit', 'contract']]) {
-    const { D, ui } = loadUi();
-    ui.registerScreen('play', { render: () => null });
-    extra.forEach((name) => ui.registerScreen(name, { render: () => null }));
-    const seen = new Set();
-    for (const state of states(D, 2)) {
+// T-205 で仮の play を消したあとの約束（docs/api.md 4節：phase と画面は1対1）。画面は本番の読み込み順のとおりに全部読む
+test('T-201 の2・T-205 の8：どの局面でも同じ名前の画面が出て、描ける。画面は title・school と7つの局面の9つだけ（仮の play はない）', () => {
+  const D = loadEngineFast();
+  const tags = [];
+  const box = { Dopa: D, scrollTo() {} };
+  const order = JSON.parse(fs.readFileSync(path.join(UI_DIR, 'order.json'), 'utf8'));
+  for (const name of order.filter((f) => !/^(selftest|testapi|boot|storage)/.test(f))) {
+    const code = fs.readFileSync(path.join(UI_DIR, name), 'utf8');
+    vm.compileFunction(code, ['globalThis', 'document'], { filename: `src/ui/${name}` })(box, fakeDocument(tags));
+  }
+  const ui = D.ui;
+  ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
+  ui.show = (name, local) => { ui.app.screen = name; ui.app.local = local || {}; };
+  ui.redraw = () => {};
+  assert.deepEqual(ui.listScreens(), ['title', 'school', 'recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract']);
+  const seen = new Set();
+  for (const [seed, mode] of [[2, 'normal'], [16, 'normal'], [48, 'normal'], [72, 'normal'], [3, 'easy']]) {
+    for (const state of states(D, seed, mode)) {
       const phase = D.engine.view(state).phase;
       ui.app.state = state;
       ui.showState();
-      const want = extra.includes(phase) ? phase : D.engine.actions(state).length ? 'play' : 'title';
-      assert.equal(ui.app.screen, want, `局面 ${phase}（画面 ${extra.join('・') || 'なし'}）`);
+      assert.equal(ui.app.screen, phase, `seed ${seed}：局面 ${phase}`);
+      assert.ok(ui.findScreen(ui.app.screen).render(ui.app.local), `seed ${seed}：局面 ${phase} が描けない`);
       seen.add(phase);
     }
-    assert.ok(seen.has('contract') && seen.has('recruit'));
   }
+  assert.deepEqual([...seen].sort(), ['contract', 'entry', 'qualifier', 'race', 'recruit', 'result', 'train']);
 });

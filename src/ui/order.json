@@ -14,7 +14,8 @@
   "screen-qualifier.js",
   "screen-entry.js",
   "screen-race.js",
-  "screen-play.js",
+  "screen-result.js",
+  "screen-contract.js",
   "selftest.js",
   "selftest-kit.js",
   "selftest-title.js",
@@ -24,6 +25,7 @@
   "selftest-qualifier.js",
   "selftest-entry.js",
   "selftest-race.js",
-  "selftest-play.js",
+  "selftest-result.js",
+  "selftest-contract.js",
   "boot.js"
 ]

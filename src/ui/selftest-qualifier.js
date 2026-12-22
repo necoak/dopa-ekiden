@@ -75,7 +75,7 @@
       var kind = q.result.passed ? '突破' : q.dismissed ? '解任' : q.isLastYear ? '4年目の落選' : '落選';
       if (kind !== PATHS[i][2]) return where + kind + '（' + PATHS[i][2] + ' のはず。数値を変えたなら、シードを選び直す）';
       kit.primary(ctx).click();
-      var phase = ui.app.state ? ui.view().phase : 'contract'; // contract の画面がないあいだは、契約が終わると title に戻る
+      var phase = ui.app.screen;
       if (phase !== PATHS[i][3]) return where + kind + 'の次が ' + phase;
     }
     return true;

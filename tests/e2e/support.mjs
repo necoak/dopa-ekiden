@@ -13,7 +13,7 @@ export const SHOT = { threshold: 0.1, maxDiffPixels: 0 };
 
 // 高さ560でも1画面に収める約束の画面（企画書「画面構成・UI」。プレイ中の画面）。
 // 360×640 の環境で、360×560 でも自己テストと比較を回す。画面を足すのは dev-ui と相談して、タスクの中で行う
-export const SHORT_SCREENS = ['train', 'qualifier', 'race', 'play'];
+export const SHORT_SCREENS = ['train', 'qualifier', 'race'];
 export const SHORT_VIEWPORT = { width: 360, height: 560 };
 
 // listScreens() と listPresets() から、撮る対象の一覧を作る（画面ごとに、画面そのもの → 見本の順）
@@ -130,7 +130,7 @@ export async function waitReady(browser, { timeoutMs = 30_000 } = {}) {
 
 // 「何も選ばずに進む」（操作の先頭だけを選ぶ。docs/api.md 3節）を続けたときの道を、シード1から count 個ぶん、ページの中のエンジンで調べる。
 // 数値の調整でシードごとの道が変わっても、テストが見たい場面（落選の年、故障のいるエントリーなど）を選び直せるように、シードを直書きせずに使う。
-// 返すもの：[{ seed, phases: 通った局面, entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い） }] }]
+// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い） }] }]
 export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
   return browser.evaluate(([m, n]) => {
     const { engine } = globalThis.Dopa;
@@ -145,7 +145,7 @@ export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
     };
     return Array.from({ length: n }, (_, k) => {
       const seed = k + 1;
-      const road = { seed, phases: [], entries: [] };
+      const road = { seed, phases: [], ending: null, entries: [] };
       let state = engine.create({ seed, mode: m, school: engine.suggestSchool(seed), carry: globalThis.Dopa.save.carry(globalThis.Dopa.save.emptyProfile()) });
       for (;;) {
         const v = engine.view(state);
@@ -154,7 +154,7 @@ export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
           if (v.phase === 'entry') road.entries.push(swaps(v));
         }
         const action = engine.actions(state)[0];
-        if (!action) return road;
+        if (!action) return { ...road, ending: v.contract.ending };
         state = engine.apply(state, action).state;
       }
     });

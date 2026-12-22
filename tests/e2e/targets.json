@@ -104,7 +104,35 @@
   "preset": "done"
  },
  {
-  "screen": "play",
+  "screen": "result",
   "preset": null
+ },
+ {
+  "screen": "result",
+  "preset": "win"
+ },
+ {
+  "screen": "result",
+  "preset": "perfect"
+ },
+ {
+  "screen": "result",
+  "preset": "end"
+ },
+ {
+  "screen": "contract",
+  "preset": null
+ },
+ {
+  "screen": "contract",
+  "preset": "legend"
+ },
+ {
+  "screen": "contract",
+  "preset": "dismissed"
+ },
+ {
+  "screen": "contract",
+  "preset": "end"
  }
 ]

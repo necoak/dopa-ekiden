@@ -83,7 +83,8 @@ const span = (sec) => {
   return s % 60 ? `${m}分${s % 60}秒` : `${m}分`;
 };
 const diff = (sec) => `${sec < 0 ? '−' : sec > 0 ? '+' : '±'}${span(sec)}`;
-const clock = (sec) => `${Math.floor(sec / 3600)}時間${Math.floor((sec % 3600) / 60)}分${sec % 60}秒`;
+// docs/backlog.md の M2 共通の6：「1時間3分12秒」、1時間を切るときは「58分38秒」
+const clock = (sec) => `${sec >= 3600 ? `${Math.floor(sec / 3600)}時間` : ''}${Math.floor((sec % 3600) / 60)}分${sec % 60}秒`;
 
 const rngOf = (seed) => {
   let x = (seed * 2654435761 + 1) >>> 0;
@@ -201,7 +202,7 @@ function check(D, state, tree, chosen, where) {
 
 test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から数え直した順位・秒差・区間賞・繰り上げ・残りの回数と合い、選んだ声がその区間に渡る', () => {
   const { D, ui } = loadUi();
-  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, none: 0, prize: 0, record: 0, outWin: 0, backWin: 0, used: 0, zero: 0, easy: 0 };
+  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, none: 0, prize: 0, record: 0, outWin: 0, backWin: 0, used: 0, zero: 0, easy: 0, underHour: 0, overHour: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const pick = rngOf(seed);
     const ai = { recruit: 'rumor', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
@@ -222,6 +223,8 @@ test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から
         let tree = render();
         const facts = check(D, ui.app.state, tree, local.call || null, where);
         seen.screens += 1;
+        const ran = ui.app.state.day.calls.length;
+        if (ran) seen[ui.view().race.runs[ran - 1].time < 3600 ? 'underHour' : 'overHour'] += 1;
         if (facts.rank === 1) seen.first += 1;
         if (facts.rank === 16) seen.last += 1;
         if (facts.lost) { seen.lost += 1; seen.lostNo[n + 1] = true; }
@@ -325,4 +328,10 @@ test('H-006・D-018：次の走者の本番力をどう変えても、本番力�
     }
   }
   assert.ok(screens > 300, `${screens} 画面`);
+});
+
+test('M2 共通の6：区間のタイムと合計は「1時間3分12秒」、1時間を切ると「58分38秒」（1秒〜10時間を全部）', () => {
+  const { ui } = loadUi();
+  assert.deepEqual([3518, 3599, 3600, 3792, 31430].map(ui.time), ['58分38秒', '59分59秒', '1時間0分0秒', '1時間3分12秒', '8時間43分50秒']);
+  for (let sec = 60; sec <= 36000; sec += 1) assert.equal(ui.time(sec), clock(sec), String(sec));
 });

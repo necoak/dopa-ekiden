@@ -49,12 +49,27 @@
   kit.hudProblem = function (ctx) {
     var v = ui.view();
     var season = { spring: '春', summer: '夏', autumn: '秋', winter: '12月', newyear: '正月' }[v.season];
-    var state = v.exempt ? 'シード権あり' : v.failStreak === 1 && v.year < v.years ? '次に予選会で落ちたら解任' : '';
+    var state = v.result ? '' : v.exempt ? 'シード権あり' : v.failStreak === 1 && v.year < v.years ? '次に予選会で落ちたら解任' : '';
     var want = v.school.name + season + v.year + '年目（全' + v.years + '年）' + state;
     var hud = ctx.root.querySelector('.hud');
     if (!hud) return '上の帯がない';
     if (hud.textContent !== want) return '上の帯が「' + hud.textContent + '」（「' + want + '」のはず）';
     return hud.querySelector('.sash').getAttribute('data-sash') === v.school.color ? '' : '襷の色が違う';
+  };
+
+  // 縦に長い画面の崩れ：文字の折れ、名前のはみ出し、箱からの横のはみ出し。違えば理由、合っていれば ''
+  kit.layoutProblem = function (ctx) {
+    var bad = ui.nowrapProblems(ctx.root).concat(ui.nameFitProblems(ctx.root));
+    kit.all(ctx, '*').forEach(function (n) {
+      if (n.clientWidth && n.scrollWidth > n.clientWidth + 1) bad.push(n.className + ' の中身が横にはみ出す: ' + n.textContent);
+    });
+    if (document.documentElement.scrollWidth > globalThis.innerWidth) bad.push('横スクロールが出る');
+    return bad[0] || '';
+  };
+
+  // いちばん下まで送ってあるか
+  kit.scrolledToEnd = function () {
+    return globalThis.scrollY > 0 && globalThis.scrollY + globalThis.innerHeight >= document.documentElement.scrollHeight - 1;
   };
 
   ui.selfTestKit = kit;
