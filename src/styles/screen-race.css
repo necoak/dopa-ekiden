@@ -1,0 +1,265 @@
+/* 本番の画面。高さ560に収める：帯58・ボタン78・順位・次の走者の高さは、何が起きても変わらない。
+   縦に余った分は、リールの台（と、少しだけ順位）が受け持つ。幅320・高さ560を先に組み、広い画面では字を大きくする。 */
+
+.race .body {
+  gap: var(--gap-s);
+  padding: var(--gap-s) var(--gap) 0;
+}
+
+/* ---- リールの台：左に窓が1つ、右に直前の区間の結果 ---- */
+.race .machine { flex: 3 0 104px; }
+.lane {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 122px 1fr;
+  gap: 8px;
+}
+.lane .reels { grid-template-columns: 1fr; }
+.race .tier[data-length="1"] { font-size: 40px; line-height: 46px; }
+.race .tier[data-length="2"] { font-size: 36px; line-height: 42px; }
+.race .tier[data-length="4"] { font-size: 25px; line-height: 42px; }
+.run {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  font-size: var(--fs-label);
+  line-height: 22px;
+}
+.run-who,
+.run-place {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.run-who { font-size: var(--fs-body); font-weight: 700; }
+.run-time { font-size: var(--fs-lead); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 24px; }
+.run-place { height: 22px; }
+.medal {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #ffd34d;
+  color: var(--ink);
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 17px;
+}
+.medal.record { background: #c81d33; color: #ffffff; }
+
+/* ---- いまの順位：左に大きく総合順位、右に先頭・前・後ろとの差。下に推移 ---- */
+.score {
+  flex: 1 0 128px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  max-height: 190px;
+  padding: 3px 6px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.standing {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 106px 1fr;
+  align-items: center;
+  gap: 6px;
+}
+.place { text-align: center; }
+.place-now {
+  height: 44px;
+  color: var(--accent-deep);
+  font-weight: 700;
+  line-height: 44px;
+  white-space: nowrap;
+}
+.place-now strong {
+  margin: 0 2px;
+  font-size: 42px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -1px;
+}
+.race .place-now.idle strong { color: var(--line-strong); font-size: 28px; }
+.place-goal {
+  display: block;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 16px;
+}
+.gap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-label);
+  line-height: 20px;
+}
+.gap + .gap { border-top: 1px solid var(--line); }
+.gap-label { min-width: 2em; color: var(--ink-weak); } /* 「前」と「後ろ」の校名をそろえる */
+.gap-name { font-weight: 700; }
+.gap-sec { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.course {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.half-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  color: var(--accent-deep);
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 20px;
+}
+.cells {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 5px;
+  background: var(--canvas);
+  font-size: var(--fs-label);
+  line-height: 16px;
+}
+.cell-rank { font-weight: 700; font-variant-numeric: tabular-nums; line-height: 18px; }
+.cell[data-now] { background: var(--accent-deep); color: var(--on-accent); }
+
+/* ---- 次の走者と声かけ：1つのまとまり。声のボタンの下に、それぞれの一言（2行） ---- */
+.relay {
+  flex: none;
+  height: 162px;
+  padding: 3px 8px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  overflow: hidden;
+}
+.relay-title {
+  height: 20px;
+  color: var(--accent-deep);
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 20px;
+}
+.relay-title.lost {
+  margin: 0 -4px;
+  border-radius: 6px;
+  background: var(--danger);
+  color: #ffffff;
+  text-align: center;
+}
+.relay-section,
+.relay-runner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-label);
+}
+.relay-section { height: 20px; line-height: 20px; }
+.relay-no { font-weight: 700; }
+.relay-runner { height: 26px; line-height: 26px; }
+.relay-name { font-size: var(--fs-body); font-weight: 700; }
+.relay-nerve { margin-left: auto; }
+.relay-nerve .rank { font-size: var(--fs-body); font-weight: 700; }
+.relay-nerve .rank strong { font-size: var(--fs-head); }
+
+/* 残りの回数を、2つのボタンのあいだに置く。一言は半分ずつの幅を使う */
+.calls {
+  display: grid;
+  grid-template-columns: 1fr 22px 22px 1fr;
+  row-gap: 4px;
+}
+.calls .action { display: contents; }
+.calls .btn {
+  grid-row: 1;
+  min-height: 44px;
+  margin-bottom: 3px;
+  padding: 4px;
+  font-size: var(--fs-lead);
+}
+.calls .note {
+  grid-row: 2;
+  height: 34px;
+  color: var(--ink);
+  line-height: 17px;
+  word-break: keep-all; /* 文の切れ目（。のあとの wbr）でだけ折る */
+}
+.calls .action:nth-child(1) .btn { grid-column: 1; }
+.calls .action:nth-child(2) .btn { grid-column: 4; }
+.calls .action:nth-child(1) .note { grid-column: 1 / 3; }
+.calls .action:nth-child(2) .note { grid-column: 3 / 5; }
+.calls-left {
+  grid-row: 1;
+  grid-column: 2 / 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-label);
+  line-height: 18px;
+}
+.calls-left strong { font-size: var(--fs-body); }
+.calls .btn[aria-pressed="true"] {
+  border-color: var(--accent-deep);
+  background: var(--accent-deep);
+  color: var(--on-accent);
+}
+
+/* 8区間が終わったあと。高さは同じ */
+.finish {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-weight: 700;
+}
+.finish-rank {
+  color: var(--accent-deep);
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 60px;
+}
+
+@media (min-width: 360px) {
+  .lane { grid-template-columns: 140px 1fr; gap: var(--gap); }
+  .race .tier[data-length="4"] { font-size: 29px; }
+  .run { font-size: var(--fs-body); }
+  .run-time { font-size: var(--fs-head); }
+  .standing { grid-template-columns: 122px 1fr; gap: var(--gap-s); }
+  .place-goal { font-size: var(--fs-label); }
+  .gap { gap: 6px; font-size: 14px; }
+}
+
+/* 縦に余裕があるスマホでは、役・順位・声かけを大きくする */
+@media (min-height: 700px) {
+  .race .body { gap: var(--gap); padding-top: var(--gap); }
+  .race .tier[data-length="1"] { font-size: 72px; line-height: 84px; }
+  .race .tier[data-length="2"] { font-size: 48px; line-height: 64px; }
+  .race .tier[data-length="4"] { font-size: 31px; line-height: 64px; }
+  .race .gain { font-size: var(--fs-body); }
+  .run { line-height: 32px; }
+  .run-who { font-size: var(--fs-lead); }
+  .run-time { font-size: 20px; line-height: 36px; }
+  .score { flex-basis: 200px; max-height: 216px; padding: 6px 8px 8px; }
+  .standing { grid-template-columns: 136px 1fr; }
+  .place-now { height: 64px; line-height: 64px; }
+  .place-now strong { font-size: 60px; }
+  .gap { font-size: var(--fs-body); line-height: 34px; }
+  .half-title { height: 26px; line-height: 26px; }
+  .cell { padding: 3px 0; }
+  .relay { height: 206px; padding-top: 6px; }
+  .relay-title { height: 24px; line-height: 24px; }
+  .relay-section { height: 26px; font-size: var(--fs-body); }
+  .relay-runner { height: 34px; }
+  .relay-name { font-size: var(--fs-lead); }
+  .calls .btn { min-height: 54px; }
+  .calls .note { height: 40px; line-height: 19px; }
+}

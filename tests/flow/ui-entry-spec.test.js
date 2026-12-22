@@ -137,8 +137,12 @@ test('T-203 の1〜3・api 7節：予選会の画面の秒と見込みと卒業�
       // 「走れる部員（○人）」の数と、一覧の中の故障の数
       if (!q.graduates) {
         const able = view.members.filter((m) => m.canRun).length;
-        assert.ok(all.includes(`走れる部員（${able}人）`));
-        assert.equal(byClass(tree, 'squad-out').length, view.members.length - able);
+        const out = view.members.length - able;
+        // 見出しの人数は、下に並ぶ中身（走れる部員と故障）と合う
+        assert.deepEqual(find(tree, (n) => n.tag === 'h2').map((n) => n.textContent), [`走れる部員（${able}人）${out ? `と故障（${out}人）` : ''}`], `seed ${seed}`);
+        assert.equal(byClass(tree, 'squad-out').length, out);
+        assert.equal(find(tree, (n) => n.tag === 'li').length, view.members.length);
+        assert.ok(able >= 8 && out <= 4);
       }
     });
   }

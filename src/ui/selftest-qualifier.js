@@ -26,6 +26,9 @@
     var leavers = kit.texts(ctx, '.leavers li').join('／');
     var wantSquad = q.graduates ? '' : v.members.map(function (m) { return m.name + (m.canRun ? m.rank + ' ' + m.total : '故障'); }).join('／');
     var wantLeavers = (q.graduates || []).map(function (m) { return m.name + '得意 ' + m.specialty.label + '総合 ' + m.rank + ' ' + m.total; }).join('／');
+    var able = v.members.filter(function (m) { return m.canRun; }).length;
+    var wantTitle = q.graduates ? '走らずに卒業する4年生' : '走れる部員（' + able + '人）' + (able < v.members.length ? 'と故障（' + (v.members.length - able) + '人）' : '');
+    if (kit.texts(ctx, '.card h2').join() !== wantTitle) return '見出しが違う: ' + kit.texts(ctx, '.card h2').join();
     if (squad !== wantSquad) return '走れる部員が違う: ' + squad;
     if (leavers !== wantLeavers) return '卒業する4年生が違う: ' + leavers;
     if (q.dismissed !== (ctx.root.textContent.indexOf('2年続けて落ちたため、解任') >= 0)) return '解任の知らせの出方が違う';

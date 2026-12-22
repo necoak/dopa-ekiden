@@ -1,4 +1,4 @@
-// プレイ中の共通の部品（上の帯、ランクと値、秒の見せ方、5つの能力、★の噂、部員の札）。見た目は src/styles/parts-play.css。
+// プレイ中の共通の部品（上の帯、ランクと値、秒の見せ方、リールの窓、5つの能力、★の噂、部員の札）。見た目は src/styles/parts-play.css。
 // parts.js と同じく、要素を返すだけで状態を持たない。渡すのは ui.view() の中の形のまま（docs/api.md 7節）。
 (function () {
   'use strict';
@@ -44,6 +44,19 @@
   // 差：速いほうが「−12秒」、遅いほうが「+1分20秒」、同じなら「±0秒」
   ui.diff = function (sec) {
     return (sec < 0 ? '−' : sec > 0 ? '+' : '±') + ui.span(sec);
+  };
+
+  // 区間のタイムと合計：「1時間3分12秒」（1時間より短いタイムは出ない）
+  ui.time = function (sec) {
+    return Math.floor(sec / 3600) + '時間' + Math.floor((sec % 3600) / 60) + '分' + (sec % 60) + '秒';
+  };
+
+  // リールの窓：{ tier: 役の key, label: 役の名前, gain: 役の下に出す文字 }。回す前（null）は「？」
+  parts.reelWindow = function (o) {
+    return el('div', { class: 'window', 'data-tier': o ? o.tier : 'idle' }, [
+      el('span', { class: 'tier', 'data-nowrap': true, 'data-length': o ? o.label.length : 1, text: o ? o.label : '？' }),
+      o ? el('span', { class: 'gain', 'data-nowrap': true, text: o.gain }) : null,
+    ]);
   };
 
   // 5つの能力を横に並べる。list は view の abilities

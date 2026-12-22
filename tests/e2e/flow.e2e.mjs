@@ -113,6 +113,7 @@ for (const m of MODES) {
     expect.soft(pairs(path).filter(([from, to]) => !(NEXT[from] || []).includes(to))).toEqual([]); // 並びが図のとおり
     for (const p of m.through || []) expect.soft(passes(path, p) ? p : path).toEqual(p); // 見たい道を通った
     expect.soft(path.slice(0, 4)).toEqual(['title', 'school', 'recruit', 'train']);
+    expect.soft(passes(screens, ['entry', 'race']) ? 'race' : screens).toBe('race'); // どの道も、本物の本番の画面を通る（T-204）
 
     const r = await browser.evaluate(() => ({ problems: window.__dopaProblems, writes: window.__dopaStorage, stored: localStorage.length }));
     expect.soft([...r.problems, ...net]).toEqual([]); // 例外・console.error・外部への通信

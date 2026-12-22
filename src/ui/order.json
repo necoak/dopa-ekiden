@@ -13,6 +13,7 @@
   "screen-train.js",
   "screen-qualifier.js",
   "screen-entry.js",
+  "screen-race.js",
   "screen-play.js",
   "selftest.js",
   "selftest-kit.js",
@@ -22,6 +23,7 @@
   "selftest-train.js",
   "selftest-qualifier.js",
   "selftest-entry.js",
+  "selftest-race.js",
   "selftest-play.js",
   "boot.js"
 ]

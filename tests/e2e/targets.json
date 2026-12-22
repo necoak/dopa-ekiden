@@ -84,6 +84,26 @@
   "preset": "end"
  },
  {
+  "screen": "race",
+  "preset": null
+ },
+ {
+  "screen": "race",
+  "preset": "mid"
+ },
+ {
+  "screen": "race",
+  "preset": "top"
+ },
+ {
+  "screen": "race",
+  "preset": "handoff"
+ },
+ {
+  "screen": "race",
+  "preset": "done"
+ },
+ {
   "screen": "play",
   "preset": null
  }

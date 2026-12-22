@@ -32,8 +32,9 @@
 
   // 部員を2列で。故障で走れない部員は、総合の代わりに「故障」
   function team(view) {
-    var able = view.members.filter(function (m) { return m.canRun; });
-    return parts.card('走れる部員（' + able.length + '人）', [
+    var all = view.members.length;
+    var able = view.members.filter(function (m) { return m.canRun; }).length;
+    return parts.card('走れる部員（' + able + '人）' + (able < all ? 'と故障（' + (all - able) + '人）' : ''), [
       el('ul', { class: 'squad' }, view.members.map(function (m) {
         return el('li', { class: m.canRun ? null : 'out' }, [
           el('span', { class: 'squad-name', 'data-name': true, text: m.name }),

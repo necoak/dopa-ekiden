@@ -24,10 +24,7 @@
   function reel(r, result) {
     return el('div', { class: 'reel' }, [
       text('reel-name', r.label),
-      el('div', { class: 'window', 'data-tier': result ? result.tier : 'idle' }, [
-        el('span', { class: 'tier', 'data-nowrap': true, 'data-length': result ? result.tierLabel.length : 1, text: result ? result.tierLabel : '？' }),
-        result ? text('gain', '+' + result.gain.toFixed(1)) : null,
-      ]),
+      parts.reelWindow(result && { tier: result.tier, label: result.tierLabel, gain: '+' + result.gain.toFixed(1) }),
     ]);
   }
 

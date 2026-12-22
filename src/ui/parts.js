@@ -26,6 +26,18 @@
     ]);
   };
 
+  // 文を「。」のあとで分ける。つなぐと元の文字のまま
+  function sentences(text) {
+    return text.match(/[^。]+。?/g);
+  }
+
+  // 「。」のあとに、折ってよい印（wbr）を入れる。word-break: keep-all のとき、WebKit は印がないと「。」のあとで折れない
+  function breakable(text) {
+    return sentences(text).reduce(function (list, s) {
+      return list.concat(list.length ? el('wbr') : null, s);
+    }, []);
+  }
+
   // ボタン：{ label, onclick, primary, confirm, disabled, pressed, key, note }
   // primary：その画面の主ボタン（1画面に1つ）。confirm：2回押しの目印。pressed：選んでいるか（true / false。ふつうのボタンは渡さない）
   // key：描き直しても、同じ key のボタンにフォーカスを戻す。note：ボタンの外（上）に置く一言
@@ -44,7 +56,7 @@
       onclick: o.onclick,
     });
     if (!o.note) return button;
-    return el('div', { class: 'action' }, [el('p', { class: 'note', id: noteId, text: o.note }), button]);
+    return el('div', { class: 'action' }, [el('p', { class: 'note', id: noteId }, breakable(o.note)), button]);
   };
 
   // 白い札：見出しと中身
@@ -54,7 +66,7 @@
 
   // 知らせ：文の切れ目（。）でだけ折れやすくする。文字は渡したまま
   parts.notice = function (text) {
-    return el('p', { class: 'notice', role: 'status' }, text.match(/[^。]+。?/g).map(function (s) {
+    return el('p', { class: 'notice', role: 'status' }, sentences(text).map(function (s) {
       return el('span', { class: 'phrase', text: s });
     }));
   };

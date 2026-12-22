@@ -123,3 +123,77 @@
   border-radius: 8px;
   background: var(--canvas);
 }
+
+/* ---- リールの台：青い台に、白い窓。練習（5本）と本番（1本）で使う。役の色は、練習と本番の役の key で付ける ---- */
+.machine {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px 6px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  height: 20px;
+  font-size: var(--fs-label);
+  line-height: 20px;
+}
+.strip strong,
+.strip .rank strong { color: var(--on-accent); font-size: var(--fs-body); }
+.strip .rank { font-size: var(--fs-body); font-weight: 700; }
+.reel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  text-align: center;
+}
+.reel-name {
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 18px;
+}
+.window {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 52px;
+  border-radius: 6px;
+  background: linear-gradient(#cfdbea, #ffffff 26%, #ffffff 74%, #cfdbea);
+  color: var(--ink);
+}
+.tier { font-weight: 800; line-height: 1.2; }
+.tier[data-length="1"] { font-size: 30px; }
+.tier[data-length="2"] { font-size: 24px; }
+.tier[data-length="3"] { font-size: var(--fs-lead); line-height: 36px; }
+.tier[data-length="4"] { font-size: var(--fs-label); line-height: 36px; }
+.gain { font-size: var(--fs-label); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 18px; }
+.window[data-tier="idle"] .tier { color: var(--line-strong); }
+.window[data-tier="none"],
+.window[data-tier="hold"] { background: linear-gradient(#bfcbda, #e4eaf2 26%, #e4eaf2 74%, #bfcbda); color: var(--ink-weak); }
+.window[data-tier="mid"],
+.window[data-tier="good"] { color: #1552a8; }
+.window[data-tier="big"],
+.window[data-tier="fast"] { background: linear-gradient(#b8dcc4, #ecfaf0 26%, #ecfaf0 74%, #b8dcc4); color: #0d5f33; }
+.window[data-tier="huge"] { background: linear-gradient(#f3c26b, #fff3cf 26%, #fff3cf 74%, #f3c26b); color: #8a3b00; }
+.window[data-tier="dopa"],
+.window[data-tier="blaze"] { background: linear-gradient(#8f1020, #c81d33 26%, #c81d33 74%, #8f1020); color: #ffffff; }
+.window[data-tier="brake"] { background: linear-gradient(#59606e, #2f3643 26%, #2f3643 74%, #59606e); color: #ffb4a8; }
+
+/* 止まる所の目印：両端の窓の、外側の縁の小さな三角 */
+.reel:first-child .window::before,
+.reel:last-child .window::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  border: 6px solid transparent;
+}
+.reel:first-child .window::before { left: 0; border-left-color: var(--accent); }
+.reel:last-child .window::after { right: 0; border-right-color: var(--accent); }
