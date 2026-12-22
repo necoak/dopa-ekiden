@@ -1,6 +1,5 @@
 'use strict';
-// スロット（企画書「スロットの役」）。Dopa.slot。
-// 役の確率に補正（モード）を掛けたあと、合計が1になるように割り戻して1つ引く。
+// 役の抽選（企画書5節「スロットの役」）。Dopa.slot。練習のスピンと、本番のスピン。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -11,7 +10,9 @@
     return Dopa.config.reel.tiers.findIndex((t) => t.key === key);
   };
 
-  // 役ごとの確率。ctx: { mode }（config.modes の1つ）
+  // --- 練習のスピン（企画書5節「練習のスピン」、8節のモード） ---
+
+  // 役ごとの確率。モードの倍率を掛けたあと、合計が1になるように割り戻す。ctx: { mode }（config.modes の1つ）
   slot.tierProbabilities = function (ctx) {
     const reel = Dopa.config.reel;
     const hugeFrom = slot.tierIndex(reel.hugeTierFrom);

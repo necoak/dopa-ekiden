@@ -1,5 +1,5 @@
 'use strict';
-// 共通の小道具。ランク、丸め、ロジスティック、深いコピーなど。
+// 共通の小道具。ランク、丸め、正規分布、深いコピーなど。
 // ここに「ゲームの数値」は置かない。数値はすべて src/engine/config.js（CLAUDE.md）。
 //
 // モジュールではなく普通のスクリプト。globalThis.Dopa に登録する（docs/dev-plan.md 8節）。
@@ -42,22 +42,6 @@
     return sum / values.length;
   };
 
-  // 総合（全能力の平均）
-  util.total = function (abilities) {
-    return util.average(Dopa.config.abilityKeys.map((k) => abilities[k]));
-  };
-
-  // 上位n能力の平均（評価に使う）
-  util.topAverage = function (abilities, n) {
-    const values = Dopa.config.abilityKeys.map((k) => abilities[k]).sort((a, b) => b - a);
-    return util.average(values.slice(0, n));
-  };
-
-  // 差からロジスティックで確率を出す（差0で50%。scale が小さいほど差が効く）
-  util.logistic = function (diff, scale) {
-    return 1 / (1 + Math.exp(-diff / scale));
-  };
-
   // 標準正規分布で z より小さい割合（Abramowitz・Stegun 26.2.17 の近似式。誤差は 0.0000001 未満）。
   // 係数は近似式のもので、ゲームの数値ではない
   util.normalCdf = function (z) {
@@ -70,12 +54,6 @@
   util.find = function (list, key) {
     for (const item of list) if (item.key === key) return item;
     return null;
-  };
-
-  util.keyed = function (list) {
-    const out = {};
-    for (const item of list) out[item.key] = item;
-    return out;
   };
 
   // JSON にできる素の値だけの深いコピー（docs/api.md 1節）。

@@ -1,13 +1,10 @@
 #!/usr/bin/env node
 // ドパ襷 バランス検証。
 //
-//   node tools/sim.mjs                 既定の人数で回し、不変条件（企画書「バランス設計」）の合否を出す
-//   node tools/sim.mjs --n 4000        モードごとの人数
-//   node tools/sim.mjs --quick         少ない人数で素早く見る（形の確認用）
-//   node tools/sim.mjs --only I1,I3    見たい不変条件だけ出す（測るのは全部）
-//
-//   node tools/sim.mjs --next          新しいエンジンで B1〜B10（企画書「ドパ襷の不変条件」）を測る。T-106 で既定にする
-//     --n N                            B1〜B4・B6・B7 の人数（ほかは4分の1）
+//   node tools/sim.mjs                 既定の人数で回し、不変条件 I1〜I10（企画書11節「バランス設計」）の合否を出す
+//     --n N                            I1〜I4・I6・I7 の人数（ほかの組は4分の1）
+//     --quick                          少ない人数で素早く見る（形の確認用。率は当てにならない）
+//     --only I1,I3                     見たい不変条件だけ表に出す（測るのも、最後の行で数えるのも全部）
 //     --seed-from N                    シードをこの番号から順に使う（別の人たちで測りなおす）
 //     --set 道=値                      数値を一時的に替えて測る。何回でも書ける。config.js は書き換えない
 //                                      例：--set qualifier.line=51.5  --set reel.tiers.mid.growth=[3,5]
@@ -21,10 +18,9 @@
 // エンジンは src/engine/order.json の順に読み込む（tests/helpers/engine.js の loadEngineFast と同じ作り）。
 // 自動プレイと集計は src/engine/sim.js（Dopa.sim）のものを使う（docs/api.md 9.5節）。
 //
-// 新しいゲームでは、下の「不変条件」の節を企画書の表（I1〜In）に合わせて書き直す。
 // 不変条件の正は docs/game-design.md の「バランス設計」の節。ここに目標を独自に足さない。
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,10 +29,9 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ENGINE_DIR = join(ROOT, 'src', 'engine');
-const RECOMMENDED_N = 4000;
-const NEXT_N = 16000; // --next の人数。B7 の差の標準誤差が 0.3pt 以下になる数
-const QUICK_NEXT_N = 1200;
-const MAX_SE = 0.003; // B7 の差の標準誤差の上限（docs/backlog.md T-104 の5）
+const DEFAULT_N = 16000; // 既定の人数。I7 の差の標準誤差が MAX_SE 以下になる数
+const QUICK_N = 1200;
+const MAX_SE = 0.003; // I7 の差の標準誤差の上限（docs/backlog.md T-104 の5）
 
 function loadEngine() {
   const box = {}; // エンジンに globalThis として渡す、空の入れ物
@@ -74,13 +69,10 @@ function override(config, text) {
 }
 
 function parseArgs(argv) {
-  const out = { n: null, only: null, quick: false, help: false, next: false, seedFrom: 1, set: [], workers: availableParallelism() };
-  const forNext = [];
+  const out = { n: DEFAULT_N, only: null, help: false, seedFrom: 1, set: [], workers: availableParallelism() };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (['--seed-from', '--set', '--workers'].includes(a)) forNext.push(a);
-    if (a === '--quick') out.quick = true;
-    else if (a === '--next') out.next = true;
+    if (a === '--quick') out.n = QUICK_N;
     else if (a === '--seed-from') out.seedFrom = Number(argv[(i += 1)]);
     else if (a === '--set') out.set.push(String(argv[(i += 1)]));
     else if (a === '--workers') out.workers = Number(argv[(i += 1)]);
@@ -98,15 +90,9 @@ function parseArgs(argv) {
     process.stderr.write(message + '\n');
     process.exit(2);
   };
-  if (forNext.length && !out.next) fail(forNext[0] + ' は --next と一緒に使う');
   if (!Number.isSafeInteger(out.seedFrom) || out.seedFrom < 0) fail('--seed-from は0以上の整数にしてください');
   if (!Number.isSafeInteger(out.workers) || out.workers < 1) fail('--workers は1以上の整数にしてください');
-  if (out.quick) out.n = out.next ? QUICK_NEXT_N : 300;
-  if (out.n === null) out.n = out.next ? NEXT_N : RECOMMENDED_N;
-  if (!Number.isFinite(out.n) || out.n < 10) {
-    process.stderr.write('--n は10以上の数にしてください\n');
-    process.exit(2);
-  }
+  if (!Number.isSafeInteger(out.n) || out.n < 10) fail('--n は10以上の整数にしてください');
   return out;
 }
 
@@ -144,39 +130,7 @@ function finish(results) {
 }
 
 // ---------------------------------------------------------------------------
-// 見本のゲームの不変条件（企画書「バランス設計」の I の表と同じ番号・同じ目標）。T-106 で消す
-// ---------------------------------------------------------------------------
-function measureSample(opts, Dopa) {
-  const started = Date.now();
-  const N = opts.n;
-  const stats = {};
-  for (const mode of Dopa.config.modes) stats[mode.key] = Dopa.sim.stats(Dopa.sim.many({ n: N, mode: mode.key }));
-  const elapsed = ((Date.now() - started) / 1000).toFixed(1);
-
-  const results = [];
-  const check = (id, label, ok, actual, target) => results.push({ id, label, ok: !!ok, actual, target });
-  check('I1', '通常のクリア率', stats.normal.clearRate >= 0.2 && stats.normal.clearRate <= 0.4, pct(stats.normal.clearRate), '20〜40%');
-  const gap = stats.easy.clearRate - stats.normal.clearRate;
-  check('I2', '接待のクリア率は通常より20pt以上高い', gap >= 0.2, '接待 ' + pct(stats.easy.clearRate) + ' / 差 ' + (gap * 100).toFixed(1) + 'pt', '20pt以上');
-  const turns = Dopa.config.game.turns;
-  const spinsOk = Object.values(stats).every((s) => s.spinsMin === turns && s.spinsMax === turns && s.unfinished === 0);
-  check('I3', '1プレイのスピン数が決めた回数', spinsOk, Object.entries(stats).map(([k, s]) => k + ' ' + s.spinsMin + '〜' + s.spinsMax).join(' / '), turns + '回ちょうど');
-
-  print('ドパ襷 バランス検証（モードごと ' + N + '人／' + elapsed + '秒）');
-  if (N < RECOMMENDED_N) print('注意: 人数が ' + N + '人 なので、率は当てになりません（既定の ' + RECOMMENDED_N + '人 以上で測ってください）。');
-  printChecks(results, opts.only);
-  print('## モードごと');
-  print(
-    table(
-      Dopa.config.modes.map((m) => [m.label, stats[m.key].n, pct(stats[m.key].clearRate), stats[m.key].totalMean.toFixed(1)]),
-      ['モード', 'n', 'クリア率', '総合の平均'],
-    ),
-  );
-  return finish(results);
-}
-
-// ---------------------------------------------------------------------------
-// 新しいエンジンの不変条件（企画書「ドパ襷の不変条件」の B の表と同じ番号・同じ目標）
+// 測る
 // ---------------------------------------------------------------------------
 
 // 測る組。決め方の中身は docs/backlog.md「自動プレイの決め方」。
@@ -233,52 +187,71 @@ function winDiff(a, b) {
   return { mean, se: Math.sqrt(variance / diffs.length) };
 }
 
-async function measureNext(opts, Dopa) {
+// a と b の平均の差（a − b）が min 以上か。a・b は { sum, n } で、sum・n・min は整数。
+// 平均や率を小数で引いてから比べると、差がちょうど min のときに誤差で外れうるので、分母を払って整数のまま比べる
+const gapAtLeast = (a, b, min) => a.n > 0 && b.n > 0 && a.sum * b.n - b.sum * a.n >= min * a.n * b.n;
+// 優勝率をパーセントの平均として（1人につき 100 か 0）、平均順位を、走った年の順位の平均として
+const wonPct = (rows) => ({ sum: 100 * rows.filter((r) => r.wins > 0).length, n: rows.length });
+const places = (rows) => {
+  const ran = rows.flatMap((r) => r.years).filter((y) => y.ran);
+  return { sum: ran.reduce((x, y) => x + y.rank, 0), n: ran.length };
+};
+
+const place = (v) => (v === null ? '—' : v.toFixed(2));
+
+// ---------------------------------------------------------------------------
+// 不変条件（企画書「バランス設計」の表と同じ番号・同じ目標）
+// rows：組ごとの Dopa.sim.careers の結果。stats：組ごとの Dopa.sim.summary。
+// → { results: [{ id, label, ok, actual, target }], sure：I7 の標準誤差が足りているか }
+// ---------------------------------------------------------------------------
+export function judge(rows, stats) {
+  const { fit, random, prestige, easy } = stats;
+  const vsNone = winDiff(rows.smart, rows.fit);
+  const vsPush = winDiff(rows.smart, rows.push);
+
+  const results = [];
+  const check = (id, label, ok, actual, target) => results.push({ id, label, ok: !!ok, actual, target });
+  const within = (value, min, max) => value >= min && value <= max;
+  const diffText = ({ mean, se }) => pt(mean) + '（±' + (se * 100).toFixed(2) + '）';
+
+  check('I1', '合う区間に置く AI が優勝する', within(fit.winRate, 0.1, 0.2), pct(fit.winRate), '10〜20%');
+  check('I2', '同じ AI が一度もシード権を取れない（解任を含む）', within(fit.noSeedRate, 0.05, 0.2), pct(fit.noSeedRate), '5〜20%');
+  check('I3', '同じ AI が解任される', within(fit.dismissedRate, 0.03, 0.1), pct(fit.dismissedRate), '3〜10%');
+  check('I4', '1年目の予選会に落ちる', within(fit.firstQualifierFailRate, 0.15, 0.35), pct(fit.firstQualifierFailRate), '15〜35%');
+  const skill = fit.meanRank === null || random.meanRank === null ? null : random.meanRank - fit.meanRank;
+  check('I5', '配置の腕：平均順位の差（でたらめ − 合う区間）', gapAtLeast(places(rows.random), places(rows.fit), 3), place(skill) + '位（' + place(fit.meanRank) + ' と ' + place(random.meanRank) + '）', '3位以上');
+  const byYear = fit.meanRankByYear;
+  check('I6', '平均順位が年を追ってよくなる', byYear.every((r, i) => r !== null && (i === 0 || (byYear[i - 1] !== null && r < byYear[i - 1]))), byYear.map(place).join(' → '), '毎年よくなる');
+  // 標準誤差が大きいうちは、差が足りていても合格にしない（docs/backlog.md T-104 の5）
+  const sure = Math.max(vsNone.se, vsPush.se) <= MAX_SE;
+  check('I7', '声かけの腕：使い分けの優勝率の差（±は標準誤差）', sure && vsNone.mean >= 0.01 && vsPush.mean >= 0.01, '声なしに ' + diffText(vsNone) + ' / いつも行け！に ' + diffText(vsPush), 'どちらも 1pt以上');
+  check('I8', '名門度100 の優勝率（名門度0 より高い）', within(prestige.winRate, 0.35, 0.55) && prestige.winRate > fit.winRate, pct(prestige.winRate), '35〜55%');
+  check('I9', '接待の優勝率は通常より高い', gapAtLeast(wonPct(rows.easy), wonPct(rows.fit), 20), '接待 ' + pct(easy.winRate) + ' / 差 ' + pt(easy.winRate - fit.winRate), '20pt以上');
+  // 1年のスピン：予選会ありで走った年・免除の年・予選落ちの年。1件もない種類は、確かめていないので合格にしない
+  const kinds = { 予選会あり: [12, (y) => y.passed === true], 免除: [11, (y) => y.exempt], 予選落ち: [4, (y) => y.passed === false] };
+  const years = Object.values(rows).flat().flatMap((r) => r.years);
+  const spins = Object.entries(kinds).map(([name, [want, test]]) => {
+    const seen = [...new Set(years.filter(test).map((y) => y.spins))].sort((a, b) => a - b);
+    return { ok: seen.length === 1 && seen[0] === want, text: name + ' ' + (seen.join('・') || '0件') };
+  });
+  const unfinished = Object.values(stats).reduce((n, s) => n + s.unfinished, 0);
+  const spinsOk = Object.values(stats).every((s) => s.spinsOk) && spins.every((s) => s.ok);
+  check('I10', '全員が終わりに着く。1年のスピンの数', unfinished === 0 && spinsOk, '未完 ' + unfinished + '人 / ' + spins.map((s) => s.text).join('、'), '12・11・4 ちょうど');
+  return { results, sure };
+}
+
+async function measure(opts, Dopa) {
   const changed = opts.set.map((text) => override(Dopa.config, text));
   const started = Date.now();
   const rows = await runGroups(opts);
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
   const stats = Object.fromEntries(Object.entries(rows).map(([key, list]) => [key, Dopa.sim.summary(list)]));
-  const { fit, random, prestige, easy } = stats;
-  const vsNone = winDiff(rows.smart, rows.fit);
-  const vsPush = winDiff(rows.smart, rows.push);
-  const pushVsNone = winDiff(rows.push, rows.fit);
+  const { results, sure } = judge(rows, stats);
 
-  const results = [];
-  const check = (id, label, ok, actual, target) => results.push({ id, label, ok: !!ok, actual, target });
-  const within = (id, label, value, min, max) => check(id, label, value >= min && value <= max, pct(value), Math.round(min * 100) + '〜' + Math.round(max * 100) + '%');
-  const place = (v) => (v === null ? '—' : v.toFixed(2));
-  const diffText = ({ mean, se }) => pt(mean) + '（±' + (se * 100).toFixed(2) + '）';
-
-  within('B1', '合う区間に置く AI が優勝する', fit.winRate, 0.1, 0.2);
-  within('B2', '同じ AI が一度もシード権を取れない（解任を含む）', fit.noSeedRate, 0.05, 0.2);
-  within('B3', '同じ AI が解任される', fit.dismissedRate, 0.03, 0.1);
-  within('B4', '1年目の予選会に落ちる', fit.firstQualifierFailRate, 0.15, 0.35);
-  const skill = fit.meanRank === null || random.meanRank === null ? null : random.meanRank - fit.meanRank;
-  check('B5', '配置の腕：平均順位の差（でたらめ − 合う区間）', skill >= 3, place(skill) + '位（' + place(fit.meanRank) + ' と ' + place(random.meanRank) + '）', '3位以上');
-  const byYear = fit.meanRankByYear;
-  check('B6', '平均順位が年を追ってよくなる', byYear.every((r, i) => r !== null && (i === 0 || (byYear[i - 1] !== null && r < byYear[i - 1]))), byYear.map(place).join(' → '), '毎年よくなる');
-  // 標準誤差が大きいうちは、差が足りていても合格にしない（docs/backlog.md T-104 の5）
-  const sure = Math.max(vsNone.se, vsPush.se) <= MAX_SE;
-  check('B7', '声かけの腕：使い分けの優勝率の差（±は標準誤差）', sure && vsNone.mean >= 0.01 && vsPush.mean >= 0.01, '声なしに ' + diffText(vsNone) + ' / いつも行け！に ' + diffText(vsPush), 'どちらも 1pt以上');
-  within('B8', '名門度100 の優勝率（名門度0 より高い）', prestige.winRate, 0.35, 0.55);
-  if (prestige.winRate <= fit.winRate) results[results.length - 1].ok = false;
-  check('B9', '接待の優勝率は通常より高い', easy.winRate - fit.winRate >= 0.2, '接待 ' + pct(easy.winRate) + ' / 差 ' + pt(easy.winRate - fit.winRate), '20pt以上');
-  // 1年のスピン：予選会ありで走った年・免除の年・予選落ちの年
-  const kinds = { 予選会あり: [12, (y) => y.passed === true], 免除: [11, (y) => y.exempt], 予選落ち: [4, (y) => y.passed === false] };
-  const years = Object.values(rows).flat().flatMap((r) => r.years);
-  const spins = Object.entries(kinds).map(([name, [want, test]]) => {
-    const seen = [...new Set(years.filter(test).map((y) => y.spins))].sort((a, b) => a - b);
-    return { ok: seen.every((n) => n === want), text: name + ' ' + (seen.join('・') || '—') };
-  });
-  const unfinished = Object.values(stats).reduce((n, s) => n + s.unfinished, 0);
-  const spinsOk = Object.values(stats).every((s) => s.spinsOk) && spins.every((s) => s.ok);
-  check('B10', '全員が終わりに着く。1年のスピンの数', unfinished === 0 && spinsOk, '未完 ' + unfinished + '人 / ' + spins.map((s) => s.text).join('、'), '12・11・4 ちょうど');
-
-  print('ドパ襷 バランス検証：新しいエンジン（' + opts.n + '人、くらべる組は ' + Math.ceil(opts.n / 4) + '人／シード ' + opts.seedFrom + ' から／' + elapsed + '秒）');
+  print('ドパ襷 バランス検証（' + opts.n + '人、くらべる組は ' + Math.ceil(opts.n / 4) + '人／シード ' + opts.seedFrom + ' から／' + elapsed + '秒）');
   if (changed.length) print('一時的に替えた値（config.js は元のまま）:\n' + changed.map((line) => '  ' + line).join('\n'));
-  if (opts.n < NEXT_N) print('注意: 人数が ' + opts.n + '人 なので、率は当てになりません（既定の ' + NEXT_N + '人 以上で測ってください）。');
-  if (!sure) print('注意: B7 の標準誤差が ' + MAX_SE * 100 + 'pt を超えているので、B7 は合格にしません（人数を増やしてください）。');
+  if (opts.n < DEFAULT_N) print('注意: 人数が ' + opts.n + '人 なので、率は当てになりません（既定の ' + DEFAULT_N + '人 以上で測ってください）。');
+  if (!sure) print('注意: I7 の標準誤差が ' + MAX_SE * 100 + 'pt を超えているので、I7 は合格にしません（人数を増やしてください）。');
   printChecks(results, opts.only);
 
   print('## 参考：組ごと（条件の合否には、上の表の値だけを使う）');
@@ -297,10 +270,13 @@ async function measureNext(opts, Dopa) {
   print(
     table(
       [
-        ['使い分け − 声なし', stats.smart, fit, vsNone],
-        ['使い分け − いつも行け！', stats.smart, stats.push, vsPush],
-        ['いつも行け！ − 声なし', stats.push, fit, pushVsNone],
-      ].map(([label, a, b, d]) => [label, pct(a.winRate), pct(b.winRate), (d.mean * 100).toFixed(2) + 'pt', (d.se * 100).toFixed(2) + 'pt']),
+        ['使い分け − 声なし', 'smart', 'fit'],
+        ['使い分け − いつも行け！', 'smart', 'push'],
+        ['いつも行け！ − 声なし', 'push', 'fit'],
+      ].map(([label, a, b]) => {
+        const { mean, se } = winDiff(rows[a], rows[b]);
+        return [label, pct(stats[a].winRate), pct(stats[b].winRate), (mean * 100).toFixed(2) + 'pt', (se * 100).toFixed(2) + 'pt'];
+      }),
       ['くらべるもの', '左', '右', '差', '標準誤差'],
     ),
   );
@@ -310,23 +286,25 @@ async function measureNext(opts, Dopa) {
 // ---------------------------------------------------------------------------
 // 入口
 // ---------------------------------------------------------------------------
-if (isMainThread) {
+async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
-    process.stdout.write('使い方: node tools/sim.mjs [--n N] [--quick] [--only I1,I2]\n');
-    process.stdout.write('        node tools/sim.mjs --next [--n N] [--quick] [--only B1,B7] [--seed-from N] [--set 道=値]... [--workers N]\n');
-  } else {
-    try {
-      const Dopa = loadEngine();
-      process.exitCode = opts.next ? await measureNext(opts, Dopa) : measureSample(opts, Dopa);
-    } catch (e) {
-      process.stderr.write('測れません: ' + (e && e.message ? e.message : e) + '\n');
-      process.exitCode = 2;
-    }
+    process.stdout.write('使い方: node tools/sim.mjs [--n N] [--quick] [--only I1,I2] [--seed-from N] [--set 道=値]... [--workers N]\n');
+    return;
   }
-} else {
+  try {
+    process.exitCode = await measure(opts, loadEngine());
+  } catch (e) {
+    process.stderr.write('測れません: ' + (e && e.message ? e.message : e) + '\n');
+    process.exitCode = 2;
+  }
+}
+
+if (!isMainThread) {
   // 分担して回す側：Dopa.sim.careers の options を受け取り、結果を返す
   const engine = loadEngine();
   for (const text of workerData.set) override(engine.config, text);
   parentPort.on('message', (options) => parentPort.postMessage(engine.sim.careers(options)));
+} else if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main(); // テストが judge だけを読み込むときは、測らない
 }

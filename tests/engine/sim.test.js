@@ -1,10 +1,11 @@
 'use strict';
-// 自動プレイ（docs/api.md 9.5節、docs/backlog.md「自動プレイの決め方」）と、tools/sim.mjs --next。
+// 自動プレイ（docs/api.md 9.5節、docs/backlog.md「自動プレイの決め方」）と、tools/sim.mjs。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { play, at, deepFreeze } = require('../helpers/season.js');
 
@@ -193,7 +194,7 @@ test('声 smart：首位で6区からあとなら「落ち着け」。2位以下
 
 // ---- 運は AI によらない ----
 
-test('同じ seed なら、どの AI でもライバル・リール・当日の出来・候補の能力が同じ（B7 は同じ seed どうしで比べる）', () => {
+test('同じ seed なら、どの AI でもライバル・リール・当日の出来・候補の能力が同じ（I7 は同じ seed どうしで比べる）', () => {
   const D = loadEngineFast();
   const record = (seed, ai) => {
     const out = {};
@@ -286,17 +287,17 @@ test('summary：手で作った行のとおりに数える', () => {
   });
 });
 
-// ---- tools/sim.mjs --next ----
+// ---- tools/sim.mjs ----
 
 const run = (...args) => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'sim.mjs'), ...args], { encoding: 'utf8' });
   return { code: r.status, out: r.stdout, err: r.stderr };
 };
 
-test('tools/sim.mjs --next：B1〜B10 を1行ずつ出し、最後の行は「結果: 合格数/10 合格」。結果は分担の数で変わらない', () => {
-  const small = run('--next', '--n', '260', '--workers', '1');
-  const rows = small.out.split('\n').filter((l) => /^\| B\d/.test(l)).map((l) => l.split('|').map((c) => c.trim()));
-  assert.deepEqual(rows.map((r) => r[1]), ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'B10']);
+test('tools/sim.mjs：I1〜I10 を1行ずつ出し、最後の行は「結果: 合格数/10 合格」。結果は分担の数で変わらない', () => {
+  const small = run('--n', '260', '--workers', '1');
+  const rows = small.out.split('\n').filter((l) => /^\| I\d/.test(l)).map((l) => l.split('|').map((c) => c.trim()));
+  assert.deepEqual(rows.map((r) => r[1]), ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I9', 'I10']);
   assert.deepEqual(rows.map((r) => r[3]), ['10〜20%', '5〜20%', '3〜10%', '15〜35%', '3位以上', '毎年よくなる', 'どちらも 1pt以上', '35〜55%', '20pt以上', '12・11・4 ちょうど']);
   const passed = rows.filter((r) => r[5] === '合格').length;
   assert.ok(rows.every((r) => ['合格', '不合格'].includes(r[5])));
@@ -304,22 +305,77 @@ test('tools/sim.mjs --next：B1〜B10 を1行ずつ出し、最後の行は「�
   assert.equal(small.code, passed === 10 ? 0 : 1);
   assert.equal(rows[9][5], '合格');
   const strip = (text) => text.replace(/[\d.]+秒/, '');
-  assert.equal(strip(run('--next', '--n', '260', '--workers', '3').out), strip(small.out));
+  assert.equal(strip(run('--n', '260', '--workers', '3').out), strip(small.out));
 });
 
-test('tools/sim.mjs --next：--set で値を替え、--seed-from で別の人たちを測る。知らない道・種類の違う値は断る（終了コード2）', () => {
+test('tools/sim.mjs：--set で値を替え、--seed-from で別の人たちを測る。知らない道・種類の違う値は断る（終了コード2）', () => {
   const line = (r, id) => r.out.split('\n').find((l) => l.startsWith(`| ${id} `));
-  const few = ['--next', '--n', '40'];
+  const few = ['--n', '40'];
   const all = run(...few, '--set', 'qualifier.line=-1000', '--set', 'call.kinds.push.weightTimes.brake=15');
   assert.match(all.out, /qualifier\.line：51\.5 → -1000/);
   assert.match(all.out, /call\.kinds\.push\.weightTimes\.brake：14 → 15/);
-  assert.match(line(all, 'B4'), / 0\.0% /, 'だれも予選会に落ちない');
-  assert.match(line(run(...few, '--set', 'qualifier.line=1000'), 'B3'), / 100\.0% /, '全員が解任');
-  assert.notEqual(line(run(...few), 'B6'), line(run(...few, '--seed-from', '5000'), 'B6'));
+  assert.match(line(all, 'I4'), / 0\.0% /, 'だれも予選会に落ちない');
+  assert.match(line(run(...few, '--set', 'qualifier.line=1000'), 'I3'), / 100\.0% /, '全員が解任');
+  assert.notEqual(line(run(...few), 'I6'), line(run(...few, '--seed-from', '5000'), 'I6'));
   for (const bad of ['qualifier.lines=1', 'qualifier.line="52"', 'reel.tiers.x.prob=1', 'qualifier.line', 'race.tiers=1', 'qualifier.line=abc']) {
     const r = run(...few, '--set', bad);
     assert.equal(r.code, 2, bad);
     assert.ok(r.err.length > 0);
   }
-  assert.equal(run('--set', 'qualifier.line=1').code, 2, '--next なしでは使えない');
+  // 予選落ちが1件もないと、その年のスピンの数を確かめていないので、I10 は合格にしない
+  assert.match(line(all, 'I10'), /予選落ち 0件 .*\| 不合格 \|$/);
+});
+
+// 手で作った行：wins は優勝した人数、ranks は年ごとの順位（全員同じ。null は予選落ちの年）
+const people = (n, { wins = 0, ranks = [7, 6, 5, 4] } = {}) =>
+  Array.from({ length: n }, (_, i) => ({
+    ending: 'expired', wins: i < wins ? 1 : 0, seeds: 1, ended: true,
+    years: ranks.map((rank, y) => {
+      const exempt = y > 0 && rank !== null;
+      return { year: y + 1, exempt, passed: exempt ? null : rank !== null, ran: rank !== null, rank, spins: rank === null ? 4 : exempt ? 11 : 12 };
+    }),
+  }));
+async function judgeWith(groups) {
+  const D = loadEngineFast();
+  const { judge } = await import(pathToFileURL(path.join(ROOT, 'tools', 'sim.mjs')).href);
+  const rows = { fit: people(40), smart: people(40), push: people(40), random: people(10), prestige: people(10), easy: people(10), ...groups() };
+  const stats = Object.fromEntries(Object.entries(rows).map(([key, list]) => [key, D.sim.summary(list)]));
+  return Object.fromEntries(judge(rows, stats).results.map((r) => [r.id, r]));
+}
+
+test('I9：差がちょうど 20pt なら合格、1人ぶんでも足りなければ不合格（小数の誤差で動かない）', async () => {
+  for (let wins = 0; wins <= 32; wins += 4) {
+    const at = async (easy, fit) => (await judgeWith(() => ({ fit: people(40, { wins: fit }), easy: people(10, { wins: easy }) }))).I9;
+    const just = await at(wins / 4 + 2, wins);
+    assert.equal(just.ok, true, `接待 ${wins / 4 + 2}/10、通常 ${wins}/40：${just.actual}`);
+    assert.equal((await at(wins / 4 + 2, wins + 1)).ok, false, `通常 ${wins + 1}/40`);
+  }
+  assert.ok(0.3 - 0.1 < 0.2, '小数のまま引くと、ちょうどの差が足りなく見える例');
+});
+
+test('I5：平均順位の差がちょうど3位なら合格、少しでも足りなければ不合格（小数の誤差で動かない）', async () => {
+  // 通常は 10人 × 1年で順位の合計が sum、でたらめはその全員が3位ずつ下
+  const spread = (sum) => Array.from({ length: 10 }, (_, i) => people(1, { ranks: [Math.floor(sum / 10) + (i < sum % 10 ? 1 : 0)] })[0]);
+  let slips = 0;
+  for (let sum = 10; sum <= 120; sum += 1) {
+    const at = async (random) => (await judgeWith(() => ({ fit: spread(sum), smart: spread(sum), push: spread(sum), random: spread(random) }))).I5.ok;
+    assert.equal(await at(sum + 30), true, `合計 ${sum}`);
+    assert.equal(await at(sum + 29), false, `合計 ${sum}`);
+    if ((sum + 30) / 10 - sum / 10 < 3) slips += 1;
+  }
+  assert.ok(slips > 0, '小数のまま引くと外れる例が入っている');
+});
+
+test('I10：3種類の年がどれも1件以上あり、数がちょうどのときだけ合格', async () => {
+  const random = (ranks) => () => ({ random: people(10, { ranks }) });
+  const all = (await judgeWith(random([null, 9, 9, 9]))).I10;
+  assert.deepEqual([all.ok, all.actual], [true, '未完 0人 / 予選会あり 12、免除 11、予選落ち 4']);
+  const noFail = (await judgeWith(random([9, 9, 9, 9]))).I10;
+  assert.deepEqual([noFail.ok, noFail.actual], [false, '未完 0人 / 予選会あり 12、免除 11、予選落ち 0件']);
+  const off = (await judgeWith(() => {
+    const rows = people(10, { ranks: [null, 9, 9, 9] });
+    rows[3].years[0].spins = 5;
+    return { random: rows };
+  })).I10;
+  assert.deepEqual([off.ok, off.actual], [false, '未完 0人 / 予選会あり 12、免除 11、予選落ち 4・5']);
 });

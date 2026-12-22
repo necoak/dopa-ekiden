@@ -29,9 +29,6 @@
 
 
 
-
-
-
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -45,19 +42,8 @@ const version = '0.1';
 
 const storage = {
 key: 'dopaekiden.v1',
-maxRecords: 20,
 maxAlumni: 20,
 };
-
-
-
-
-const abilities = [
-{ key: 'power', label: 'パワー' },
-{ key: 'speed', label: 'スピード' },
-{ key: 'stamina', label: 'スタミナ' },
-];
-const abilityKeys = abilities.map((a) => a.key);
 
 
 const ranks = [
@@ -70,14 +56,6 @@ const ranks = [
 { rank: 'F', min: 20 },
 { rank: 'G', min: 0 },
 ];
-
-
-const player = {
-startAbility: [10, 25],
-abilityCap: 100,
-nameMaxLength: 8,
-defaultName: 'ドパ太郎',
-};
 
 
 
@@ -95,18 +73,13 @@ hugeTierFrom: 'huge',
 };
 
 
-const game = {
-turns: 10,
-goalTotal: 45,
-};
-
 
 
 
 
 const modes = [
 { key: 'normal', label: '通常', hugeMultiplier: 1.0, recruitBonus: 0, injuryTimes: 1.0, note: '当たりは控えめ' },
-{ key: 'easy', label: '接待', hugeMultiplier: 3.0, recruitBonus: 6, injuryTimes: 0.5, note: '特大以上が3倍出る' },
+{ key: 'easy', label: '接待', hugeMultiplier: 3.0, recruitBonus: 6, injuryTimes: 0.5, note: '当たりが3倍、新入生が強く、故障は半分' },
 ];
 
 
@@ -312,12 +285,8 @@ smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } },
 Dopa.config = {
 version,
 storage,
-abilities,
-abilityKeys,
 ranks,
-player,
 reel,
-game,
 modes,
 member,
 recruit,
@@ -380,22 +349,6 @@ return sum / values.length;
 };
 
 
-util.total = function (abilities) {
-return util.average(Dopa.config.abilityKeys.map((k) => abilities[k]));
-};
-
-
-util.topAverage = function (abilities, n) {
-const values = Dopa.config.abilityKeys.map((k) => abilities[k]).sort((a, b) => b - a);
-return util.average(values.slice(0, n));
-};
-
-
-util.logistic = function (diff, scale) {
-return 1 / (1 + Math.exp(-diff / scale));
-};
-
-
 
 util.normalCdf = function (z) {
 const t = 1 / (1 + 0.2316419 * Math.abs(z));
@@ -407,12 +360,6 @@ return z >= 0 ? 1 - tail : tail;
 util.find = function (list, key) {
 for (const item of list) if (item.key === key) return item;
 return null;
-};
-
-util.keyed = function (list) {
-const out = {};
-for (const item of list) out[item.key] = item;
-return out;
 };
 
 
@@ -446,14 +393,6 @@ Dopa.util = util;
 <script>
 /* ---- src/engine/rng.js ---- */
 'use strict';
-
-
-
-
-
-
-
-
 
 
 
@@ -515,11 +454,6 @@ const radius = Math.sqrt(-2 * Math.log(1 - next()));
 const z = radius * Math.cos(2 * Math.PI * next());
 return mean + sd * (Math.round(z / NORMAL_UNIT) * NORMAL_UNIT);
 },
-chance(p) {
-if (p <= 0) return false;
-if (p >= 1) return true;
-return next() < p;
-},
 pick(list) {
 if (!list || !list.length) return null;
 return list[Math.floor(next() * list.length)];
@@ -549,9 +483,6 @@ out[j] = t;
 }
 return out;
 },
-save() {
-return a >>> 0;
-},
 };
 
 return rng;
@@ -579,7 +510,6 @@ Dopa.rng = { create, stream, toSeed };
 'use strict';
 
 
-
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -588,6 +518,8 @@ const slot = {};
 slot.tierIndex = function (key) {
 return Dopa.config.reel.tiers.findIndex((t) => t.key === key);
 };
+
+
 
 
 slot.tierProbabilities = function (ctx) {
@@ -1983,131 +1915,12 @@ Dopa.season = season;
 
 
 
-
-
-
-
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
-const engine = {};
+const { create, apply, view, actions, suggestSchool } = Dopa.season;
 
-function modeOf(key) {
-return Dopa.util.find(Dopa.config.modes, key) || Dopa.config.modes[0];
-}
-
-function cleanName(name) {
-const cfg = Dopa.config.player;
-const text = typeof name === 'string' ? name.trim() : '';
-if (!text) return cfg.defaultName;
-return Array.from(text).slice(0, cfg.nameMaxLength).join('');
-}
-
-function totalOf(abilities) {
-return Dopa.util.show(Dopa.util.total(abilities));
-}
-
-
-engine.create = function (options) {
-const opts = options || {};
-const config = Dopa.config;
-const seed = Dopa.rng.toSeed(opts.seed === undefined ? 1 : opts.seed);
-const rng = Dopa.rng.create(seed);
-const abilities = {};
-for (const key of config.abilityKeys) abilities[key] = rng.between(config.player.startAbility[0], config.player.startAbility[1]);
-return {
-v: 1,
-seed,
-rng: rng.save(),
-mode: modeOf(opts.mode).key,
-name: cleanName(opts.name),
-phase: 'play',
-turn: 0,
-abilities,
-start: Object.assign({}, abilities),
-cleared: null,
-finished: false,
-};
-};
-
-engine.actions = function (state) {
-if (state.phase === 'play') return [{ type: 'spin' }];
-if (state.phase === 'result' && !state.finished) return [{ type: 'finish' }];
-return [];
-};
-
-function reject(state, reason) {
-return { state, events: [{ type: 'rejected', reason }] };
-}
-
-engine.apply = function (input, action) {
-const config = Dopa.config;
-const type = action && action.type;
-const allowed = engine.actions(input).some((a) => a.type === type);
-if (!allowed) return reject(input, 'いまは出せない操作: ' + type);
-
-const state = Dopa.util.clone(input);
-const events = [];
-
-if (type === 'spin') {
-const rng = Dopa.rng.create(state.rng);
-const mode = modeOf(state.mode);
-state.turn += 1;
-for (const key of config.abilityKeys) {
-const tier = Dopa.slot.drawTier(rng, { mode });
-const growth = Dopa.slot.drawGrowth(rng, tier);
-const before = state.abilities[key];
-const after = Dopa.util.clamp(before + growth, 0, config.player.abilityCap);
-state.abilities[key] = after;
-const rankUp = Dopa.util.rankOf(after) !== Dopa.util.rankOf(before);
-events.push({ type: 'reelStopped', ability: key, tier: tier.key, growth: after - before, before, after, rankUp });
-}
-state.rng = rng.save();
-if (state.turn >= config.game.turns) {
-const total = totalOf(state.abilities);
-state.cleared = total >= config.game.goalTotal;
-state.phase = 'result';
-events.push({ type: 'gameOver', cleared: state.cleared, total });
-}
-return { state, events };
-}
-
-if (type === 'finish') {
-state.finished = true;
-events.push({ type: 'finished' });
-return { state, events };
-}
-return reject(input, '知らない操作: ' + type);
-};
-
-engine.view = function (state) {
-const config = Dopa.config;
-const total = totalOf(state.abilities);
-const mode = modeOf(state.mode);
-return {
-phase: state.phase,
-version: config.version,
-mode: mode.key,
-modeLabel: mode.label,
-name: state.name,
-turn: state.turn,
-turns: config.game.turns,
-turnsLeft: config.game.turns - state.turn,
-abilities: config.abilities.map((a) => ({
-key: a.key,
-label: a.label,
-value: Dopa.util.show(state.abilities[a.key]),
-rank: Dopa.util.rankOf(state.abilities[a.key]),
-delta: Dopa.util.show(state.abilities[a.key]) - Dopa.util.show(state.start[a.key]),
-})),
-total,
-totalRank: Dopa.util.rankOf(total),
-goalTotal: config.game.goalTotal,
-result: state.phase === 'result' ? { cleared: state.cleared, total, totalRank: Dopa.util.rankOf(total) } : null,
-};
-};
-
-Dopa.engine = engine;
+Dopa.engine = { create, apply, view, actions, suggestSchool };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/engine.js
 </script>
@@ -2122,52 +1935,12 @@ Dopa.engine = engine;
 
 
 
-
-
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
 const save = {};
 
 const FORMAT = 1;
-
-
-
-
-
-
-save.toRecord = function (state) {
-if (!state || state.phase !== 'result' || !state.cleared) return null;
-const view = Dopa.engine.view(state);
-return {
-id: 's' + state.seed.toString(36) + '-' + state.turn,
-name: state.name,
-mode: state.mode,
-total: view.total,
-totalRank: view.totalRank,
-abilities: Object.assign({}, state.abilities),
-};
-};
-
-save.serialize = function (records) {
-const max = Dopa.config.storage.maxRecords;
-const list = (records || []).slice(-max);
-return JSON.stringify({ format: FORMAT, records: list });
-};
-
-
-save.parse = function (text) {
-if (text === null || text === undefined || text === '') return { records: [], broken: false };
-let data;
-try {
-data = JSON.parse(text);
-} catch (e) {
-return { records: [], broken: true };
-}
-if (!data || data.format !== FORMAT || !Array.isArray(data.records)) return { records: [], broken: true };
-const records = data.records.filter((r) => r && typeof r.id === 'string' && typeof r.name === 'string' && typeof r.total === 'number');
-return { records, broken: records.length !== data.records.length };
-};
 
 
 
@@ -2440,54 +2213,10 @@ Dopa.save = save;
 
 
 
-
-
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
 const sim = {};
-
-
-
-
-
-
-sim.playOne = function (options) {
-let state = Dopa.engine.create({ seed: options.seed, mode: options.mode, name: 'sim' });
-let spins = 0;
-
-for (let guard = 0; guard < 10000 && state.phase === 'play'; guard += 1) {
-state = Dopa.engine.apply(state, { type: 'spin' }).state;
-spins += 1;
-}
-const view = Dopa.engine.view(state);
-return { seed: options.seed, mode: options.mode, cleared: !!state.cleared, total: view.total, spins, ended: state.phase === 'result' };
-};
-
-
-sim.many = function (options) {
-const rows = [];
-const from = options.seedFrom || 1;
-for (let i = 0; i < options.n; i += 1) rows.push(sim.playOne({ seed: from + i, mode: options.mode }));
-return rows;
-};
-
-sim.stats = function (rows) {
-const n = rows.length;
-let cleared = 0;
-let total = 0;
-let spinsMin = Infinity;
-let spinsMax = 0;
-let unfinished = 0;
-for (const r of rows) {
-if (r.cleared) cleared += 1;
-total += r.total;
-spinsMin = Math.min(spinsMin, r.spins);
-spinsMax = Math.max(spinsMax, r.spins);
-if (!r.ended) unfinished += 1;
-}
-return { n, clearRate: n ? cleared / n : 0, totalMean: n ? total / n : 0, spinsMin: n ? spinsMin : 0, spinsMax, unfinished };
-};
 
 
 

@@ -61,6 +61,6 @@ test('normal：平均と標準偏差が合い、1σの外が約32%、2σの外�
   const b = rng.create(5);
   a.normal(0, 1);
   take(b, 2);
-  assert.equal(a.save(), b.save());
+  assert.equal(a.next(), b.next(), '2回引いたあとと同じ所にいる');
   assert.equal(rng.create(5).normal(10, 0), 10);
 });

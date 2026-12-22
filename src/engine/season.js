@@ -1,7 +1,7 @@
 'use strict';
 // 年の流れ（企画書2・7節）と、画面が読む形（docs/api.md 3〜7節）。Dopa.season。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。数値は config から読む。
-// T-106 で Dopa.engine がここの関数を指す。それまで画面からは使わない（docs/backlog.md「乗り換え方」）。
+// 画面から使う入口は Dopa.engine（engine.js がここの関数を指す）。
 //
 // state（JSON にできる素の値だけ。画面は読まない。★は view とイベントに出してはいけない値を含む）：
 //   {

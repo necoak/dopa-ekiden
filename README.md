@@ -1,17 +1,8 @@
 # ドパ襷
 
-スマホ縦画面で遊ぶ育成スロットゲーム。ドパシリーズのテンプレート（`necoak/dopa-template`）から作った（テンプレートのままなら、中身は見本のゲーム：能力3つ・10スピンで総合を目標まで上げる）。企画書は `docs/game-design.md`。
+スマホ縦画面で遊ぶ育成スロットゲーム。架空の大学の駅伝部の監督になり、4年の契約のあいだに正月の大学駅伝（架空）で総合優勝を目指す。ドパシリーズのテンプレート（`necoak/dopa-template`）から作った。企画書は `docs/game-design.md`。
 
 成果物は `dist/index.html` の1枚で、サーバーも外部通信もなしで動く。
-
-## 新しいゲームを作る
-
-`docs/template.md` を読む。短く言うと：
-
-```
-node tools/init-game.mjs --name ドパ駅伝 --slug dopa-ekiden --key dopaekiden --tagline "ドーパミン駅伝"
-node tools/gate.mjs --quick
-```
 
 ## 開発
 

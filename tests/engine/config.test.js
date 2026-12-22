@@ -30,11 +30,6 @@ test('ランクは S から G まで、min の大きい順', () => {
   assert.equal(config.ranks[config.ranks.length - 1].min, 0);
 });
 
-test('能力の key が重ならず、abilityKeys と同じ並び', () => {
-  assert.deepEqual(config.abilityKeys, config.abilities.map((a) => a.key));
-  assert.equal(new Set(config.abilityKeys).size, config.abilityKeys.length);
-});
-
 test('モードの最初は通常', () => {
   assert.equal(config.modes[0].key, 'normal');
 });

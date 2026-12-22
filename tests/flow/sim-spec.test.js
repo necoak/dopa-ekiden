@@ -2,12 +2,16 @@
 // 自動プレイとバランス検証（持ち主：qa）。企画書11節、docs/backlog.md「自動プレイの決め方」、docs/api.md 9.5節から書く。
 //
 // - 決め方：Dopa.sim.choose の操作を、このファイルで決め方の表から書いた選びと1手ずつ突き合わせる
-// - 数え方：tools/sim.mjs --next の表の値と合否を、少ない人数でイベントから別に数えて突き合わせる
+// - 数え方：tools/sim.mjs の I1〜I10 の表の値と合否を、少ない人数でイベントから別に数えて突き合わせる
+// - 合否の線：tools/sim.mjs の judge の番号・目標・境目を、企画書11節の表の「目標」の列から読んで確かめる
+//   （平均どうしの差で決める I5・I9 は、BigInt の分数で数えた答えと突き合わせる）
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
 const { ROOT } = require('../helpers/engine.js');
 const { load } = require('./entry.js');
 
@@ -149,7 +153,7 @@ function count(seed, mode, prestige, ai) {
   return row;
 }
 
-test('tools/sim.mjs --next の B1〜B10 の実測と合否が、イベントから別に数えた値と合う（80人、ほかの組は20人）', () => {
+test('tools/sim.mjs の I1〜I10 の実測と合否が、イベントから別に数えた値と合う（80人、ほかの組は20人）', () => {
   const N = 80;
   const FROM = 2000;
   const run = (n, over = {}) => Array.from({ length: n }, (_, i) => count(FROM + i, over.mode || 'normal', over.prestige || 0, { ...BASE, ...over.ai }));
@@ -178,6 +182,13 @@ test('tools/sim.mjs --next の B1〜B10 の実測と合否が、イベントか�
   const inside = (x, lo, hi) => x >= lo && x <= hi;
   const byYear = [1, 2, 3, 4].map((y) => place(fit, y));
   const skill = place(random) - place(fit);
+  // I5・I9 の合否は、道具と同じく整数のまま決める（小数を引くと、ちょうどの差が足りなく見えることがある）
+  const rankSum = (rows) => [sum(rows.flatMap((r) => r.ranks).map((x) => x.rank)), rows.flatMap((r) => r.ranks).length];
+  const [fitRankSum, fitRuns] = rankSum(fit);
+  const [anyRankSum, anyRuns] = rankSum(random);
+  const skillOk = anyRankSum * fitRuns - fitRankSum * anyRuns >= 3 * fitRuns * anyRuns; // でたらめの平均 − 合う区間の平均 ≧ 3位
+  const winners = (rows) => rows.filter((r) => r.win).length;
+  const gapOk = 5 * (winners(easy) * fit.length - winners(fit) * easy.length) >= fit.length * easy.length; // 差 ≧ 20pt ＝ 1/5
   const groups = [fit, smart, push, random, famous, easy];
   const years = groups.flat().flatMap((r) => r.years);
   for (const y of years) {
@@ -186,23 +197,160 @@ test('tools/sim.mjs --next の B1〜B10 の実測と合否が、イベントか�
   }
 
   const want = {
-    B1: [pct(rate(fit, 'win')), inside(rate(fit, 'win'), 0.1, 0.2)],
-    B2: [pct(noSeed), inside(noSeed, 0.05, 0.2)],
-    B3: [pct(rate(fit, 'dismissed')), inside(rate(fit, 'dismissed'), 0.03, 0.1)],
-    B4: [pct(rate(fit, 'failedFirst')), inside(rate(fit, 'failedFirst'), 0.15, 0.35)],
-    B5: [`${skill.toFixed(2)}位（${place(fit).toFixed(2)} と ${place(random).toFixed(2)}）`, skill >= 3],
-    B6: [byYear.map((x) => x.toFixed(2)).join(' → '), byYear.every((x, i) => i === 0 || x < byYear[i - 1])],
-    B7: [`声なしに ${diff(vsNone)} / いつも行け！に ${diff(vsPush)}`, Math.max(vsNone.se, vsPush.se) <= 0.003 && vsNone.m >= 0.01 && vsPush.m >= 0.01],
-    B8: [pct(rate(famous, 'win')), inside(rate(famous, 'win'), 0.35, 0.55) && rate(famous, 'win') > rate(fit, 'win')],
-    B9: [`接待 ${pct(rate(easy, 'win'))} / 差 ${pt(rate(easy, 'win') - rate(fit, 'win'))}`, rate(easy, 'win') - rate(fit, 'win') >= 0.2],
+    I1: [pct(rate(fit, 'win')), inside(rate(fit, 'win'), 0.1, 0.2)],
+    I2: [pct(noSeed), inside(noSeed, 0.05, 0.2)],
+    I3: [pct(rate(fit, 'dismissed')), inside(rate(fit, 'dismissed'), 0.03, 0.1)],
+    I4: [pct(rate(fit, 'failedFirst')), inside(rate(fit, 'failedFirst'), 0.15, 0.35)],
+    I5: [`${skill.toFixed(2)}位（${place(fit).toFixed(2)} と ${place(random).toFixed(2)}）`, skillOk],
+    I6: [byYear.map((x) => x.toFixed(2)).join(' → '), byYear.every((x, i) => i === 0 || x < byYear[i - 1])],
+    I7: [`声なしに ${diff(vsNone)} / いつも行け！に ${diff(vsPush)}`, Math.max(vsNone.se, vsPush.se) <= 0.003 && vsNone.m >= 0.01 && vsPush.m >= 0.01],
+    I8: [pct(rate(famous, 'win')), inside(rate(famous, 'win'), 0.35, 0.55) && rate(famous, 'win') > rate(fit, 'win')],
+    I9: [`接待 ${pct(rate(easy, 'win'))} / 差 ${pt(rate(easy, 'win') - rate(fit, 'win'))}`, gapOk],
   };
 
-  const out = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'sim.mjs'), '--next', '--n', String(N), '--seed-from', String(FROM)], { encoding: 'utf8' }).stdout;
-  const table = new Map(out.split('\n').filter((l) => /^\| B\d/.test(l)).map((l) => l.split('|').map((c) => c.trim())).map((c) => [c[1], c]));
+  const out = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'sim.mjs'), '--n', String(N), '--seed-from', String(FROM)], { encoding: 'utf8' }).stdout;
+  const table = new Map(out.split('\n').filter((l) => /^\| I\d/.test(l)).map((l) => l.split('|').map((c) => c.trim())).map((c) => [c[1], c]));
+  assert.deepEqual([...table.keys()], Array.from({ length: 10 }, (_, i) => `I${i + 1}`));
+  assert.match(out, new RegExp(`結果: ${[...Object.values(want).map(([, ok]) => ok), true].filter(Boolean).length}/10 合格\n$`));
   for (const [id, [actual, ok]] of Object.entries(want)) {
     assert.equal(table.get(id)[4], actual, `${id} の実測`);
     assert.equal(table.get(id)[5], ok ? '合格' : '不合格', `${id} の合否`);
   }
-  assert.equal(table.get('B10')[4], '未完 0人 / 予選会あり 12、免除 11、予選落ち 4');
-  assert.equal(table.get('B10')[5], '合格');
+  assert.equal(table.get('I10')[4], '未完 0人 / 予選会あり 12、免除 11、予選落ち 4');
+  assert.equal(table.get('I10')[5], '合格');
+});
+
+// ---- 合否の線（企画書11節の表） ----
+
+const judgeTool = () => import(pathToFileURL(path.join(ROOT, 'tools', 'sim.mjs')).href);
+
+function docRows() {
+  const doc = fs.readFileSync(path.join(ROOT, 'docs', 'game-design.md'), 'utf8');
+  const section = doc.split('## 11. バランス設計')[1].split('\n## ')[0];
+  return section.split('\n').filter((l) => /^\| I\d+ \|/.test(l)).map((l) => l.split('|').map((c) => c.trim())).map(([, id, condition, target]) => ({ id, condition, target }));
+}
+
+// judge に渡す、手で作った1人。ranks は年ごとの順位（null は予選落ちの年）
+const person = ({ wins = 0, ranks = [7, 6, 5, 4], spins = null } = {}) => ({
+  wins,
+  years: ranks.map((rank, i) => {
+    const exempt = i > 0 && rank !== null && ranks[i - 1] !== null && ranks[i - 1] <= 8;
+    const own = rank === null ? 4 : exempt ? 11 : 12;
+    return { year: i + 1, exempt, passed: exempt ? null : rank !== null, ran: rank !== null, rank, spins: spins && spins[i] !== undefined ? spins[i] : own };
+  }),
+});
+// 組ごとの行と、数え上げた値。stats は条件ごとに書き換えて使う
+function material(over = {}) {
+  const full = () => Array.from({ length: 10000 }, () => person());
+  const rows = { fit: full(), smart: full(), push: full(), random: [person({ ranks: [null, 9, 7, 6] })], prestige: [person()], easy: [person()], ...over };
+  const base = { winRate: 0.15, noSeedRate: 0.1, dismissedRate: 0.05, firstQualifierFailRate: 0.25, meanRank: 6, meanRankByYear: [7, 6, 5, 4], unfinished: 0, spinsOk: true };
+  const stats = Object.fromEntries(Object.keys(rows).map((key) => [key, { ...base }]));
+  stats.prestige.winRate = 0.45;
+  return { rows, stats };
+}
+
+test('I1〜I10 の番号と目標の文字は、企画書11節の表と同じ', async () => {
+  const { judge } = await judgeTool();
+  const { rows, stats } = material();
+  const got = judge(rows, stats).results;
+  const want = docRows();
+  assert.deepEqual(want.map((r) => r.id), Array.from({ length: 10 }, (_, i) => `I${i + 1}`));
+  assert.deepEqual(got.map((r) => r.id), want.map((r) => r.id));
+  for (let i = 0; i < 9; i += 1) assert.equal(got[i].target, want[i].target, got[i].id);
+  // I10 は、表の目標が「ちょうど」で、数は条件の文にある
+  assert.equal(want[9].target, 'ちょうど');
+  const [, a, b, c] = want[9].condition.match(/予選会ありで(\d+)回・なしで(\d+)回（予選落ちの年は(\d+)回）/);
+  assert.equal(got[9].target, `${a}・${b}・${c} ちょうど`);
+});
+
+test('I1〜I4・I8：企画書の幅の両端は合格、外は不合格。I8 は名門度0 より高いことも要る', async () => {
+  const { judge } = await judgeTool();
+  const keys = { I1: ['fit', 'winRate'], I2: ['fit', 'noSeedRate'], I3: ['fit', 'dismissedRate'], I4: ['fit', 'firstQualifierFailRate'], I8: ['prestige', 'winRate'] };
+  for (const { id, target } of docRows().filter((r) => keys[r.id])) {
+    const [, lo, hi] = target.match(/^(\d+)〜(\d+)%$/).map(Number);
+    const [group, key] = keys[id];
+    for (const [value, ok] of [[lo / 100, true], [hi / 100, true], [lo / 100 - 0.0001, false], [hi / 100 + 0.0001, false]]) {
+      const { rows, stats } = material();
+      stats[group][key] = value;
+      assert.equal(judge(rows, stats).results.find((r) => r.id === id).ok, ok, `${id} = ${value}`);
+    }
+  }
+  const { rows, stats } = material();
+  stats.fit.winRate = stats.prestige.winRate;
+  assert.equal(judge(rows, stats).results[7].ok, false, '名門度0 と同じ優勝率');
+});
+
+test('I6 は毎年よくなるときだけ。I7 は差が2つとも 1pt以上で、標準誤差が 0.3pt 以下のときだけ', async () => {
+  const { judge } = await judgeTool();
+  for (const [byYear, ok] of [[[7, 6, 5, 4], true], [[7, 6, 6, 4], false], [[7, 6, 5, 5.01], false], [[7, 6, 5, null], false]]) {
+    const { rows, stats } = material();
+    stats.fit.meanRankByYear = byYear;
+    assert.equal(judge(rows, stats).results[5].ok, ok, JSON.stringify(byYear));
+  }
+  const winners = (n, size = 10000) => Array.from({ length: size }, (_, i) => person({ wins: i < n ? 1 : 0 }));
+  for (const [smart, fit, push, size, ok] of [
+    [1100, 1000, 1000, 10000, true], // どちらも ちょうど 1pt
+    [1099, 1000, 999, 10000, false], // 声なしに 0.99pt
+    [1100, 1000, 1001, 10000, false], // いつも行け！に 0.99pt
+    [30, 10, 10, 100, false], // 差は大きいが、人が少なくて標準誤差が足りない
+    [112, 100, 100, 1000, false], // 差は 1.2pt でも、標準誤差が 0.34pt
+  ]) {
+    const { rows, stats } = material({ smart: winners(smart, size), fit: winners(fit, size), push: winners(push, size) });
+    assert.equal(judge(rows, stats).results[6].ok, ok, `${smart}・${fit}・${push} / ${size}`);
+  }
+});
+
+test('I5・I9：差がちょうどでも、わずかに足りなくても、分数で数えた答えと同じ合否になる（2千組）', async () => {
+  const { judge } = await judgeTool();
+  const rng = D.rng.stream(1, 'qa-judge');
+  const seen = { I5: [0, 0, 0], I9: [0, 0, 0] }; // 合格・不合格・ちょうど
+  for (let t = 0; t < 2000; t += 1) {
+    const size = () => 1 + Math.floor(rng.next() * 40); // 1人ずれが 1pt より小さい人数も入る
+    const fit = Array.from({ length: size() }, () => person({ wins: rng.next() < 0.3 ? 1 : 0, ranks: [1 + Math.floor(rng.next() * 9), rng.next() < 0.2 ? null : 1 + Math.floor(rng.next() * 9)] }));
+    const places = fit.flatMap((r) => r.years).filter((y) => y.ran).map((y) => y.rank);
+    const wins = fit.filter((r) => r.wins > 0).length;
+    // でたらめ：合う区間の順位を何回か写して3位ずつ下げ、ときどき1つだけ 1 ずらす（ちょうどの境を作る）
+    const copies = 1 + Math.floor(rng.next() * 4);
+    const moved = places.flatMap((r) => Array(copies).fill(r + 3));
+    const nudge = Math.floor(rng.next() * 3) - 1;
+    moved[0] += nudge;
+    const random = moved.map((r) => person({ ranks: [r] }));
+    // 接待：合う区間の優勝率 ＋ 20pt を、5倍の人数で作り、ときどき1人ずらす
+    const n = fit.length * 5;
+    const easyWins = Math.max(0, Math.min(n, wins * 5 + fit.length + Math.floor(rng.next() * 3) - 1));
+    const easy = Array.from({ length: n }, (_, i) => person({ wins: i < easyWins ? 1 : 0 }));
+    const { rows, stats } = material({ fit, smart: fit, push: fit, random, easy });
+    const got = judge(rows, stats).results;
+
+    const big = (list) => list.reduce((a, b) => a + BigInt(b), 0n);
+    const d5 = big(moved) * BigInt(places.length) - big(places) * BigInt(moved.length) - 3n * BigInt(places.length) * BigInt(moved.length);
+    const d9 = 5n * (BigInt(easyWins) * BigInt(fit.length) - BigInt(wins) * BigInt(n)) - BigInt(n) * BigInt(fit.length);
+    for (const [id, i, d] of [['I5', 4, d5], ['I9', 8, d9]]) {
+      assert.equal(got[i].ok, d >= 0n, `${id} ${t}：${got[i].actual}`);
+      seen[id][d === 0n ? 2 : d > 0n ? 0 : 1] += 1;
+    }
+  }
+  for (const [id, [over, under, exact]] of Object.entries(seen)) assert.ok(over > 100 && under > 100 && exact > 100, `${id} ${over}/${under}/${exact}`);
+});
+
+test('I10：3種類の年がどれも1件以上で 12・11・4 ちょうど、未完なし、のときだけ合格', async () => {
+  const { judge } = await judgeTool();
+  const run = (random, stat = {}) => {
+    const only = (ranks) => [person({ ranks })];
+    const rows = { fit: only([9, 9]), smart: only([9, 9]), push: only([9, 9]), random, prestige: only([9, 9]), easy: only([9, 9]) };
+    const { stats } = material();
+    Object.assign(stats.easy, stat);
+    return judge(rows, stats).results[9].ok;
+  };
+  const all = () => [person({ ranks: [null, 3, 9, 9] })]; // 予選落ち・予選会あり・免除がそろう
+  assert.equal(run(all()), true);
+  assert.equal(run([person({ ranks: [9, 9] })]), false, '予選落ちも免除も0件');
+  assert.equal(run([person({ ranks: [3, 9] })]), false, '予選落ちが0件');
+  assert.equal(run([person({ ranks: [null, 9] })]), false, '免除が0件');
+  for (const [i, spins] of [[0, 5], [1, 13], [2, 12]]) {
+    const odd = all().concat(person({ ranks: [null, 3, 9, 9], spins: { [i]: spins } }));
+    assert.equal(run(odd), false, `${i + 1}年目だけ ${spins} 回`);
+  }
+  assert.equal(run(all(), { unfinished: 1 }), false, '終わりに着かない人がいる');
+  assert.equal(run(all(), { spinsOk: false }), false, '数え上げた側でスピンの数が合わない');
 });

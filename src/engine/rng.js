@@ -2,17 +2,9 @@
 // シード付き乱数。Dopa.rng。
 //
 // 同じシードと同じ操作の並びなら必ず同じ結果になる（docs/api.md 1節）。
-// 状態は 32bit の整数1つだけなので、そのまま state に入れて JSON にできる。
-// Math.random() には触らない。
+// Math.random() には触らない。アルゴリズムは mulberry32（32bitの加算と乗算だけで、どの環境でも同じ値になる）。
 //
-// 使い方：
-//   const rng = Dopa.rng.create(state.rng);   // state の整数から作る
-//   rng.chance(0.3);                          // 進める
-//   state.rng = rng.save();                   // 整数に戻して state に書く
-//
-// アルゴリズムは mulberry32（32bitの加算と乗算だけで、どの環境でも同じ値になる）。
-//
-// 用途ごとの「名前付きの流れ」（docs/api.md 1節「乱数の約束」）：
+// ゲームは、用途ごとの「名前付きの流れ」から引く（docs/api.md 1節「乱数の約束」）：
 //   const rng = Dopa.rng.stream(seed, 'form', year, memberId);
 // 流れは seed と名前だけで決まり、ほかの流れを何回引いたかに影響されない。state に途中の状態を持たない。
 
@@ -68,11 +60,6 @@
         const z = radius * Math.cos(2 * Math.PI * next());
         return mean + sd * (Math.round(z / NORMAL_UNIT) * NORMAL_UNIT);
       },
-      chance(p) {
-        if (p <= 0) return false;
-        if (p >= 1) return true;
-        return next() < p;
-      },
       pick(list) {
         if (!list || !list.length) return null;
         return list[Math.floor(next() * list.length)];
@@ -101,9 +88,6 @@
           out[j] = t;
         }
         return out;
-      },
-      save() {
-        return a >>> 0;
       },
     };
 

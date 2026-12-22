@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadConfig } = require('../helpers/engine.js');
+const { loadConfig, loadEngineFast } = require('../helpers/engine.js');
 
 const config = loadConfig();
 const DOC = fs.readFileSync(path.resolve(__dirname, '..', '..', 'docs', 'game-design.md'), 'utf8');
@@ -173,8 +173,7 @@ const DESIGN = {
   記録の最初: { fit: 80, tier: 'blaze' },
   声かけの回数: 3,
   声かけ: [
-    // 画面に出す一言は、企画書が一字一句を決めていない。中身（向くランク）は下の別のテストで企画書の表と突き合わせ、
-    // ここは、知らないうちに文が変わらないように全文で押さえる
+    // ボタンに添える一言は、企画書5節のとおり（下の別のテストで、本文の文とも突き合わせる）
     ['行け！', '本番力A以上に。低いと大失速しやすい', { brake: 14, hold: 1, good: 1, fast: 3, blaze: 3 }],
     ['落ち着け', '大失速しない。本番力D以下に', { brake: 0, hold: 1, good: 1, fast: 0.5, blaze: 0.5 }],
   ],
@@ -205,6 +204,31 @@ test('企画書5節：声かけの一言が言う「向くランク」が、声�
   assert.ok(note['落ち着け'].includes(`本番力${calm[1]}以下`), note['落ち着け']);
   assert.match(row('落ち着け'), /ブレーキなし/);
   assert.match(note['落ち着け'], /大失速しない/);
+});
+
+test('企画書5節・8節：声かけのボタンの一言と、モードを選ぶ所の一言が、企画書の文と一字一句同じ', () => {
+  const quoted = (head, a, b) => {
+    const m = DOC.match(new RegExp(`${head}：${a}は「([^」]+)」、${b}は「([^」]+)」。`));
+    assert.ok(m, `企画書に「${head}」の文がない`);
+    return [m[1], m[2]];
+  };
+  assert.deepEqual(config.call.kinds.map((k) => k.note), quoted('ボタンに添える一言', '「行け！」', '「落ち着け」'));
+  assert.deepEqual(config.modes.map((m) => m.note), quoted('モードを選ぶ所の一言', '通常', '接待'));
+});
+
+test('企画書5節：本番力のランクごとの向き不向き（「行け！」はA以上に得・C以下に損、「落ち着け」はD以下に得・B以上に損、Cはどちらも要らない）', () => {
+  const D = loadEngineFast();
+  const seconds = (nerve, call) => D.slot.raceProbabilities(nerve, call).reduce((a, x) => a + x.prob * x.tier.sec, 0); // 平均の秒。小さいほど速い
+  for (let tenth = 10; tenth <= 1000; tenth += 1) {
+    const nerve = tenth / 10;
+    const [none, push, calm] = [null, 'push', 'calm'].map((call) => seconds(nerve, call));
+    if (nerve >= 70) assert.ok(push < none, `本番力${nerve}：「行け！」が得でない`);
+    if (nerve < 60) assert.ok(push > none, `本番力${nerve}：「行け！」が損でない`);
+    if (nerve < 50) assert.ok(calm < none, `本番力${nerve}：「落ち着け」が得でない`);
+    if (nerve >= 60) assert.ok(calm > none, `本番力${nerve}：「落ち着け」が損でない`);
+    // C：どちらの声でも、声なしより速くならない（許す差は、企画書の試算の表と同じ 0.5秒）
+    if (nerve >= 50 && nerve < 60) assert.ok(push > none - 0.5 && calm > none - 0.5, `本番力${nerve}：Cで声が要る`);
+  }
 });
 
 test('写し間違いの自己点検：区間の2つの時刻の行と確率の列が、企画書の本文にそのままある', () => {

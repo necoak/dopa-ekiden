@@ -31,7 +31,7 @@
   }
 
   // 部員1人の運。方針・故障中かどうかにかかわらず、いつも同じ数を同じ順に引く（docs/api.md 1節）。
-  // rng.chance は確率が0や1のとき引かないので使わず、出た数をそのまま返して、あとで確率と比べる
+  // 覚醒と故障は、出た数をそのまま返して、あとで確率と比べる
   function drawLuck(seed, year, index, id) {
     const cfg = Dopa.config.train;
     const rng = Dopa.rng.stream(seed, 'train', year, index, id);
