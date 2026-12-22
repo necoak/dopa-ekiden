@@ -123,9 +123,9 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 
 | 画面 | 読むもの | すること |
 | --- | --- | --- |
-| `title` | `config.version`、`config.modes`（`key`・`label`・説明の文 `note`。通常は「当たりは控えめ」、接待は「当たりが3倍、新入生が強く、故障は半分」）、`Dopa.save.profileView(profile)`（名門度、名鑑の人数）、`Dopa.save.runView(run)`（続きから。なければ出さない） | `unpack` の `broken` が `true` だったら、1行知らせる（D-019。つなぐのは M3。見た目は見本 `title:broken`）。続きから：保存してあった `run` をそのまま `state` として使う（`create` は呼ばない）。はじめる：モードを選んで `school` へ。`run` があるときは2回押し（`data-confirm`。いまの契約が消える） |
+| `title` | `config.version`、`config.modes`（`key`・`label`・説明の文 `note`。通常は「当たりは控えめ」、接待は「当たりが3倍、新入生が強く、故障は半分」）、`Dopa.save.profileView(profile)`（名門度、名鑑の人数）、`Dopa.save.runView(run)`（続きから。なければ出さない） | `unpack` の `broken` が `true` だったら、1行知らせる（D-019。見た目は見本 `title:broken`。出すのは開いた直後だけで、ほかの画面から戻ったら出さない）。名門度と「名鑑と記録」（`records` へ）は、`contracts` が1以上のときだけ出す。続きから：保存してあった `run` をそのまま `state` として使う（`create` は呼ばない）。はじめる：モードを選んで `school` へ。`run` があるときは2回押し（`data-confirm`。いまの契約が消える） |
 | `school` | `config.school`（`nameMaxLength`・`colors`）、`Dopa.engine.suggestSchool(seed)` | 決めたら `create` → `recruit`。色の `key` に当てる実際の色は CSS（dev-ui）が持つ |
-| `records` | `Dopa.save.profileView(profile)` | 名鑑と記録を見せる |
+| `records` | `Dopa.save.profileView(profile)` | 名鑑と記録を見せる。主ボタン「タイトルへ」で `title` に戻る（何も書かない） |
 
 ## 5. 操作（action）
 
@@ -399,6 +399,11 @@ profile = {
 | はじめる | `create({ seed, mode, school, carry: carry(profile) })` → `pack({ profile, run: checkpoint(state) })` を書く |
 | `next` のたび | `checkpoint(state)` が `null` でなければ、`run` を差し替えて書く |
 | `contract` に着いた | `profile = settle(profile, state)`、`run = null` で書く |
+| 続きから | 持っている `run` を `state` にする。書かない |
+| 勧誘の画面の「タイトルへ」 | `state` を手放して `title` へ。`run`（この春の `state`）は持ったまま。書かない |
+
+- **書くのは、上の表の3つの時（はじめる・翌年の春・`contract`）だけ**。開いただけでは書かない（壊れた保存を直して書き戻すのも、次に書く時）
+- **書けなくても進める**：`profile` と `run` は UI が手元に持ち、開いているあいだはそれを使う。書くのに失敗したら、次の勧誘の画面で1行知らせる（見本 `recruit:unsaved`）。確認用の URL で書かないのは、失敗に数えない
 
 - `unpack` は例外を投げない。`broken` は、捨てたか直した所が1つでもあれば `true`
 
@@ -440,6 +445,7 @@ ProfileView = {
 | `<pre id="selftest-result">` | 自己テストの結果の JSON（`{ screen, viewport: { width, height }, passed, failed, results: [{ name, ok, detail }] }`） |
 | `#app[data-screen="名前"]` | いま出ている画面 |
 | `#app[data-screen-unknown="値"]` | 知らない `?screen=` が来たとき |
+| `Dopa.ui.tapGuard.ms` | 連打よけの長さ（ミリ秒。既定は 400）。押して画面か局面が進んでから（2回押しのボタンは、1回目を押してからも）この間、`data-primary` と `data-confirm` のボタンを人が押しても（`event.isTrusted`）何もしない。見た目は変えない。開いた直後には効かせない。テストは 0 にしてよいが、連打よけそのもののテストは 0 にしない |
 
 ### 画面側の目印（自己テストが読む）
 
@@ -477,7 +483,7 @@ ProfileView = {
 | `?seed=N` | 乱数のシードを固定する（このとき保存しない） |
 | `?selftest` | 画面内の自己テストを走らせる |
 | `?sim` | 同じエンジンで数万人分を回し、結果を出す（0.1 では作らない。`tools/sim.mjs` で測る） |
-| `?name=long` | 名前の折れの確認。大学名を8文字の見本に、部員の名前を7文字（姓3・空白・名3）の見本にして見せる。`?screen=`（と `?preset=`）に付けて使う。UI が `view` の写しの名前だけを差し替え、`state` は変えない。部員の名前は、一覧の側でも7文字までにする |
+| `?name=long` | 名前の折れの確認。大学名を8文字の見本に、部員の名前を7文字（姓3・空白・名3）の見本にして見せる。`?screen=`（と `?preset=`）に付けて使う。UI が `view`（と、`title`・`records` が読む `runView`・`profileView`）の写しの名前だけを差し替え、`state` は変えない。部員の名前は、一覧の側でも7文字までにする |
 
 ### ビルドが書き入れる版（S-08）
 
