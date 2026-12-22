@@ -1,0 +1,61 @@
+// 画面ごとの自己テストが使う小道具。検査用の1枚 dist/index.test.html にだけ入る（画面からは使わない）。
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+  var kit = {};
+
+  // fn を試したあと、開いたときの状態（画面・エンジンの state・途中の状態・見ている位置）に戻す。押して確かめる項目は必ずこれで包む
+  kit.restoring = function (fn) {
+    return function (ctx) {
+      var screen = ui.app.screen;
+      var state = ui.app.state;
+      var local = Object.assign({}, ui.app.local);
+      var y = globalThis.scrollY;
+      try {
+        return fn(ctx);
+      } finally {
+        ui.app.state = state;
+        ui.show(screen, local);
+        globalThis.scrollTo(0, y);
+      }
+    };
+  };
+
+  kit.all = function (ctx, selector) {
+    return Array.prototype.slice.call(ctx.root.querySelectorAll(selector));
+  };
+  kit.texts = function (ctx, selector) {
+    return kit.all(ctx, selector).map(function (n) { return n.textContent; });
+  };
+
+  // 主ボタン（ちょうど1つでなければ例外＝不合格）
+  kit.primary = function (ctx) {
+    var list = kit.all(ctx, '[data-primary]');
+    if (list.length !== 1) throw new Error('主ボタンが ' + list.length + ' 個');
+    return list[0];
+  };
+
+  // 主ボタンの文言と、いちばん下にあること。違えば理由、合っていれば ''
+  kit.primaryProblem = function (ctx, label) {
+    var button = kit.primary(ctx);
+    if (button.textContent !== label) return '主ボタンが「' + button.textContent + '」（「' + label + '」のはず）';
+    var bottom = button.getBoundingClientRect().bottom;
+    var lower = kit.all(ctx, '.foot button').filter(function (b) { return b.getBoundingClientRect().bottom > bottom; });
+    return lower.length || !button.closest('.foot') ? '主ボタンがいちばん下でない' : '';
+  };
+
+  // 上の帯が view のとおりか。違えば理由、合っていれば ''（プレイ中のどの画面でも使える）
+  kit.hudProblem = function (ctx) {
+    var v = ui.view();
+    var season = { spring: '春', summer: '夏', autumn: '秋', winter: '12月', newyear: '正月' }[v.season];
+    var state = v.exempt ? 'シード権あり' : v.failStreak === 1 && v.year < v.years ? '次に予選会で落ちたら解任' : '';
+    var want = v.school.name + season + v.year + '年目（全' + v.years + '年）' + state;
+    var hud = ctx.root.querySelector('.hud');
+    if (!hud) return '上の帯がない';
+    if (hud.textContent !== want) return '上の帯が「' + hud.textContent + '」（「' + want + '」のはず）';
+    return hud.querySelector('.sash').getAttribute('data-sash') === v.school.color ? '' : '襷の色が違う';
+  };
+
+  ui.selfTestKit = kit;
+})();

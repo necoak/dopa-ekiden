@@ -7,10 +7,10 @@
   var el = ui.el;
   var parts = {};
 
-  // 画面の枠：{ name, head, body: [要素], foot: [要素] }。
+  // 画面の枠：{ name, head, body: [要素], foot: [要素], scroll: 縦に長い画面 }。
   // foot は下に貼り付く（縦に長い画面でも、主ボタンがいつも見える）。最後の要素を主ボタンにする（V1）
   parts.screen = function (o) {
-    return el('div', { class: 'screen ' + o.name }, [
+    return el('div', { class: 'screen ' + o.name, 'data-allow-scroll': !!o.scroll }, [
       o.head || null,
       el('div', { class: 'body' }, o.body),
       el('div', { class: 'foot' }, o.foot),
@@ -64,10 +64,11 @@
     return el('span', { class: 'sash', 'data-sash': color, 'aria-hidden': 'true' });
   };
 
-  // 1つを選ぶ札：{ group, label（まとまりの名前）, value, options: [{ key, label, face: 要素 }], onchange(key) }
+  // 1つを選ぶ札：{ group, label（まとまりの名前）, value, options: [{ key, label, face: 要素 }], onchange(key), look }
+  // look：'tabs' なら、横1列の低い札（選んでいる札の下に、そのまま説明の帯を置く）
   // 選んでいる札は、太い枠と右下の印で分かる（色だけに頼らない）
   parts.choices = function (o) {
-    return el('div', { class: 'choices', role: 'radiogroup', 'aria-label': o.label }, o.options.map(function (opt) {
+    return el('div', { class: o.look ? 'choices ' + o.look : 'choices', role: 'radiogroup', 'aria-label': o.label }, o.options.map(function (opt) {
       return el('label', { class: 'choice' }, [
         el('input', {
           type: 'radio',

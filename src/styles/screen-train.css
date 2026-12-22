@@ -1,0 +1,193 @@
+/* 練習の画面。高さ560に収める：帯58・ボタン78・知らせ（5行）・方針の高さは、何が起きても変わらない。
+   縦に余ったら、知らせの行を広げ（上限まで）、残りはリールの窓が受け持つ。 */
+
+.train .body {
+  gap: var(--gap-s);
+  padding: var(--gap-s) var(--gap) 0;
+}
+
+/* ---- リールの台：上に5つの窓、下にチームの平均 ---- */
+.machine {
+  flex: 1 0 172px; /* 元の高さを決めておく。中身で決めると、回すたびに1px ほど動く */
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px 6px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  height: 20px;
+  font-size: var(--fs-label);
+  line-height: 20px;
+}
+.strip strong,
+.strip .rank strong { color: var(--on-accent); font-size: var(--fs-body); }
+.strip .rank { font-size: var(--fs-body); font-weight: 700; }
+.reels,
+.averages {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+}
+.reels { flex: 1; }
+.reel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  text-align: center;
+}
+.reel-name {
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 18px;
+}
+.window {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 52px;
+  border-radius: 6px;
+  background: linear-gradient(#cfdbea, #ffffff 26%, #ffffff 74%, #cfdbea);
+  color: var(--ink);
+}
+.tier { font-weight: 800; line-height: 1.2; }
+.tier[data-length="1"] { font-size: 30px; }
+.tier[data-length="2"] { font-size: 24px; }
+.tier[data-length="3"] { font-size: var(--fs-lead); line-height: 36px; }
+.tier[data-length="4"] { font-size: var(--fs-label); line-height: 36px; }
+.gain { font-size: var(--fs-label); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 18px; }
+.window[data-tier="idle"] .tier { color: var(--line-strong); }
+.window[data-tier="none"] { background: linear-gradient(#bfcbda, #e4eaf2 26%, #e4eaf2 74%, #bfcbda); color: var(--ink-weak); }
+.window[data-tier="mid"] { color: #1552a8; }
+.window[data-tier="big"] { background: linear-gradient(#b8dcc4, #ecfaf0 26%, #ecfaf0 74%, #b8dcc4); color: #0d5f33; }
+.window[data-tier="huge"] { background: linear-gradient(#f3c26b, #fff3cf 26%, #fff3cf 74%, #f3c26b); color: #8a3b00; }
+.window[data-tier="dopa"] { background: linear-gradient(#8f1020, #c81d33 26%, #c81d33 74%, #8f1020); color: #ffffff; }
+
+/* 止まる所の目印：両端の窓の、外側の縁の小さな三角 */
+.reel:first-child .window::before,
+.reel:last-child .window::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  border: 6px solid transparent;
+}
+.reel:first-child .window::before { left: 0; border-left-color: var(--accent); }
+.reel:last-child .window::after { right: 0; border-right-color: var(--accent); }
+
+.average {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--canvas);
+  color: var(--ink);
+  line-height: 18px;
+}
+.average .rank { height: 18px; font-weight: 700; }
+.delta { color: var(--ink-weak); height: 16px; font-size: var(--fs-min); line-height: 16px; }
+.delta.up { color: #0d5f33; font-weight: 700; }
+
+/* ---- 知らせ：いつも5行分の高さ ---- */
+.news {
+  flex: 1 0 110px;
+  display: grid;
+  grid-template-rows: repeat(5, minmax(20px, 1fr));
+  max-height: 176px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  list-style: none;
+}
+.news-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-label);
+  line-height: 18px;
+}
+.news-line.title { color: var(--accent-deep); font-weight: 700; }
+.news-line.quiet { color: var(--ink-weak); }
+.news-tag {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 17px;
+}
+.news-name { flex: none; min-width: 6.4em; font-weight: 700; }
+.news-total { margin-left: auto; }
+[data-news="awakened"] .news-tag { background: #ffd34d; color: var(--ink); }
+[data-news="injured"] .news-tag,
+[data-news="out"] .news-tag { background: var(--danger); color: #ffffff; }
+[data-news="out"] .news-detail { color: var(--danger); font-weight: 700; }
+[data-news="recovered"] .news-tag { background: #1c6b3c; color: #ffffff; }
+
+/* ---- 次の回の方針：言葉1行、4つの札、選んだ方針の中身1行 ---- */
+.plan {
+  flex: none;
+  height: 94px;
+}
+.plan-next {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  color: var(--accent-deep);
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.plan-next.camp { color: #8a3b00; }
+.camp-tag {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #ffd34d;
+  color: var(--ink);
+  line-height: 20px;
+}
+.plan-note {
+  height: 24px;
+  border-radius: 6px;
+  background: var(--accent-deep);
+  color: var(--on-accent);
+  font-size: var(--fs-label);
+  line-height: 24px;
+  text-align: center;
+}
+.finished {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: var(--fs-label);
+}
+.finished-title { color: var(--accent-deep); font-size: var(--fs-body); font-weight: 700; }
+
+/* 縦に余裕があるスマホでは、役と方針を大きくする */
+@media (min-height: 700px) {
+  .train .body { gap: var(--gap); padding-top: var(--gap); }
+  .tier[data-length="1"] { font-size: 48px; }
+  .tier[data-length="2"] { font-size: 27px; line-height: 58px; }
+  .tier[data-length="3"] { font-size: 18px; line-height: 58px; }
+  .tier[data-length="4"] { line-height: 58px; }
+  .gain { font-size: var(--fs-body); }
+  .average { padding: 4px 0; }
+  .plan { height: 112px; }
+  .plan-next { height: 24px; }
+  .plan-note { height: 30px; line-height: 30px; }
+  .train .tabs .choice .face { min-height: 54px; }
+}

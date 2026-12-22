@@ -1,0 +1,68 @@
+// プレイ中の共通の部品（上の帯、ランクと値、5つの能力、★の噂、部員の札）。見た目は src/styles/parts-play.css。
+// parts.js と同じく、要素を返すだけで状態を持たない。渡すのは ui.view() の中の形のまま（docs/api.md 7節）。
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+  var el = ui.el;
+  var parts = ui.parts;
+
+  // 時期の見せ方（大会の日付は出さない。D-013）
+  var SEASONS = { spring: '春', summer: '夏', autumn: '秋', winter: '12月', newyear: '正月' };
+
+  // 上の帯：parts.screen の head に渡す。襷の色・大学名・時期／何年目か・シード権か解任の知らせ。高さはいつも同じ
+  parts.hud = function (view) {
+    var state = null;
+    if (view.exempt) state = el('span', { class: 'hud-state', 'data-nowrap': true, text: 'シード権あり' });
+    else if (view.failStreak === 1 && view.year !== view.years) {
+      state = el('span', { class: 'hud-state danger', 'data-nowrap': true, text: '次に予選会で落ちたら解任' });
+    }
+    return el('div', { class: 'hud' }, [
+      el('div', { class: 'hud-row' }, [
+        parts.sash(view.school.color),
+        el('span', { class: 'hud-school', 'data-name': true, text: view.school.name }),
+        el('span', { class: 'hud-season', 'data-nowrap': true, text: SEASONS[view.season] }),
+      ]),
+      el('div', { class: 'hud-row' }, [
+        el('span', { class: 'hud-year', 'data-nowrap': true, text: view.year + '年目（全' + view.years + '年）' }),
+        state,
+      ]),
+    ]);
+  };
+
+  // ランクと値：「C 58」。能力（value）にも総合（total）にも使う
+  parts.rank = function (rank, value) {
+    return el('span', { class: 'rank', 'data-nowrap': true }, [el('strong', { text: rank }), ' ' + value]);
+  };
+
+  // 5つの能力を横に並べる。list は view の abilities
+  parts.abilities = function (list) {
+    return el('div', { class: 'abilities' }, list.map(function (a) {
+      return el('div', { class: 'ability' }, [el('span', { 'data-nowrap': true, text: a.label }), parts.rank(a.rank, a.value)]);
+    }));
+  };
+
+  // 噂の★（候補の札）。c は view.recruit.candidates の1人
+  parts.stars = function (c) {
+    return el('span', { class: 'stars', role: 'img', 'data-nowrap': true, 'aria-label': c.starsMax + 'つのうち' + c.stars + 'つ', text: '★'.repeat(c.stars) + '☆'.repeat(c.starsMax - c.stars) });
+  };
+
+  // 部員の一覧：学年・名前・得意・総合。押すと5つの能力が開き、もう一度押すと閉じる（開くのは何人でも）
+  // { members, open: { 部員の id: true }, ontoggle(id) }
+  parts.members = function (o) {
+    return el('div', { class: 'members' }, [
+      el('div', { class: 'member-cols', 'aria-hidden': 'true' }, ['学年', '名前', '得意', '総合'].map(function (t) { return el('span', { text: t }); })),
+    ].concat(o.members.map(function (m) {
+      var open = !!o.open[m.id];
+      return el('div', { class: 'member' }, [
+        el('button', { type: 'button', class: 'member-row', 'data-key': 'member-' + m.id, 'aria-expanded': String(open), onclick: function () { o.ontoggle(m.id); } }, [
+          el('span', { 'data-nowrap': true, text: m.grade + '年' }),
+          el('span', { class: 'member-name', 'data-name': true, text: m.name }),
+          el('span', { 'data-nowrap': true, text: m.specialty.label }),
+          parts.rank(m.rank, m.total),
+        ]),
+        open ? parts.abilities(m.abilities) : null,
+      ]);
+    })));
+  };
+})();

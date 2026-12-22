@@ -28,6 +28,8 @@
   padding: var(--gap-s) var(--gap-l) calc(var(--gap-l) + env(safe-area-inset-bottom));
   background: var(--canvas);
 }
+/* 縦に長い画面では、中身がボタンの下へ潜るところをぼかす */
+.screen[data-allow-scroll] .foot { box-shadow: 0 -6px 8px var(--canvas); }
 
 /* ---- 見出しの帯 ---- */
 .head {
@@ -231,3 +233,33 @@
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
+
+/* 横1列の低い札（look: 'tabs'）。選んだ札は塗りつぶし、下の説明の帯につながる（色だけに頼らない） */
+.choices.tabs {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+.tabs .choice .face {
+  min-height: var(--tap-min);
+  padding: 0;
+  background: var(--card);
+  font-weight: 700;
+}
+.tabs .choice input:checked + .face {
+  border-color: var(--accent-deep);
+  background: var(--accent-deep);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+.tabs .choice input:checked + .face::after {
+  bottom: -6px;
+  right: calc(50% - 10px);
+  width: 20px;
+  height: 6px;
+  border-radius: 0;
+  background: var(--accent-deep);
+}
+.tabs .choice input:checked + .face::before { content: none; }

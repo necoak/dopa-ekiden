@@ -24,6 +24,34 @@
   "preset": "long"
  },
  {
+  "screen": "recruit",
+  "preset": null
+ },
+ {
+  "screen": "recruit",
+  "preset": "picked"
+ },
+ {
+  "screen": "recruit",
+  "preset": "warned"
+ },
+ {
+  "screen": "recruit",
+  "preset": "members"
+ },
+ {
+  "screen": "train",
+  "preset": null
+ },
+ {
+  "screen": "train",
+  "preset": "result"
+ },
+ {
+  "screen": "train",
+  "preset": "done"
+ },
+ {
   "screen": "play",
   "preset": null
  }
