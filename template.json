@@ -1,0 +1,15 @@
+{
+  "template": "necoak/dopa-template",
+  "version": "1.1.0",
+  "game": {
+    "name": "ドパ襷",
+    "slug": "dopa-ekiden",
+    "key": "dopaekiden",
+    "tagline": "監督は、走れない。"
+  },
+  "createdFrom": {
+    "template": "necoak/dopa-template",
+    "version": "1.1.0",
+    "date": "2026-12-22"
+  }
+}

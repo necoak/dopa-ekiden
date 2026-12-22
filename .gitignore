@@ -1,0 +1,22 @@
+# 個人のローカル設定（リポジトリに入れない）
+.claude/settings.local.json
+
+# 外部パッケージは e2e のテスト専用だけ（S-01）。入れるのはクラウドのセットアップスクリプト
+node_modules/
+__pycache__/
+
+# 自己テスト入りの検査用の1枚。ビルドで作り直せるのでリポジトリには入れない。
+# 本番の成果物は dist/index.html だけ
+dist/index.test.html
+
+# e2e の実行の記録（差の画像、trace.md、report.json）
+.e2e/
+# e2e の基準画像は Linux（-linux.png）を正にする。ほかの OS で作った基準画像は入れない（S-01）
+tests/e2e/**/*-win32.png
+tests/e2e/**/*-darwin.png
+
+# その場で見るためのスクリーンショット（tools/shot.mjs の出力）。見た目の記録は e2e の基準画像が正（S-06）
+docs/qa/shots/
+
+# ゲートのまとめ（tools/gate.mjs --json の出力先。作業用）
+.gate/

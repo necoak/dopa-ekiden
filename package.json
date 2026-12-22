@@ -1,0 +1,18 @@
+{
+  "name": "dopa-ekiden",
+  "private": true,
+  "description": "ドパ襷の開発用。e2e（画面の回帰テスト）だけに使う。ゲーム本体の dist/index.html は外部パッケージを使わない（S-01）",
+  "scripts": {
+    "gate": "node tools/gate.mjs",
+    "e2e": "node tools/e2e.mjs",
+    "e2e:update": "node tools/e2e.mjs --update-snapshots",
+    "e2e:targets": "node tools/e2e.mjs --write-targets"
+  },
+  "devDependencies": {
+    "@e2e-dev/web": "0.17.2",
+    "e2e": "0.26.1"
+  },
+  "engines": {
+    "node": "^22.22.3 || >=24.8.0"
+  }
+}

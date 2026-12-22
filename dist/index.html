@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="dopa-version" content="0.1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="robots" content="noindex">
+<title>ドパ襷</title>
+<style>
+/* ---- src/styles/base.css ---- */
+:root{--bg:#f2f4f7;--canvas:#ffffff;--ink:#1b2430;--ink-weak:#4d5a68;--line:#c9d2dc;--accent:#1f5fa8;--gold:#a8730a;--win:#1d7a4b;--lose:#8a3b3b;--fs-min:12px;--fs-label:13px;--fs-body:15px;--fs-head:20px;--tap-min:44px;--app-max:430px}*{box-sizing:border-box}html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:var(--fs-body);line-height:1.5;-webkit-text-size-adjust:100%}body{overflow-x:hidden}#app{max-width:var(--app-max);margin:0 auto;min-height:100vh;background:var(--canvas);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.noscript{margin:24px 16px;font-size:var(--fs-body)}@media (prefers-reduced-motion:reduce){*{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important}}
+
+/* ---- src/styles/screens.css ---- */
+.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body)}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:15vh;text-align:center}.title-head h1{margin:0;font-size:32px;letter-spacing:0.08em}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}.title .series{margin:auto 0 0;color:var(--ink-weak);font-size:var(--fs-label);font-weight:400;text-align:center;overflow-wrap:anywhere}.title .series .host{white-space:nowrap}.title .series + .actions{margin-top:0}.title .series a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);min-width:var(--tap-min);padding:0 8px;color:var(--ink-weak);white-space:nowrap}.bar{display:flex;align-items:center;gap:8px;font-size:var(--fs-label)}.bar .name{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:700;font-size:var(--fs-body)}.bar .mode,.bar .turn{white-space:nowrap;color:var(--ink-weak)}.abilities{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.ability{display:grid;grid-template-columns:1fr 2em 3em 6em;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px}.ability .label{white-space:nowrap;font-size:var(--fs-label)}.ability .rank{font-weight:700;text-align:center}.ability .value{text-align:right;font-variant-numeric:tabular-nums}.ability .reel{white-space:nowrap;text-align:right;color:var(--ink-weak);font-size:var(--fs-label)}.ability .reel.tier-huge,.ability .reel.tier-dopa{color:var(--gold);font-weight:700}.total{margin:0;text-align:center}.result h2{margin:24px 0 0;text-align:center;font-size:var(--fs-head)}.result h2.win{color:var(--win)}.result h2.lose{color:var(--lose)}.result .player{margin:0;text-align:center;font-weight:700;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div id="app" aria-live="polite"></div>
+<noscript><p class="noscript">このゲームは JavaScript を使います。ブラウザの設定で JavaScript を有効にしてください。</p></noscript>
+<script>
+/* ---- src/engine/config.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+
+
+
+
+
+const version = '0.1';
+
+
+const storage = {
+key: 'dopaekiden.v1',
+maxRecords: 20,
+};
+
+
+
+
+const abilities = [
+{ key: 'power', label: 'パワー' },
+{ key: 'speed', label: 'スピード' },
+{ key: 'stamina', label: 'スタミナ' },
+];
+const abilityKeys = abilities.map((a) => a.key);
+
+
+const ranks = [
+{ rank: 'S', min: 80 },
+{ rank: 'A', min: 70 },
+{ rank: 'B', min: 60 },
+{ rank: 'C', min: 50 },
+{ rank: 'D', min: 40 },
+{ rank: 'E', min: 30 },
+{ rank: 'F', min: 20 },
+{ rank: 'G', min: 0 },
+];
+
+
+const player = {
+startAbility: [10, 25],
+abilityCap: 100,
+nameMaxLength: 8,
+defaultName: 'ドパ太郎',
+};
+
+
+
+
+const reel = {
+tiers: [
+{ key: 'none', label: '伸びなし', growth: [0, 0], prob: 0.2 },
+{ key: 'small', label: '小', growth: [1, 2], prob: 0.42 },
+{ key: 'mid', label: '中', growth: [3, 4], prob: 0.24 },
+{ key: 'big', label: '大', growth: [5, 6], prob: 0.1 },
+{ key: 'huge', label: '特大', growth: [8, 10], prob: 0.035 },
+{ key: 'dopa', label: 'ドパ級', growth: [14, 16], prob: 0.005 },
+],
+hugeTierFrom: 'huge',
+};
+
+
+const game = {
+turns: 10,
+goalTotal: 45,
+};
+
+
+
+
+const modes = [
+{ key: 'normal', label: '通常', hugeMultiplier: 1.0, note: '当たりは控えめ' },
+{ key: 'easy', label: '接待', hugeMultiplier: 3.0, note: '特大以上が3倍出る' },
+];
+
+Dopa.config = {
+version,
+storage,
+abilities,
+abilityKeys,
+ranks,
+player,
+reel,
+game,
+modes,
+};
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/config.js
+</script>
+<script>
+/* ---- src/engine/util.js ---- */
+'use strict';
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const util = {};
+
+util.clamp = function (value, min, max) {
+if (value < min) return min;
+if (value > max) return max;
+return value;
+};
+
+
+util.show = function (value) {
+return Math.floor(value);
+};
+
+
+util.rankOf = function (value) {
+const ranks = Dopa.config.ranks;
+const v = util.show(value);
+for (const r of ranks) if (v >= r.min) return r.rank;
+return ranks[ranks.length - 1].rank;
+};
+
+
+util.rankScore = function (rank) {
+const ranks = Dopa.config.ranks;
+const i = ranks.findIndex((r) => r.rank === rank);
+return i < 0 ? 0 : ranks.length - 1 - i;
+};
+
+util.average = function (values) {
+if (!values.length) return 0;
+let sum = 0;
+for (const v of values) sum += v;
+return sum / values.length;
+};
+
+
+util.total = function (abilities) {
+return util.average(Dopa.config.abilityKeys.map((k) => abilities[k]));
+};
+
+
+util.topAverage = function (abilities, n) {
+const values = Dopa.config.abilityKeys.map((k) => abilities[k]).sort((a, b) => b - a);
+return util.average(values.slice(0, n));
+};
+
+
+util.logistic = function (diff, scale) {
+return 1 / (1 + Math.exp(-diff / scale));
+};
+
+util.find = function (list, key) {
+for (const item of list) if (item.key === key) return item;
+return null;
+};
+
+util.keyed = function (list) {
+const out = {};
+for (const item of list) out[item.key] = item;
+return out;
+};
+
+
+
+util.clone = function (value) {
+if (value === null || typeof value !== 'object') return value;
+if (Array.isArray(value)) {
+const out = new Array(value.length);
+for (let i = 0; i < value.length; i += 1) out[i] = util.clone(value[i]);
+return out;
+}
+const out = {};
+for (const key of Object.keys(value)) {
+const v = value[key];
+if (v === undefined) continue;
+out[key] = util.clone(v);
+}
+return out;
+};
+
+
+util.round = function (value, digits) {
+const p = Math.pow(10, digits || 0);
+return Math.round(value * p) / p;
+};
+
+Dopa.util = util;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/util.js
+</script>
+<script>
+/* ---- src/engine/rng.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+
+function toSeed(value) {
+if (typeof value === 'number' && Number.isFinite(value)) return value >>> 0;
+const text = String(value === undefined || value === null ? '' : value);
+let h = 2166136261 >>> 0;
+for (let i = 0; i < text.length; i += 1) {
+h ^= text.charCodeAt(i);
+h = Math.imul(h, 16777619);
+}
+return h >>> 0;
+}
+
+function create(seed) {
+let a = toSeed(seed);
+
+
+function next() {
+a = (a + 0x6d2b79f5) >>> 0;
+let t = Math.imul(a ^ (a >>> 15), 1 | a);
+t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+const rng = {
+next,
+
+int(n) {
+if (n <= 0) return 0;
+return Math.floor(next() * n);
+},
+
+between(min, max) {
+if (max <= min) return min;
+return min + Math.floor(next() * (max - min + 1));
+},
+
+float(min, max) {
+return min + next() * (max - min);
+},
+chance(p) {
+if (p <= 0) return false;
+if (p >= 1) return true;
+return next() < p;
+},
+pick(list) {
+if (!list || !list.length) return null;
+return list[Math.floor(next() * list.length)];
+},
+
+weighted(list, weightOf) {
+if (!list || !list.length) return null;
+const weight = weightOf || ((item) => (item.rate !== undefined ? item.rate : item.prob));
+let sum = 0;
+for (const item of list) sum += Math.max(0, weight(item));
+if (sum <= 0) return list[0];
+let r = next() * sum;
+for (const item of list) {
+r -= Math.max(0, weight(item));
+if (r < 0) return item;
+}
+return list[list.length - 1];
+},
+
+shuffle(list) {
+const out = list.slice();
+for (let i = out.length - 1; i > 0; i -= 1) {
+const j = Math.floor(next() * (i + 1));
+const t = out[i];
+out[i] = out[j];
+out[j] = t;
+}
+return out;
+},
+save() {
+return a >>> 0;
+},
+};
+
+return rng;
+}
+
+Dopa.rng = { create, toSeed };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/rng.js
+</script>
+<script>
+/* ---- src/engine/slot.js ---- */
+'use strict';
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const slot = {};
+
+slot.tierIndex = function (key) {
+return Dopa.config.reel.tiers.findIndex((t) => t.key === key);
+};
+
+
+slot.tierProbabilities = function (ctx) {
+const reel = Dopa.config.reel;
+const hugeFrom = slot.tierIndex(reel.hugeTierFrom);
+const raw = reel.tiers.map((tier, i) => {
+let p = tier.prob;
+if (i >= hugeFrom) p *= ctx.mode.hugeMultiplier;
+return { tier, prob: p };
+});
+let sum = 0;
+for (const row of raw) sum += row.prob;
+if (sum <= 0) return reel.tiers.map((tier) => ({ tier, prob: 1 / reel.tiers.length }));
+return raw.map((row) => ({ tier: row.tier, prob: row.prob / sum }));
+};
+
+slot.drawTier = function (rng, ctx) {
+return rng.weighted(slot.tierProbabilities(ctx), (r) => r.prob).tier;
+};
+
+
+slot.drawGrowth = function (rng, tier) {
+return rng.between(tier.growth[0], tier.growth[1]);
+};
+
+Dopa.slot = slot;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/slot.js
+</script>
+<script>
+/* ---- src/engine/engine.js ---- */
+'use strict';
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const engine = {};
+
+function modeOf(key) {
+return Dopa.util.find(Dopa.config.modes, key) || Dopa.config.modes[0];
+}
+
+function cleanName(name) {
+const cfg = Dopa.config.player;
+const text = typeof name === 'string' ? name.trim() : '';
+if (!text) return cfg.defaultName;
+return Array.from(text).slice(0, cfg.nameMaxLength).join('');
+}
+
+function totalOf(abilities) {
+return Dopa.util.show(Dopa.util.total(abilities));
+}
+
+
+engine.create = function (options) {
+const opts = options || {};
+const config = Dopa.config;
+const seed = Dopa.rng.toSeed(opts.seed === undefined ? 1 : opts.seed);
+const rng = Dopa.rng.create(seed);
+const abilities = {};
+for (const key of config.abilityKeys) abilities[key] = rng.between(config.player.startAbility[0], config.player.startAbility[1]);
+return {
+v: 1,
+seed,
+rng: rng.save(),
+mode: modeOf(opts.mode).key,
+name: cleanName(opts.name),
+phase: 'play',
+turn: 0,
+abilities,
+start: Object.assign({}, abilities),
+cleared: null,
+finished: false,
+};
+};
+
+engine.actions = function (state) {
+if (state.phase === 'play') return [{ type: 'spin' }];
+if (state.phase === 'result' && !state.finished) return [{ type: 'finish' }];
+return [];
+};
+
+function reject(state, reason) {
+return { state, events: [{ type: 'rejected', reason }] };
+}
+
+engine.apply = function (input, action) {
+const config = Dopa.config;
+const type = action && action.type;
+const allowed = engine.actions(input).some((a) => a.type === type);
+if (!allowed) return reject(input, 'いまは出せない操作: ' + type);
+
+const state = Dopa.util.clone(input);
+const events = [];
+
+if (type === 'spin') {
+const rng = Dopa.rng.create(state.rng);
+const mode = modeOf(state.mode);
+state.turn += 1;
+for (const key of config.abilityKeys) {
+const tier = Dopa.slot.drawTier(rng, { mode });
+const growth = Dopa.slot.drawGrowth(rng, tier);
+const before = state.abilities[key];
+const after = Dopa.util.clamp(before + growth, 0, config.player.abilityCap);
+state.abilities[key] = after;
+const rankUp = Dopa.util.rankOf(after) !== Dopa.util.rankOf(before);
+events.push({ type: 'reelStopped', ability: key, tier: tier.key, growth: after - before, before, after, rankUp });
+}
+state.rng = rng.save();
+if (state.turn >= config.game.turns) {
+const total = totalOf(state.abilities);
+state.cleared = total >= config.game.goalTotal;
+state.phase = 'result';
+events.push({ type: 'gameOver', cleared: state.cleared, total });
+}
+return { state, events };
+}
+
+if (type === 'finish') {
+state.finished = true;
+events.push({ type: 'finished' });
+return { state, events };
+}
+return reject(input, '知らない操作: ' + type);
+};
+
+engine.view = function (state) {
+const config = Dopa.config;
+const total = totalOf(state.abilities);
+const mode = modeOf(state.mode);
+return {
+phase: state.phase,
+version: config.version,
+mode: mode.key,
+modeLabel: mode.label,
+name: state.name,
+turn: state.turn,
+turns: config.game.turns,
+turnsLeft: config.game.turns - state.turn,
+abilities: config.abilities.map((a) => ({
+key: a.key,
+label: a.label,
+value: Dopa.util.show(state.abilities[a.key]),
+rank: Dopa.util.rankOf(state.abilities[a.key]),
+delta: Dopa.util.show(state.abilities[a.key]) - Dopa.util.show(state.start[a.key]),
+})),
+total,
+totalRank: Dopa.util.rankOf(total),
+goalTotal: config.game.goalTotal,
+result: state.phase === 'result' ? { cleared: state.cleared, total, totalRank: Dopa.util.rankOf(total) } : null,
+};
+};
+
+Dopa.engine = engine;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/engine.js
+</script>
+<script>
+/* ---- src/engine/save.js ---- */
+'use strict';
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const save = {};
+
+const FORMAT = 1;
+
+
+save.toRecord = function (state) {
+if (!state || state.phase !== 'result' || !state.cleared) return null;
+const view = Dopa.engine.view(state);
+return {
+id: 's' + state.seed.toString(36) + '-' + state.turn,
+name: state.name,
+mode: state.mode,
+total: view.total,
+totalRank: view.totalRank,
+abilities: Object.assign({}, state.abilities),
+};
+};
+
+save.serialize = function (records) {
+const max = Dopa.config.storage.maxRecords;
+const list = (records || []).slice(-max);
+return JSON.stringify({ format: FORMAT, records: list });
+};
+
+
+save.parse = function (text) {
+if (text === null || text === undefined || text === '') return { records: [], broken: false };
+let data;
+try {
+data = JSON.parse(text);
+} catch (e) {
+return { records: [], broken: true };
+}
+if (!data || data.format !== FORMAT || !Array.isArray(data.records)) return { records: [], broken: true };
+const records = data.records.filter((r) => r && typeof r.id === 'string' && typeof r.name === 'string' && typeof r.total === 'number');
+return { records, broken: records.length !== data.records.length };
+};
+
+Dopa.save = save;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/save.js
+</script>
+<script>
+/* ---- src/engine/sim.js ---- */
+'use strict';
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const sim = {};
+
+
+sim.playOne = function (options) {
+let state = Dopa.engine.create({ seed: options.seed, mode: options.mode, name: 'sim' });
+let spins = 0;
+
+for (let guard = 0; guard < 10000 && state.phase === 'play'; guard += 1) {
+state = Dopa.engine.apply(state, { type: 'spin' }).state;
+spins += 1;
+}
+const view = Dopa.engine.view(state);
+return { seed: options.seed, mode: options.mode, cleared: !!state.cleared, total: view.total, spins, ended: state.phase === 'result' };
+};
+
+
+sim.many = function (options) {
+const rows = [];
+const from = options.seedFrom || 1;
+for (let i = 0; i < options.n; i += 1) rows.push(sim.playOne({ seed: from + i, mode: options.mode }));
+return rows;
+};
+
+sim.stats = function (rows) {
+const n = rows.length;
+let cleared = 0;
+let total = 0;
+let spinsMin = Infinity;
+let spinsMax = 0;
+let unfinished = 0;
+for (const r of rows) {
+if (r.cleared) cleared += 1;
+total += r.total;
+spinsMin = Math.min(spinsMin, r.spins);
+spinsMax = Math.max(spinsMax, r.spins);
+if (!r.ended) unfinished += 1;
+}
+return { n, clearRate: n ? cleared / n : 0, totalMean: n ? total / n : 0, spinsMin: n ? spinsMin : 0, spinsMax, unfinished };
+};
+
+Dopa.sim = sim;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/sim.js
+</script>
+<script>
+/* ---- src/ui/testapi.js ---- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+var ui = (Dopa.ui = Dopa.ui || {});
+
+var tests = (ui.selfTests = ui.selfTests || []);
+
+ui.registerSelfTest = function (name, fn, opts) {
+if (!name || typeof fn !== 'function') throw new Error('registerSelfTest: 名前と関数が要ります: ' + name);
+tests.push({ name: String(name), fn: fn, screen: opts && opts.screen ? String(opts.screen) : null });
+};
+})();
+//# sourceURL=src/ui/testapi.js
+</script>
+<script>
+/* ---- src/ui/storage.js ---- */
+
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+var ui = (Dopa.ui = Dopa.ui || {});
+
+var store = {};
+var disabled = false;
+
+store.disable = function () {
+disabled = true;
+};
+store.enabled = function () {
+return !disabled;
+};
+
+store.read = function (key) {
+if (disabled) return null;
+try {
+return globalThis.localStorage ? globalThis.localStorage.getItem(key) : null;
+} catch (e) {
+return null;
+}
+};
+
+store.write = function (key, value) {
+if (disabled) return false;
+try {
+if (!globalThis.localStorage) return false;
+globalThis.localStorage.setItem(key, value);
+return true;
+} catch (e) {
+return false;
+}
+};
+
+
+store.loadRecords = function () {
+return Dopa.save.parse(store.read(Dopa.config.storage.key));
+};
+store.addRecord = function (record) {
+if (!record) return false;
+var list = store.loadRecords().records.concat([record]);
+return store.write(Dopa.config.storage.key, Dopa.save.serialize(list));
+};
+
+ui.store = store;
+})();
+//# sourceURL=src/ui/storage.js
+</script>
+<script>
+/* ---- src/ui/app.js ---- */
+
+
+
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+var ui = (Dopa.ui = Dopa.ui || {});
+var doc = globalThis.document;
+
+
+
+
+var SERIES = Object.freeze({
+linkSuffix: '.pages.dev',
+movedSuffix: '.github.io',
+linkHref: '../',
+linkText: 'ドパシリーズのほかのゲーム',
+movedText: '新しい場所で遊べます：dopa-games.pages.dev（ここで遊んだ名鑑は引き継がれません）',
+});
+ui.series = SERIES;
+
+
+ui.seriesLinkKind = function (hostname) {
+var h = typeof hostname === 'string' ? hostname.toLowerCase() : '';
+if (h.length > SERIES.linkSuffix.length && h.slice(-SERIES.linkSuffix.length) === SERIES.linkSuffix) return 'link';
+if (h.length > SERIES.movedSuffix.length && h.slice(-SERIES.movedSuffix.length) === SERIES.movedSuffix) return 'moved';
+return null;
+};
+
+
+var SCREENS = ['title', 'play', 'result'];
+
+
+var PRESETS = [
+{ screen: 'title', preset: 'series-link', series: 'link' },
+{ screen: 'title', preset: 'moved', series: 'moved' },
+{ screen: 'play', preset: 'mid' },
+{ screen: 'play', preset: 'last' },
+{ screen: 'result', preset: 'clear' },
+{ screen: 'result', preset: 'miss' },
+];
+ui.listScreens = function () {
+return SCREENS.slice();
+};
+ui.listPresets = function () {
+return PRESETS.map(function (p) {
+return { screen: p.screen, preset: p.preset };
+});
+};
+
+var LONG_NAME = 'ドパドパ長太郎丸';
+var DEFAULT_SEED = 1;
+
+
+var app = { state: null, events: [], screen: 'title', seriesKind: undefined };
+
+
+function el(tag, attrs, children) {
+var node = doc.createElement(tag);
+if (attrs) {
+Object.keys(attrs).forEach(function (k) {
+var v = attrs[k];
+if (v === null || v === undefined || v === false) return;
+if (k === 'text') node.textContent = v;
+else if (k === 'class') node.className = v;
+else if (k === 'onclick') node.addEventListener('click', v);
+else node.setAttribute(k, v === true ? '' : v);
+});
+}
+(children || []).forEach(function (c) {
+if (c) node.appendChild(typeof c === 'string' ? doc.createTextNode(c) : c);
+});
+return node;
+}
+
+function params() {
+try {
+return new globalThis.URLSearchParams(globalThis.location ? globalThis.location.search : '');
+} catch (e) {
+return new globalThis.URLSearchParams('');
+}
+}
+
+function nameFromParams() {
+return ui.params && ui.params.name === 'long' ? LONG_NAME : null;
+}
+
+
+function newGame(mode, seed) {
+var s = seed;
+if (s === null || s === undefined) s = Math.floor(Math.random() * 4294967296);
+app.state = Dopa.engine.create({ seed: s, mode: mode, name: nameFromParams() || undefined });
+app.events = [];
+}
+
+function act(action) {
+var r = Dopa.engine.apply(app.state, action);
+app.state = r.state;
+app.events = r.events;
+return r;
+}
+
+function spinTimes(n) {
+for (var i = 0; i < n && app.state.phase === 'play'; i++) act({ type: 'spin' });
+}
+
+
+function loadPreset(screen, preset, seed) {
+var turns = Dopa.config.game.turns;
+for (var i = 0; i < PRESETS.length; i++) {
+if (PRESETS[i].screen === screen && PRESETS[i].preset === preset && PRESETS[i].series) {
+app.seriesKind = PRESETS[i].series;
+return true;
+}
+}
+if (screen === 'play' && preset === 'mid') {
+newGame('normal', seed);
+spinTimes(Math.floor(turns / 2));
+return true;
+}
+if (screen === 'play' && preset === 'last') {
+newGame('normal', seed);
+spinTimes(turns - 1);
+return true;
+}
+if (screen === 'result' && (preset === 'clear' || preset === 'miss')) {
+var want = preset === 'clear';
+for (var s = seed; s < seed + 200; s++) {
+newGame('normal', s);
+spinTimes(turns);
+if (app.state.cleared === want) return true;
+}
+return false;
+}
+return false;
+}
+
+
+function currentHostname() {
+try {
+return globalThis.location ? globalThis.location.hostname : '';
+} catch (e) {
+return '';
+}
+}
+
+
+function seriesNote() {
+var kind = app.seriesKind !== undefined ? app.seriesKind : ui.seriesLinkKind(currentHostname());
+if (kind === 'link') {
+return el('p', { class: 'series' }, [el('a', { href: SERIES.linkHref, 'data-series': 'link' }, [el('span', { 'data-nowrap': true, text: SERIES.linkText })])]);
+}
+if (kind === 'moved') return el('p', { class: 'series moved', 'data-series': 'moved' }, movedParts(SERIES.movedText));
+return null;
+}
+
+
+function movedParts(text) {
+var m = /[a-z0-9-]+(?:\.[a-z0-9-]+)+/i.exec(text);
+if (!m) return [text];
+return [text.slice(0, m.index), el('span', { class: 'host', text: m[0] }), text.slice(m.index + m[0].length)];
+}
+
+function renderTitle(root) {
+var saved = ui.store.loadRecords().records.length;
+root.appendChild(
+el('div', { class: 'screen title' }, [
+el('div', { class: 'title-head' }, [
+el('h1', { text: 'ドパ襷' }),
+el('p', { class: 'sub', text: '監督は、走れない。' }),
+el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }),
+]),
+el('p', { class: 'note', text: Dopa.config.game.turns + '回スピンして、総合 ' + Dopa.config.game.goalTotal + ' を目指す' }),
+el('p', { class: 'note', text: '名鑑 ' + saved + '人' }),
+seriesNote(),
+el('div', { class: 'actions' }, [
+el('button', { type: 'button', text: '接待ではじめる', onclick: function () { start('easy'); } }),
+el('button', { type: 'button', 'data-primary': true, class: 'primary', text: '通常ではじめる', onclick: function () { start('normal'); } }),
+]),
+]),
+);
+}
+
+function abilityRows(view) {
+return el(
+'ul',
+{ class: 'abilities' },
+view.abilities.map(function (a) {
+var stopped = null;
+app.events.forEach(function (e) {
+if (e.type === 'reelStopped' && e.ability === a.key) stopped = e;
+});
+var tier = stopped ? Dopa.util.find(Dopa.config.reel.tiers, stopped.tier) : null;
+return el('li', { class: 'ability' }, [
+el('span', { class: 'label', 'data-nowrap': true, text: a.label }),
+el('span', { class: 'rank rank-' + a.rank, text: a.rank }),
+el('span', { class: 'value', text: String(a.value) }),
+el('span', { class: 'reel' + (stopped ? ' tier-' + stopped.tier : ''), 'data-nowrap': true, text: tier ? tier.label + (stopped.growth ? ' +' + stopped.growth : '') : '—' }),
+]);
+}),
+);
+}
+
+function renderPlay(root) {
+var v = Dopa.engine.view(app.state);
+root.appendChild(
+el('div', { class: 'screen play' }, [
+el('div', { class: 'bar' }, [
+el('span', { class: 'name', 'data-name': 'clip', title: v.name, text: v.name }),
+el('span', { class: 'mode', 'data-nowrap': true, text: v.modeLabel }),
+el('span', { class: 'turn', 'data-nowrap': true, text: v.turn + ' / ' + v.turns }),
+]),
+abilityRows(v),
+el('p', { class: 'total' }, [el('span', { text: '総合 ' }), el('strong', { text: v.total + '（' + v.totalRank + '）' }), el('span', { text: ' ／ 目標 ' + v.goalTotal })]),
+el('div', { class: 'actions' }, [
+el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'スピン（残り' + v.turnsLeft + '回）', onclick: onSpin }),
+]),
+]),
+);
+}
+
+function renderResult(root) {
+var v = Dopa.engine.view(app.state);
+var r = v.result || { cleared: false, total: v.total, totalRank: v.totalRank };
+root.appendChild(
+el('div', { class: 'screen result' }, [
+el('h2', { class: r.cleared ? 'win' : 'lose', text: r.cleared ? 'クリア！' : '目標に届かず' }),
+el('p', { class: 'player', 'data-name': '', text: v.name }),
+el('p', { class: 'total' }, [el('span', { text: '総合 ' }), el('strong', { text: r.total + '（' + r.totalRank + '）' }), el('span', { text: ' ／ 目標 ' + v.goalTotal })]),
+abilityRows({ abilities: v.abilities }),
+el('p', { class: 'note', text: r.cleared ? '名鑑に残ります' : '名鑑には残りません' }),
+el('div', { class: 'actions' }, [
+el('button', { type: 'button', text: 'タイトルへ', onclick: function () { finish(); show('title'); } }),
+el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'もう一度', onclick: function () { var m = app.state.mode; finish(); start(m); } }),
+]),
+]),
+);
+}
+
+var RENDER = { title: renderTitle, play: renderPlay, result: renderResult };
+
+
+function start(mode) {
+newGame(mode, null);
+show('play');
+}
+
+function onSpin() {
+act({ type: 'spin' });
+show(app.state.phase === 'result' ? 'result' : 'play');
+}
+
+function finish() {
+if (!app.state || app.state.finished) return;
+act({ type: 'finish' });
+ui.store.addRecord(Dopa.save.toRecord(app.state));
+}
+
+function show(screen) {
+app.screen = screen;
+var root = doc.getElementById('app');
+root.textContent = '';
+root.setAttribute('data-screen', screen);
+root.removeAttribute('data-screen-unknown');
+RENDER[screen](root);
+}
+
+
+function render() {
+if (!doc) return;
+var root = doc.getElementById('app');
+if (!root) return;
+var html = doc.documentElement;
+var q = params();
+ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), name: q.get('name'), selftest: q.has('selftest') };
+if (q.has('seed') || q.has('screen') || q.has('preset') || q.has('selftest')) ui.store.disable();
+
+var want = ui.params.screen || 'title';
+var known = SCREENS.indexOf(want) >= 0;
+var screen = known ? want : 'title';
+var seed = ui.params.seed !== null && ui.params.seed !== '' ? Number(ui.params.seed) : DEFAULT_SEED;
+if (!Number.isFinite(seed)) seed = DEFAULT_SEED;
+
+var failure = null;
+try {
+if (ui.params.preset) {
+if (!loadPreset(screen, ui.params.preset, seed)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
+html.setAttribute('data-preset', ui.params.preset);
+} else if (screen === 'play') {
+newGame('normal', seed);
+} else if (screen === 'result') {
+newGame('normal', seed);
+spinTimes(Dopa.config.game.turns);
+}
+show(screen);
+if (!known) root.setAttribute('data-screen-unknown', want);
+html.setAttribute('data-ready', '1');
+} catch (e) {
+html.setAttribute('data-ready', 'error');
+html.setAttribute('data-error', String(e && e.message ? e.message : e));
+failure = e;
+}
+
+if (ui.params.selftest && typeof ui.runSelfTest === 'function') ui.runSelfTest();
+if (failure) throw failure;
+}
+
+ui.render = render;
+ui.show = show;
+ui.app = app;
+
+if (doc) {
+if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', render, { once: true });
+else render();
+}
+})();
+//# sourceURL=src/ui/app.js
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node tools/build.mjs*)",
+      "Bash(node tools/check.mjs*)",
+      "Bash(node tools/shot.mjs*)",
+      "Bash(node tools/sim.mjs*)",
+      "Bash(node tools/gate.mjs*)",
+      "Bash(node tools/e2e.mjs*)",
+      "Bash(node --test *)",
+      "Bash(npm run gate*)",
+      "Bash(npm run e2e*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git rev-parse*)"
+    ],
+    "deny": [
+      "WebFetch",
+      "WebSearch",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "Bash(npm install)",
+      "Bash(npm install *)",
+      "Bash(npm i)",
+      "Bash(npm i *)",
+      "Bash(npm ci)",
+      "Bash(npm ci *)",
+      "Bash(npm exec *)",
+      "Bash(npm update*)",
+      "Bash(npx *)",
+      "Bash(yarn *)",
+      "Bash(pnpm *)",
+      "Bash(bun *)",
+      "Bash(pip install *)",
+      "Bash(pip3 install *)",
+      "Bash(*e2e-web install*)",
+      "Bash(*node_modules/e2e/dist/cli/bin.js*)",
+      "Bash(*playwright install*)"
+    ]
+  }
+}
