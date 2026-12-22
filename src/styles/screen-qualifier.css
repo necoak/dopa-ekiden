@@ -1,0 +1,88 @@
+/* 予選会の画面。高さ560に収める。縦に余った分は、結果の窓が受け持つ。 */
+
+.board {
+  flex: 1 0 158px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 340px;
+  padding: 6px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  text-align: center;
+}
+.board-title { font-weight: 700; line-height: 22px; }
+.board-rule { font-size: var(--fs-label); line-height: 22px; }
+.board-window {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: linear-gradient(#cfdbea, #ffffff 22%, #ffffff 78%, #cfdbea);
+  color: var(--ink);
+}
+.board-label { font-size: var(--fs-lead); font-weight: 700; line-height: 26px; }
+.board-main {
+  color: var(--accent-deep);
+  font-size: 46px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 56px;
+}
+[data-result="passed"] .board-window { background: linear-gradient(#f3c26b, #fff3cf 22%, #fff3cf 78%, #f3c26b); }
+[data-result="passed"] .board-main { color: #8a3b00; }
+[data-result="failed"] .board-window { background: linear-gradient(#bfcbda, #e4eaf2 22%, #e4eaf2 78%, #bfcbda); }
+[data-result="failed"] .board-main { color: var(--ink); }
+
+.squad,
+.leavers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.squad {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--gap-s);
+}
+.squad li,
+.leavers li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  line-height: 25px;
+}
+.squad li { font-size: var(--fs-label); }
+.squad-name,
+.leaver-name { font-weight: 700; }
+.squad .out .squad-name { color: var(--ink-weak); font-weight: 400; }
+.squad-out { color: var(--danger); font-size: var(--fs-label); font-weight: 700; }
+.leavers li { font-size: var(--fs-label); line-height: 34px; }
+.leaver-name { flex: 1; }
+.leaver-specialty { width: 84px; }
+.leaver-name,
+.leavers .rank { font-size: var(--fs-body); }
+.outcome { font-weight: 700; text-align: center; }
+.outcome span { display: block; }
+.qualifier .notice {
+  border-color: var(--danger);
+  color: var(--danger);
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+
+@media (min-width: 360px) {
+  .squad { column-gap: var(--gap); }
+  .squad li { font-size: 14px; }
+}
+
+@media (min-height: 700px) {
+  .board-main { font-size: 68px; line-height: 84px; }
+  .board-label { font-size: 20px; line-height: 32px; }
+  .squad li { line-height: 34px; }
+}

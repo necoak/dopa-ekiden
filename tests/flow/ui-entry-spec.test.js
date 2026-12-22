@@ -1,0 +1,235 @@
+'use strict';
+// 予選会と区間エントリーの画面（T-203）のうち、ブラウザなしで確かめられる所（持ち主：qa）。
+// 正は docs/game-design.md 6節・10節、docs/api.md 7節、D-008、docs/backlog.md の T-203 の完了条件。
+// 画面のファイルは偽の document に読み込み、要素の木を見て、ボタンを押す。秒の見せ方は、画面の部品を使わずにここで書く。
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { loadEngineFast, ROOT } = require('../helpers/engine.js');
+
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-qualifier.js', 'screen-entry.js'];
+const SEEDS = 400;
+
+function fakeDocument() {
+  return {
+    activeElement: null,
+    createElement(tag) {
+      const node = {
+        tag,
+        attrs: {},
+        on: {},
+        childNodes: [],
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        appendChild(c) { this.childNodes.push(c); return c; },
+        addEventListener(type, fn) { this.on[type] = fn; },
+      };
+      Object.defineProperty(node, 'textContent', {
+        set(v) { node.childNodes = [{ text: String(v) }]; },
+        get() { return node.childNodes.map((c) => ('text' in c ? c.text : c.textContent)).join(''); },
+      });
+      return node;
+    },
+    createTextNode: (s) => ({ text: String(s) }),
+  };
+}
+
+function loadUi() {
+  const D = loadEngineFast();
+  const box = { Dopa: D, scrollTo() {} };
+  for (const name of UI_FILES) {
+    const code = fs.readFileSync(path.join(ROOT, 'src', 'ui', name), 'utf8');
+    vm.compileFunction(code, ['globalThis', 'document'], { filename: `src/ui/${name}` })(box, fakeDocument());
+  }
+  D.ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
+  D.ui.redraw = () => {};
+  D.ui.show = () => {};
+  return { D, ui: D.ui };
+}
+
+function find(node, match, out = []) {
+  if (!('text' in node)) {
+    if (match(node)) out.push(node);
+    node.childNodes.forEach((c) => find(c, match, out));
+  }
+  return out;
+}
+const byClass = (node, c) => find(node, (n) => (n.className || '').split(' ').includes(c));
+const text = (node, c) => byClass(node, c).map((n) => n.textContent).join('｜');
+const byKey = (node, key) => find(node, (n) => n.attrs['data-key'] === key)[0];
+const dump = (node) => ('text' in node ? node.text : `<${node.tag} ${node.className || ''} ${JSON.stringify(node.attrs)}>${node.childNodes.map(dump).join('')}`);
+
+const span = (sec) => {
+  const s = Math.abs(sec);
+  const m = Math.floor(s / 60);
+  if (!m) return `${s}秒`;
+  return s % 60 ? `${m}分${s % 60}秒` : `${m}分`;
+};
+const diff = (sec) => `${sec < 0 ? '−' : sec > 0 ? '+' : '±'}${span(sec)}`;
+
+const rngOf = (seed) => {
+  let x = (seed * 2654435761 + 1) >>> 0;
+  return (n) => {
+    x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+    return Math.floor((x / 4294967296) * n);
+  };
+};
+
+function walk(D, seed, visit) {
+  const pick = rngOf(seed);
+  const ai = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
+  let state = D.engine.create({ seed, mode: seed % 3 ? 'normal' : 'easy', school: D.engine.suggestSchool(seed) });
+  for (let i = 0; i < 1000; i += 1) {
+    visit(state, pick);
+    const actions = D.engine.actions(state);
+    if (!actions.length) return;
+    const action = seed % 2 === 0 ? D.sim.choose(state, ai) : actions[pick(actions.length)];
+    state = D.engine.apply(state, action).state;
+  }
+  throw new Error('契約が終わらない');
+}
+
+test('T-203 の1〜3・api 7節：予選会の画面の秒と見込みと卒業生は view のとおり。突破ラインの点数は画面にも属性にもない', () => {
+  const { D, ui } = loadUi();
+  const line = String(D.config.qualifier.line);
+  const seen = { before: 0, passed: 0, failed: 0, dismissed: 0, lastYear: 0, injured: 0 };
+  for (let seed = 1; seed <= SEEDS * 3; seed += 1) {
+    walk(D, seed, (state) => {
+      if (state.phase !== 'qualifier') return;
+      ui.app.state = state;
+      const view = D.engine.view(state);
+      const q = view.qualifier;
+      const tree = ui.findScreen('qualifier').render({});
+      const all = dump(tree);
+      assert.ok(!all.includes(line), `seed ${seed}：突破ラインの点数 ${line} が出ている`);
+      assert.doesNotMatch(all, /[0-9]点/, `seed ${seed}：点数が出ている`);
+      assert.doesNotMatch(all, /おすすめ|最善|ベスト/);
+      const primary = find(tree, (n) => 'data-primary' in n.attrs);
+      assert.equal(primary.length, 1);
+      assert.match(tree.childNodes.at(-1).textContent, new RegExp(`${primary[0].textContent}$`), '主ボタンがいちばん下');
+      assert.ok(!('data-allow-scroll' in tree.attrs), '予選会は1画面に収める');
+      assert.match(text(tree, 'board-rule'), /走れる部員のうち、総合の上位8人で競う/);
+      if (view.members.some((m) => !m.canRun)) seen.injured += 1;
+      if (!q.done) {
+        seen.before += 1;
+        assert.equal(text(tree, 'board-window'), `突破の見込み${view.qualifyChance}%`);
+        assert.equal(primary[0].textContent, '予選会に挑む');
+      } else {
+        const r = q.result;
+        assert.equal(r.passed, r.marginSec > 0);
+        assert.equal(text(tree, 'board-window'), r.passed ? `突破！ラインより ${span(r.marginSec)}速い` : `落選突破ラインまで あと${span(r.marginSec)}`);
+        const want = r.passed ? '区間エントリーへ' : q.dismissed || q.isLastYear ? '契約の判定へ' : '来年の春へ';
+        assert.equal(primary[0].textContent, want, `seed ${seed}`);
+        if (r.passed) seen.passed += 1;
+        else {
+          seen.failed += 1;
+          if (q.dismissed) seen.dismissed += 1;
+          if (q.isLastYear) seen.lastYear += 1;
+          const fourth = view.members.filter((m) => m.grade === 4);
+          assert.equal(fourth.length, 3);
+          const leavers = byClass(tree, 'leavers')[0].childNodes.map((n) => n.textContent);
+          assert.deepEqual(leavers, fourth.map((m) => `${m.name}得意 ${m.specialty.label}総合 ${m.rank} ${m.total}`));
+          assert.equal(all.includes('2年続けて落ちたため、解任'), q.dismissed);
+        }
+      }
+      // 「走れる部員（○人）」の数と、一覧の中の故障の数
+      if (!q.graduates) {
+        const able = view.members.filter((m) => m.canRun).length;
+        assert.ok(all.includes(`走れる部員（${able}人）`));
+        assert.equal(byClass(tree, 'squad-out').length, view.members.length - able);
+      }
+    });
+  }
+  for (const [k, n] of Object.entries(seen)) assert.ok(n > 0, `${k} の場面がない`);
+});
+
+test('T-203 の4〜6・8・9：エントリーの秒・合計の差・適性は view.entry.fits を足したものと合い、並べた8人がエンジンに渡る', () => {
+  const { D, ui } = loadUi();
+  const count = D.config.race.sections ? D.config.race.sections.length : 8;
+  const seen = { screens: 0, out: 0, faster: 0, slower: 0, same: 0, swaps: 0 };
+  for (let seed = 1; seed <= SEEDS; seed += 1) {
+    walk(D, seed, (state, pick) => {
+      if (state.phase !== 'entry') return;
+      ui.app.state = state;
+      const view = D.engine.view(state);
+      const { fits, auto, sections, unavailable } = view.entry;
+      const by = Object.fromEntries(view.members.map((m) => [m.id, m]));
+      const local = {};
+      const render = () => ui.findScreen('entry').render(local);
+      const rows = (tree) => byClass(tree, 'slot').filter((n) => !('disabled' in n.attrs));
+      const names = (tree) => rows(tree).map((n) => text(n, 'slot-name'));
+      const sum = (ids) => ids.slice(0, count).reduce((s, id, i) => s + fits[id][i].sec, 0);
+      const totalWant = (d) => `並びの合計${d ? `おまかせより ${span(d)}${d < 0 ? '速い' : '遅い'}` : 'おまかせと同じ'}`;
+
+      let order = [...auto, ...view.members.filter((m) => m.canRun && !auto.includes(m.id)).map((m) => m.id)];
+      let tree = render();
+      const all = dump(tree);
+      assert.doesNotMatch(all, /おすすめ|最善|ベスト/);
+      assert.ok(all.includes('ふつうに走ったときの目安'));
+      assert.deepEqual(names(tree), order.map((id) => by[id].name));
+      assert.equal(text(tree, 'desk-total'), totalWant(0));
+      const out = byClass(tree, 'slot').filter((n) => 'disabled' in n.attrs);
+      assert.deepEqual(out.map((n) => text(n, 'slot-name')), unavailable.map((id) => by[id].name));
+      out.forEach((n) => assert.ok(!n.on.click && text(n, 'badge') === '故障'));
+      seen.screens += 1;
+      seen.out += unavailable.length;
+
+      const press = (i) => { rows(tree)[i].on.click(); tree = render(); };
+      for (let k = 0; k < 8; k += 1) {
+        const a = pick(order.length);
+        let b = pick(order.length - 1);
+        if (b >= a) b += 1;
+        press(a);
+        // 選んだ行があるあいだの、ほかの行の「○区なら」
+        const want = order.map((id, i) => {
+          if (i === a) return '';
+          if (a < count) return `${sections[a].name}なら${fits[id][a].rank} ${fits[id][a].value}${diff(fits[id][a].sec)}`;
+          return i < count ? `${by[order[a]].name.split(' ')[0]}なら${fits[order[a]][i].rank} ${fits[order[a]][i].value}${diff(fits[order[a]][i].sec)}` : '';
+        });
+        assert.deepEqual(rows(tree).map((n) => text(n, 'trial')), want, `seed ${seed}：${a}行目を選んだとき`);
+        assert.equal(text(tree, 'desk-name'), by[order[a]].name);
+        assert.equal(byClass(tree, 'ability').map((n) => n.textContent).join(), by[order[a]].abilities.map((x) => `${x.label}${x.rank} ${x.value}`).join());
+        press(b);
+        if (a >= count && b >= count) {
+          assert.equal(text(tree, 'desk-name'), by[order[b]].name, '補欠どうしは選び直し');
+          press(b);
+        } else {
+          [order[a], order[b]] = [order[b], order[a]];
+          seen.swaps += 1;
+        }
+        const d = sum(order) - sum(auto);
+        if (d < 0) seen.faster += 1;
+        else if (d > 0) seen.slower += 1;
+        else seen.same += 1;
+        assert.deepEqual(names(tree), order.map((id) => by[id].name), `seed ${seed}`);
+        assert.equal(text(tree, 'desk-total'), totalWant(d), `seed ${seed}`);
+        // 各行の目安の秒
+        assert.deepEqual(rows(tree).slice(0, count).map((n) => text(n, 'slot-sec')), order.slice(0, count).map((id, i) => diff(fits[id][i].sec)));
+      }
+
+      // 並べたとおりの8人が、1区から順に渡る
+      byKey(tree, 'go').on.click();
+      assert.equal(ui.app.state.phase, 'race');
+      assert.deepEqual(D.engine.view(ui.app.state).race.lineup.map((x) => x.memberId), order.slice(0, count), `seed ${seed}`);
+
+      // おまかせに戻す
+      ui.app.state = state;
+      tree = render();
+      if (!('disabled' in byKey(tree, 'reset').attrs)) {
+        byKey(tree, 'reset').on.click();
+        tree = render();
+        assert.deepEqual(names(tree).slice(0, count), auto.map((id) => by[id].name));
+        assert.equal(text(tree, 'desk-total'), totalWant(0));
+      }
+    });
+  }
+  for (const [k, n] of Object.entries(seen)) assert.ok(n > 0, `${k} の場面がない`);
+  assert.ok(seen.screens > 300, `エントリーの場面が ${seen.screens} 件しかない`);
+});
+
+test('D-008・api 7節：本番の1枚に「おすすめ」「最善」「ベスト」の言葉がない', () => {
+  const dist = fs.readFileSync(path.join(ROOT, 'dist', 'index.html'), 'utf8');
+  assert.doesNotMatch(dist, /おすすめ|最善|ベスト/);
+});

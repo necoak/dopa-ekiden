@@ -1,4 +1,4 @@
-// プレイ中の共通の部品（上の帯、ランクと値、5つの能力、★の噂、部員の札）。見た目は src/styles/parts-play.css。
+// プレイ中の共通の部品（上の帯、ランクと値、秒の見せ方、5つの能力、★の噂、部員の札）。見た目は src/styles/parts-play.css。
 // parts.js と同じく、要素を返すだけで状態を持たない。渡すのは ui.view() の中の形のまま（docs/api.md 7節）。
 (function () {
   'use strict';
@@ -33,6 +33,17 @@
   // ランクと値：「C 58」。能力（value）にも総合（total）にも使う
   parts.rank = function (rank, value) {
     return el('span', { class: 'rank', 'data-nowrap': true }, [el('strong', { text: rank }), ' ' + value]);
+  };
+
+  // 秒の見せ方：「12秒」「1分20秒」「2分」（長さだけ。向きは言葉か ui.diff で）
+  ui.span = function (sec) {
+    var s = Math.abs(sec);
+    var minutes = Math.floor(s / 60);
+    return (minutes ? minutes + '分' : '') + (s % 60 || !minutes ? (s % 60) + '秒' : '');
+  };
+  // 差：速いほうが「−12秒」、遅いほうが「+1分20秒」、同じなら「±0秒」
+  ui.diff = function (sec) {
+    return (sec < 0 ? '−' : sec > 0 ? '+' : '±') + ui.span(sec);
   };
 
   // 5つの能力を横に並べる。list は view の abilities

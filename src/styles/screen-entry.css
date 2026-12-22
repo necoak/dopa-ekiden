@@ -1,0 +1,185 @@
+/* 区間エントリーの画面：8区間と補欠の行、下に貼り付く帯（合計か、選んだ部員の能力）と主ボタン。
+   行の高さも帯の高さも、選んでも入れ替えても変わらない（見ている位置を動かさないため）。 */
+
+.entry .body { gap: var(--gap-s); padding: 10px var(--gap) var(--gap-s); }
+.entry .foot { gap: var(--gap-s); padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom)); }
+
+.slots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.slots h2 {
+  color: var(--accent-deep);
+  font-size: var(--fs-label);
+  line-height: 20px;
+}
+
+/* ---- 行：左に区間、上の段に性格と秒、下の段に部員と能力 ---- */
+.screen .slot {
+  display: flex;
+  gap: 5px;
+  width: 100%;
+  height: 68px;
+  scroll-margin: 12px 0 172px; /* 下に貼り付く帯の分 */
+  padding: 2px 6px 2px 5px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  text-align: left;
+}
+.badge {
+  flex: none;
+  width: 38px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 2px 0;
+  border-radius: 7px;
+  background: #dbe9ff;
+  color: var(--accent-deep);
+  font-weight: 700;
+  line-height: 20px;
+}
+.slot-main { flex: 1; min-width: 0; }
+.slot-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.slot-line + .slot-line { margin-top: 2px; }
+.badge-picked { font-size: var(--fs-min); line-height: 16px; }
+.slot-top {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 18px;
+}
+.slot-sec {
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  margin-left: auto;
+}
+.slot-name { font-weight: 700; }
+.slot-grade { color: var(--ink-weak); font-size: var(--fs-min); }
+.slot-right {
+  align-self: flex-start;
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.stat-label {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 15px;
+}
+.stat .rank { font-size: 19px; font-weight: 700; line-height: 24px; }
+
+/* 選んでいるあいだの「4区なら」 */
+.trial {
+  width: 108px; /* 幅320 で、7文字の名前と学年の右に入る幅 */
+  padding: 0 3px;
+  border-radius: 6px;
+  background: #fff3cf;
+}
+.trial .stat-label { display: block; color: var(--ink); font-weight: 700; }
+.trial-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  line-height: 19px;
+}
+.trial .rank { font-size: 16px; font-weight: 700; }
+.trial-sec { font-size: var(--fs-min); font-variant-numeric: tabular-nums; }
+.bar {
+  display: block;
+  height: 4px;
+  margin-bottom: 2px;
+  border-radius: 2px;
+  background: #e3cf94;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+@media (min-width: 360px) {
+  .trial { width: 126px; padding: 0 5px; }
+  .trial .rank { font-size: 19px; }
+}
+
+/* 選んだ行：太い枠、塗った印、「選択中」の文字（色だけに頼らない） */
+.screen .slot[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #dbe9ff;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.slot[aria-pressed="true"] .badge { background: var(--accent-deep); color: var(--on-accent); }
+/* 入れ替えたばかりの2つの行 */
+.screen .slot[data-swapped] { background: #e6f6e8; }
+.slot[data-swapped] .badge { background: #1c6b3c; color: #ffffff; }
+/* 故障で走れない部員 */
+.screen .slot[disabled] {
+  border-color: var(--line);
+  border-style: dashed;
+  background: none;
+  color: var(--ink-weak);
+  cursor: default;
+}
+.slot[disabled] .badge { background: var(--danger); color: #ffffff; }
+.slot[disabled] .slot-top { color: var(--danger); font-weight: 700; }
+.slot[disabled] .rank strong { color: var(--ink-weak); }
+.screen .slot:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* ---- 下に貼り付く帯 ---- */
+.desk {
+  height: 78px;
+  padding: 3px 10px 5px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--card);
+}
+.desk.picked { border-color: var(--accent); background: #dbe9ff; }
+.desk-who,
+.desk-total {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  font-size: var(--fs-label);
+}
+.desk-who { color: var(--accent-deep); font-weight: 700; }
+.desk-name { flex: 1; color: var(--ink); font-size: var(--fs-body); }
+.desk .abilities { margin: 0 -8px; line-height: 21px; }
+.desk-total { justify-content: space-between; }
+.desk-total strong { font-size: var(--fs-body); }
+.desk-total strong[data-total="faster"] { color: #0d5f33; }
+.desk-total strong[data-total="slower"] { color: var(--danger); }
+.desk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-s);
+}
+.desk-row p { color: var(--ink-weak); font-size: var(--fs-label); line-height: 19px; }
+.desk-row p span { display: block; }
+.screen .desk .btn {
+  flex: none;
+  width: auto;
+  min-height: var(--tap-min);
+  padding: 0 10px;
+  box-shadow: none;
+  font-size: var(--fs-label);
+}

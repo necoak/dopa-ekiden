@@ -11,6 +11,8 @@
   "screen-school.js",
   "screen-recruit.js",
   "screen-train.js",
+  "screen-qualifier.js",
+  "screen-entry.js",
   "screen-play.js",
   "selftest.js",
   "selftest-kit.js",
@@ -18,6 +20,8 @@
   "selftest-school.js",
   "selftest-recruit.js",
   "selftest-train.js",
+  "selftest-qualifier.js",
+  "selftest-entry.js",
   "selftest-play.js",
   "boot.js"
 ]

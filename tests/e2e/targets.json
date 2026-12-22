@@ -52,6 +52,38 @@
   "preset": "done"
  },
  {
+  "screen": "qualifier",
+  "preset": null
+ },
+ {
+  "screen": "qualifier",
+  "preset": "passed"
+ },
+ {
+  "screen": "qualifier",
+  "preset": "failed"
+ },
+ {
+  "screen": "qualifier",
+  "preset": "dismissed"
+ },
+ {
+  "screen": "entry",
+  "preset": null
+ },
+ {
+  "screen": "entry",
+  "preset": "swap"
+ },
+ {
+  "screen": "entry",
+  "preset": "swapped"
+ },
+ {
+  "screen": "entry",
+  "preset": "end"
+ },
+ {
   "screen": "play",
   "preset": null
  }

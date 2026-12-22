@@ -5,7 +5,7 @@
 // - 通った並びは、エンジンの局面（docs/api.md 4節）で確かめる。1契約が何年で終わるか、予選会に受かるかは前提にしない
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, waitReady, watchStorage } from './support.mjs';
+import { PAGE, guard, readRoads, useSeed, waitReady, watchStorage } from './support.mjs';
 
 const MAX_PRESSES = 400; // この回数までに終わる約束（docs/backlog.md の T-006 の5）
 const FIXED_RANDOM = 0.5; // 画面が決める1回ごとのシードを毎回同じにする（落ちたときに同じ道をたどれるように）
@@ -13,7 +13,11 @@ const FIXED_RANDOM = 0.5; // 画面が決める1回ごとのシードを毎回�
 const MODES = [
   { name: 'flow normal', key: 'normal', start: '通常ではじめる' },
   { name: 'flow easy', key: 'easy', start: '接待ではじめる' },
+  // 予選会に落ちて翌年へ続く道と、受かってエントリーへ進む道を、1つの契約で両方通る（T-203）
+  { name: 'flow failed year', key: 'normal', start: '通常ではじめる', through: [['qualifier', 'recruit'], ['qualifier', 'entry']] },
 ];
+const pairs = (list) => list.slice(1).map((to, i) => [list[i], to]);
+const passes = (list, [from, to]) => pairs(list).some(([a, b]) => a === from && b === to);
 
 // 次に来てよいもの（docs/api.md 4節の図）。title と school はエンジンの外の画面
 const NEXT = {
@@ -78,6 +82,11 @@ for (const m of MODES) {
       return now;
     };
 
+    if (m.through) {
+      const road = (await readRoads(browser, { mode: m.key })).find((r) => m.through.every((p) => passes(r.phases, p)));
+      expect(road).toBeDefined(); // 見たい道を通るシードがある
+      await useSeed(browser, road.seed);
+    }
     expect((await readNow(browser)).screen).toBe('title');
     await screen.getByRole('button', m.start).tap();
     let now = await arrive();
@@ -101,7 +110,8 @@ for (const m of MODES) {
     console.log(`${m.name}: 主ボタン${presses}回。局面 ${path.join(' → ')} ／ 画面 ${screens.join(' → ')}`);
     expect.soft(now.at).toBe('title'); // 400回以内にタイトルへ戻る
     expect.soft(wrong).toEqual([]);
-    expect.soft(path.slice(1).map((p, i) => [path[i], p]).filter(([from, to]) => !(NEXT[from] || []).includes(to))).toEqual([]); // 並びが図のとおり
+    expect.soft(pairs(path).filter(([from, to]) => !(NEXT[from] || []).includes(to))).toEqual([]); // 並びが図のとおり
+    for (const p of m.through || []) expect.soft(passes(path, p) ? p : path).toEqual(p); // 見たい道を通った
     expect.soft(path.slice(0, 4)).toEqual(['title', 'school', 'recruit', 'train']);
 
     const r = await browser.evaluate(() => ({ problems: window.__dopaProblems, writes: window.__dopaStorage, stored: localStorage.length }));
