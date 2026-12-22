@@ -1,5 +1,7 @@
 'use strict';
-// config.js の形のテスト。数値はすべて config に置く（CLAUDE.md）。ここでは形と整合だけを見る。
+// config.js のテスト。数値はすべて config に置く（CLAUDE.md）。
+// 前半は形と整合、後半（「企画書」で始まるテスト）は docs/game-design.md の表から手で写した値と比べる。
+// 企画書の値を動かしたら（T-105）、ここも企画書から写し直す（config から写さない）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -50,4 +52,233 @@ test('版の形の判定：0.2 か 0.2.1 の形だけを通す', () => {
 test('config の版は 0.2 か 0.2.1 の形（S-08）', () => {
   assert.equal(typeof config.version, 'string');
   assert.match(config.version, VERSION_FORM, `config.version = ${config.version}`);
+});
+
+// =========================================================================
+// 企画書の表から写した値
+// =========================================================================
+const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg}：${a} と ${b}`);
+const sumOf = (list, f) => list.reduce((a, x) => a + f(x), 0);
+const toSec = (text) => text.split(':').reduce((a, x) => a * 60 + Number(x), 0); // '1:02:30' → 3750
+const ABILITIES = [
+  ['speed', 'スピード'],
+  ['stamina', 'スタミナ'],
+  ['climb', '上り'],
+  ['descent', '下り'],
+  ['nerve', '本番力'],
+];
+const pairs = (list) => list.map((x) => [x.key, x.label]);
+
+test('企画書3・4節：能力5つの順と範囲、部員の数、新入生と1年目の残り', () => {
+  const m = config.member;
+  assert.deepEqual(pairs(m.abilities), ABILITIES);
+  assert.deepEqual(m.range, [1, 100]);
+  assert.equal(m.grades * m.perGrade, 12);
+  assert.equal(m.perGrade, 3);
+  assert.deepEqual(m.rookie, { mean: 24, abilitySpread: 5, personSpread: 4, specialtyBonus: 12 });
+  assert.deepEqual(m.veteran, { bonusPerGrade: 8.5 });
+});
+
+test('企画書3節：勧誘の人数と、噂の★の境目・言葉・ずれ', () => {
+  const r = config.recruit;
+  assert.equal(r.candidates, 6);
+  assert.equal(r.pick, 3);
+  assert.deepEqual(r.rumor.stars.map((x) => [x.stars, x.label, x.min]), [
+    [1, '素材', 0],
+    [2, 'まずまず', 20],
+    [3, '有望', 24],
+    [4, '逸材', 28],
+    [5, '大物', 32],
+  ]);
+  assert.equal(r.rumor.upProb, 0.2);
+  assert.equal(r.rumor.downProb, 0.2);
+});
+
+test('企画書5節：練習の役の伸びと確率', () => {
+  assert.deepEqual(config.reel.tiers.map((t) => [t.label, t.growth[0], t.growth[1], t.prob]), [
+    ['伸びなし', 0, 0, 0.2],
+    ['小', 1, 2, 0.42],
+    ['中', 3, 4, 0.24],
+    ['大', 5, 6, 0.1],
+    ['特大', 8, 10, 0.035],
+    ['ドパ級', 14, 16, 0.005],
+  ]);
+  assert.equal(config.reel.tiers.find((t) => t.key === config.reel.hugeTierFrom).label, '特大');
+});
+
+test('企画書5節：練習の回数・ぶれ・方針・合宿・覚醒・故障', () => {
+  const t = config.train;
+  assert.deepEqual(t.seasons, ['spring', 'summer', 'autumn']);
+  assert.equal(t.count, 3);
+  assert.deepEqual(t.memberSpread, [0.7, 1.3]);
+
+  // 方針の表を、5能力ぶんの倍率（スピード・スタミナ・上り・下り・本番力）に直して比べる
+  const table = t.policies.map((p) => {
+    for (const e of p.effects) assert.ok(ABILITIES.some(([key]) => key === e.ability), `${p.key}：${e.ability}`);
+    assert.equal(new Set(p.effects.map((e) => e.ability)).size, p.effects.length, p.key);
+    const times = ABILITIES.map(([key]) => (p.effects.find((e) => e.ability === key) || { times: 1 }).times);
+    return [p.key, p.label, times, p.injuryTimes];
+  });
+  assert.deepEqual(table, [
+    ['speed', 'スピード', [2, 1, 1, 1, 1], 1],
+    ['distance', '距離', [1, 2, 1, 1, 1], 1],
+    ['hill', '山', [1, 1, 1.5, 1.5, 1], 1],
+    ['tune', '調整', [0.7, 0.7, 0.7, 0.7, 0.7], 0.25],
+  ]);
+  assert.ok(t.policies.some((p) => p.key === t.defaultPolicy));
+
+  assert.deepEqual(t.camp, { season: 'summer', growthTimes: 1.4, injuryTimes: 2 });
+  assert.deepEqual(t.awakening, { prob: 0.04, abilities: 2, gain: 8 });
+  assert.deepEqual(t.injury, { prob: 0.03, restTurns: 1, outSeason: 'autumn', outMax: 4 });
+});
+
+test('秋の故障が上限まで出ても、走れる部員が区間の数を割らない', () => {
+  const all = config.member.grades * config.member.perGrade;
+  assert.ok(all - config.train.injury.outMax >= config.race.sections.length);
+  assert.ok(all - config.train.injury.outMax >= config.qualifier.runners);
+});
+
+test('企画書10節：大学名の長さと襷の6色', () => {
+  assert.equal(config.school.nameMaxLength, 8);
+  assert.deepEqual(config.school.colors.map((c) => c.label), ['藍', '緋', '金', '若草', '藤', '白']);
+  assert.equal(new Set(config.school.colors.map((c) => c.key)).size, 6);
+});
+
+test('企画書7節：契約の長さ・解任の数・終わり方と名門度', () => {
+  assert.equal(config.contract.years, 4);
+  assert.equal(config.contract.dismissFails, 2);
+  assert.deepEqual(
+    config.contract.endings.map((e) => [e.key, e.label, e.cleared, config.prestige.byEnding[e.key]]),
+    [
+      ['legend', '名将', true, 20],
+      ['renewal', '続投の打診', false, 8],
+      ['expired', '任期満了', false, 3],
+      ['dismissed', '解任', false, -5],
+    ],
+  );
+  assert.equal(Object.keys(config.prestige.byEnding).length, config.contract.endings.length);
+  assert.deepEqual(config.prestige.range, [0, 100]);
+  assert.equal(config.prestige.rookieBonusMax, 8);
+  assert.equal(config.storage.maxAlumni, 20);
+});
+
+test('企画書6節：予選会', () => {
+  assert.deepEqual(config.qualifier, {
+    runners: 8,
+    spread: 3,
+    line: 52,
+    secPerPoint: 10,
+    minMarginSec: 1,
+    chanceRange: [1, 99],
+  });
+});
+
+// 企画書6節の「区間とタイム」の2つの表：性格、効く能力（スピード・スタミナ・上り・下り・本番力の重み）、係数、
+// 基準のタイム、記録の最初の値
+const SECTIONS = [
+  ['1区', '集団走。出遅れなければよい', [0, 0, 0, 0, 1], 1.0, '1:02:30', '1:01:00'],
+  ['2区', 'エース区間', [0.5, 0.5, 0, 0, 0], 2.5, '1:08:00', '1:05:45'],
+  ['3区', '海風のつなぎ', [1, 0, 0, 0, 0], 1.5, '1:01:30', '0:59:45'],
+  ['4区', '峠の上り。いちばん差がつく', [0, 0, 1, 0, 0], 4.0, '1:12:30', '1:09:30'],
+  ['5区', '峠の下り', [0, 0, 0, 1, 0], 2.5, '1:00:00', '0:57:45'],
+  ['6区', 'つなぎ。流れが決まる', [1, 0, 0, 0, 0], 1.5, '1:03:00', '1:01:15'],
+  ['7区', 'いちばん長い区間', [0, 1, 0, 0, 0], 2.5, '1:13:00', '1:10:45'],
+  ['8区', 'アンカー。シード権争い', [0, 0.5, 0, 0, 0.5], 2.0, '1:09:00', '1:07:00'],
+];
+
+test('企画書6節：区間は8つ（往路4・復路4）で、重みの合計は区間ごとに1', () => {
+  const { sections } = config.race;
+  assert.equal(sections.length, 8);
+  assert.deepEqual(sections.map((s) => s.no), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(sections.map((s) => s.leg), ['out', 'out', 'out', 'out', 'back', 'back', 'back', 'back']);
+  for (const s of sections) {
+    near(sumOf(s.weights, (w) => w.weight), 1, `${s.name} の重みの合計`);
+    for (const w of s.weights) assert.ok(ABILITIES.some(([key]) => key === w.ability), `${s.name}：${w.ability}`);
+    assert.equal(new Set(s.weights.map((w) => w.ability)).size, s.weights.length, s.name);
+  }
+});
+
+test('企画書6節：区間の性格・効く能力・係数・基準のタイム', () => {
+  const table = config.race.sections.map((s) => [
+    s.name,
+    s.trait,
+    ABILITIES.map(([key]) => (s.weights.find((w) => w.ability === key) || { weight: 0 }).weight),
+    s.secPerPoint,
+    s.baseSec,
+  ]);
+  assert.deepEqual(table, SECTIONS.map(([name, trait, weights, k, base]) => [name, trait, weights, k, toSec(base)]));
+  assert.equal(config.race.baseFit, 50);
+});
+
+test('企画書6節：記録の最初の値は、適性80・激走のタイムとして表のとおりに出る', () => {
+  const { sections, tiers, firstRecord, baseFit } = config.race;
+  const tier = tiers.find((t) => t.key === firstRecord.tier);
+  assert.equal(firstRecord.fit, 80);
+  assert.equal(tier.label, '激走');
+  assert.deepEqual(
+    sections.map((s) => s.baseSec - s.secPerPoint * (firstRecord.fit - baseFit) + tier.sec),
+    SECTIONS.map((row) => toSec(row[5])),
+  );
+});
+
+test('企画書5節：本番の役は悪い順。秒と重み、本番力の式の数', () => {
+  const { tiers, nerveEffect } = config.race;
+  assert.deepEqual(tiers.map((t) => [t.key, t.label, t.sec, t.weight]), [
+    ['brake', 'ブレーキ', 90, 5],
+    ['hold', '粘り', 20, 25],
+    ['good', '好走', 0, 45],
+    ['fast', '快走', -30, 21],
+    ['blaze', '激走', -60, 4],
+  ]);
+  for (let i = 1; i < tiers.length; i += 1) assert.ok(tiers[i].sec < tiers[i - 1].sec, tiers[i].key);
+  assert.equal(sumOf(tiers, (t) => t.weight), 100);
+  assert.deepEqual(nerveEffect, { tier: 'brake', base: 1.6, slope: 1.2, per: 100 });
+});
+
+test('企画書6節：ライバル15校の力とぶれ', () => {
+  const r = config.race.rivals;
+  assert.equal(r.count, 15);
+  assert.deepEqual(
+    Array.from({ length: r.count }, (_, i) => r.weakest + r.step * i),
+    [45, 47.5, 50, 52.5, 55, 57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80],
+  );
+  assert.equal(r.yearSpread, 3);
+  assert.equal(r.sectionSpread, 7);
+  assert.equal(r.nerve, 50);
+});
+
+test('企画書6節：シード権と繰り上げ。数えないのは、往路から復路に変わる区間だけ', () => {
+  const { sections, seedRank, handoff } = config.race;
+  assert.equal(seedRank, 8);
+  assert.deepEqual(handoff, { limitSec: 480, exemptSections: [5] });
+  const dayChange = sections.filter((s, i) => i > 0 && s.leg !== sections[i - 1].leg).map((s) => s.no);
+  assert.deepEqual(handoff.exemptSections, dayChange);
+});
+
+test('企画書5節：声かけは3回まで、2つの声と重みの倍率', () => {
+  const { max, kinds } = config.call;
+  assert.equal(max, 3);
+  assert.deepEqual(kinds.map((k) => [k.key, k.label, k.note, k.weightTimes]), [
+    ['push', '行け！', '追うとき。本番力の高い部員に', { brake: 3, fast: 2, blaze: 2 }],
+    ['calm', '落ち着け', '守るとき。本番力の低い部員に', { brake: 0, fast: 0.5, blaze: 0.5 }],
+  ]);
+  for (const k of kinds) {
+    for (const key of Object.keys(k.weightTimes)) {
+      assert.ok(config.race.tiers.some((t) => t.key === key), `${k.key}：${key}`);
+    }
+  }
+});
+
+test('企画書8節：モードの倍率・勧誘・故障', () => {
+  assert.deepEqual(config.modes.map((m) => [m.key, m.label, m.hugeMultiplier, m.recruitBonus, m.injuryTimes]), [
+    ['normal', '通常', 1, 0, 1],
+    ['easy', '接待', 3, 6, 0.5],
+  ]);
+});
+
+test('自動プレイの決め方の数（docs/backlog.md「自動プレイの決め方」）', () => {
+  assert.deepEqual(config.sim, {
+    push: { fromSection: 1 },
+    smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } },
+  });
 });

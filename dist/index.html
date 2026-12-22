@@ -30,6 +30,8 @@
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -44,6 +46,7 @@ const version = '0.1';
 const storage = {
 key: 'dopaekiden.v1',
 maxRecords: 20,
+maxAlumni: 20,
 };
 
 
@@ -100,10 +103,210 @@ goalTotal: 45,
 
 
 
+
 const modes = [
-{ key: 'normal', label: '通常', hugeMultiplier: 1.0, note: '当たりは控えめ' },
-{ key: 'easy', label: '接待', hugeMultiplier: 3.0, note: '特大以上が3倍出る' },
+{ key: 'normal', label: '通常', hugeMultiplier: 1.0, recruitBonus: 0, injuryTimes: 1.0, note: '当たりは控えめ' },
+{ key: 'easy', label: '接待', hugeMultiplier: 3.0, recruitBonus: 6, injuryTimes: 0.5, note: '特大以上が3倍出る' },
 ];
+
+
+
+
+const member = {
+
+abilities: [
+{ key: 'speed', label: 'スピード' },
+{ key: 'stamina', label: 'スタミナ' },
+{ key: 'climb', label: '上り' },
+{ key: 'descent', label: '下り' },
+{ key: 'nerve', label: '本番力' },
+],
+range: [1, 100],
+grades: 4,
+perGrade: 3,
+
+rookie: {
+mean: 24,
+abilitySpread: 5,
+personSpread: 4,
+specialtyBonus: 12,
+},
+
+veteran: { bonusPerGrade: 8.5 },
+};
+
+
+const recruit = {
+candidates: 6,
+pick: member.perGrade,
+rumor: {
+
+stars: [
+{ stars: 1, label: '素材', min: 0 },
+{ stars: 2, label: 'まずまず', min: 20 },
+{ stars: 3, label: '有望', min: 24 },
+{ stars: 4, label: '逸材', min: 28 },
+{ stars: 5, label: '大物', min: 32 },
+],
+upProb: 0.2,
+downProb: 0.2,
+},
+};
+
+
+
+
+const trainSeasons = ['spring', 'summer', 'autumn'];
+const train = {
+seasons: trainSeasons,
+count: trainSeasons.length,
+memberSpread: [0.7, 1.3],
+
+policies: [
+{ key: 'speed', label: 'スピード', effects: [{ ability: 'speed', times: 2 }], injuryTimes: 1 },
+{ key: 'distance', label: '距離', effects: [{ ability: 'stamina', times: 2 }], injuryTimes: 1 },
+{
+key: 'hill',
+label: '山',
+effects: [
+{ ability: 'climb', times: 1.5 },
+{ ability: 'descent', times: 1.5 },
+],
+injuryTimes: 1,
+},
+{
+key: 'tune',
+label: '調整',
+effects: member.abilities.map((a) => ({ ability: a.key, times: 0.7 })),
+injuryTimes: 0.25,
+},
+],
+defaultPolicy: 'speed',
+camp: { season: 'summer', growthTimes: 1.4, injuryTimes: 2 },
+awakening: { prob: 0.04, abilities: 2, gain: 8 },
+injury: {
+prob: 0.03,
+restTurns: 1,
+outSeason: 'autumn',
+outMax: 4,
+},
+};
+
+
+
+
+const school = {
+nameMaxLength: 8,
+
+colors: [
+{ key: 'indigo', label: '藍' },
+{ key: 'scarlet', label: '緋' },
+{ key: 'gold', label: '金' },
+{ key: 'grass', label: '若草' },
+{ key: 'wisteria', label: '藤' },
+{ key: 'white', label: '白' },
+],
+};
+
+
+
+
+const contract = {
+years: 4,
+dismissFails: 2,
+
+endings: [
+{ key: 'legend', label: '名将', cleared: true },
+{ key: 'renewal', label: '続投の打診', cleared: false },
+{ key: 'expired', label: '任期満了', cleared: false },
+{ key: 'dismissed', label: '解任', cleared: false },
+],
+};
+
+const prestige = {
+range: [0, 100],
+byEnding: { legend: 20, renewal: 8, expired: 3, dismissed: -5 },
+rookieBonusMax: 8,
+};
+
+
+
+
+const qualifier = {
+runners: 8,
+spread: 3,
+line: 52,
+secPerPoint: 10,
+minMarginSec: 1,
+chanceRange: [1, 99],
+};
+
+
+
+
+const hms = (h, m, s) => h * 3600 + m * 60 + s;
+
+const race = {
+
+
+
+sections: [
+{ no: 1, name: '1区', leg: 'out', trait: '集団走。出遅れなければよい', weights: [{ ability: 'nerve', weight: 1 }], secPerPoint: 1.0, baseSec: hms(1, 2, 30) },
+{ no: 2, name: '2区', leg: 'out', trait: 'エース区間', weights: [{ ability: 'speed', weight: 0.5 }, { ability: 'stamina', weight: 0.5 }], secPerPoint: 2.5, baseSec: hms(1, 8, 0) },
+{ no: 3, name: '3区', leg: 'out', trait: '海風のつなぎ', weights: [{ ability: 'speed', weight: 1 }], secPerPoint: 1.5, baseSec: hms(1, 1, 30) },
+{ no: 4, name: '4区', leg: 'out', trait: '峠の上り。いちばん差がつく', weights: [{ ability: 'climb', weight: 1 }], secPerPoint: 4.0, baseSec: hms(1, 12, 30) },
+{ no: 5, name: '5区', leg: 'back', trait: '峠の下り', weights: [{ ability: 'descent', weight: 1 }], secPerPoint: 2.5, baseSec: hms(1, 0, 0) },
+{ no: 6, name: '6区', leg: 'back', trait: 'つなぎ。流れが決まる', weights: [{ ability: 'speed', weight: 1 }], secPerPoint: 1.5, baseSec: hms(1, 3, 0) },
+{ no: 7, name: '7区', leg: 'back', trait: 'いちばん長い区間', weights: [{ ability: 'stamina', weight: 1 }], secPerPoint: 2.5, baseSec: hms(1, 13, 0) },
+{ no: 8, name: '8区', leg: 'back', trait: 'アンカー。シード権争い', weights: [{ ability: 'nerve', weight: 0.5 }, { ability: 'stamina', weight: 0.5 }], secPerPoint: 2.0, baseSec: hms(1, 9, 0) },
+],
+baseFit: 50,
+
+tiers: [
+{ key: 'brake', label: 'ブレーキ', sec: 90, weight: 5 },
+{ key: 'hold', label: '粘り', sec: 20, weight: 25 },
+{ key: 'good', label: '好走', sec: 0, weight: 45 },
+{ key: 'fast', label: '快走', sec: -30, weight: 21 },
+{ key: 'blaze', label: '激走', sec: -60, weight: 4 },
+],
+
+nerveEffect: { tier: 'brake', base: 1.6, slope: 1.2, per: 100 },
+
+rivals: {
+count: 15,
+weakest: 45,
+step: 2.5,
+yearSpread: 3,
+sectionSpread: 7,
+nerve: 50,
+},
+seedRank: 8,
+
+
+handoff: { limitSec: 480, exemptSections: [5] },
+
+
+firstRecord: { fit: 80, tier: 'blaze' },
+};
+
+
+const call = {
+max: 3,
+kinds: [
+{ key: 'push', label: '行け！', note: '追うとき。本番力の高い部員に', weightTimes: { brake: 3, fast: 2, blaze: 2 } },
+{ key: 'calm', label: '落ち着け', note: '守るとき。本番力の低い部員に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 } },
+],
+};
+
+
+
+
+const sim = {
+push: { fromSection: 1 },
+
+
+smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } },
+};
 
 Dopa.config = {
 version,
@@ -115,6 +318,16 @@ player,
 reel,
 game,
 modes,
+member,
+recruit,
+train,
+school,
+contract,
+prestige,
+qualifier,
+race,
+call,
+sim,
 };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/config.js

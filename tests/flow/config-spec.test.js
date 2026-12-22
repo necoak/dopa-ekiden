@@ -1,0 +1,204 @@
+'use strict';
+// 企画書の表から qa が写した数値と、Dopa.config を比べる（持ち主：qa。T-004 の検証で足した）。
+//
+// 期待値は docs/game-design.md から写す（自動プレイの決め方の数だけは docs/backlog.md、
+// 突破の見込みの幅は docs/api.md 7節）。config.js や実装の側のテストから写さない。
+// 企画書の数値を動かしたら（T-105）、下の DESIGN を企画書から写し直す。
+// 値は「葉の道 → 値」で全部比べるので、config に足りないキーも、企画書にない余分な数も落ちる。
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { loadConfig } = require('../helpers/engine.js');
+
+const config = loadConfig();
+const DOC = fs.readFileSync(path.resolve(__dirname, '..', '..', 'docs', 'game-design.md'), 'utf8');
+
+const sec = (t) => t.split(':').reduce((a, x) => a * 60 + Number(x), 0);
+
+// 企画書4節の表の順
+const AB = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
+
+// 企画書6節「区間とタイム」の2つの表：性格、効く能力の重み、係数、基準のタイム、記録の最初の値
+const SECTION_ROWS = [
+  ['集団走。出遅れなければよい', { nerve: 1 }, 1.0, '1:02:30', '1:01:00'],
+  ['エース区間', { speed: 0.5, stamina: 0.5 }, 2.5, '1:08:00', '1:05:45'],
+  ['海風のつなぎ', { speed: 1 }, 1.5, '1:01:30', '0:59:45'],
+  ['峠の上り。いちばん差がつく', { climb: 1 }, 4.0, '1:12:30', '1:09:30'],
+  ['峠の下り', { descent: 1 }, 2.5, '1:00:00', '0:57:45'],
+  ['つなぎ。流れが決まる', { speed: 1 }, 1.5, '1:03:00', '1:01:15'],
+  ['いちばん長い区間', { stamina: 1 }, 2.5, '1:13:00', '1:10:45'],
+  ['アンカー。シード権争い', { nerve: 0.5, stamina: 0.5 }, 2.0, '1:09:00', '1:07:00'],
+];
+
+// config の形を、企画書の言葉で読めるまとまりに直してから比べる
+function actual() {
+  const c = config;
+  const byKey = (list, f) => Object.fromEntries(list.map((x) => [x.key, f(x)]));
+  return {
+    版: c.version,
+    保存: { キー: c.storage.key, 名鑑の上限: c.storage.maxAlumni },
+    能力の順: c.member.abilities.map((a) => [a.key, a.label]),
+    ランク: c.ranks.map((r) => [r.rank, r.min]),
+    部員: {
+      範囲: c.member.range,
+      学年: c.member.grades,
+      学年の人数: c.member.perGrade,
+      新入生: c.member.rookie,
+      学年ごとの加算: c.member.veteran.bonusPerGrade,
+    },
+    勧誘: {
+      候補: c.recruit.candidates,
+      選ぶ: c.recruit.pick,
+      星: c.recruit.rumor.stars.map((s) => [s.stars, s.label, s.min]),
+      上にずれる: c.recruit.rumor.upProb,
+      下にずれる: c.recruit.rumor.downProb,
+    },
+    練習の役: c.reel.tiers.map((t) => [t.label, ...t.growth, t.prob]),
+    特大以上の境目: c.reel.tiers.find((t) => t.key === c.reel.hugeTierFrom).label,
+    練習: {
+      時期: c.train.seasons,
+      回数: c.train.count,
+      部員のぶれ: c.train.memberSpread,
+      方針: c.train.policies.map((p) => [
+        p.label,
+        AB.map((k) => p.effects.filter((e) => e.ability === k).reduce((a, e) => a * e.times, 1)),
+        p.injuryTimes,
+      ]),
+      最初の方針: c.train.policies.find((p) => p.key === c.train.defaultPolicy).label,
+      合宿: c.train.camp,
+      覚醒: c.train.awakening,
+      故障: c.train.injury,
+    },
+    大学: { 名前の長さ: c.school.nameMaxLength, 色: c.school.colors.map((x) => x.label) },
+    契約: {
+      年数: c.contract.years,
+      解任の連続落選: c.contract.dismissFails,
+      終わり方: c.contract.endings.map((e) => [e.label, e.cleared, c.prestige.byEnding[e.key]]),
+      名門度の範囲: c.prestige.range,
+      名門度の加算の最大: c.prestige.rookieBonusMax,
+    },
+    予選会: c.qualifier,
+    区間: c.race.sections.map((s) => [
+      s.no,
+      s.name,
+      s.leg,
+      s.trait,
+      Object.fromEntries(s.weights.map((w) => [w.ability, w.weight])),
+      s.secPerPoint,
+      s.baseSec,
+    ]),
+    基準の適性: c.race.baseFit,
+    本番の役: c.race.tiers.map((t) => [t.label, t.sec, t.weight]),
+    本番力の式: c.race.nerveEffect,
+    ライバル: c.race.rivals,
+    シード権の順位: c.race.seedRank,
+    繰り上げ: c.race.handoff,
+    記録の最初: c.race.firstRecord,
+    声かけの回数: c.call.max,
+    声かけ: c.call.kinds.map((k) => [k.label, k.note, byKey(c.race.tiers.map((t) => ({ key: t.key })), (t) => k.weightTimes[t.key] ?? 1)]),
+    自動プレイ: c.sim,
+    モード: c.modes.map((m) => [m.key, m.label, m.hugeMultiplier, m.recruitBonus, m.injuryTimes]),
+  };
+}
+
+const DESIGN = {
+  版: '0.1',
+  保存: { キー: 'dopaekiden.v1', 名鑑の上限: 20 },
+  能力の順: [['speed', 'スピード'], ['stamina', 'スタミナ'], ['climb', '上り'], ['descent', '下り'], ['nerve', '本番力']],
+  ランク: [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]],
+  部員: {
+    範囲: [1, 100],
+    学年: 4,
+    学年の人数: 3,
+    新入生: { mean: 24, abilitySpread: 5, personSpread: 4, specialtyBonus: 12 },
+    学年ごとの加算: 8.5,
+  },
+  勧誘: {
+    候補: 6,
+    選ぶ: 3,
+    星: [[1, '素材', 0], [2, 'まずまず', 20], [3, '有望', 24], [4, '逸材', 28], [5, '大物', 32]],
+    上にずれる: 0.2,
+    下にずれる: 0.2,
+  },
+  練習の役: [
+    ['伸びなし', 0, 0, 0.2],
+    ['小', 1, 2, 0.42],
+    ['中', 3, 4, 0.24],
+    ['大', 5, 6, 0.1],
+    ['特大', 8, 10, 0.035],
+    ['ドパ級', 14, 16, 0.005],
+  ],
+  特大以上の境目: '特大',
+  練習: {
+    時期: ['spring', 'summer', 'autumn'],
+    回数: 3,
+    部員のぶれ: [0.7, 1.3],
+    方針: [
+      ['スピード', [2, 1, 1, 1, 1], 1],
+      ['距離', [1, 2, 1, 1, 1], 1],
+      ['山', [1, 1, 1.5, 1.5, 1], 1],
+      ['調整', [0.7, 0.7, 0.7, 0.7, 0.7], 0.25],
+    ],
+    最初の方針: 'スピード',
+    合宿: { season: 'summer', growthTimes: 1.4, injuryTimes: 2 },
+    覚醒: { prob: 0.04, abilities: 2, gain: 8 },
+    故障: { prob: 0.03, restTurns: 1, outSeason: 'autumn', outMax: 4 },
+  },
+  大学: { 名前の長さ: 8, 色: ['藍', '緋', '金', '若草', '藤', '白'] },
+  契約: {
+    年数: 4,
+    解任の連続落選: 2,
+    終わり方: [['名将', true, 20], ['続投の打診', false, 8], ['任期満了', false, 3], ['解任', false, -5]],
+    名門度の範囲: [0, 100],
+    名門度の加算の最大: 8,
+  },
+  予選会: { runners: 8, spread: 3, line: 52, secPerPoint: 10, minMarginSec: 1, chanceRange: [1, 99] },
+  区間: SECTION_ROWS.map(([trait, weights, k, base], i) => [
+    i + 1,
+    `${i + 1}区`,
+    i < 4 ? 'out' : 'back',
+    trait,
+    weights,
+    k,
+    sec(base),
+  ]),
+  基準の適性: 50,
+  本番の役: [['ブレーキ', 90, 5], ['粘り', 20, 25], ['好走', 0, 45], ['快走', -30, 21], ['激走', -60, 4]],
+  本番力の式: { tier: 'brake', base: 1.6, slope: 1.2, per: 100 },
+  ライバル: { count: 15, weakest: 45, step: 2.5, yearSpread: 3, sectionSpread: 7, nerve: 50 },
+  シード権の順位: 8,
+  繰り上げ: { limitSec: 480, exemptSections: [5] },
+  記録の最初: { fit: 80, tier: 'blaze' },
+  声かけの回数: 3,
+  声かけ: [
+    ['行け！', '追うとき。本番力の高い部員に', { brake: 3, hold: 1, good: 1, fast: 2, blaze: 2 }],
+    ['落ち着け', '守るとき。本番力の低い部員に', { brake: 0, hold: 1, good: 1, fast: 0.5, blaze: 0.5 }],
+  ],
+  自動プレイ: { push: { fromSection: 1 }, smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } } },
+  モード: [['normal', '通常', 1, 0, 1], ['easy', '接待', 3, 6, 0.5]],
+};
+
+test('企画書の表と Dopa.config が1対1で合う', () => {
+  const got = actual();
+  assert.deepEqual(Object.keys(got), Object.keys(DESIGN));
+  for (const key of Object.keys(DESIGN)) assert.deepEqual(got[key], DESIGN[key], key);
+});
+
+test('企画書6節：config の firstRecord・係数・役の秒から出した記録の最初の値が、表の時刻になる', () => {
+  const { sections, tiers, firstRecord, baseFit } = config.race;
+  const tier = tiers.find((t) => t.key === firstRecord.tier);
+  const got = sections.map((s) => Math.round(s.baseSec - s.secPerPoint * (firstRecord.fit - baseFit) + tier.sec));
+  assert.deepEqual(got, SECTION_ROWS.map((row) => sec(row[4])));
+});
+
+test('写し間違いの自己点検：区間の2つの時刻の行と確率の列が、企画書の本文にそのままある', () => {
+  for (const col of [3, 4]) {
+    const line = `| ${SECTION_ROWS.map((row) => row[col]).join(' | ')} |`;
+    assert.ok(DOC.includes(line), line);
+  }
+  for (const [label, , , prob] of DESIGN.練習の役) {
+    assert.match(DOC, new RegExp(`\\| ${label} \\| [^|]+ \\| ${Math.round(prob * 1000) / 10}% \\|`), label);
+  }
+});
