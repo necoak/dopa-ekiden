@@ -1432,7 +1432,7 @@ const Dopa = (global.Dopa = global.Dopa || {});
 
 const season = {};
 
-const FORMAT = 1;
+season.FORMAT = 1;
 
 const copy = (value) => Dopa.util.clone(value);
 const modeOf = (state) => Dopa.util.find(Dopa.config.modes, state.mode);
@@ -1465,11 +1465,11 @@ const config = Dopa.config;
 const seed = Dopa.rng.toSeed(opts.seed);
 const carry = opts.carry || {};
 const state = {
-v: FORMAT,
+v: season.FORMAT,
 seed,
 mode: (Dopa.util.find(config.modes, opts.mode) || config.modes[0]).key,
 school: cleanSchool(opts.school, seed),
-prestige: Dopa.util.clamp(carry.prestige || 0, config.prestige.range[0], config.prestige.range[1]),
+prestige: Dopa.util.clamp(Number(carry.prestige) || 0, config.prestige.range[0], config.prestige.range[1]),
 carryBest: carry.bestRank || null,
 records: config.race.sections.map((s, i) => copy((carry.records && carry.records[i]) || null)),
 phase: null,
@@ -1566,6 +1566,12 @@ if (state.history.some((y) => y.won)) return 'legend';
 if (state.history.some((y) => y.seeded)) return 'renewal';
 return 'expired';
 }
+
+
+season.prestigeAfter = function (before, ending) {
+const { range, byEnding } = Dopa.config.prestige;
+return Dopa.util.clamp(before + byEnding[ending], range[0], range[1]);
+};
 
 
 function finishYear(state, events) {
@@ -1918,8 +1924,7 @@ graduates: viewGraduates(state),
 contract(state) {
 const { endings } = Dopa.config.contract;
 const ending = Dopa.util.find(endings, state.ending);
-const { range, byEnding } = Dopa.config.prestige;
-const after = Dopa.util.clamp(state.prestige + byEnding[state.ending], range[0], range[1]);
+const after = season.prestigeAfter(state.prestige, state.ending);
 const sum = (key) => state.history.reduce((n, y) => n + y[key], 0);
 return {
 ending: ending.key,
@@ -2113,12 +2118,22 @@ Dopa.engine = engine;
 
 
 
+
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
 const save = {};
 
 const FORMAT = 1;
+
+
+
+
 
 
 save.toRecord = function (state) {
@@ -2154,6 +2169,267 @@ const records = data.records.filter((r) => r && typeof r.id === 'string' && type
 return { records, broken: records.length !== data.records.length };
 };
 
+
+
+
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const whole = (min, max = Number.MAX_SAFE_INTEGER) => (v) => Number.isInteger(v) && v >= min && v <= max;
+const real = (min, max) => (v) => typeof v === 'number' && v >= min && v <= max;
+const same = (value) => (v) => v === value;
+const text = (v) => typeof v === 'string' && v.trim() !== '';
+const flag = (v) => typeof v === 'boolean';
+const orNull = (test) => (v) => v === null || test(v);
+const keyIn = (list) => (v) => list.some((item) => item.key === v);
+const listOf = (test, size) => (v) => Array.isArray(v) && (size === undefined || v.length === size) && v.every(test);
+const shape = (tests) => (v) => isObject(v) && Object.keys(tests).every((key) => tests[key](v[key]));
+const unique = (list) => new Set(list).size === list.length;
+
+
+function commonForms() {
+const { race, contract, member, school, modes, ranks } = Dopa.config;
+const prize = shape({ year: whole(1, contract.years), section: whole(1, race.sections.length), time: whole(1), isRecord: flag });
+const schoolForm = shape({ name: text, color: keyIn(school.colors) });
+return {
+teamRank: whole(1, race.rivals.count + 1),
+prize,
+school: schoolForm,
+record: shape({ time: whole(1), holder: shape({ name: text, school: text }) }),
+alumnus: shape({
+id: text,
+name: text,
+school: schoolForm,
+mode: keyIn(modes),
+specialty: shape({ key: keyIn(member.abilities), label: text }),
+total: whole(member.range[0], member.range[1]),
+rank: (v) => ranks.some((r) => r.rank === v),
+prizes: (v) => listOf(prize)(v) && v.length > 0,
+}),
+};
+}
+
+
+function isRun(run) {
+const { contract, member, recruit, train, prestige, modes, race } = Dopa.config;
+const form = commonForms();
+const perAbility = (test) => shape(Dopa.member.perAbility(() => test));
+const person = {
+id: text,
+name: text,
+specialty: keyIn(member.abilities),
+abilities: perAbility(real(member.range[0], member.range[1])),
+delta: perAbility(Number.isInteger),
+rest: whole(0, train.injury.restTurns),
+prizes: listOf(form.prize),
+};
+const stars = recruit.rumor.stars.map((s) => s.stars);
+const year = shape({
+year: whole(1, contract.years),
+exempt: flag,
+qualifier: orNull(shape({ passed: flag, marginSec: Number.isInteger })),
+ran: flag,
+rank: orNull(form.teamRank),
+outRank: orNull(form.teamRank),
+backRank: orNull(form.teamRank),
+seeded: flag,
+won: flag,
+prizes: whole(0),
+records: whole(0),
+handoffsLost: whole(0),
+});
+const ok = shape({
+v: same(Dopa.season.FORMAT),
+seed: whole(0),
+mode: keyIn(modes),
+school: form.school,
+prestige: real(prestige.range[0], prestige.range[1]),
+carryBest: orNull(form.teamRank),
+records: listOf(orNull(form.record), race.sections.length),
+phase: same('recruit'),
+year: whole(1, contract.years),
+exempt: flag,
+failStreak: whole(0, contract.dismissFails - 1),
+members: listOf(shape(Object.assign({ grade: whole(2, member.grades) }, person)), (member.grades - 1) * member.perGrade),
+candidates: listOf(shape(Object.assign({ grade: same(1), index: whole(0), stars: (v) => stars.includes(v) }, person)), recruit.candidates),
+train: shape({ done: same(0), policy: keyIn(train.policies), last: same(null), teamDelta: perAbility(Number.isInteger) }),
+qualifier: same(null),
+day: same(null),
+history: listOf(year),
+alumni: listOf(form.alumnus),
+ending: same(null),
+})(run);
+if (!ok) return false;
+
+
+const { history, members, candidates } = run;
+const last = history[history.length - 1];
+const ranYears = history.map((y) => y.ran);
+return (
+history.length === run.year - 1 &&
+history.every((y, i) => y.year === i + 1 && [y.rank, y.outRank, y.backRank].every((r) => (r !== null) === y.ran)) &&
+run.exempt === (last ? last.seeded : false) &&
+run.failStreak === history.length - (ranYears.lastIndexOf(true) + 1) &&
+members.every((m, i) => m.grade === member.grades - Math.floor(i / member.perGrade)) &&
+candidates.every((c, i) => c.index === i) &&
+unique([...members, ...candidates].map((m) => m.id))
+);
+}
+
+
+
+
+
+save.emptyProfile = function () {
+return {
+prestige: Dopa.config.prestige.range[0],
+contracts: 0,
+wins: 0,
+bestRank: null,
+records: Dopa.config.race.sections.map(() => null),
+alumni: [],
+lastSeed: null,
+};
+};
+
+
+const alumnusId = (contract, memberId) => 'c' + contract + '-' + memberId;
+const contractOfId = (id) => {
+const found = /^c([1-9]\d*)-./.exec(id);
+return found ? Number(found[1]) : 0;
+};
+
+
+const toNumber = (value) => (typeof value === 'number' ? value : text(value) ? Number(value) : NaN);
+
+
+
+function cleanProfile(raw) {
+const empty = save.emptyProfile();
+if (!isObject(raw)) return { profile: empty, broken: true };
+const { range } = Dopa.config.prestige;
+const form = commonForms();
+let broken = false;
+const keep = (value, fixed) => {
+if (fixed !== value) broken = true;
+return fixed;
+};
+
+const counted = (value, min, max) => {
+const n = toNumber(value);
+return keep(value, Number.isFinite(n) ? Dopa.util.clamp(Math.floor(n), min, max) : min);
+};
+
+const orDrop = (value, test) => keep(value, value === null || !test(toNumber(value)) ? null : toNumber(value));
+
+const records = Array.isArray(raw.records) ? raw.records : [];
+if (records.length !== empty.records.length) broken = true;
+const profile = {
+prestige: counted(raw.prestige, range[0], range[1]),
+contracts: counted(raw.contracts, 0, Number.MAX_SAFE_INTEGER),
+wins: counted(raw.wins, 0, Number.MAX_SAFE_INTEGER),
+bestRank: orDrop(raw.bestRank, form.teamRank),
+records: empty.records.map((none, i) => {
+const record = records[i] === undefined ? none : records[i];
+return Dopa.util.clone(keep(record, form.record(record) ? record : none));
+}),
+alumni: [],
+lastSeed: orDrop(raw.lastSeed, whole(0)),
+};
+
+
+const alumni = Array.isArray(raw.alumni) ? raw.alumni : [];
+const seen = new Set();
+for (const a of alumni) {
+if (!form.alumnus(a) || !contractOfId(a.id) || seen.has(a.id)) continue;
+seen.add(a.id);
+profile.alumni.push(Dopa.util.clone(a));
+}
+if (!Array.isArray(raw.alumni) || profile.alumni.length !== alumni.length) broken = true;
+profile.alumni = profile.alumni.slice(-Dopa.config.storage.maxAlumni);
+
+profile.contracts = keep(profile.contracts, Math.max(profile.contracts, ...profile.alumni.map((a) => contractOfId(a.id))));
+return { profile, broken };
+}
+
+
+save.carry = function (profile) {
+const { prestige, bestRank, records } = cleanProfile(profile).profile;
+return { prestige, bestRank, records };
+};
+
+
+save.checkpoint = function (state) {
+return state && state.phase === 'recruit' ? state : null;
+};
+
+
+save.settle = function (profile, state) {
+const next = cleanProfile(profile).profile;
+if (!state || state.phase !== 'contract' || state.seed === next.lastSeed) return next;
+const { wins, bestRank, alumni } = Dopa.season.view(state).contract;
+next.contracts += 1;
+next.wins += wins;
+next.prestige = Dopa.season.prestigeAfter(next.prestige, state.ending);
+if (bestRank !== null && (next.bestRank === null || bestRank < next.bestRank)) next.bestRank = bestRank;
+
+next.records = next.records.map((mine, i) => {
+const theirs = state.records[i];
+return theirs && (!mine || theirs.time < mine.time) ? Dopa.util.clone(theirs) : mine;
+});
+const added = alumni.map((a) => Object.assign({}, a, { id: alumnusId(next.contracts, a.id) }));
+next.alumni = [...next.alumni, ...added].slice(-Dopa.config.storage.maxAlumni);
+next.lastSeed = state.seed;
+return next;
+};
+
+
+
+
+
+save.pack = function (data) {
+return JSON.stringify({ format: FORMAT, profile: data.profile, run: data.run || null });
+};
+
+
+save.unpack = function (packed) {
+if (packed === null || packed === undefined || packed === '') return { profile: save.emptyProfile(), run: null, broken: false };
+let data = null;
+try {
+data = JSON.parse(packed);
+} catch (e) {
+
+}
+if (!isObject(data) || data.format !== FORMAT) return { profile: save.emptyProfile(), run: null, broken: true };
+const { profile, broken } = cleanProfile(data.profile);
+const run = isRun(data.run) ? data.run : null;
+return { profile, run, broken: broken || run !== data.run };
+};
+
+
+
+
+
+save.profileView = function (profile) {
+const { prestige, contracts, wins, bestRank, records, alumni } = cleanProfile(profile).profile;
+const first = Dopa.race.firstRecords();
+return {
+prestige,
+contracts,
+wins,
+bestRank,
+sections: Dopa.config.race.sections.map(({ no, name }, i) => ({ no, name, time: first[i], holder: null, ...records[i] })),
+alumni: alumni.reverse(),
+alumniMax: Dopa.config.storage.maxAlumni,
+};
+};
+
+
+save.runView = function (run) {
+if (!run) return null;
+const { school, mode, year, years, exempt } = Dopa.season.view(run);
+return { school, mode, year, years, exempt };
+};
+
 Dopa.save = save;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/save.js
@@ -2164,10 +2440,16 @@ Dopa.save = save;
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
 const sim = {};
+
+
+
+
 
 
 sim.playOne = function (options) {
@@ -2205,6 +2487,201 @@ spinsMax = Math.max(spinsMax, r.spins);
 if (!r.ended) unfinished += 1;
 }
 return { n, clearRate: n ? cleared / n : 0, totalMean: n ? total / n : 0, spinsMin: n ? spinsMin : 0, spinsMax, unfinished };
+};
+
+
+
+
+
+
+
+function lottery(view, use, index) {
+return Dopa.rng.stream(view.members.map((m) => m.name).join(), 'ai', use, view.year, index);
+}
+
+const recruiters = {
+
+rumor(view) {
+const { pick, candidates } = view.recruit;
+const sorted = candidates.slice().sort((a, b) => b.stars - a.stars || a.index - b.index);
+return sorted.slice(0, pick).map((c) => c.index);
+},
+random(view) {
+const { pick, candidates } = view.recruit;
+return lottery(view, 'recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick);
+},
+};
+
+const policies = {
+random: (view) => lottery(view, 'policy', view.train.index).pick(view.train.policies).key,
+};
+
+
+
+function bestLineup(fits, size) {
+const ids = Object.keys(fits).sort();
+const full = (1 << size) - 1;
+let best = new Array(full + 1).fill(Infinity);
+best[0] = 0;
+const chosen = [];
+ids.forEach((id, n) => {
+const next = best.slice();
+const put = new Array(full + 1).fill(-1);
+for (let filled = 0; filled < full; filled += 1) {
+if (best[filled] === Infinity) continue;
+for (let s = 0; s < size; s += 1) {
+if (filled & (1 << s)) continue;
+const to = filled | (1 << s);
+const sec = best[filled] + fits[id][s].sec;
+if (sec < next[to]) {
+next[to] = sec;
+put[to] = s;
+}
+}
+}
+best = next;
+chosen[n] = put;
+});
+const lineup = new Array(size);
+let filled = full;
+for (let n = ids.length - 1; n >= 0; n -= 1) {
+const s = chosen[n][filled];
+if (s < 0) continue;
+lineup[s] = ids[n];
+filled ^= 1 << s;
+}
+return lineup;
+}
+
+const lineups = {
+fit: (view) => bestLineup(view.entry.fits, view.entry.sections.length),
+
+total(view) {
+const sorted = view.members.filter((m) => m.canRun).sort((a, b) => b.total - a.total);
+return sorted.slice(0, view.entry.sections.length).map((m) => m.id);
+},
+random(view) {
+const ids = view.members.filter((m) => m.canRun).map((m) => m.id);
+return lottery(view, 'lineup', 0).shuffle(ids).slice(0, view.entry.sections.length);
+},
+auto: (view) => view.entry.auto,
+};
+
+const callers = {
+none: () => null,
+push(view) {
+const { next, callsLeft } = view.race;
+return callsLeft > 0 && next >= Dopa.config.sim.push.fromSection ? 'push' : null;
+},
+
+smart(view) {
+const { calm, push } = Dopa.config.sim.smart;
+const { next, callsLeft, rank, lineup } = view.race;
+if (callsLeft === 0 || rank === null) return null;
+if (rank === 1) return next >= calm.fromSection ? 'calm' : null;
+if (next < push.fromSection) return null;
+const nerves = lineup
+.filter((l) => l.section >= next)
+.map((l) => view.members.find((m) => m.id === l.memberId).abilities.find((a) => a.key === 'nerve').value);
+const higher = nerves.filter((nerve) => nerve > nerves[0]).length;
+return nerves[0] >= push.minNerve && higher < callsLeft ? 'push' : null;
+},
+};
+
+
+
+sim.choose = function (state, ai) {
+const view = Dopa.season.view(state);
+switch (view.phase) {
+case 'recruit':
+return { type: 'recruit', picks: recruiters[ai.recruit](view) };
+case 'train':
+return view.train.done ? { type: 'next' } : { type: 'train', policy: policies[ai.policy](view) };
+case 'qualifier':
+return { type: view.qualifier.done ? 'next' : 'qualify' };
+case 'entry':
+return { type: 'enter', lineup: lineups[ai.lineup](view) };
+case 'race':
+return view.race.done ? { type: 'next' } : { type: 'run', call: callers[ai.call](view) };
+case 'result':
+return { type: 'next' };
+default:
+return null;
+}
+};
+
+
+
+
+
+const SPINS = ['train', 'qualify', 'run'];
+
+
+
+sim.career = function (options) {
+const { seed, mode, prestige, ai } = options;
+let state = Dopa.season.create({ seed, mode, carry: { prestige } });
+const spins = {};
+
+for (let guard = 0; guard < 10000; guard += 1) {
+const action = sim.choose(state, ai);
+if (!action) break;
+const { year } = state;
+const out = Dopa.season.apply(state, action);
+if (out.state === state) break;
+if (SPINS.includes(action.type)) spins[year] = (spins[year] || 0) + 1;
+state = out.state;
+}
+const { phase, history, contract } = Dopa.season.view(state);
+const ranks = history.filter((y) => y.ran).map((y) => y.rank);
+return {
+seed,
+mode: state.mode,
+ending: contract ? contract.ending : null,
+wins: history.filter((y) => y.won).length,
+seeds: history.filter((y) => y.seeded).length,
+bestRank: ranks.length ? Math.min(...ranks) : null,
+years: history.map((y) => ({
+year: y.year,
+exempt: y.exempt,
+passed: y.qualifier ? y.qualifier.passed : null,
+ran: y.ran,
+rank: y.rank,
+spins: spins[y.year] || 0,
+})),
+spins: Object.values(spins).reduce((a, b) => a + b, 0),
+ended: phase === 'contract',
+};
+};
+
+
+sim.careers = function (options) {
+const { n, mode, prestige, ai, seedFrom = 1 } = options;
+return Array.from({ length: n }, (_, i) => sim.career({ seed: seedFrom + i, mode, prestige, ai }));
+};
+
+
+function spinsOfYear(row) {
+return Dopa.config.train.count + (row.exempt ? 0 : 1) + (row.ran ? Dopa.config.race.sections.length : 0);
+}
+
+
+sim.summary = function (rows) {
+const rate = (test) => (rows.length ? rows.filter(test).length / rows.length : 0);
+const years = rows.flatMap((r) => r.years);
+const meanRank = (list) => (list.length ? Dopa.util.average(list.map((y) => y.rank)) : null);
+const ran = years.filter((y) => y.ran);
+return {
+n: rows.length,
+winRate: rate((r) => r.wins > 0),
+noSeedRate: rate((r) => r.seeds === 0),
+dismissedRate: rate((r) => r.ending === 'dismissed'),
+firstQualifierFailRate: rate((r) => r.years.length > 0 && r.years[0].passed === false),
+meanRank: meanRank(ran),
+meanRankByYear: Array.from({ length: Dopa.config.contract.years }, (_, i) => meanRank(ran.filter((y) => y.year === i + 1))),
+unfinished: rows.filter((r) => !r.ended).length,
+spinsOk: years.every((y) => y.spins === spinsOfYear(y)),
+};
 };
 
 Dopa.sim = sim;

@@ -26,7 +26,7 @@
 
   const season = {};
 
-  const FORMAT = 1; // state の形の版（v）。形を変えたら上げる
+  season.FORMAT = 1; // state の形の版（v）。形を変えたら上げる。save.js が、途中の契約を読めるかどうかを見る
 
   const copy = (value) => Dopa.util.clone(value);
   const modeOf = (state) => Dopa.util.find(Dopa.config.modes, state.mode);
@@ -59,11 +59,11 @@
     const seed = Dopa.rng.toSeed(opts.seed);
     const carry = opts.carry || {};
     const state = {
-      v: FORMAT,
+      v: season.FORMAT,
       seed,
       mode: (Dopa.util.find(config.modes, opts.mode) || config.modes[0]).key,
       school: cleanSchool(opts.school, seed),
-      prestige: Dopa.util.clamp(carry.prestige || 0, config.prestige.range[0], config.prestige.range[1]),
+      prestige: Dopa.util.clamp(Number(carry.prestige) || 0, config.prestige.range[0], config.prestige.range[1]),
       carryBest: carry.bestRank || null,
       records: config.race.sections.map((s, i) => copy((carry.records && carry.records[i]) || null)),
       phase: null,
@@ -160,6 +160,12 @@
     if (state.history.some((y) => y.seeded)) return 'renewal';
     return 'expired';
   }
+
+  // 契約の終わりに1回だけ動く名門度（企画書7節「残るもの」）
+  season.prestigeAfter = function (before, ending) {
+    const { range, byEnding } = Dopa.config.prestige;
+    return Dopa.util.clamp(before + byEnding[ending], range[0], range[1]);
+  };
 
   // 年を終える：4年生の卒業 → 契約の判定か、翌年の春。契約が終わる年は、部員を12人のまま残す
   function finishYear(state, events) {
@@ -512,8 +518,7 @@
     contract(state) {
       const { endings } = Dopa.config.contract;
       const ending = Dopa.util.find(endings, state.ending);
-      const { range, byEnding } = Dopa.config.prestige;
-      const after = Dopa.util.clamp(state.prestige + byEnding[state.ending], range[0], range[1]);
+      const after = season.prestigeAfter(state.prestige, state.ending);
       const sum = (key) => state.history.reduce((n, y) => n + y[key], 0);
       return {
         ending: ending.key,

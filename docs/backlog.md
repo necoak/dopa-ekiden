@@ -87,6 +87,7 @@
 | 7節 `entry.fits` の `sec` | 「好走で走ったとき」の、適性50との差。役の平均は入れない | T-102 |
 | 6節 ライバルの適性 | 0〜100 に収めない（式のとおり。まれに100を超えてよい） | T-102 |
 | 8節 `carry.records`・`profile.records` | 8つの配列。1つは `null`（まだ最初の値）か `{ time, holder: { name, school } }`（`school` は大学名の文字列） | T-103、T-104 |
+| 9.5節・8節（T-104 の読み方。api.md にはまだ写していない） | `row.years[].passed` は免除の年は `null`。`summary` の平均順位は、走った年がなければ `null`。`unpack` の `broken` は、捨てたか直した所が1つでもあれば `true`。数の文字列は数に直し、ほかの数でない値は最初の値にする。`profile` が読めなくても `run` が無事なら `run` は生かす | T-104 |
 | 1年目の最初の方針 | 「スピード」（`config.train.defaultPolicy`） | T-103 |
 | 接待の説明の文 | 「当たりが3倍、新入生が強く、故障は半分」（`config.modes` の `note`。T-106 で見本の文と替える） | T-106 |
 
@@ -160,7 +161,7 @@ B1〜B6・B8〜B10 は、勧誘 `rumor`・方針 `random`・声 `none`。B7 は�
 | T-101 | 部員・勧誘・練習（`names.js`・`member.js`・`train.js`、乱数の名前付きの流れ） | dev-engine | 完了 |
 | T-102 | 大会（`race.js`：予選会、ライバル、おまかせ、区間のタイム、順位、繰り上げ、悔い） | dev-engine | 完了 |
 | T-103 | 年の流れと view（`season.js`：create・apply・actions・view・契約の判定） | dev-engine | 完了 |
-| T-104 | 保存と周回で残るもの、自動プレイ、`tools/sim.mjs --next`（B1〜B10 を測る） | dev-engine | 作業中 |
+| T-104 | 保存と周回で残るもの、自動プレイ、`tools/sim.mjs --next`（B1〜B10 を測る） | dev-engine | 完了 |
 | T-105 | バランスの調整（`config.js` の値だけ。3回まで） | dev-engine | 未着手 |
 | T-106 | 差し替え：`Dopa.engine` を新しいエンジンに、見本を消す、不変条件を I1〜I10 に（H-002） | dev-engine ＋ PO | 未着手 |
 
