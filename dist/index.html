@@ -2658,6 +2658,17 @@ return list.concat(list.length ? el('wbr') : null, s);
 
 
 
+function guarded(o) {
+if (!o.onclick || !(o.primary || o.confirm)) return o.onclick;
+return function (event) {
+if (ui.tapGuard.blocks(event)) return;
+o.onclick(event);
+if (o.confirm) ui.tapGuard.start();
+};
+}
+
+
+
 
 parts.button = function (o) {
 var noteId = o.note ? 'note-' + (o.key || o.label) : null;
@@ -2671,7 +2682,7 @@ class: o.primary ? 'btn primary' : 'btn',
 'aria-describedby': noteId,
 disabled: !!o.disabled,
 text: o.label,
-onclick: o.onclick,
+onclick: guarded(o),
 });
 if (!o.note) return button;
 return el('div', { class: 'action' }, [el('p', { class: 'note', id: noteId }, breakable(o.note)), button]);
@@ -2870,12 +2881,27 @@ return true;
 }
 
 
+
+
+var guardFrom = -Infinity;
+ui.tapGuard = {
+ms: 400,
+start: function () { guardFrom = performance.now(); },
+
+blocks: function (event) {
+return !!event && event.isTrusted && performance.now() - guardFrom < ui.tapGuard.ms;
+},
+};
+
+
 ui.show = function (name, local) {
+var opening = app.screen === null;
 app.screen = name;
 app.local = local || {};
 if (document.activeElement) document.activeElement.blur();
 draw();
 globalThis.scrollTo(0, 0);
+if (!opening) ui.tapGuard.start();
 };
 
 

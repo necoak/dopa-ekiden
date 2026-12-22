@@ -5,7 +5,7 @@
 // - 見たい道（通る局面と終わり方）は、シードを直書きせず、エンジンで調べて選ぶ（support.mjs の readRoads）
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, readRoads, useSeed, waitReady, watchStorage } from './support.mjs';
+import { PAGE, guard, noTapGuard, readRoads, useSeed, waitReady, watchStorage } from './support.mjs';
 
 const MAX_PRESSES = 400; // この回数までに終わる約束（docs/backlog.md の T-006 の5）
 const PHASES = ['recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract']; // 7つの局面
@@ -77,6 +77,7 @@ async function openTitle({ app, browser }) {
   await watchStorage(browser);
   await app.open(PAGE);
   await waitReady(browser);
+  await noTapGuard(browser);
   expect((await readNow(browser)).screen).toBe('title');
   return net;
 }

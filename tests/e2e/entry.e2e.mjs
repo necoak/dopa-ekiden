@@ -2,7 +2,7 @@
 // タイトルから入り、本物の操作（tap）で進める。見るのは、故障の部員がいて、入れ替えで合計が速くも遅くもなる年
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, readRoads, useSeed, waitReady } from './support.mjs';
+import { PAGE, guard, noTapGuard, readRoads, useSeed, waitReady } from './support.mjs';
 
 const PRIMARY = '#app [data-primary]';
 const COUNT = 8; // 区間の数
@@ -23,6 +23,7 @@ async function enter({ app, screen, browser }) {
   });
   await app.open(PAGE);
   await waitReady(browser);
+  await noTapGuard(browser);
   const fits = (e) => e.out > 0 && e.out < 3 && e.best < 0 && e.worst > 0; // 補欠は2人より多い
   const road = (await readRoads(browser)).find((r) => r.entries.length > 0 && fits(r.entries[0]));
   expect(road).toBeDefined();

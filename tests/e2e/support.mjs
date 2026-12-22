@@ -128,6 +128,12 @@ export async function waitReady(browser, { timeoutMs = 30_000 } = {}) {
   throw new Error(`ページの準備が ${timeoutMs / 1000} 秒で終わらない`);
 }
 
+// 連打よけ（docs/api.md 9節の tapGuard）を切る。開くたびに、waitReady のあとで呼ぶ。
+// 続けて押して先へ進む通しのテストだけで使う（1タップごとに0.4秒待つと、1契約で30秒ほど延びる）。既定のままの連打と、ふつうの速さで進む道は tapguard.e2e.mjs が見る
+export async function noTapGuard(browser) {
+  await browser.evaluate(() => { globalThis.Dopa.ui.tapGuard.ms = 0; });
+}
+
 // 「何も選ばずに進む」（操作の先頭だけを選ぶ。docs/api.md 3節）を続けたときの道を、シード1から count 個ぶん、ページの中のエンジンで調べる。
 // 数値の調整でシードごとの道が変わっても、テストが見たい場面（落選の年、故障のいるエントリーなど）を選び直せるように、シードを直書きせずに使う。
 // 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い） }] }]

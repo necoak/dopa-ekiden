@@ -2,7 +2,7 @@
 // タイトルから入り、本物の操作（tap）で進める。声が渡ったか、何区間走ったかは、エンジンの見せる値（ui.view()）で確かめる
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, readRoads, useSeed, waitReady } from './support.mjs';
+import { PAGE, guard, noTapGuard, readRoads, useSeed, waitReady } from './support.mjs';
 
 const PRIMARY = '#app [data-primary]';
 const COUNT = 8; // 区間の数
@@ -38,6 +38,7 @@ async function enter({ app, screen, browser }) {
   const net = await guard(browser);
   await app.open(PAGE);
   await waitReady(browser);
+  await noTapGuard(browser);
   const road = (await readRoads(browser)).find((r) => r.phases.includes('race'));
   expect(road).toBeDefined();
   await useSeed(browser, road.seed);

@@ -38,6 +38,17 @@
     }, []);
   }
 
+  // 主ボタンと2回押しのボタンの押したとき：連打よけの間は何もしない（src/ui/flow.js の ui.tapGuard）。
+  // 2回押しのボタンは、押すたびに数え直す（1回目のすぐあとの2回目を受け付けない）
+  function guarded(o) {
+    if (!o.onclick || !(o.primary || o.confirm)) return o.onclick;
+    return function (event) {
+      if (ui.tapGuard.blocks(event)) return;
+      o.onclick(event);
+      if (o.confirm) ui.tapGuard.start();
+    };
+  }
+
   // ボタン：{ label, onclick, primary, confirm, disabled, pressed, key, note }
   // primary：その画面の主ボタン（1画面に1つ）。confirm：2回押しの目印。pressed：選んでいるか（true / false。ふつうのボタンは渡さない）
   // key：描き直しても、同じ key のボタンにフォーカスを戻す。note：ボタンの外（上）に置く一言
@@ -53,7 +64,7 @@
       'aria-describedby': noteId,
       disabled: !!o.disabled,
       text: o.label,
-      onclick: o.onclick,
+      onclick: guarded(o),
     });
     if (!o.note) return button;
     return el('div', { class: 'action' }, [el('p', { class: 'note', id: noteId }, breakable(o.note)), button]);

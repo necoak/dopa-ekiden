@@ -18,6 +18,18 @@
     return got === want || '文字が違う: ' + got;
   }, { screen: 'title' });
 
+  // 連打よけ：人の押し（isTrusted）はページの中から作れないので、見分けの関数と、click() が通ることだけを見る。
+  // 本物の連打は e2e が見る
+  ui.registerSelfTest('タイトル：連打よけは、進んだ直後の人の押しだけを止める', ui.selfTestKit.restoring(function (ctx) {
+    var human = { isTrusted: true };
+    ui.selfTestKit.primary(ctx).click();
+    if (ui.app.screen !== 'school') return 'click() で大学の画面に進まない';
+    if (!ui.tapGuard.blocks(human)) return '進んだ直後の人の押しを止めない';
+    if (ui.tapGuard.blocks({ isTrusted: false })) return 'click() まで止める';
+    ui.selfTestKit.primary(ctx).click();
+    return ui.app.screen === 'recruit' || '進んだ直後の click() で進まない';
+  }), { screen: 'title' });
+
   // ---- タイトルのシリーズの案内（S-09。docs/api.md 9節） ----
   // 見本から期待する見分け（見本なしは location.hostname から決める。ファイル・手元のサーバー・e2e では null）
   function expectedSeriesKind(ctx) {

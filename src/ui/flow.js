@@ -50,13 +50,28 @@
     });
   }
 
-  // 画面を替える（いちばん上から見せる）
+  // ---- 連打よけ（docs/api.md 9節の tapGuard） ----
+  // 進んだ直後の短い間、主ボタンと2回押しのボタンを人が押しても受け付けない（連打で次の画面を飛ばさない）。
+  // 見た目は変えない。押す側は parts.button。よけている間に押しても、間は延びない
+  var guardFrom = -Infinity;
+  ui.tapGuard = {
+    ms: 400,
+    start: function () { guardFrom = performance.now(); },
+    // この押しを受け付けないか。Enter・スペースの押しも isTrusted。自己テストの click() は false なので、いつも通す
+    blocks: function (event) {
+      return !!event && event.isTrusted && performance.now() - guardFrom < ui.tapGuard.ms;
+    },
+  };
+
+  // 画面を替える（いちばん上から見せる）。同じ画面のまま局面が進むとき（スピンなど）も、ここを通る
   ui.show = function (name, local) {
+    var opening = app.screen === null; // ページを開いて最初の画面。すぐに押せる
     app.screen = name;
     app.local = local || {};
     if (document.activeElement) document.activeElement.blur(); // 前の画面のボタンのフォーカスを持ち込まない
     draw();
     globalThis.scrollTo(0, 0);
+    if (!opening) ui.tapGuard.start(); // 描き終わってから数える（描くのが遅い端末でも、間が短くならない）
   };
 
   // 同じ画面を描き直す（見ている位置とフォーカスは動かさない）

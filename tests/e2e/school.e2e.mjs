@@ -1,7 +1,7 @@
 // 【動き】の完了条件のテスト：大学を決める画面（docs/backlog.md の T-201 の5・6。持ち主：e2e）
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, waitReady } from './support.mjs';
+import { PAGE, guard, noTapGuard, waitReady } from './support.mjs';
 
 const START = 'この大学ではじめる';
 const SUGGEST = 'おまかせ';
@@ -22,6 +22,7 @@ async function prepare(browser) {
 async function enter({ app, screen, browser }) {
   await app.open(PAGE);
   await waitReady(browser);
+  await noTapGuard(browser);
   await screen.getByRole('button', '通常ではじめる').tap();
   expect((await read(browser)).screen).toBe('school');
 }

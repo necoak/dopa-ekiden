@@ -2,7 +2,7 @@
 // タイトルから入り、本物の操作（tap）で進める
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, waitReady } from './support.mjs';
+import { PAGE, guard, noTapGuard, waitReady } from './support.mjs';
 
 const FIXED_RANDOM = 0.5; // 画面が決めるシードを毎回同じにする（落ちたときに同じ道をたどれるように）
 const PRIMARY = '#app [data-primary]';
@@ -19,6 +19,7 @@ async function enter({ app, screen, browser }, { name } = {}) {
   }, FIXED_RANDOM);
   await app.open(PAGE);
   await waitReady(browser);
+  await noTapGuard(browser);
   await screen.getByRole('button', '通常ではじめる').tap();
   if (name !== undefined) await screen.getByLabel('大学名').fill(name);
   await browser.locator(PRIMARY).tap();
