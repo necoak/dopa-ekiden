@@ -14,8 +14,10 @@
 
   var screens = {}; // 登録した順（listScreens の順＝撮る順）
 
-  // state：エンジンの state（中は読まない。読むのは ui.view()）。profile：周回で残るもの（保存から読むのは M3）
-  var app = { screen: null, local: {}, state: null, profile: Dopa.save.emptyProfile() };
+  // state：エンジンの state。profile：周回で残るもの。run：続きから始める契約（この年の春の state）か null。
+  // どれも中は読まない（読むのは ui.view()・ui.runView()・Dopa.save.profileView()）。
+  // profile と run は、保存できない端末でも、開いているあいだはここにあるものを使う。unsaved：最後に書こうとして、書けなかった
+  var app = { screen: null, local: {}, state: null, profile: Dopa.save.emptyProfile(), run: null, unsaved: false };
 
   // ---- 画面の登録 ----
   ui.registerScreen = function (name, def) {
@@ -95,9 +97,58 @@
     return fixed === null ? Math.floor(Math.random() * 4294967296) : fixed;
   };
 
-  // 契約を作る（画面は替えない）：{ seed, mode, school: { name, color } }
+  // ---- 保存（docs/api.md 8節「UI の手順」）。書くのは、契約の始まり・翌年の春・契約の判定に着いたときだけ ----
+
+  // 開いたときに読む → 壊れていて、捨てたか直した所があったか
+  ui.restore = function () {
+    var kept = ui.store.load();
+    app.profile = kept.profile;
+    app.run = kept.run;
+    return kept.broken;
+  };
+
+  function save() {
+    app.unsaved = !ui.store.save({ profile: app.profile, run: app.run });
+  }
+
+  // 契約を作る（書かない）：{ seed, mode, school: { name, color } }
   ui.create = function (o) {
     app.state = Dopa.engine.create({ seed: o.seed, mode: o.mode, school: o.school, carry: Dopa.save.carry(app.profile) });
+  };
+
+  // 契約を始める。前の続きは、ここで消える
+  ui.begin = function (o) {
+    ui.create(o);
+    app.run = Dopa.save.checkpoint(app.state);
+    save();
+  };
+
+  // 操作を1つ渡す。年の区切りか契約の判定に着いたら、残して書く
+  ui.step = function (action) {
+    app.state = Dopa.engine.apply(app.state, action).state;
+    if (action.type !== 'next') return;
+    var spring = Dopa.save.checkpoint(app.state);
+    if (spring) {
+      app.run = spring;
+    } else if (Dopa.engine.view(app.state).phase === 'contract') {
+      app.profile = Dopa.save.settle(app.profile, app.state);
+      app.run = null;
+    } else {
+      return;
+    }
+    save();
+  };
+
+  // 続きから（書かない）
+  ui.resume = function () {
+    app.state = app.run;
+    ui.showState();
+  };
+
+  // 「続きから」の1行。続きがなければ null。?name=long のときは大学名だけを差し替える
+  ui.runView = function () {
+    var run = Dopa.save.runView(app.run);
+    return run && ui.longName.on() ? ui.longName.applyRun(run) : run;
   };
 
   // 画面が読む形。?name=long のときは名前だけを差し替える
@@ -113,10 +164,11 @@
 
   // 操作を1つ渡して、次の画面を出す
   ui.act = function (action) {
-    app.state = Dopa.engine.apply(app.state, action).state;
+    ui.step(action);
     ui.showState();
   };
 
+  // 契約を手放してタイトルへ（run は残る。書かない）
   ui.toTitle = function () {
     app.state = null;
     ui.show('title');

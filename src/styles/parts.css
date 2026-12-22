@@ -153,7 +153,7 @@
   background: var(--warn-bg);
   font-size: var(--fs-label);
 }
-.notice .phrase { display: inline-block; }
+.phrase { display: inline-block; }
 
 /* ---- 襷の色の見本：斜めの帯。白も見えるように、必ず濃い枠を付ける ---- */
 .sash {

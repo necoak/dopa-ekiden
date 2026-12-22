@@ -1,12 +1,14 @@
 // 【動き】の完了条件のテスト：タイトルから主ボタンを押し続けると、1契約が最後まで進んでタイトルに戻る
-// （M2 の「全タスクに共通」の2・7、T-205 の7・9。持ち主：e2e）
+// （M2 の「全タスクに共通」の2・7、T-205 の7・9、T-301 の2・3。持ち主：e2e）
 // - 押すのは、いつも「いまの画面の主ボタン」（data-primary）。勧誘の画面でだけ、先に候補を3人押す
 // - 局面と同じ名前の画面が出るはず（docs/api.md 4節）。通った並びは、エンジンの局面で確かめる
+// - 保存は、押すたびに書いた回数を数える。書いてよいのは、勧誘（契約の始まりと翌年の春）と契約の判定に着いたときの1回だけ。閉じて開き直す道は save.e2e.mjs が見る
 // - 見たい道（通る局面と終わり方）は、シードを直書きせず、エンジンで調べて選ぶ（support.mjs の readRoads）
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { PAGE, guard, noTapGuard, readRoads, useSeed, waitReady, watchStorage } from './support.mjs';
 
+const KEY = 'dopaekiden.v1'; // 使ってよい保存のキー。config の値が変わったら、ここで気づけるように書いておく
 const MAX_PRESSES = 400; // この回数までに終わる約束（docs/backlog.md の T-006 の5）
 const PHASES = ['recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract']; // 7つの局面
 const START = { normal: '通常ではじめる', easy: '接待ではじめる' };
@@ -42,11 +44,12 @@ const NEXT = {
 };
 
 // いまの画面と局面。at：局面の名前（契約がないときは画面の名前）
-const readNow = (browser) => browser.evaluate(() => {
-  const { ui, engine } = globalThis.Dopa;
+const readNow = (browser) => browser.evaluate((key) => {
+  const { ui, engine, save } = globalThis.Dopa;
   const app = document.getElementById('app');
   const view = ui.app.state ? engine.view(ui.app.state) : null;
   const screen = app.getAttribute('data-screen');
+  const kept = save.unpack(localStorage.getItem(key));
   return {
     screen,
     at: view ? view.phase : screen,
@@ -59,8 +62,12 @@ const readNow = (browser) => browser.evaluate(() => {
     ending: view && view.contract && view.contract.ending,
     // 契約の終わりの画面に、終わり方の言葉が出ているか
     endingShown: Boolean(view && view.contract && app.textContent.includes(view.contract.endingLabel)),
+    // 保存：ここまでに書いた回数、残っている続きはいまの局面そのものか、足し終わった契約の数
+    writes: window.__dopaStorage.length,
+    run: kept.run && (JSON.stringify(kept.run) === JSON.stringify(ui.app.state) ? 'いまの春' : 'ほかの state'),
+    contracts: save.profileView(kept.profile).contracts,
   };
-});
+}, KEY);
 
 // 勧誘の画面で、候補を上から、選ぶ人数だけ押す（名前の入った、最初の押せるもの）
 async function pickCandidates(browser) {
@@ -71,7 +78,7 @@ async function pickCandidates(browser) {
   for (const name of names) await browser.locator('#app button, #app label').filter({ hasText: name }).first().tap();
 }
 
-// 引数なしで開く。?seed などを付けると画面が保存を止めるので、「何も書かれない」を確かめたことにならない
+// 引数なしで開く。?seed などを付けると画面が保存を止めるので、書く時を確かめたことにならない
 async function openTitle({ app, browser }) {
   const net = await guard(browser);
   await watchStorage(browser);
@@ -95,7 +102,9 @@ async function playContract({ screen, browser }, m) {
   const road = await takeRoad(browser, m);
   const path = ['title']; // 通った局面（同じものが続くあいだは1つ）
   const screens = ['title']; // 出た画面（同じ）
-  const wrong = []; // 局面と違う画面が出たところ、主ボタンの文言が違うところ
+  const wrong = []; // 局面と違う画面が出たところ、主ボタンの文言が違うところ、書いてはいけない所で書いたか、書く所で書かなかったところ
+  let before = await readNow(browser);
+  const { contracts } = before; // この契約の前に終えた数
   let presses = 0;
   let ending = null;
   const arrive = async () => {
@@ -105,6 +114,14 @@ async function playContract({ screen, browser }, m) {
     if (now.screen !== now.at) wrong.push(`${presses}回目のあと：局面 ${now.at} で画面 ${now.screen}`);
     const label = { result: now.lastYear ? '契約の判定へ' : '来年の春へ', contract: 'タイトルへ' }[now.at];
     if (label && now.primary !== label) wrong.push(`${presses}回目のあと：${now.at} の主ボタンが「${now.primary}」（「${label}」のはず）`);
+    const arrived = now.at !== before.at;
+    const saves = arrived && (now.at === 'recruit' || now.at === 'contract');
+    if (now.writes - before.writes !== (saves ? 1 : 0)) wrong.push(`${presses}回目のあと：${before.at} → ${now.at} で ${now.writes - before.writes}回書いた`);
+    if (saves) {
+      const want = now.at === 'recruit' ? ['いまの春', contracts] : [null, contracts + 1];
+      if (now.run !== want[0] || now.contracts !== want[1]) wrong.push(`${presses}回目のあと：${now.at} の保存が、続き ${now.run}・契約 ${now.contracts}回`);
+    }
+    before = now;
     if (now.at === 'contract') {
       ending = now.ending;
       if (!now.endingShown) wrong.push(`契約の終わりの画面に、終わり方（${ending}）が出ていない`);
@@ -139,12 +156,17 @@ async function playContract({ screen, browser }, m) {
   return { ...first, seed: road.seed };
 }
 
-// 例外・console.error・外部への通信がなく、localStorage・sessionStorage に何も書かれていない
+// 例外・console.error・外部への通信がなく、保存は決まったキーに書くだけ（消さない。sessionStorage は使わない）。残っているのは最後に書いたもの
 async function checkClean(browser, net) {
-  const r = await browser.evaluate(() => ({ problems: window.__dopaProblems, writes: window.__dopaStorage, stored: localStorage.length }));
+  const r = await browser.evaluate((key) => ({
+    problems: window.__dopaProblems,
+    others: window.__dopaStorage.filter((w) => !w.startsWith(`setItem: ${key} = `)),
+    keys: Object.keys(localStorage),
+    session: sessionStorage.length,
+    last: window.__dopaStorage.at(-1) === `setItem: ${key} = ${localStorage.getItem(key)}`,
+  }), KEY);
   expect.soft([...r.problems, ...net]).toEqual([]);
-  expect.soft(r.writes).toEqual([]); // 書く・消す操作
-  expect.soft(r.stored).toBe(0); // 残っているもの
+  expect.soft([r.others, r.keys, r.session, r.last]).toEqual([[], [KEY], 0, true]);
 }
 
 for (const m of MODES) {

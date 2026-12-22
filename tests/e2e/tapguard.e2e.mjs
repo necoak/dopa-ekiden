@@ -181,7 +181,7 @@ test('tapguard mash keyboard', async ({ app, browser }) => {
   await noProblems(browser, net);
 });
 
-// T-304 の1：2回押しのボタン。使う画面がまだない（T-301 から）ので、部品（parts.button）で作って置き、押すのは本物で
+// T-304 の1：2回押しのボタンの部品（parts.button）。画面が替わらない押しを何度も続けて見るために、部品だけを置いて本物で押す
 test('tapguard confirm', async ({ app, browser }) => {
   const net = await open({ app, browser });
   await browser.evaluate(() => {
@@ -193,6 +193,21 @@ test('tapguard confirm', async ({ app, browser }) => {
   const count = (b) => b.evaluate(() => `${window.__sure}回`);
   // 画面が替わらなくても、押すたびに数え直す：1回目のすぐあとの2回目は受け付けず、過ぎれば受け付ける
   for (const [i, way] of ['mouse', 'mouse', 'key', 'key'].entries()) await mash(browser, way, `${i + 1}回`, { css, now: count });
+  await noProblems(browser, net);
+});
+
+// T-301 の6：続きがあるタイトルの「はじめる」。連打しても1回目で止まり、もう片方の1回目にも飛ばない。0.4秒が過ぎた1回で進む
+test('tapguard confirm title', async ({ app, browser }) => {
+  const net = await open({ app, browser });
+  await skipTo(browser, 'recruit 1年目');
+  await app.open(PAGE); // 開き直して、続きのあるタイトルへ
+  await waitReady(browser);
+  const now = (b) => b.evaluate(() => [document.getElementById('app').getAttribute('data-screen'), ...[...document.querySelectorAll('#app [data-confirm]')].map((n) => n.textContent)].join(' '));
+  expect(await now(browser)).toBe('title 接待ではじめる 通常ではじめる');
+  await mash(browser, 'mouse', 'title 接待ではじめる もう一度押してはじめる', { css: '#app [data-key="normal"]', now });
+  await mash(browser, 'key', 'title もう一度押してはじめる 通常ではじめる', { css: '#app [data-key="easy"]', now });
+  await browser.locator('#app [data-key="easy"]').tap();
+  expect(await mark(browser)).toBe('school この大学ではじめる');
   await noProblems(browser, net);
 });
 

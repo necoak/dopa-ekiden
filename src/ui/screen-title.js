@@ -1,5 +1,6 @@
 // タイトル（docs/api.md 4節「エンジンの外の画面」、9節「タイトルのシリーズの案内」）。
-// local：{ broken: 保存の一部が読めなかった（D-019。つなぐのは T-301）, series: 見本でシリーズの見分けを上書きする値 }
+// 続き（ui.app.run）があるときは「続きから」が主ボタンで、はじめるのは2回押し。
+// local：{ broken: 開いたとき、保存の一部が読めなかった（D-019）, confirm: 1回目を押したモードの key, series: 見本でシリーズの見分けを上書きする値 }
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -19,6 +20,7 @@
   });
   ui.series = SERIES;
 
+  var CONFIRM_TEXT = 'はじめると、いまの続きは消えます';
   var BROKEN_TEXT = '前の記録の一部が読めませんでした。読めた分だけ残しています';
 
   // 純粋な関数：ホスト名 → 'link' / 'moved' / null（終わりが一致するときだけ。pages.dev そのものや xpages.dev は null）
@@ -47,36 +49,112 @@
     return [text.slice(0, m.index), el('span', { class: 'host', text: m[0] }), el('span', { class: 'phrase', text: text.slice(m.index + m[0].length) })];
   }
 
-  // モードごとの「はじめる」。先頭のモード（通常）を主ボタンにして、いちばん下に置く
-  function startButtons() {
+  // モードごとの「はじめる」。続きがなければ、先頭のモード（通常）が主ボタンで、いちばん下。
+  // 続きがあれば2回押し：1回目で文言が変わり、2回目で進む。もう片方を押すと、そちらの1回目になる
+  function startButtons(local, run) {
     return Dopa.config.modes.map(function (mode, i) {
+      var first = run && local.confirm !== mode.key;
       return parts.button({
-        label: mode.label + 'ではじめる',
+        label: run && !first ? parts.phrases(['もう一度押して', 'はじめる']) : mode.label + 'ではじめる',
         key: mode.key,
-        note: mode.note,
-        primary: i === 0,
-        onclick: function () { ui.toSchool(mode.key); },
+        note: run ? parts.phrases(mode.note.match(/[^、]+、?/g)) : mode.note,
+        primary: !run && i === 0,
+        confirm: !!run,
+        onclick: function () {
+          if (!first) return ui.toSchool(mode.key);
+          local.confirm = mode.key;
+          ui.redraw();
+        },
       });
     }).reverse();
   }
 
+  // 「続きから」と、どの契約の続きか
+  function resumeButton(run) {
+    var facts = [run.year + '年目の春', run.mode.label].concat(run.exempt ? 'シード権あり' : []);
+    return parts.button({
+      label: '続きから',
+      key: 'resume',
+      note: [
+        el('span', { class: 'run-school' }, [parts.sash(run.school.color), el('span', { 'data-name': true, text: run.school.name })]),
+        el('span', { 'data-nowrap': true, text: facts.join('・') }),
+      ],
+      primary: true,
+      onclick: function () { ui.resume(); },
+    });
+  }
+
+  // 名門度。契約を1回でも終えるまでは出さない
+  function prestige() {
+    var kept = Dopa.save.profileView(ui.app.profile);
+    if (!kept.contracts) return null;
+    return el('p', { class: 'prestige' }, [
+      el('strong', { 'data-nowrap': true, text: '名門度 ' + kept.prestige }),
+      el('span', { 'data-nowrap': true, text: '高いほど、強い新入生が来る' }),
+    ]);
+  }
+
+  // 2年目の春の続き（契約はまだ終えていない）
+  function sampleRun() {
+    ui.sample.reach({ seed: 2, until: function (v) { return v.phase === 'recruit' && v.year === 2; } });
+    ui.app.state = null;
+  }
+
   ui.registerScreen('title', {
     render: function (local) {
+      var run = ui.runView();
       return parts.screen({
-        name: 'title',
+        name: run ? 'title has-run' : 'title',
         head: el('div', { class: 'title-head' }, [
           el('h1', { text: 'ドパ襷' }),
           el('p', { class: 'sub', text: '監督は、走れない。' }),
           el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }),
         ]),
-        body: [local.broken ? parts.notice(BROKEN_TEXT) : null, seriesNote(local)],
-        foot: startButtons(),
+        body: [
+          local.broken ? parts.notice(BROKEN_TEXT) : null,
+          prestige(),
+          seriesNote(local),
+          local.confirm ? parts.notice(CONFIRM_TEXT) : null,
+        ],
+        foot: run ? [el('div', { class: 'starts' }, startButtons(local, run)), resumeButton(run)] : startButtons(local, run),
       });
     },
+    // 開いた直後だけの知らせ（broken）。ほかの画面から戻ったときは、ここを通らない
+    open: function () { return { broken: ui.restore() }; },
     presets: [
       { preset: 'series-link', open: function () { return { series: 'link' }; } },
       { preset: 'moved', open: function () { return { series: 'moved' }; } },
       { preset: 'broken', open: function () { return { broken: true }; } },
+      { preset: 'continue', open: function () { sampleRun(); } },
+      {
+        // 「通常ではじめる」を1回押した
+        preset: 'confirm',
+        open: function () {
+          sampleRun();
+          return { confirm: Dopa.config.modes[0].key };
+        },
+      },
+      {
+        // 契約を2回終えた。続きなし
+        preset: 'returning',
+        open: function () {
+          ui.sample.career([8, 48]);
+          ui.app.state = null;
+        },
+      },
+      {
+        // 文字がいちばん多い：知らせ、名門度、いちばん長い大学名の続き
+        preset: 'full',
+        open: function () {
+          ui.sample.career([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], {
+            seed: 11,
+            school: { name: ui.longName.school, color: 'white' },
+            until: function (v) { return v.phase === 'recruit' && v.year === 3; },
+          });
+          ui.app.state = null;
+          return { broken: true };
+        },
+      },
     ],
   });
 })();

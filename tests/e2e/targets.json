@@ -16,6 +16,22 @@
   "preset": "broken"
  },
  {
+  "screen": "title",
+  "preset": "continue"
+ },
+ {
+  "screen": "title",
+  "preset": "confirm"
+ },
+ {
+  "screen": "title",
+  "preset": "returning"
+ },
+ {
+  "screen": "title",
+  "preset": "full"
+ },
+ {
   "screen": "school",
   "preset": null
  },
@@ -38,6 +54,10 @@
  {
   "screen": "recruit",
   "preset": "members"
+ },
+ {
+  "screen": "recruit",
+  "preset": "unsaved"
  },
  {
   "screen": "train",

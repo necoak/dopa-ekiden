@@ -4,13 +4,88 @@
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
 
-  ui.registerSelfTest('タイトル：ボタンは接待・通常の順で、いちばん下の通常が主ボタン', function (ctx) {
-    var buttons = ctx.root.querySelectorAll('button');
-    var texts = Array.prototype.map.call(buttons, function (b) { return b.textContent; }).join('、');
-    if (texts !== '接待ではじめる、通常ではじめる') return 'ボタンが違う: ' + texts;
-    if (buttons[0].hasAttribute('data-primary') || !buttons[1].hasAttribute('data-primary')) return '主ボタンが「通常ではじめる」だけでない';
-    return buttons[0].getBoundingClientRect().bottom <= buttons[1].getBoundingClientRect().top || '主ボタンがいちばん下でない';
+  var kit = ui.selfTestKit;
+  var AGAIN = 'もう一度押してはじめる';
+  var CONFIRM = 'はじめると、いまの続きは消えます';
+  var BROKEN = '前の記録の一部が読めませんでした。読めた分だけ残しています';
+
+  function modeButton(ctx, key) {
+    return ctx.root.querySelector('[data-key="' + key + '"]');
+  }
+
+  ui.registerSelfTest('タイトル：ボタンの順と主ボタン（続きがなければ通常、あれば続きから）', function (ctx) {
+    var run = ui.app.run;
+    var want = Dopa.config.modes.map(function (m) {
+      return run && ui.app.local.confirm === m.key ? AGAIN : m.label + 'ではじめる';
+    }).reverse().concat(run ? '続きから' : []);
+    var got = kit.texts(ctx, 'button');
+    if (got.join('、') !== want.join('、')) return 'ボタンが違う: ' + got.join('、');
+    var confirms = kit.all(ctx, '[data-confirm]').length;
+    if (confirms !== (run ? Dopa.config.modes.length : 0)) return '2回押しの目印が ' + confirms + ' 個';
+    return kit.primaryProblem(ctx, want[want.length - 1]) || true;
   }, { screen: 'title' });
+
+  ui.registerSelfTest('タイトル：見本の条件', function (ctx) {
+    var run = Dopa.save.runView(ui.app.run);
+    var kept = Dopa.save.profileView(ui.app.profile);
+    var line = run ? [run.year, run.school.name, run.mode.key, run.exempt].join() : '';
+    var got = [line, kept.contracts, kept.prestige, ui.app.local.confirm || ''].join('｜');
+    var want = {
+      continue: '2,春雷大学,normal,true｜0｜0｜',
+      confirm: '2,春雷大学,normal,true｜0｜0｜normal',
+      returning: '｜2｜28｜',
+      full: '3,' + ui.longName.school + ',normal,true｜10｜99｜',
+    }[ctx.params.preset] || '｜0｜0｜';
+    return got === want || got + '（' + want + ' のはず）';
+  }, { screen: 'title' });
+
+  ui.registerSelfTest('タイトル：続きの1行と名門度が、保存のとおり', function (ctx) {
+    var run = ui.runView();
+    var kept = Dopa.save.profileView(ui.app.profile);
+    var got = [kit.texts(ctx, '#note-resume').join(), kit.texts(ctx, '.prestige').join()].join('｜');
+    var want = [
+      run ? run.school.name + run.year + '年目の春・' + run.mode.label + (run.exempt ? '・シード権あり' : '') : '',
+      kept.contracts ? '名門度 ' + kept.prestige + '高いほど、強い新入生が来る' : '',
+    ].join('｜');
+    return got === want || '「' + got + '」（「' + want + '」のはず）';
+  }, { screen: 'title' });
+
+  ui.registerSelfTest('タイトル：「続きから」で、その年の春の勧誘に戻る。「タイトルへ」で戻っても続きは残る', kit.restoring(function (ctx) {
+    if (!ui.app.run) return { ok: true, detail: '続きなし' };
+    var run = ui.app.run;
+    kit.primary(ctx).click();
+    if (ui.app.screen !== 'recruit' || ui.app.state !== run) return '保存した春の勧誘でない: ' + ui.app.screen;
+    ctx.root.querySelector('[data-key="title"]').click();
+    if (ui.app.screen !== 'title' || ui.app.state !== null || ui.app.run !== run) return '続きが残っていない';
+    return kit.primaryProblem(ctx, '続きから') || true;
+  }), { screen: 'title' });
+
+  // 書く時と回数、周回で残るもの（docs/api.md 8節）。書く所だけを差し替えて、本物の進み方で1契約を通す
+  ui.registerSelfTest('タイトル：書くのは、契約の始まり・翌年の春・契約の判定だけ。契約を終えると続きは消える', kit.restoring(function () {
+    var original = ui.store.save;
+    var log = [];
+    ui.store.save = function (data) {
+      log.push((data.run ? Dopa.save.runView(data.run).year + '年目' : '続きなし') + data.profile.contracts);
+      return true;
+    };
+    try {
+      ui.sample.career([8]);
+      return log.join() === '1年目0,2年目0,3年目0,4年目0,続きなし1' || log.join();
+    } finally {
+      ui.store.save = original;
+    }
+  }), { screen: 'title' });
+
+  // いちばん文字が多い状態に、2回押しの知らせと、公開先で出るシリーズの案内が重なっても
+  ui.registerSelfTest('タイトル：続きがあるとき、知らせが重なっても1画面に収まる', kit.restoring(function (ctx) {
+    if (!ui.app.run) return { ok: true, detail: '続きなし' };
+    var bad = [];
+    Dopa.config.modes.forEach(function (mode) {
+      ui.show('title', { broken: ui.app.local.broken, confirm: mode.key, series: 'link' });
+      bad = bad.concat(ui.fitProblems(ctx.root), kit.layoutProblem(ctx) || []);
+    });
+    return bad[0] || true;
+  }), { screen: 'title' });
 
   ui.registerSelfTest('タイトル：作品名・ひとこと・版が出ている', function (ctx) {
     var got = ctx.root.querySelector('.title-head').textContent;
@@ -20,13 +95,15 @@
 
   // 連打よけ：人の押し（isTrusted）はページの中から作れないので、見分けの関数と、click() が通ることだけを見る。
   // 本物の連打は e2e が見る
-  ui.registerSelfTest('タイトル：連打よけは、進んだ直後の人の押しだけを止める', ui.selfTestKit.restoring(function (ctx) {
+  ui.registerSelfTest('タイトル：連打よけは、進んだ直後の人の押しだけを止める', kit.restoring(function (ctx) {
     var human = { isTrusted: true };
-    ui.selfTestKit.primary(ctx).click();
+    ui.app.run = null;
+    ui.show('title');
+    kit.primary(ctx).click();
     if (ui.app.screen !== 'school') return 'click() で大学の画面に進まない';
     if (!ui.tapGuard.blocks(human)) return '進んだ直後の人の押しを止めない';
     if (ui.tapGuard.blocks({ isTrusted: false })) return 'click() まで止める';
-    ui.selfTestKit.primary(ctx).click();
+    kit.primary(ctx).click();
     return ui.app.screen === 'recruit' || '進んだ直後の click() で進まない';
   }), { screen: 'title' });
 
@@ -119,22 +196,53 @@
     return bad.length ? bad.join(' / ') : true;
   }, { screen: 'title' });
 
-  ui.registerSelfTest('タイトル：保存が壊れていた知らせは、見本 broken のときだけボタンより上に出る', function (ctx) {
-    var notices = ctx.root.querySelectorAll('.notice');
-    if (ctx.params.preset !== 'broken') return notices.length === 0 || '知らせが出ている: ' + notices[0].textContent;
-    if (notices.length !== 1) return '知らせが ' + notices.length + ' 個（1個のはず）';
-    if (notices[0].textContent !== '前の記録の一部が読めませんでした。読めた分だけ残しています') return '文が違う: ' + notices[0].textContent;
-    return notices[0].getBoundingClientRect().bottom <= ctx.root.querySelector('button').getBoundingClientRect().top || 'ボタンより上にない';
+  ui.registerSelfTest('タイトル：知らせは、保存が壊れていたときと、2回押しの1回目だけ。ボタンより上に出る', function (ctx) {
+    var preset = ctx.params.preset;
+    var want = [preset === 'broken' || preset === 'full' ? BROKEN : '', preset === 'confirm' ? CONFIRM : ''].filter(Boolean).join('｜');
+    var notices = kit.all(ctx, '.notice');
+    var got = kit.texts(ctx, '.notice').join('｜');
+    if (got !== want) return '知らせが「' + got + '」（「' + want + '」のはず）';
+    return notices.every(function (n) {
+      return n.getBoundingClientRect().bottom <= ctx.root.querySelector('button').getBoundingClientRect().top;
+    }) || 'ボタンより上にない';
   }, { screen: 'title' });
 
-  ui.registerSelfTest('タイトル：どちらのボタンも、そのモードの大学の画面へ行く', function (ctx) {
-    var local = ui.app.local;
+  ui.registerSelfTest('タイトル：続きがなければ、どちらのボタンも1回で、そのモードの大学の画面へ行く', kit.restoring(function (ctx) {
+    ui.app.run = null;
     var went = Dopa.config.modes.map(function (mode) {
-      ctx.root.querySelector('[data-key="' + mode.key + '"]').click();
+      ui.show('title');
+      modeButton(ctx, mode.key).click();
       var got = ui.app.screen + ':' + ui.app.local.mode;
-      ui.show('title', local);
       return got === 'school:' + mode.key ? '' : mode.label + ' → ' + got;
     }).filter(Boolean);
     return went.length ? went.join(' / ') : true;
-  }, { screen: 'title' });
+  }), { screen: 'title' });
+
+  ui.registerSelfTest('タイトル：続きがあれば2回押し。もう片方を押すとそちらの1回目。続きが消えるのは、大学を決めたとき', kit.restoring(function (ctx) {
+    if (!ui.app.run) return { ok: true, detail: '続きなし' };
+    var run = ui.app.run;
+    var modes = Dopa.config.modes;
+    ui.show('title');
+    var top = kit.primary(ctx).getBoundingClientRect().top;
+    for (var i = 0; i < modes.length; i++) {
+      var before = modeButton(ctx, modes[i].key).getBoundingClientRect();
+      modeButton(ctx, modes[i].key).click();
+      var button = modeButton(ctx, modes[i].key);
+      if (ui.app.screen !== 'title' || button.textContent !== AGAIN) return modes[i].label + ' の1回目で「' + button.textContent + '」';
+      if (kit.texts(ctx, '.notice').join('｜') !== CONFIRM) return '続きが消える知らせが出ない';
+      if (kit.texts(ctx, 'button').filter(function (t) { return t === AGAIN; }).length !== 1) return '1回目のボタンが2つある';
+      var after = button.getBoundingClientRect();
+      if (Math.abs(after.top - before.top) > 1 || Math.abs(after.height - before.height) > 1) return '1回目でボタンが動く';
+      if (Math.abs(kit.primary(ctx).getBoundingClientRect().top - top) > 1) return '1回目で「続きから」が動く';
+    }
+    var last = modes[modes.length - 1].key;
+    modeButton(ctx, last).click();
+    if (ui.app.screen !== 'school' || ui.app.local.mode !== last) return '2回目で大学の画面に進まない';
+    ctx.root.querySelector('[data-key="back"]').click();
+    if (ui.app.run !== run || kit.texts(ctx, '.notice').length) return '「もどる」のあと、続きが残っていないか、1回目のまま';
+    modeButton(ctx, last).click();
+    modeButton(ctx, last).click();
+    kit.primary(ctx).click();
+    return (ui.app.screen === 'recruit' && ui.app.run !== run && ui.view().year === 1) || '大学を決めても、新しい契約の続きにならない';
+  }), { screen: 'title' });
 })();

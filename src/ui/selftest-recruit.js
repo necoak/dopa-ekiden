@@ -43,6 +43,40 @@
     return opened === 0 || '能力が開いている';
   });
 
+  var UNSAVED = 'この端末では保存できません。遊べますが、閉じると消えます';
+
+  test('保存できなかった知らせは、書けなかったときだけ、候補より上に出る', function (ctx) {
+    var got = kit.texts(ctx, '.notice').join('｜');
+    if (got !== (ctx.params.preset === 'unsaved' ? UNSAVED : '')) return '知らせが「' + got + '」';
+    var notice = ctx.root.querySelector('.notice');
+    return !notice || notice.getBoundingClientRect().bottom <= cards(ctx)[0].getBoundingClientRect().top || '候補より上にない';
+  });
+
+  test('下の「タイトルへ」：書けたときだけ保存の一言が付く。押すとタイトルに戻り、「続きから」で同じ勧誘に戻れる', kit.restoring(function (ctx) {
+    var original = ui.store.save;
+    try {
+      for (var i = 0; i < 2; i++) {
+        var ok = i === 0;
+        ui.store.save = function () { return ok; };
+        ui.begin({ seed: 1, mode: 'normal', school: globalThis.Dopa.engine.suggestSchool(1) });
+        ui.showState();
+        var state = ui.app.state;
+        var button = ctx.root.querySelector('[data-key="title"]');
+        var note = kit.texts(ctx, '#note-title').join();
+        if (button.textContent !== 'タイトルへ' || note !== (ok ? 'この年の春まで保存しました。途中で閉じても、ここから続けられます' : '')) return button.textContent + '：' + note;
+        if (kit.texts(ctx, '.notice').join() !== (ok ? '' : UNSAVED)) return '保存できない知らせが違う';
+        if (button.getBoundingClientRect().top < ctx.root.querySelector('.members').getBoundingClientRect().bottom) return 'いまの部員より上にある';
+        button.click();
+        if (ui.app.screen !== 'title') return 'タイトルに戻らない';
+        kit.primary(ctx).click();
+        if (ui.app.screen !== 'recruit' || ui.app.state !== state) return '同じ勧誘に戻らない';
+      }
+      return true;
+    } finally {
+      ui.store.save = original;
+    }
+  }));
+
   test('主ボタンの文言と、押せるかどうか', function (ctx) {
     var v = ui.view();
     var left = v.recruit.pick - picked(ctx).split(',').filter(Boolean).length;
@@ -94,7 +128,7 @@
     return kit.all(ctx, '.member .abilities').length === 0 || '閉じない';
   }));
 
-  test('いちばん下まで送ると、部員の一覧が主ボタンに隠れない', kit.restoring(function (ctx) {
+  test('いちばん下まで送ると、部員の一覧と「タイトルへ」が主ボタンに隠れない', kit.restoring(function (ctx) {
     globalThis.scrollTo(0, document.documentElement.scrollHeight);
     var end = ctx.root.querySelector('.body').lastChild.getBoundingClientRect().bottom;
     var foot = ctx.root.querySelector('.foot').getBoundingClientRect();

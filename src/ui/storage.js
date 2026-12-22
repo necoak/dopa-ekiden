@@ -1,6 +1,6 @@
-// localStorage の読み書き（CLAUDE.md：必ず try/catch で包み、使えなくても遊べるようにする）。
+// 保存の読み書き（docs/api.md 8節）。localStorage に触るのは、このファイルだけ。
+// 必ず try/catch で包む（触るだけで例外になる端末もある）。使えなくても、手元の profile と run（flow.js の ui.app）で遊べる。
 // ?seed・?screen・?preset・?selftest・?name で開いたときは、本物の保存を読み書きしない（docs/api.md 9節「URL の引数」）。
-// いまは読む・書く・止めるの土台だけ。画面はまだ保存を使わない（中身は M3 で足す）。
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -12,24 +12,26 @@
   store.disable = function () {
     disabled = true;
   };
-  store.enabled = function () {
-    return !disabled;
-  };
 
-  store.read = function (key) {
+  function read() {
     if (disabled) return null;
     try {
-      return globalThis.localStorage ? globalThis.localStorage.getItem(key) : null;
+      return globalThis.localStorage.getItem(Dopa.config.storage.key);
     } catch (e) {
       return null;
     }
+  }
+
+  // → { profile, run, broken }。読めなければ、まだ何もないのと同じ
+  store.load = function () {
+    return Dopa.save.unpack(read());
   };
 
-  store.write = function (key, value) {
-    if (disabled) return false;
+  // { profile, run } を書く → 書けたか。確認用の URL では書かないが、失敗には数えない
+  store.save = function (data) {
+    if (disabled) return true;
     try {
-      if (!globalThis.localStorage) return false;
-      globalThis.localStorage.setItem(key, value);
+      globalThis.localStorage.setItem(Dopa.config.storage.key, Dopa.save.pack(data));
       return true;
     } catch (e) {
       return false;

@@ -9,11 +9,12 @@ const MAX = 8; // 大学名の文字数の上限（企画書。config の値が�
 
 const FIXED_RANDOM = 0.5; // 画面が決めるシードを毎回同じにする（落ちたときに同じ道をたどれるように）
 
-// ページを開く前の下ごしらえ
+// ページを開く前の下ごしらえ。1つのテストで何度も開き直すので、開くたびに保存を消して、いつも続きのないタイトルから始める（続きがあると、はじめるは2回押し）
 async function prepare(browser) {
   const net = await guard(browser);
   await browser.addInitScript((v) => {
     Math.random = () => v;
+    localStorage.clear();
   }, FIXED_RANDOM);
   return net;
 }

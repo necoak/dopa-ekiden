@@ -1,0 +1,443 @@
+'use strict';
+// 保存と続きから（T-301）のうち、ブラウザなしで確かめられる所（持ち主：qa）。
+// 正は docs/game-design.md 7節、docs/api.md 8節（表と「UI の手順」）、docs/backlog.md の T-301 の完了条件。
+// 画面のファイルを全部（自己テストを除く）読み込み、作り物の document と localStorage の上で、本物の boot から起動して、ボタンを押して進める。
+// 「閉じて開き直す」は、同じ localStorage を持つ新しいページを作る。
+// 書く時（はじめる・翌年の春・契約の判定）、壊れた保存の行ごとの扱い、前の保存が残ったまま書けない端末を見る。
+// 期待する値は、壊し方と企画書の表からこちらで決める（unpack の結果を写さない）。
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { loadEngineFast, ROOT } = require('../helpers/engine.js');
+
+const KEY = 'dopaekiden.v1';
+const BROKEN = '前の記録の一部が読めませんでした。読めた分だけ残しています';
+const UNSAVED = 'この端末では保存できません。遊べますが、閉じると消えます';
+const SAVED = 'この年の春まで保存しました。';
+const MOVES = { legend: 20, renewal: 8, expired: 3, dismissed: -5 }; // 企画書7節
+
+const UI_DIR = path.join(ROOT, 'src', 'ui');
+const UI = JSON.parse(fs.readFileSync(path.join(UI_DIR, 'order.json'), 'utf8'))
+  .filter((name) => !/^selftest/.test(name))
+  .map((name) => vm.compileFunction(fs.readFileSync(path.join(UI_DIR, name), 'utf8'), ['globalThis', 'document', 'Math'], { filename: `src/ui/${name}` }));
+
+function fakeDocument() {
+  const make = (tag) => {
+    const node = {
+      tag,
+      attrs: {},
+      on: {},
+      childNodes: [],
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+      appendChild(c) { this.childNodes.push(c); return c; },
+      addEventListener(type, fn) { this.on[type] = fn; },
+      contains: () => false,
+    };
+    Object.defineProperty(node, 'textContent', {
+      set(v) { node.childNodes = v === '' ? [] : [{ text: String(v) }]; },
+      get() { return node.childNodes.map((c) => ('text' in c ? c.text : c.textContent)).join(''); },
+    });
+    return node;
+  };
+  const app = make('div');
+  return {
+    app,
+    activeElement: null,
+    readyState: 'complete',
+    documentElement: Object.assign(make('html'), { scrollHeight: 0 }),
+    createElement: make,
+    createTextNode: (s) => ({ text: String(s) }),
+    getElementById: (id) => (id === 'app' ? app : null),
+  };
+}
+
+// localStorage の代わり。fail で壊れ方を選ぶ。writes は setItem が呼ばれた回数（書けなかったものも数える）
+function fakeStorage(initial) {
+  const s = {
+    data: new Map(initial === undefined || initial === null ? [] : [[KEY, initial]]),
+    writes: 0,
+    reads: 0,
+    keys: new Set(),
+    fail: null,
+    api: {
+      getItem(k) {
+        s.reads += 1;
+        if (s.fail === 'read') throw new Error('読めない');
+        return s.data.has(k) ? s.data.get(k) : null;
+      },
+      setItem(k, v) {
+        s.writes += 1;
+        s.keys.add(k);
+        if (s.fail === 'write') { const e = new Error('いっぱい'); e.name = 'QuotaExceededError'; throw e; }
+        s.data.set(k, String(v));
+      },
+      removeItem() { assert.fail('保存を消した'); },
+      clear() { assert.fail('保存を全部消した'); },
+    },
+    get raw() { return s.data.has(KEY) ? s.data.get(KEY) : null; },
+  };
+  return s;
+}
+
+function find(node, match, out = []) {
+  if (!('text' in node)) {
+    if (match(node)) out.push(node);
+    node.childNodes.forEach((c) => find(c, match, out));
+  }
+  return out;
+}
+
+// ページを1枚開く（本物の boot を通る）。seed：「はじめる」で画面が作るシード
+function openPage(storage, { search = '' } = {}) {
+  const D = loadEngineFast();
+  const doc = fakeDocument();
+  const box = { Dopa: D, scrollTo() {}, location: { search, hostname: '' }, document: doc };
+  if (storage.fail === 'touch') Object.defineProperty(box, 'localStorage', { get() { throw new Error('触れない'); } });
+  else box.localStorage = storage.api;
+  let next = 1;
+  const math = Object.create(Math);
+  math.random = () => (next + 0.5) / 4294967296;
+  for (const file of UI) file(box, doc, math);
+
+  const page = {
+    D,
+    ui: D.ui,
+    text: () => doc.app.textContent,
+    screen: () => doc.app.attrs['data-screen'],
+    all: (match) => find(doc.app, match),
+    useSeed(seed) { next = seed; },
+    button(key) { return page.all((n) => n.attrs['data-key'] === key)[0]; },
+    click(node) { assert.ok(node, `押すものがない（${page.screen()}）`); node.on.click(); },
+    press(key) { page.click(page.button(key)); },
+    primary() { return page.all((n) => 'data-primary' in n.attrs)[0]; },
+    view: () => (D.ui.app.state ? D.engine.view(D.ui.app.state) : null),
+    at: () => (D.ui.app.state ? D.engine.view(D.ui.app.state).phase : page.screen()),
+    weak: false, // true なら、★の少ない噂から選ぶ（予選落ち・解任の道も通すため）
+    advance() {
+      if (page.screen() === 'recruit') {
+        const stars = (n) => (n.textContent.match(/★/g) || []).length;
+        for (let i = 0; i < 3; i += 1) {
+          const free = page.all((n) => n.className === 'candidate' && n.attrs['aria-pressed'] === 'false');
+          page.click(page.weak ? free.sort((a, b) => stars(a) - stars(b))[0] : free[0]);
+        }
+      }
+      page.click(page.primary());
+    },
+    // その局面（と年）まで、主ボタンで進む。onPress(前, 後) は1回押すごと
+    until(at, year, onPress) {
+      for (let i = 0; i < 300; i += 1) {
+        if (page.at() === at && (!year || page.view().year === year)) return;
+        const before = page.at();
+        page.advance();
+        if (onPress) onPress(before, page.at());
+      }
+      assert.fail(`${at} に着かない（いまは ${page.at()}）`);
+    },
+    startNew(seed, key = 'normal') {
+      page.useSeed(seed);
+      const two = Boolean(D.ui.app.run);
+      page.press(key);
+      if (two) {
+        assert.equal(page.screen(), 'title', '続きがあるのに、1回ではじまった');
+        page.press(key);
+      }
+      assert.equal(page.screen(), 'school');
+    },
+    prestige: () => { const n = page.all((x) => x.className === 'prestige')[0]; return n ? find(n, (x) => x.tag === 'strong')[0].textContent : null; },
+    resume: () => { const n = page.all((x) => x.attrs.id === 'note-resume')[0]; return n ? n.textContent : null; },
+    broken: () => page.text().includes(BROKEN),
+    unsaved: () => page.text().includes(UNSAVED),
+  };
+  assert.equal(doc.documentElement.attrs['data-ready'], '1');
+  return page;
+}
+
+const PHASES_THAT_SAVE = ['recruit', 'contract'];
+
+test('T-301 の2・3：書くのは、はじめる・翌年の春・契約の判定だけ。開き直しても同じ春から同じ画面になり、足すのは1回', () => {
+  let storage = fakeStorage();
+  let page = openPage(storage);
+  assert.equal(storage.writes, 0);
+  const keys = new Set();
+  let prestige = 0;
+  let contracts = 0;
+  const seen = new Set();
+  let reopened = 0;
+  for (let seed = 1; seed <= 80; seed += 1) {
+    if (seed % 4 === 0) {
+      // 保存のない端末からやり直す（名門度が上がり続けると、予選に落ちる道を通らない）
+      storage = fakeStorage();
+      page = openPage(storage);
+      prestige = 0;
+      contracts = 0;
+    }
+    page.weak = seed % 4 < 2;
+    const startWrites = storage.writes;
+    page.startNew(seed, seed % 3 ? 'normal' : 'easy');
+    let spring = null; // { view, raw }
+    let presses = 0;
+    const reopenAt = 3 + (seed % 37);
+    let writes = storage.writes;
+    assert.equal(writes, startWrites);
+    for (let i = 0; page.at() !== 'contract'; i += 1) {
+      assert.ok(i < 300, '終わらない');
+      const before = page.at();
+      page.advance();
+      presses += 1;
+      const after = page.at();
+      const should = after !== before && PHASES_THAT_SAVE.includes(after) ? 1 : 0;
+      assert.equal(storage.writes - writes, should, `seed ${seed}：${before} → ${after} で ${storage.writes - writes} 回書いた`);
+      writes = storage.writes;
+      if (after === 'recruit') {
+        assert.equal(page.view().prestige, prestige, `seed ${seed}：名門度`);
+        assert.ok(page.text().includes(SAVED) && !page.unsaved(), `seed ${seed}：保存の一言`);
+        spring = { view: JSON.stringify(page.view()), raw: storage.raw, year: page.view().year };
+      } else if (after !== 'contract' && presses === reopenAt) {
+        // 年の途中で閉じて開き直す
+        page = openPage(storage);
+        reopened += 1;
+        assert.equal(storage.writes, writes, '開いただけで書いた');
+        assert.equal(storage.raw, spring.raw);
+        assert.ok(page.resume().includes(`${spring.year}年目の春`), page.resume());
+        assert.equal(page.broken(), false);
+        assert.equal(page.primary().textContent, '続きから');
+        page.press('resume');
+        assert.equal(JSON.stringify(page.view()), spring.view, `seed ${seed}：続きから`);
+        assert.equal(storage.writes, writes, '続きからで書いた');
+      }
+    }
+    const view = page.view();
+    seen.add(view.contract.ending);
+    prestige = Math.max(0, Math.min(100, prestige + MOVES[view.contract.ending]));
+    contracts += 1;
+    assert.equal(page.D.save.profileView(page.ui.app.profile).prestige, prestige, `seed ${seed}：手元の名門度`);
+    if (seed % 2) {
+      page = openPage(storage); // 結果カードの画面で閉じて開き直す
+    } else {
+      page.click(page.primary());
+    }
+    assert.equal(page.screen(), 'title');
+    assert.equal(storage.writes, writes, '判定のあとで書いた');
+    assert.equal(page.resume(), null, '続きが残っている');
+    assert.equal(page.primary().textContent, '通常ではじめる');
+    assert.equal(page.prestige(), `名門度 ${prestige}`);
+    const kept = page.D.save.unpack(storage.raw);
+    assert.deepEqual([kept.broken, kept.run, page.D.save.profileView(kept.profile).contracts, page.D.save.profileView(kept.profile).prestige], [false, null, contracts, prestige]);
+    storage.keys.forEach((k) => keys.add(k));
+  }
+  assert.ok(reopened > 20, `開き直しが ${reopened} 回`);
+  assert.deepEqual([...seen].sort(), Object.keys(MOVES).sort());
+  assert.deepEqual([...keys], [KEY]);
+});
+
+// 契約を何回か終えて名鑑が2人以上、次の契約が2年目の春、という保存。区間の記録は2区間ぶん手で足す
+let cached = null;
+function goodSave() {
+  if (cached) return JSON.parse(cached);
+  const storage = fakeStorage();
+  const page = openPage(storage);
+  for (let seed = 1; page.D.save.profileView(page.ui.app.profile).alumni.length < 3 || page.D.save.profileView(page.ui.app.profile).prestige < 20; seed += 1) {
+    page.startNew(seed);
+    page.until('contract');
+    page.click(page.primary());
+  }
+  page.startNew(1000);
+  page.until('recruit', 2);
+  const data = JSON.parse(storage.raw);
+  data.profile.records[1] = { time: 3000, holder: { name: '甲野 一', school: '丙丁大学' } };
+  data.profile.records[4] = { time: 3100, holder: { name: '乙山 二', school: '丙丁大学' } };
+  cached = JSON.stringify(data);
+  return JSON.parse(cached);
+}
+
+const spoil = (change) => () => {
+  const d = goodSave();
+  const r = change(d);
+  return r === undefined ? JSON.stringify(d) : r;
+};
+
+// どの行も：raw（保存の中身）、notice（知らせ）、resume（続きが残る）、profile（'kept' / 'empty' / 直し方の関数）
+const whole = [
+  ['保存なし', () => null, false, false, 'empty'],
+  ['空文字', () => '', false, false, 'empty'],
+  ['途中で切れた JSON', () => JSON.stringify(goodSave()).slice(0, -5), true, false, 'empty'],
+  ['JSON でない', () => 'こわれた', true, false, 'empty'],
+  ['null', () => 'null', true, false, 'empty'],
+  ['配列', () => '[]', true, false, 'empty'],
+  ['数', () => '5', true, false, 'empty'],
+  ['形の版が違う', spoil((d) => { d.format = 99; }), true, false, 'empty'],
+  ['形の版がない', spoil((d) => { delete d.format; }), true, false, 'empty'],
+  ['直さない：そのまま', spoil(() => {}), false, true, 'kept'],
+  ['直さない：続きが null', spoil((d) => { d.run = null; }), false, false, 'kept'],
+];
+const runOnly = [
+  ['部員が1人足りない', (r) => { r.members.pop(); }],
+  ['部員が1人多い', (r) => { r.members.push({ ...r.members[0], id: 'm999' }); }],
+  ['候補が足りない', (r) => { r.candidates.pop(); }],
+  ['state の版が違う', (r) => { r.v += 1; }],
+  ['能力が文字列', (r) => { r.members[0].abilities.speed = '50'; }],
+  ['能力が範囲の外', (r) => { r.members[0].abilities.speed = 1000; }],
+  ['部員の id が重なる', (r) => { r.members[1].id = r.members[0].id; }],
+  ['局面が年の区切りでない', (r) => { r.phase = 'train'; }],
+  ['年が合わない', (r) => { r.year = 4; }],
+  ['大学名が空', (r) => { r.school.name = ''; }],
+  ['色が知らない値', (r) => { r.school.color = 'zzz'; }],
+  ['モードが知らない値', (r) => { r.mode = 'hard'; }],
+  ['run が文字列', null],
+].map(([name, change]) => [`続きだけ壊れた：${name}`, spoil((d) => { if (change) change(d.run); else d.run = 'x'; }), true, false, 'kept']);
+
+const profileOnly = ['x', null, [], 7].map((v) => [`profile だけ壊れた：${JSON.stringify(v)}`, spoil((d) => { d.profile = v; }), true, true, 'empty']);
+
+const maxContract = (alumni) => Math.max(0, ...alumni.map((a) => Number(/^c(\d+)-/.exec(a.id)[1])));
+// profile の一部：壊し方と、直ったあとの view に期待する変化（元の view を書き換える）
+const partial = [
+  ['名門度が数の文字列', (p) => { p.prestige = '50'; }, (v) => { v.prestige = 50; }],
+  ['名門度が数でない', (p) => { p.prestige = 'abc'; }, (v) => { v.prestige = 0; }],
+  ['名門度が null', (p) => { p.prestige = null; }, (v) => { v.prestige = 0; }],
+  ['名門度が上に外れた', (p) => { p.prestige = 500; }, (v) => { v.prestige = 100; }],
+  ['名門度が下に外れた', (p) => { p.prestige = -3; }, (v) => { v.prestige = 0; }],
+  ['名門度がない', (p) => { delete p.prestige; }, (v) => { v.prestige = 0; }],
+  ['回数が数の文字列', (p) => { p.contracts = String(p.contracts); }, () => {}],
+  ['回数が数でない（名鑑の番号まで引き上げる）', (p) => { p.contracts = {}; }, (v, p) => { v.contracts = maxContract(p.alumni); }],
+  ['回数が名鑑より小さい', (p) => { p.contracts = 0; }, (v, p) => { v.contracts = maxContract(p.alumni); }],
+  ['優勝が数でない', (p) => { p.wins = 'x'; }, (v) => { v.wins = 0; }],
+  ['最高順位が0', (p) => { p.bestRank = 0; }, (v) => { v.bestRank = null; }],
+  ['最高順位が大きすぎる', (p) => { p.bestRank = 999; }, (v) => { v.bestRank = null; }],
+  ['最高順位が数の文字列', (p) => { p.bestRank = '3'; }, (v) => { v.bestRank = 3; }],
+  ['lastSeed が負', (p) => { p.lastSeed = -1; }, () => {}],
+  ['lastSeed が文字', (p) => { p.lastSeed = 'x'; }, () => {}],
+  ['区間の記録が1つだけ壊れた', (p) => { p.records[1] = { time: 'x' }; }, (v) => { v.sections[1] = 'first'; }],
+  ['区間の記録が配列でない', (p) => { p.records = 'x'; }, (v) => { v.sections = v.sections.map(() => 'first'); }],
+  ['区間の記録が短い', (p) => { p.records.length = 3; }, (v) => { v.sections[4] = 'first'; }],
+  ['名鑑の1件が壊れた', (p) => { p.alumni[1].total = 'x'; }, (v) => { v.alumni.splice(v.alumni.length - 2, 1); }],
+  ['名鑑の1件が null', (p) => { p.alumni[0] = null; }, (v) => { v.alumni.pop(); }],
+  ['名鑑の id の形が違う', (p) => { p.alumni[0].id = 'm001'; }, (v) => { v.alumni.pop(); }],
+  ['名鑑の id が重なる（先のものを残す）', (p) => { p.alumni.push({ ...p.alumni[0], name: '後の 一件' }); }, () => {}],
+  ['名鑑が配列でない', (p) => { p.alumni = {}; }, (v) => { v.alumni = []; }],
+].map(([name, change, expect]) => [`profile の一部：${name}`, spoil((d) => { change(d.profile); }), true, true, expect]);
+
+test('T-301 の9（api.md 8節の表の行ごと）：起動して遊べて、知らせの出方と残るものが合う。次に書くと直る', () => {
+  const good = goodSave();
+  const ref = openPage(fakeStorage(JSON.stringify(good)));
+  const goodView = ref.D.save.profileView(ref.ui.app.profile);
+  assert.ok(goodView.contracts >= 1 && goodView.prestige > 0 && goodView.alumni.length >= 3);
+  const emptyView = ref.D.save.profileView(ref.D.save.emptyProfile());
+  const goodResume = ref.resume();
+  assert.ok(goodResume.includes('2年目の春'));
+
+  for (const [name, make, notice, resume, profile] of [...whole, ...runOnly, ...profileOnly, ...partial]) {
+    const raw = make();
+    const storage = fakeStorage(raw);
+    const page = openPage(storage);
+    let want = profile === 'empty' ? structuredClone(emptyView) : structuredClone(goodView);
+    if (typeof profile === 'function') {
+      // 期待の関数には、壊す前の profile を渡す
+      profile(want, goodSave().profile);
+      want.sections = want.sections.map((s, i) => (s === 'first' ? emptyView.sections[i] : s));
+    }
+    const got = page.D.save.profileView(page.ui.app.profile);
+    assert.deepEqual(got, want, `${name}：残ったもの`);
+    assert.equal(page.screen(), 'title', name);
+    assert.equal(page.broken(), notice, `${name}：知らせ`);
+    assert.equal(page.resume(), resume ? goodResume : null, `${name}：続き`);
+    const shown = want.contracts ? `名門度 ${want.prestige}` : null;
+    assert.equal(page.prestige(), shown, `${name}：名門度の表示`);
+    assert.equal(storage.writes, 0, `${name}：開いただけで書いた`);
+    assert.equal(storage.raw, raw, name);
+
+    // ほかの画面へ行って戻ると、知らせは出ない
+    if (resume) {
+      page.press('resume');
+      page.press('title');
+    } else {
+      page.press('normal');
+      page.press('back');
+    }
+    assert.equal(page.broken(), false, `${name}：戻っても知らせ`);
+    assert.equal(page.prestige(), shown, name);
+
+    // 最後まで遊べて、書いたあとは壊れていない
+    if (resume) page.press('resume');
+    else page.startNew(2000);
+    page.until('contract');
+    const view = page.view();
+    const after = page.D.save.unpack(storage.raw);
+    assert.equal(after.broken, false, `${name}：書いたあとも壊れている`);
+    assert.equal(after.run, null, name);
+    const kept = page.D.save.profileView(after.profile);
+    assert.equal(kept.contracts, want.contracts + 1, `${name}：回数`);
+    assert.equal(kept.prestige, Math.max(0, Math.min(100, want.prestige + MOVES[view.contract.ending])), `${name}：名門度`);
+    const reopened = openPage(storage);
+    assert.equal(reopened.broken(), false, `${name}：開き直して知らせ`);
+  }
+});
+
+test('T-301 の10・11：書けない・読めない端末でも、例外なく遊べる。前の保存は壊れず、知らせは次の勧誘に出る', () => {
+  const prior = JSON.stringify(goodSave());
+
+  // 前の保存が残ったまま、いっぱいになった
+  for (const how of ['resume', 'new']) {
+    const storage = fakeStorage(prior);
+    storage.fail = 'write';
+    const page = openPage(storage);
+    const prestige = page.prestige();
+    assert.equal(page.broken(), false);
+    assert.ok(page.resume());
+    if (how === 'resume') {
+      page.press('resume');
+      assert.equal(page.unsaved(), false, 'まだ書こうとしていないのに、知らせが出る');
+      page.until('recruit', 3);
+    } else {
+      page.startNew(3000);
+      page.until('recruit', 1);
+    }
+    assert.ok(page.unsaved(), '書けなかった知らせがない');
+    assert.ok(!page.text().includes(SAVED), '書けていないのに「保存しました」');
+    assert.equal(storage.raw, prior);
+    page.press('title');
+    assert.equal(page.prestige(), prestige);
+    page.press('resume');
+    assert.ok(page.unsaved());
+    page.until('contract');
+    const view = page.view();
+    page.click(page.primary());
+    assert.equal(page.resume(), null);
+    assert.equal(page.prestige(), `名門度 ${view.contract.prestige.after}`);
+    assert.equal(storage.raw, prior, '前の保存が変わった');
+    // 閉じて開き直すと、前の保存のまま
+    const again = openPage(storage);
+    assert.deepEqual([again.broken(), again.prestige(), again.resume() !== null], [false, prestige, true]);
+  }
+
+  for (const fail of ['touch', 'read', 'write']) {
+    const storage = fakeStorage();
+    storage.fail = fail;
+    const page = openPage(storage);
+    assert.equal(page.broken(), false, fail);
+    page.startNew(5);
+    page.until('recruit', 1);
+    assert.equal(page.unsaved(), fail !== 'read', `${fail}：知らせ`);
+    page.until('contract');
+    const after = page.view().contract.prestige.after;
+    page.click(page.primary());
+    page.startNew(6);
+    page.until('recruit', 1);
+    assert.equal(page.view().prestige, after, `${fail}：次の契約の名門度`);
+  }
+});
+
+test('T-301 の4：確認用の URL では、保存を読まず、遊んでも書かない', () => {
+  const prior = JSON.stringify(goodSave());
+  for (const search of ['?seed=3', '?seed=', '?name=long', '?screen=title', '?screen=recruit', '?screen=title&preset=full', '?screen=recruit&preset=unsaved', '?selftest']) {
+    const storage = fakeStorage(prior);
+    const page = openPage(storage, { search });
+    if (page.screen() === 'title' && !page.ui.app.run) page.startNew(7);
+    else if (page.screen() === 'title') page.press('resume');
+    page.until('contract');
+    assert.deepEqual([storage.reads, storage.writes, storage.raw === prior], [0, 0, true], search);
+  }
+});

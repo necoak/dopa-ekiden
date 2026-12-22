@@ -38,6 +38,11 @@
     }, []);
   }
 
+  // 途中で折りたくない区切りごとの小箱（幅が足りないとき、区切りの所で折れる）。つなぐと元の文字のまま
+  parts.phrases = function (list) {
+    return list.map(function (t) { return el('span', { class: 'phrase', text: t }); });
+  };
+
   // 主ボタンと2回押しのボタンの押したとき：連打よけの間は何もしない（src/ui/flow.js の ui.tapGuard）。
   // 2回押しのボタンは、押すたびに数え直す（1回目のすぐあとの2回目を受け付けない）
   function guarded(o) {
@@ -49,9 +54,9 @@
     };
   }
 
-  // ボタン：{ label, onclick, primary, confirm, disabled, pressed, key, note }
+  // ボタン：{ label（文字か、parts.phrases）, onclick, primary, confirm, disabled, pressed, key, note }
   // primary：その画面の主ボタン（1画面に1つ）。confirm：2回押しの目印。pressed：選んでいるか（true / false。ふつうのボタンは渡さない）
-  // key：描き直しても、同じ key のボタンにフォーカスを戻す。note：ボタンの外（上）に置く一言
+  // key：描き直しても、同じ key のボタンにフォーカスを戻す。note：ボタンの外（上）に置く一言（文字か、要素の配列）
   parts.button = function (o) {
     var noteId = o.note ? 'note-' + (o.key || o.label) : null;
     var button = el('button', {
@@ -63,11 +68,10 @@
       'aria-pressed': o.pressed === undefined ? null : String(o.pressed),
       'aria-describedby': noteId,
       disabled: !!o.disabled,
-      text: o.label,
       onclick: guarded(o),
-    });
+    }, [].concat(o.label));
     if (!o.note) return button;
-    return el('div', { class: 'action' }, [el('p', { class: 'note', id: noteId }, breakable(o.note)), button]);
+    return el('div', { class: 'action' }, [el('p', { class: 'note', id: noteId }, typeof o.note === 'string' ? breakable(o.note) : o.note), button]);
   };
 
   // 白い札：見出しと中身
@@ -77,9 +81,7 @@
 
   // 知らせ：文の切れ目（。）でだけ折れやすくする。文字は渡したまま
   parts.notice = function (text) {
-    return el('p', { class: 'notice', role: 'status' }, sentences(text).map(function (s) {
-      return el('span', { class: 'phrase', text: s });
-    }));
+    return el('p', { class: 'notice', role: 'status' }, parts.phrases(sentences(text)));
   };
 
   // 襷の色の見本。color は config.school.colors の key。実際の色は CSS（base.css の [data-sash]）が持つ

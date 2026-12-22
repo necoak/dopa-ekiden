@@ -1,4 +1,5 @@
 // 勧誘の画面（局面 recruit）。候補6人の札と、いまの部員9人。
+// 毎年の春に保存した直後の画面なので、ここにだけ「タイトルへ」を置く（docs/backlog.md M3-2）。保存できなかったら、上で知らせる。
 // local：{ picks: [選んだ候補の番号], open: { 能力を開いた部員の id: true } }
 // 候補の能力と総合は view にない。★と言葉は「噂」と分かるように出す（docs/api.md 7節「見せてはいけない値」）
 (function () {
@@ -30,6 +31,9 @@
     ]);
   }
 
+  var UNSAVED_TEXT = 'この端末では保存できません。遊べますが、閉じると消えます';
+  var SAVED_TEXT = ['この年の春まで保存しました。', '途中で閉じても、ここから続けられます'];
+
   ui.registerScreen('recruit', {
     render: function (local) {
       var view = ui.view();
@@ -42,6 +46,7 @@
         scroll: true,
         head: parts.hud(view),
         body: [
+          ui.app.unsaved ? parts.notice(UNSAVED_TEXT) : null,
           el('div', { class: 'lead' }, [
             el('h2', { text: '新しい部員を' + max + '人選ぶ' }),
             el('p', { text: '★は噂。本当の力は、入部すると分かる' }),
@@ -60,6 +65,7 @@
               },
             }),
           ]),
+          parts.button({ label: 'タイトルへ', key: 'title', note: ui.app.unsaved ? null : parts.phrases(SAVED_TEXT), onclick: function () { ui.toTitle(); } }),
         ],
         foot: [
           parts.button({
@@ -96,6 +102,14 @@
           return { open: open };
         },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
+      },
+      {
+        // 1年目の春。保存に失敗した
+        preset: 'unsaved',
+        open: function () {
+          ui.sample.phase('recruit', 1);
+          ui.app.unsaved = true;
+        },
       },
     ],
   });

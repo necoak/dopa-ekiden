@@ -5,18 +5,17 @@
   var ui = Dopa.ui;
   var kit = {};
 
-  // fn を試したあと、開いたときの状態（画面・エンジンの state・途中の状態・見ている位置）に戻す。押して確かめる項目は必ずこれで包む
+  // fn を試したあと、開いたときの状態（画面・エンジンの state・周回で残るものと続き・途中の状態・見ている位置）に戻す。押して確かめる項目は必ずこれで包む
   kit.restoring = function (fn) {
     return function (ctx) {
-      var screen = ui.app.screen;
-      var state = ui.app.state;
+      var app = Object.assign({}, ui.app);
       var local = Object.assign({}, ui.app.local);
       var y = globalThis.scrollY;
       try {
         return fn(ctx);
       } finally {
-        ui.app.state = state;
-        ui.show(screen, local);
+        Object.assign(ui.app, app);
+        ui.show(app.screen, local);
         globalThis.scrollTo(0, y);
       }
     };

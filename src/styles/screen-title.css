@@ -41,7 +41,6 @@
   overflow-wrap: anywhere;
 }
 .series .host { white-space: nowrap; }
-.series .phrase { display: inline-block; }
 .series a {
   display: inline-flex;
   align-items: center;
@@ -51,4 +50,52 @@
   padding: 0 var(--gap-s);
   color: var(--accent-deep);
   white-space: nowrap;
+}
+
+/* 名門度 */
+.prestige {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 10px;
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+}
+.prestige strong {
+  color: var(--accent-deep);
+  font-size: var(--fs-head);
+}
+
+/* 続きがあるとき：はじめるの2つは横に並べ、「続きから」を大きく見せる。
+   接待の一言は、幅320でも「当たりが3倍、」のあとで折れて2行に収まる幅にする */
+.starts {
+  display: grid;
+  grid-template-columns: minmax(158px, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 6px;
+}
+.starts .btn {
+  height: 52px; /* 「もう一度押してはじめる」が2行になっても、高さが変わらない */
+  padding: 0 4px;
+  line-height: 1.35;
+}
+.starts .note { line-height: 1.4; }
+.has-run .run-school {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+
+/* 続きがあって背が低いとき：作品名の面を小さくして、ぜんぶを1画面に収める */
+@media (max-height: 700px) {
+  .title.has-run .body { gap: 6px; }
+  .has-run .title-head { padding: 10px var(--gap-l) 32px; }
+  .has-run .title-head h1 { font-size: 40px; }
+  .has-run .title-head .sub { margin-top: 0; font-size: var(--fs-body); }
+  .has-run .title-head .ver { margin-top: 0; }
 }

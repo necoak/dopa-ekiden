@@ -37,5 +37,10 @@
     });
   };
 
+  // Dopa.save.runView の写しの大学名を差し替える
+  longName.applyRun = function (run) {
+    return Object.assign({}, run, { school: { name: SCHOOL, color: run.school.color } });
+  };
+
   ui.longName = longName;
 })();

@@ -107,7 +107,7 @@
             primary: true,
             onclick: function () {
               endTyping();
-              ui.create({ seed: local.seed, mode: local.mode, school: { name: local.name, color: local.color } }); // 空の名前はエンジンがおまかせにする
+              ui.begin({ seed: local.seed, mode: local.mode, school: { name: local.name, color: local.color } }); // 空の名前はエンジンがおまかせにする
               ui.showState();
             },
           }),
