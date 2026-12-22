@@ -160,3 +160,12 @@
   .count-value { font-size: 26px; line-height: 34px; }
   .imprint { line-height: 28px; }
 }
+/* 縦に長くて幅の狭いスマホ：「100 → 100」が1行に入る大きさに抑える */
+@media (min-height: 700px) and (max-width: 389px) {
+  .fact-value { font-size: 22px; }
+  .fact-value strong { font-size: 40px; }
+}
+@media (min-height: 700px) and (max-width: 359px) {
+  .fact-value { font-size: 20px; }
+  .fact-value strong { font-size: 34px; }
+}

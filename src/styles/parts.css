@@ -122,6 +122,22 @@
 }
 .screen .back:focus-visible { outline-color: var(--on-accent); }
 
+/* 演出のあいだ（src/ui/motion.js）：どこを押しても飛ばせる。主ボタンは「進む」ではないので、ふつうのボタンの色にする。
+   cursor: pointer がないと、iPhone ではボタンの外の押しが届かない */
+#app[data-beat] { cursor: pointer; touch-action: manipulation; }
+[data-beat] .btn.primary {
+  border-color: var(--line-strong);
+  background: var(--card);
+  box-shadow: 0 3px 0 var(--line-strong);
+  color: var(--accent-deep);
+}
+.screen .btn[aria-disabled="true"] {
+  border-color: var(--line);
+  background: #d5e0ee;
+  box-shadow: none;
+  color: var(--ink-weak);
+}
+
 /* ボタンと、その上の一言 */
 .action { display: flex; flex-direction: column; gap: 4px; }
 .note {

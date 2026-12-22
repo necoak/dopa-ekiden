@@ -14,7 +14,8 @@
       if (!opening) throw new Error('知らない見本: ' + name + ':' + ui.params.preset);
       document.documentElement.setAttribute('data-preset', ui.params.preset);
     }
-    ui.show(name, opening.open ? opening.open(ui.previewSeed()) : null);
+    var local = opening.open ? opening.open(ui.previewSeed()) : null;
+    ui.show(name, local, opening.hold ? ui.sample.hold(opening.hold) : null);
     if (opening.after) opening.after(root);
     if (!known) root.setAttribute('data-screen-unknown', want);
   }

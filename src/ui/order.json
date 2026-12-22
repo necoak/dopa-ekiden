@@ -6,6 +6,7 @@
   "parts.js",
   "parts-play.js",
   "flow.js",
+  "motion.js",
   "samples.js",
   "screen-title.js",
   "screen-school.js",

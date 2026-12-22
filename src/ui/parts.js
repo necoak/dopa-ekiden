@@ -54,8 +54,9 @@
     };
   }
 
-  // ボタン：{ label（文字か、parts.phrases）, onclick, primary, confirm, disabled, pressed, key, note }
+  // ボタン：{ label（文字か、parts.phrases）, onclick, primary, confirm, disabled, resting, pressed, key, note }
   // primary：その画面の主ボタン（1画面に1つ）。confirm：2回押しの目印。pressed：選んでいるか（true / false。ふつうのボタンは渡さない）
+  // resting：演出のあいだだけ、選べない見た目にする（disabled だと、そこを押しても演出を飛ばせない）
   // key：描き直しても、同じ key のボタンにフォーカスを戻す。note：ボタンの外（上）に置く一言（文字か、要素の配列）
   parts.button = function (o) {
     var noteId = o.note ? 'note-' + (o.key || o.label) : null;
@@ -67,6 +68,7 @@
       'data-key': o.key || o.label,
       'aria-pressed': o.pressed === undefined ? null : String(o.pressed),
       'aria-describedby': noteId,
+      'aria-disabled': o.resting ? 'true' : null,
       disabled: !!o.disabled,
       onclick: guarded(o),
     }, [].concat(o.label));

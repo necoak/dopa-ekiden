@@ -66,6 +66,11 @@
     ]);
   };
 
+  // 回っているリールの窓（演出の途中だけ）。役の文字は、どこにも入れない
+  parts.spinWindow = function () {
+    return el('div', { class: 'window', 'data-tier': 'spin', 'aria-hidden': 'true' }, [el('span', { class: 'spin' })]);
+  };
+
   // 5つの能力を横に並べる。list は view の abilities
   parts.abilities = function (list) {
     return el('div', { class: 'abilities' }, list.map(function (a) {

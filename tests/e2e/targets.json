@@ -124,6 +124,26 @@
   "preset": "done"
  },
  {
+  "screen": "race",
+  "preset": "reel"
+ },
+ {
+  "screen": "race",
+  "preset": "gap"
+ },
+ {
+  "screen": "race",
+  "preset": "rank"
+ },
+ {
+  "screen": "race",
+  "preset": "sash"
+ },
+ {
+  "screen": "race",
+  "preset": "lost"
+ },
+ {
   "screen": "result",
   "preset": null
  },

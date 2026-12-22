@@ -212,6 +212,98 @@
   color: var(--on-accent);
 }
 
+/* ---- 演出の途中（src/ui/motion.js）。どの段でも、まとまりの高さは変わらない ---- */
+
+/* gap の段：先頭との差を大きく。その下に、前の値と、縮んだか広がったか */
+.gap-new .gap-sec { color: var(--accent-deep); font-size: var(--fs-lead); }
+.gap-move {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  margin-top: 6px;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.gap-way { font-size: var(--fs-lead); }
+[data-move="same"] .gap-way { font-size: 14px; } /* 「変わらない」は1文字長い。大きく見せる知らせでもないので、小さくする */
+[data-move="close"], [data-move="up"] { background: #0d5f33; }
+[data-move="wide"], [data-move="down"] { background: var(--danger); }
+[data-move="same"] { background: var(--ink-weak); }
+
+/* rank の段：「シード権は8位以内」の場所に、いくつ動いたか */
+.place-move {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 20px;
+  margin: -2px 0; /* 大きい順位の数が動かないように、いつもの1行（16px）と同じ場所を取る */
+  border-radius: 10px;
+  color: #ffffff;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.place-move strong { font-size: var(--fs-lead); font-weight: 800; }
+
+/* sash の段：区間の名前のあいだを、襷の色の帯が渡る。その下に2人の名前。高さは、区間と走者の2行と同じ */
+.baton {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  height: 46px;
+}
+.baton-side { display: flex; flex-direction: column; font-size: var(--fs-label); line-height: 20px; }
+.baton-side + .baton-side { text-align: right; }
+.baton-side .relay-name { line-height: 26px; }
+.baton-track {
+  position: absolute;
+  top: 2px;
+  left: 34px;
+  right: 34px;
+  height: 16px;
+  border-bottom: 2px dotted var(--line);
+}
+.baton-band {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 45px);
+  width: 90px;
+  height: 14px;
+  border: 1.5px solid var(--ink-weak);
+  border-radius: 3px;
+  background: var(--sash);
+  transform: skewX(-24deg);
+}
+/* 途切れる：左の切れ端は残り、右の切れ端は落ちる */
+.lost .baton-band { left: calc(50% - 74px); width: 64px; clip-path: polygon(0 0, 100% 0, 90% 28%, 100% 52%, 88% 76%, 96% 100%, 0 100%); }
+.lost .baton-band.torn { left: calc(50% + 16px); width: 48px; clip-path: polygon(8% 0, 100% 0, 100% 100%, 10% 100%, 0 74%, 12% 50%, 2% 26%); transform: translateY(2px) skewX(-24deg) rotate(8deg); }
+
+/* 動き（止めた見本では動かない）。動かすのは transform と opacity だけ */
+[data-live][data-beat="gap"] .gap-new .gap-sec { animation: flip-up 160ms ease-out both; }
+[data-live][data-beat="gap"] .gap-move { animation: pop 200ms 80ms ease-out both; }
+[data-live][data-beat="rank"] .place-now strong { display: inline-block; animation: pop-big 240ms ease-out both; }
+[data-live][data-beat="rank"] .place-move[data-move="up"] { animation: flip-up 160ms ease-out both; }
+[data-live][data-beat="rank"] .place-move[data-move="down"] { animation: flip-down 160ms ease-out both; }
+[data-live][data-beat="rank"] .gap + .gap { animation: flip-up 180ms 60ms ease-out both; }
+[data-live][data-beat="rank"] .cell[data-now] { animation: beat 220ms ease-out both; }
+[data-live][data-beat="sash"] .baton-band { animation: carry 340ms cubic-bezier(.5, 0, .3, 1) both; }
+[data-live][data-beat="sash"] .lost .baton-band { animation: snap 340ms ease-out both; }
+[data-live][data-beat="sash"] .lost .baton-band.torn { animation: fall 340ms ease-in both; }
+@keyframes flip-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes flip-down { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(.7); } 60% { opacity: 1; transform: scale(1.08); } to { opacity: 1; transform: none; } }
+@keyframes beat { from { transform: none; } 50% { transform: scale(1.18); } to { transform: none; } }
+@keyframes pop-big { from { opacity: .5; transform: scale(1.7); } 50% { opacity: 1; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes carry { from { transform: translateX(-60px) skewX(-24deg); } to { transform: translateX(60px) skewX(-24deg); } }
+@keyframes snap { from { transform: translateX(-40px) skewX(-24deg); } 45% { transform: translateX(14px) skewX(-24deg); } to { transform: skewX(-24deg); } }
+@keyframes fall { from { opacity: 1; transform: translateX(-64px) skewX(-24deg); } 45% { opacity: 1; transform: translateX(-10px) skewX(-24deg); } to { opacity: .25; transform: translateY(22px) skewX(-24deg) rotate(38deg); } }
+
 /* 8区間が終わったあと。高さは同じ */
 .finish {
   display: flex;
@@ -235,12 +327,14 @@
   .run-time { font-size: var(--fs-head); }
   .standing { grid-template-columns: 122px 1fr; gap: var(--gap-s); }
   .place-goal { font-size: var(--fs-label); }
+  .baton-side .relay-name { font-size: var(--fs-body); }
   .gap { gap: 6px; font-size: 14px; }
 }
 
 /* 縦に余裕があるスマホでは、役・順位・声かけを大きくする */
 @media (min-height: 700px) {
   .race .body { gap: var(--gap); padding-top: var(--gap); }
+  .race .machine { flex-basis: 120px; }
   .race .tier[data-length="1"] { font-size: 72px; line-height: 84px; }
   .race .tier[data-length="2"] { font-size: 48px; line-height: 64px; }
   .race .tier[data-length="4"] { font-size: 31px; line-height: 64px; }
@@ -248,11 +342,16 @@
   .run { line-height: 32px; }
   .run-who { font-size: var(--fs-lead); }
   .run-time { font-size: 20px; line-height: 36px; }
-  .score { flex-basis: 200px; max-height: 216px; padding: 6px 8px 8px; }
+  .score { flex-basis: 186px; max-height: 216px; padding: 6px 8px 8px; }
   .standing { grid-template-columns: 136px 1fr; }
   .place-now { height: 64px; line-height: 64px; }
   .place-now strong { font-size: 60px; }
   .gap { font-size: var(--fs-body); line-height: 34px; }
+  .gap-new .gap-sec { font-size: 22px; }
+  .gap-move { height: 52px; margin-top: 10px; font-size: var(--fs-body); }
+  .gap-way { font-size: 22px; }
+  [data-move="same"] .gap-way { font-size: 18px; }
+  .place-move { height: 26px; margin: -5px 0; border-radius: 13px; }
   .half-title { height: 26px; line-height: 26px; }
   .cell { padding: 3px 0; }
   .relay { height: 206px; padding-top: 6px; }
@@ -260,6 +359,30 @@
   .relay-section { height: 26px; font-size: var(--fs-body); }
   .relay-runner { height: 34px; }
   .relay-name { font-size: var(--fs-lead); }
+  .baton { height: 60px; }
+  .baton-side { line-height: 26px; }
+  .baton-side .relay-name { line-height: 34px; }
+  .baton-track { top: 4px; height: 18px; }
+  .baton-band { height: 16px; }
   .calls .btn { min-height: 54px; }
   .calls .note { height: 40px; line-height: 19px; }
+}
+/* 縦に長くて幅の狭いスマホ（360×800、375×812 など）：上で高さは広げるが、横に並ぶ字は幅に合わせて抑える */
+@media (min-height: 700px) and (max-width: 389px) {
+  .standing { grid-template-columns: 122px 1fr; }
+  .place-now strong { font-size: 52px; }
+  .gap { font-size: 14px; }
+  .gap-move { font-size: 14px; }
+  .gap-way { font-size: 20px; }
+  [data-move="same"] .gap-way { font-size: 16px; }
+}
+@media (min-height: 700px) and (max-width: 359px) {
+  .race .tier[data-length="4"] { font-size: 25px; }
+  .standing { grid-template-columns: 106px 1fr; gap: 6px; }
+  .place-now strong { font-size: 42px; }
+  .gap { font-size: var(--fs-label); }
+  .gap-new .gap-sec { font-size: 19px; }
+  .gap-move { font-size: var(--fs-label); }
+  .gap-way { font-size: var(--fs-lead); }
+  [data-move="same"] .gap-way { font-size: 14px; }
 }

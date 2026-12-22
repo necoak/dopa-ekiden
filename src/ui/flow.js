@@ -2,10 +2,11 @@
 //
 // 画面のファイル（screen-*.js）は、読み込みのときに登録する：
 //   ui.registerScreen('名前', {
-//     render(local) → 要素,         // local：その画面だけの途中の状態（選んだ札など）。書き換えたら ui.redraw()
+//     render(local, cue) → 要素,    // local：その画面だけの途中の状態（選んだ札など）。書き換えたら ui.redraw()。cue：演出の途中だけ（motion.js）
 //     open(seed) → local,           // ?screen=名前 で開くとき。局面の画面は、ここで ui.app.state を用意する
 //     presets: [{ preset: '見本の名前', open(seed) → local, after(root) }],  // after：描いたあとにすること（下まで送るなど。なくてよい）
 //   })
+// 演出のある画面は、ほかに beats・steps と、見本の hold を足す（motion.js のはじめに書いてある）。
 // 局面の画面は view.phase と同じ名前にする。登録すれば、その局面で自動で出る。
 (function () {
   'use strict';
@@ -17,7 +18,8 @@
   // state：エンジンの state。profile：周回で残るもの。run：続きから始める契約（この年の春の state）か null。
   // どれも中は読まない（読むのは ui.view()・ui.runView()・ui.profileView()）。
   // profile と run は、保存できない端末でも、開いているあいだはここにあるものを使う。unsaved：最後に書こうとして、書けなかった
-  var app = { screen: null, local: {}, state: null, profile: Dopa.save.emptyProfile(), run: null, unsaved: false };
+  // cue：演出のいまの段（motion.js）。演出していないときは null
+  var app = { screen: null, local: {}, cue: null, state: null, profile: Dopa.save.emptyProfile(), run: null, unsaved: false };
 
   // ---- 画面の登録 ----
   ui.registerScreen = function (name, def) {
@@ -38,12 +40,21 @@
   };
 
   // ---- 描く ----
+  // root の印を付けるか、消す
+  function mark(root, name, value) {
+    if (value) root.setAttribute(name, value);
+    else if (root.getAttribute(name) !== null) root.removeAttribute(name);
+  }
+
   function draw() {
     var root = document.getElementById('app');
     var focused = document.activeElement && root.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
     root.textContent = '';
     root.setAttribute('data-screen', app.screen);
-    root.appendChild(screens[app.screen].render(app.local));
+    mark(root, 'data-beat', app.cue && app.cue.name);
+    mark(root, 'data-live', app.cue && app.cue.live && 'true');
+    mark(root, 'aria-busy', app.cue && 'true'); // 読み上げは、演出が終わってから1回だけ
+    root.appendChild(screens[app.screen].render(app.local, app.cue));
     if (focused === null) return;
     Array.prototype.some.call(root.querySelectorAll('[data-key]'), function (node) {
       if (node.getAttribute('data-key') !== focused) return false;
@@ -65,11 +76,13 @@
     },
   };
 
-  // 画面を替える（いちばん上から見せる）。同じ画面のまま局面が進むとき（スピンなど）も、ここを通る
-  ui.show = function (name, local) {
+  // 画面を替える（いちばん上から見せる）。同じ画面のまま局面が進むとき（スピンなど）も、ここを通る。
+  // cue を渡すと、演出の段の見た目で出す。渡さなければ、前の演出はここで片付く
+  ui.show = function (name, local, cue) {
     var opening = app.screen === null; // ページを開いて最初の画面。すぐに押せる
     app.screen = name;
     app.local = local || {};
+    app.cue = cue || null;
     if (document.activeElement) document.activeElement.blur(); // 前の画面のボタンのフォーカスを持ち込まない
     draw();
     globalThis.scrollTo(0, 0);
@@ -123,10 +136,15 @@
     save();
   };
 
-  // 操作を1つ渡す。年の区切りか契約の判定に着いたら、残して書く
+  // 操作を1つ渡す → イベント。年の区切りか契約の判定に着いたら、残して書く
   ui.step = function (action) {
-    app.state = Dopa.engine.apply(app.state, action).state;
-    if (action.type !== 'next') return;
+    var done = Dopa.engine.apply(app.state, action);
+    app.state = done.state;
+    if (action.type === 'next') keep();
+    return done.events;
+  };
+
+  function keep() {
     var spring = Dopa.save.checkpoint(app.state);
     if (spring) {
       app.run = spring;
@@ -137,7 +155,7 @@
       return;
     }
     save();
-  };
+  }
 
   // 続きから（書かない）
   ui.resume = function () {
@@ -168,9 +186,11 @@
     ui.show(Dopa.engine.view(app.state).phase);
   };
 
-  // 操作を1つ渡して、次の画面を出す
-  ui.act = function (action) {
-    ui.step(action);
+  // 操作を1つ渡して、次の画面を出す。event：押したときのもの。人が押したときだけ、演出を通る（motion.js）
+  ui.act = function (action, event) {
+    var before = event && event.isTrusted ? ui.view() : null;
+    var events = ui.step(action);
+    if (before && ui.motion.play(before, events)) return;
     ui.showState();
   };
 

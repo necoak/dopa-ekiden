@@ -1,8 +1,8 @@
 // 本番の画面（局面 race）。上から：リールと直前の区間の結果、いまの順位と推移、次の走者と声かけ、主ボタン。
 // 高さ560に収める。まとまりごとに高さが決まっていて、何が起きても主ボタンも声のボタンも動かない（CSS）。
 // 順位・秒差・区間賞・繰り上げは、どれも view.race の値をそのまま出す。
-// 演出（M4）を差し込みやすいように、動くものごとに関数を分けてある：machine（リールが止まる）、standing（秒差と順位）、
-// course（推移と往路・復路）、relay（襷が渡る）。
+// 演出（motion.js）の段：reel（リールが止まる）→ gap（先頭との差）→ rank（順位と前後の校・推移）→ sash（襷が渡る）。
+// どのまとまりも、まだ来ていない段の値は cue.before.race（走る前の値）で描く。
 // local：{ call: 選んだ声の key（なければ声なし）}。走ると画面が出し直され、選びは外れる
 (function () {
   'use strict';
@@ -18,14 +18,35 @@
     return list.filter(function (x) { return x[key] === value; })[0];
   }
 
+  // 段 beat の値を見せてよいか（演出していなければ、いつもよい）
+  function reached(cue, beat) {
+    return !cue || cue.reached(beat);
+  }
+  function during(cue, beat) {
+    return !!cue && cue.name === beat;
+  }
+
   // ---- リール1本と、直前の区間の結果 ----
 
-  function result(race, last) {
+  // reel の段の3つの区切りのうち、2つは回っていて、最後の1つで止まる
+  var SPIN_STEPS = 2;
+  function spinning(cue) {
+    return during(cue, 'reel') && cue.step < SPIN_STEPS;
+  }
+
+  function who(race, run) {
+    return el('span', { class: 'run-who' }, [text('', find(race.sections, 'no', run.section).name), el('span', { 'data-name': true, text: run.name })]);
+  }
+
+  function result(race, last, cue) {
     if (!last) {
       return el('div', { class: 'run' }, [text('run-who', 'これからスタート'), text('', '1スピンで1区間を走る')]);
     }
-    return el('div', { class: 'run', role: 'status' }, [
-      el('span', { class: 'run-who' }, [text('', find(race.sections, 'no', last.section).name), el('span', { 'data-name': true, text: last.name })]),
+    if (spinning(cue)) {
+      return el('div', { class: 'run' }, [who(race, last), last.call ? text('', '「' + find(race.calls, 'key', last.call).label + '」') : null, text('', '走っている')]);
+    }
+    return el('div', { class: 'run', role: cue ? null : 'status' }, [
+      who(race, last),
       text('run-time', ui.time(last.time)),
       el('span', { class: 'run-place' }, [
         text('', '区間' + last.sectionRank + '位'),
@@ -35,17 +56,21 @@
     ]);
   }
 
-  function machine(view) {
+  function machine(view, cue) {
     var race = view.race;
     var last = race.runs[race.runs.length - 1];
     var section = find(race.sections, 'no', last ? last.section : race.next); // 下に出ている結果の日。4区のあとも1日目
+    // 止まったばかりの役は、跳ねるか沈む（data-hit。reel の終わりで動き、gap のあいだは形だけ残る）
+    var hit = !spinning(cue) && (during(cue, 'reel') || during(cue, 'gap'));
     return el('section', { class: 'machine' }, [
       el('div', { class: 'strip' }, [text('', view.raceName), text('', section.leg === 'out' ? '1日目（往路）' : '2日目（復路）')]),
       el('div', { class: 'lane' }, [
         el('div', { class: 'reels' }, [
-          el('div', { class: 'reel' }, [parts.reelWindow(last && { tier: last.tier, label: last.tierLabel, gain: ui.diff(last.tierSec) })]),
+          el('div', { class: 'reel', 'data-hit': hit && last.tier }, [
+            spinning(cue) ? parts.spinWindow() : parts.reelWindow(last && { tier: last.tier, label: last.tierLabel, gain: ui.diff(last.tierSec) }),
+          ]),
         ]),
-        result(race, last),
+        result(race, last, cue),
       ]),
     ]);
   }
@@ -61,18 +86,44 @@
     return team ? gap(label, team.name, ui.span(team.gapSec)) : gap(label, '', started ? 'なし' : '—');
   }
 
-  function standing(race) {
+  function neighbors(race) {
     var started = race.rank !== null;
+    return [neighbor('前', race.ahead, started), neighbor('後ろ', race.behind, started)];
+  }
+
+  // gap の段：先頭との差だけが新しくなる。前の値があれば、縮んだか広がったかを大きく出す（前後の校の行の場所を使う）。
+  // 首位になっても「首位」とは言わない（順位は次の段）
+  function moved(race, run) {
+    var way = run.gapAfter > run.gapBefore ? ['wide', '広がった'] : run.gapAfter < run.gapBefore ? ['close', '縮んだ'] : ['same', '変わらない'];
+    return [
+      el('div', { class: 'gap gap-new' }, [text('gap-label', '先頭との差'), text('gap-sec', ui.span(run.gapAfter))]),
+    ].concat(run.gapBefore === null ? neighbors(race) : el('p', { class: 'gap-move', 'data-move': way[0] }, [
+      text('gap-from', ui.span(run.gapBefore) + 'から'),
+      text('gap-way', way[1]),
+    ]));
+  }
+
+  // rank の段：いくつ動いたか。1区のあと（前の順位がない）は、いつもの1行
+  function climb(run) {
+    var up = run.rankBefore - run.rankAfter;
+    return el('span', { class: 'place-move', 'data-move': up > 0 ? 'up' : 'down', 'data-nowrap': true }, [
+      el('strong', { text: (up > 0 ? '▲' : '▼') + Math.abs(up) }),
+      run.rankBefore + '位から',
+    ]);
+  }
+
+  // race：いま見せてよい順位の側の race（rank の段までは、走る前のもの）
+  function standing(race, cue) {
+    var started = race.rank !== null;
+    var run = cue && cue.find('sectionRun');
     return el('div', { class: 'standing' }, [
       el('div', { class: 'place' }, [
         el('p', { class: started ? 'place-now' : 'place-now idle', 'data-nowrap': true }, ['総合', el('strong', { text: started ? String(race.rank) : '—' }), started ? '位' : null]),
-        text('place-goal', 'シード権は' + Dopa.config.race.seedRank + '位以内'),
+        during(cue, 'rank') && run.rankBefore !== null ? climb(run) : text('place-goal', 'シード権は' + Dopa.config.race.seedRank + '位以内'),
       ]),
-      el('div', { class: 'gaps' }, [
-        gap('先頭との差', '', !started ? '—' : race.ahead ? ui.span(race.leaderGap) : 'なし（首位）'),
-        neighbor('前', race.ahead, started),
-        neighbor('後ろ', race.behind, started),
-      ]),
+      el('div', { class: 'gaps' }, during(cue, 'gap')
+        ? moved(race, run)
+        : [gap('先頭との差', '', !started ? '—' : race.ahead ? ui.span(race.leaderGap) : 'なし（首位）')].concat(neighbors(race))),
     ]);
   }
 
@@ -99,33 +150,81 @@
 
   // ---- 次の走者と声かけ ----
 
-  function relay(view, chosen, onchoose) {
-    var race = view.race;
-    var section = find(race.sections, 'no', race.next);
-    var runner = find(view.members, 'id', race.lineup[race.next - 1].memberId);
-    var nerve = find(runner.abilities, 'key', 'nerve');
-    var last = race.runs[race.runs.length - 1];
-    var newDay = last && find(race.sections, 'no', last.section).leg !== section.leg;
-    return el('section', { class: 'relay' }, [
-      race.nextHandoffLost
-        ? el('p', { class: 'relay-title lost', role: 'status', 'data-nowrap': true, text: '襷がつながらない（繰り上げスタート）' })
-        : el('p', { class: 'relay-title', 'data-nowrap': true, text: newDay ? '次の走者（ここから2日目の復路）' : '次の走者' }),
+  // no 区を走る部員（lineup の1行に、いまの本番力を足して描く）
+  function runner(view, no) {
+    var section = find(view.race.sections, 'no', no);
+    var member = find(view.members, 'id', view.race.lineup[no - 1].memberId);
+    var nerve = find(member.abilities, 'key', 'nerve');
+    return [
       el('p', { class: 'relay-section' }, [text('relay-no', section.name), text('', section.trait)]),
       el('div', { class: 'relay-runner' }, [
-        el('span', { class: 'relay-name', 'data-name': true, text: runner.name }),
-        text('', runner.grade + '年'),
+        el('span', { class: 'relay-name', 'data-name': true, text: member.name }),
+        text('', member.grade + '年'),
         el('span', { class: 'relay-nerve', 'data-nowrap': true }, [nerve.label + ' ', parts.rank(nerve.rank, nerve.value)]),
       ]),
-      el('div', { class: 'calls', role: 'group', 'aria-label': '声かけ' }, race.calls.map(function (c) {
-        return parts.button({
-          label: c.label,
-          key: 'call-' + c.key,
-          note: c.note,
-          pressed: c.key === chosen,
-          disabled: race.callsLeft === 0,
-          onclick: function () { onchoose(c.key === chosen ? null : c.key); },
-        });
-      }).concat(el('p', { class: 'calls-left' }, [text('', '残り'), el('strong', { 'data-nowrap': true, text: race.callsLeft + '回' })]))),
+    ];
+  }
+
+  // onchoose がなければ、押しても何も選ばれない。resting：演出のあいだの、選べない見た目
+  function calls(race, chosen, onchoose, resting) {
+    return el('div', { class: 'calls', role: 'group', 'aria-label': '声かけ' }, race.calls.map(function (c) {
+      return parts.button({
+        label: c.label,
+        key: 'call-' + c.key,
+        note: c.note,
+        pressed: c.key === chosen,
+        disabled: !resting && race.callsLeft === 0,
+        resting: resting,
+        onclick: race.callsLeft === 0 || race.done ? null : function () { onchoose(c.key === chosen ? null : c.key); },
+      });
+    }).concat(el('p', { class: 'calls-left' }, [text('', '残り'), el('strong', { 'data-nowrap': true, text: race.callsLeft + '回' })])));
+  }
+
+  function title(race, prefix) {
+    var last = race.runs[race.runs.length - 1];
+    var newDay = last && find(race.sections, 'no', last.section).leg !== find(race.sections, 'no', race.next).leg;
+    return race.nextHandoffLost
+      ? { lost: true, text: '襷がつながらない（繰り上げスタート）' }
+      : { lost: false, text: prefix + (newDay ? '（ここから2日目の復路）' : '') };
+  }
+
+  function relay(view, chosen, onchoose) {
+    var race = view.race;
+    var t = title(race, '次の走者');
+    return el('section', { class: 'relay' }, [
+      el('p', { class: t.lost ? 'relay-title lost' : 'relay-title', role: t.lost ? 'status' : null, 'data-nowrap': true, text: t.text }),
+    ].concat(runner(view, race.next), calls(race, chosen, onchoose, false)));
+  }
+
+  // sash の段より前：いま走っている部員（走り終えた部員）。声は選べない見た目
+  function running(view, cue, onchoose) {
+    var race = view.race;
+    return el('section', { class: 'relay' }, [
+      el('p', { class: 'relay-title', 'data-nowrap': true, text: spinning(cue) ? 'いま走っている' : '走り終えた' }),
+    ].concat(runner(view, race.runs[race.runs.length - 1].section), calls(race, null, onchoose, true)));
+  }
+
+  // sash の段：襷の色の帯が、走り終えた部員（左）から次の部員（右）へ渡る。繰り上げなら、途中で2つに切れる
+  function handoff(view, onchoose) {
+    var race = view.race;
+    var t = title(race, '襷をつなぐ');
+    function side(no) {
+      return el('div', { class: 'baton-side' }, [
+        text('relay-no', find(race.sections, 'no', no).name),
+        el('span', { class: 'relay-name', 'data-name': true, text: race.lineup[no - 1].name }),
+      ]);
+    }
+    return el('section', { class: 'relay' }, [
+      el('p', { class: t.lost ? 'relay-title lost' : 'relay-title', 'data-nowrap': true, text: t.text }),
+      el('div', { class: t.lost ? 'baton lost' : 'baton', 'data-sash': view.school.color }, [
+        side(race.runs[race.runs.length - 1].section),
+        side(race.next),
+        el('div', { class: 'baton-track', 'aria-hidden': 'true' }, [
+          el('span', { class: 'baton-band' }),
+          t.lost ? el('span', { class: 'baton-band torn' }) : null,
+        ]),
+      ]),
+      calls(race, null, onchoose, true),
     ]);
   }
 
@@ -139,28 +238,42 @@
   }
 
   ui.registerScreen('race', {
-    render: function (local) {
+    render: function (local, cue) {
       var view = ui.view();
       var race = view.race;
+      var placed = reached(cue, 'rank') ? race : cue.before.race; // 順位の側の値
       var call = local.call ? find(race.calls, 'key', local.call) : null;
+      function onchoose(key) {
+        local.call = key;
+        ui.redraw();
+      }
       return parts.screen({
         name: 'race',
         head: parts.hud(view),
         body: [
-          machine(view),
-          el('section', { class: 'score' }, [standing(race), course(race)]),
-          race.done ? finish(race) : relay(view, local.call, function (key) {
-            local.call = key;
-            ui.redraw();
-          }),
+          machine(view, cue),
+          el('section', { class: 'score' }, [standing(placed, cue), course(placed)]),
+          during(cue, 'sash') ? handoff(view, onchoose)
+            : cue ? running(view, cue, onchoose)
+              : race.done ? finish(race) : relay(view, local.call, onchoose),
         ],
         foot: [
-          race.done
-            ? parts.button({ label: '結果へ', key: 'go', primary: true, onclick: function () { ui.act({ type: 'next' }); } })
-            : parts.button({ label: call ? '「' + call.label + '」でスピン' : 'スピン', key: 'go', primary: true, onclick: function () { ui.act({ type: 'run', call: call ? call.key : null }); } }),
+          parts.button({
+            label: cue ? ui.motion.skipLabel : race.done ? '結果へ' : call ? '「' + call.label + '」でスピン' : 'スピン',
+            key: 'go',
+            primary: true,
+            onclick: function (event) { ui.act(race.done ? { type: 'next' } : { type: 'run', call: call ? call.key : null }, event); },
+          }),
         ],
       });
     },
+    // 順位が変わらなければ rank はない（1区のあとは必ずある）。8区のあとは、渡す相手がいない
+    beats: function (cue) {
+      var run = cue.find('sectionRun');
+      if (!run) return [];
+      return ['reel', 'gap'].concat(run.rankBefore === run.rankAfter ? [] : 'rank', cue.find('raceFinished') ? [] : 'sash');
+    },
+    steps: { reel: SPIN_STEPS + 1 },
     // ?seed= がなければ、見本 mid と同じ大会の、1区の前
     open: function (seed) {
       if (ui.fixedSeed() === null) at({ seed: 1, year: 4, runs: 0 });
@@ -189,6 +302,37 @@
         // 8区間が終わった。8区が区間賞
         preset: 'done',
         open: function () { at({ seed: 21, year: 4, runs: 8 }); },
+      },
+      // ここから、演出の途中で止めたもの（runs は、最後の1回を押す前まで）
+      {
+        // 3区が走っている。順位は前のまま
+        preset: 'reel',
+        open: function () { at({ seed: 2, year: 3, runs: 2 }); },
+        hold: { beat: 'reel' },
+      },
+      {
+        // 3区がブレーキで、先頭との差が広がった
+        preset: 'gap',
+        open: function () { at({ seed: 1, year: 4, runs: 2 }); },
+        hold: { beat: 'gap' },
+      },
+      {
+        // 3区が快走と区間賞で、順位が上がった
+        preset: 'rank',
+        open: function () { at({ seed: 2, year: 3, runs: 2 }); },
+        hold: { beat: 'rank' },
+      },
+      {
+        // 襷が、3区から4区へ渡る途中
+        preset: 'sash',
+        open: function () { at({ seed: 2, year: 3, runs: 2 }); },
+        hold: { beat: 'sash' },
+      },
+      {
+        // 7区のあと、8区が繰り上げスタート
+        preset: 'lost',
+        open: function () { at({ seed: 1, year: 3, runs: 6, ai: { call: 'push' } }); },
+        hold: { beat: 'sash', ai: { call: 'push' } },
       },
     ],
   });

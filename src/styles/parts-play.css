@@ -190,6 +190,36 @@
 .window[data-tier="blaze"] { background: linear-gradient(#8f1020, #c81d33 26%, #c81d33 74%, #8f1020); color: #ffffff; }
 .window[data-tier="brake"] { background: linear-gradient(#59606e, #2f3643 26%, #2f3643 74%, #59606e); color: #ffb4a8; }
 
+/* 回っている窓（演出の途中だけ）：流れてぼやけた役の色。文字はない。強い明滅にならないように、淡い色だけを使う */
+.window[data-tier="spin"] { overflow: hidden; }
+.window[data-tier="spin"]::before,
+.window[data-tier="spin"]::after { z-index: 1; }
+.spin { position: absolute; inset: 0 16%; opacity: .75; }
+.spin::before {
+  content: "";
+  position: absolute;
+  inset: -130px 0 0;
+  background: repeating-linear-gradient(
+    transparent 0, #8f9bb0 13px, transparent 26px, #93add0 39px, transparent 52px, #6f9fe0 65px,
+    transparent 78px, #7fc297 91px, transparent 104px, #e08a95 117px, transparent 130px);
+}
+[data-live] .spin::before { animation: spin 180ms linear infinite; }
+@keyframes spin { from { transform: none; } to { transform: translateY(130px); } }
+
+/* 止まったばかりの窓（.reel の data-hit。中身は役の key）：文字が上から落ちて止まる。大きい当たりは跳ねて金の縁、悪い役は沈む */
+[data-hit="fast"] .window,
+[data-hit="blaze"] .window { outline: 4px solid #ffd34d; }
+[data-hit="blaze"] .window { box-shadow: 0 0 0 7px #ffffff; }
+[data-hit="brake"] .window { transform: translateY(2px) scale(.94); }
+[data-live][data-beat="reel"] [data-hit] .window > * { animation: land 130ms cubic-bezier(.2, .8, .4, 1) both; }
+[data-live][data-beat="reel"] [data-hit="fast"] .window { animation: jump 200ms ease-out both; }
+[data-live][data-beat="reel"] [data-hit="blaze"] .window { animation: jump-high 200ms ease-out both; }
+[data-live][data-beat="reel"] [data-hit="brake"] .window { animation: sink 200ms ease-in both; }
+@keyframes land { from { transform: translateY(-46px); } 70% { transform: translateY(5px); } to { transform: none; } }
+@keyframes jump { from { transform: none; } 45% { transform: translateY(-7px) scale(1.06); } to { transform: none; } }
+@keyframes jump-high { from { transform: none; } 45% { transform: translateY(-11px) scale(1.12); } to { transform: none; } }
+@keyframes sink { from { transform: translateY(-3px); } 60% { transform: translateY(9px) scale(.92); } to { transform: translateY(2px) scale(.94); } }
+
 /* 止まる所の目印：両端の窓の、外側の縁の小さな三角 */
 .reel:first-child .window::before,
 .reel:last-child .window::after {

@@ -123,3 +123,7 @@
   .plan-note { height: 30px; line-height: 30px; }
   .train .tabs .choice .face { min-height: 54px; }
 }
+/* 縦に長くて幅の狭いスマホ：「ドパ級」が細い窓に1行で入る大きさに抑える */
+@media (min-height: 700px) and (max-width: 359px) {
+  .train .tier[data-length="3"] { font-size: 15px; }
+}

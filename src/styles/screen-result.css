@@ -220,3 +220,15 @@
   .regret.perfect { padding: 24px var(--gap) 26px; }
   .regret-none { margin: 16px 0; font-size: 38px; line-height: 54px; }
 }
+/* 縦に長くて幅の狭いスマホ：横に並ぶ大きい字は、幅に合わせて抑える */
+@media (min-height: 700px) and (max-width: 389px) {
+  .regret-sec { margin-bottom: -10px; line-height: 74px; }
+  .regret-sec .digits { font-size: 68px; }
+}
+@media (min-height: 700px) and (max-width: 359px) {
+  .outcome-rank strong { font-size: 54px; }
+  .regret-sec { margin-bottom: -8px; line-height: 64px; }
+  .regret-sec strong { font-size: 30px; }
+  .regret-sec .digits { font-size: 58px; }
+  .regret-none { font-size: 32px; }
+}
