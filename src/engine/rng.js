@@ -11,6 +11,10 @@
 //   state.rng = rng.save();                   // 整数に戻して state に書く
 //
 // アルゴリズムは mulberry32（32bitの加算と乗算だけで、どの環境でも同じ値になる）。
+//
+// 用途ごとの「名前付きの流れ」（docs/api.md 1節「乱数の約束」）：
+//   const rng = Dopa.rng.stream(seed, 'form', year, memberId);
+// 流れは seed と名前だけで決まり、ほかの流れを何回引いたかに影響されない。state に途中の状態を持たない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -26,6 +30,10 @@
     }
     return h >>> 0;
   }
+
+  // normal の値を丸める単位。Math.log と Math.cos は最後の桁がブラウザによって違いうるので、
+  // そこを落として、どの環境でも同じ値にする（ゲームの数値ではない）
+  const NORMAL_UNIT = 1e-9;
 
   function create(seed) {
     let a = toSeed(seed);
@@ -53,6 +61,12 @@
       // min 以上 max 未満の小数
       float(min, max) {
         return min + next() * (max - min);
+      },
+      // 正規分布（平均 mean、標準偏差 sd）。いつもちょうど2回引く（Box–Muller 法）
+      normal(mean, sd) {
+        const radius = Math.sqrt(-2 * Math.log(1 - next()));
+        const z = radius * Math.cos(2 * Math.PI * next());
+        return mean + sd * (Math.round(z / NORMAL_UNIT) * NORMAL_UNIT);
       },
       chance(p) {
         if (p <= 0) return false;
@@ -96,5 +110,18 @@
     return rng;
   }
 
-  Dopa.rng = { create, toSeed };
+  // 名前付きの流れ。labels は文字列か数（1 と '1' は同じ名前）。
+  // JSON にしてから混ぜるので、('ab', 'c') と ('a', 'bc') は違う流れになる
+  function stream(seed, ...labels) {
+    let h = toSeed(JSON.stringify([toSeed(seed), ...labels].map(String)));
+    // 似た名前（年が1つ違うだけ など）の流れが似ないように、ビットをよく混ぜる（MurmurHash3 の仕上げ）
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+    return create(h >>> 0);
+  }
+
+  Dopa.rng = { create, stream, toSeed };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

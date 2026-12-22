@@ -1,0 +1,121 @@
+'use strict';
+// 練習のスピン（企画書5節「練習のスピン（春・夏・秋）」）。Dopa.train。
+// 数値は config の reel・train・modes から読む。役の抽選は Dopa.slot。
+
+(function (global) {
+  const Dopa = (global.Dopa = global.Dopa || {});
+
+  const train = {};
+
+  // 能力ごとの伸びの倍率（方針 × 合宿）
+  train.growthTimes = function (policy, camp) {
+    return Dopa.member.perAbility((key) => {
+      const effect = policy.effects.find((e) => e.ability === key);
+      return (effect ? effect.times : 1) * (camp ? Dopa.config.train.camp.growthTimes : 1);
+    });
+  };
+
+  // 部員1人が1回の練習で故障する確率（方針 × 合宿 × モード）
+  train.injuryProb = function (policy, camp, mode) {
+    const cfg = Dopa.config.train;
+    return cfg.injury.prob * policy.injuryTimes * (camp ? cfg.camp.injuryTimes : 1) * mode.injuryTimes;
+  };
+
+  // リール5本。流れは年と時期だけで決まる（方針や部員に影響されない）
+  function drawReels(seed, year, index, mode) {
+    const rng = Dopa.rng.stream(seed, 'reel', year, index);
+    return Dopa.config.member.abilities.map((a) => {
+      const tier = Dopa.slot.drawTier(rng, { mode });
+      return { ability: a.key, tier: tier.key, tierLabel: tier.label, base: Dopa.slot.drawGrowth(rng, tier) };
+    });
+  }
+
+  // 部員1人の運。方針・故障中かどうかにかかわらず、いつも同じ数を同じ順に引く（docs/api.md 1節）。
+  // rng.chance は確率が0や1のとき引かないので使わず、出た数をそのまま返して、あとで確率と比べる
+  function drawLuck(seed, year, index, id) {
+    const cfg = Dopa.config.train;
+    const rng = Dopa.rng.stream(seed, 'train', year, index, id);
+    const spread = rng.float(cfg.memberSpread[0], cfg.memberSpread[1]);
+    const awakenRoll = rng.next();
+    const awakenAbilities = rng.shuffle(Dopa.config.member.abilities.map((a) => a.key)).slice(0, cfg.awakening.abilities);
+    const injuryRoll = rng.next();
+    return { spread, awakenRoll, awakenAbilities, injuryRoll };
+  }
+
+  // 練習1回。渡された members は書き換えない。
+  // options：{ seed, year（1から）, index（その年の何回目か。1から）, mode（config.modes の1つ）, policy（方針の key）, members }
+  // 戻り値：{ members, result, events }
+  //   result：docs/api.md 7節 view.train.last の形。events：6節の順（リール → 覚醒 → 故障 → 復帰 → ランク）
+  train.spin = function (options) {
+    const { seed, year, index, mode } = options;
+    const util = Dopa.util;
+    const cfg = Dopa.config.train;
+    const policy = util.find(cfg.policies, options.policy);
+    const season = cfg.seasons[index - 1];
+    const camp = season === cfg.camp.season;
+    const isOutSeason = season === cfg.injury.outSeason;
+    const times = train.growthTimes(policy, camp);
+    const injuryProb = train.injuryProb(policy, camp, mode);
+    const reels = drawReels(seed, year, index, mode);
+
+    const before = options.members;
+    const members = util.clone(before);
+    const gained = Dopa.member.perAbility(() => 0); // 役の伸びの合計（覚醒の分は入れない）
+    const awakened = [];
+    const injured = [];
+    const recovered = [];
+
+    // この時期の練習が終わっても治らない部員は、走れない人数に先に数える
+    let out = members.filter((m) => m.rest > 1).length;
+
+    for (const m of members) {
+      const luck = drawLuck(seed, year, index, m.id);
+      if (Dopa.member.isInjured(m)) {
+        // 故障中：伸び・覚醒・新しい故障のどれもなし。休みを1回分減らす
+        m.rest -= 1;
+        if (!Dopa.member.isInjured(m)) recovered.push({ memberId: m.id, name: m.name });
+        continue;
+      }
+      // 伸び＝役 × 方針 × 合宿 × 部員のぶれ
+      for (const reel of reels) {
+        const from = m.abilities[reel.ability];
+        const to = Dopa.member.clampAbility(from + reel.base * times[reel.ability] * luck.spread);
+        m.abilities[reel.ability] = to;
+        gained[reel.ability] += to - from;
+      }
+      // 覚醒（倍率は掛けない）
+      if (luck.awakenRoll < cfg.awakening.prob) {
+        for (const key of luck.awakenAbilities) m.abilities[key] = Dopa.member.clampAbility(m.abilities[key] + cfg.awakening.gain);
+        awakened.push({ memberId: m.id, name: m.name, abilities: luck.awakenAbilities, gain: cfg.awakening.gain });
+      }
+      // 故障。秋は outMax 人まで（その先は起きなかったことにする）
+      if (luck.injuryRoll < injuryProb && !(isOutSeason && out >= cfg.injury.outMax)) {
+        m.rest = cfg.injury.restTurns;
+        out += 1;
+        injured.push({ memberId: m.id, name: m.name, outForRace: isOutSeason });
+      }
+    }
+
+    const rankUps = [];
+    members.forEach((m, i) => {
+      m.delta = Dopa.member.perAbility((key) => util.show(m.abilities[key]) - util.show(before[i].abilities[key]));
+      const rank = util.rankOf(Dopa.member.total(m));
+      if (util.rankScore(rank) > util.rankScore(util.rankOf(Dopa.member.total(before[i])))) rankUps.push({ memberId: m.id, name: m.name, rank });
+    });
+
+    for (const reel of reels) reel.gain = util.round(gained[reel.ability] / members.length, 1);
+
+    const result = { index, camp, policy: policy.key, reels, awakened, injured, recovered };
+    const as = (type) => (row) => Object.assign({ type }, util.clone(row));
+    const events = [
+      ...reels.map(as('reelStopped')),
+      ...awakened.map(as('awakened')),
+      ...injured.map(as('injured')),
+      ...recovered.map(as('recovered')),
+      ...rankUps.map(as('rankUp')),
+    ];
+    return { members, result, events };
+  };
+
+  Dopa.train = train;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

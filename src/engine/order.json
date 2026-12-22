@@ -3,6 +3,9 @@
   "util.js",
   "rng.js",
   "slot.js",
+  "names.js",
+  "member.js",
+  "train.js",
   "engine.js",
   "save.js",
   "sim.js"
