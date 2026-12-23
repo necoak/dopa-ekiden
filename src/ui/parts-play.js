@@ -1,4 +1,4 @@
-// プレイ中の共通の部品（上の帯、ランクと値、秒の見せ方、リールの窓、5つの能力、★の噂、部員の札、卒業生の行）。見た目は src/styles/parts-play.css。
+// プレイ中の共通の部品（上の帯、ランクと値、秒の見せ方、リールの窓、5つの能力、伸び方の印、部員の一覧、卒業生の行）。見た目は src/styles/parts-play.css。
 // parts.js と同じく、要素を返すだけで状態を持たない。渡すのは ui.view() の中の形のまま（docs/api.md 7節）。
 (function () {
   'use strict';
@@ -29,12 +29,6 @@
         state,
       ]),
     ]);
-  };
-
-  // 得意の場所を広げる目印（data-wide）を付けるか：4文字（スタミナ）より長い得意がある。
-  // 列をそろえる一覧（12人の一覧、走らずに卒業する4年生）では、行ごとにずれないように、行ではなく一覧に付ける
-  parts.wideSpecialty = function (members) {
-    return members.some(function (m) { return m.specialty.label.length > 4; });
   };
 
   // ランクと値：「C 58」。能力（value）にも総合（total）にも使う
@@ -87,23 +81,23 @@
     }));
   };
 
-  // 噂の★（候補の札）。c は view.recruit.candidates の1人
-  parts.stars = function (c) {
-    return el('span', { class: 'stars', role: 'img', 'data-nowrap': true, 'aria-label': c.starsMax + 'つのうち' + c.stars + 'つ', text: '★'.repeat(c.stars) + '☆'.repeat(c.starsMax - c.stars) });
+  // 伸び方の印：伸び方ごとに違う形（右へ行くほど強くなる坂）と文字。pace は view の pace
+  parts.pace = function (pace) {
+    return el('span', { class: 'pace', 'data-pace': pace.key, 'data-nowrap': true, text: pace.label });
   };
 
-  // 部員の一覧：学年・名前・得意・総合。押すと5つの能力が開き、もう一度押すと閉じる（開くのは何人でも）
+  // 部員の一覧：学年・名前・型・総合。押すと5つの能力が開き、もう一度押すと閉じる（開くのは何人でも）
   // { members, open: { 部員の id: true }, ontoggle(id) }
   parts.members = function (o) {
-    return el('div', { class: 'members', 'data-wide': parts.wideSpecialty(o.members) }, [
-      el('div', { class: 'member-cols', 'aria-hidden': 'true' }, ['学年', '名前', '得意', '総合'].map(function (t) { return el('span', { text: t }); })),
+    return el('div', { class: 'members' }, [
+      el('div', { class: 'member-cols', 'aria-hidden': 'true' }, ['学年', '名前', '型', '総合'].map(function (t) { return el('span', { text: t }); })),
     ].concat(o.members.map(function (m) {
       var open = !!o.open[m.id];
       return el('div', { class: 'member' }, [
         el('button', { type: 'button', class: 'member-row', 'data-key': 'member-' + m.id, 'aria-expanded': String(open), onclick: function () { o.ontoggle(m.id); } }, [
           el('span', { 'data-nowrap': true, text: m.grade + '年' }),
           el('span', { class: 'member-name', 'data-name': true, text: m.name }),
-          el('span', { 'data-nowrap': true, text: m.specialty.label }),
+          el('span', { 'data-nowrap': true, text: m.type.label }),
           parts.rank(m.rank, m.total),
         ]),
         open ? parts.abilities(m.abilities) : null,
@@ -115,9 +109,9 @@
   // from：どの大学の卒業生かの行（要素）。契約の終わりの画面は1校だけなので、渡さない
   parts.alumnus = function (m, from) {
     return el('li', {}, [
-      el('p', { class: 'grad-line alumnus-line', 'data-wide': parts.wideSpecialty([m]) }, [
+      el('p', { class: 'grad-line alumnus-line' }, [
         el('span', { class: 'grad-name', 'data-name': true, text: m.name }),
-        el('span', { class: 'alumnus-specialty', 'data-nowrap': true, text: '得意 ' + m.specialty.label }),
+        el('span', { class: 'alumnus-type', 'data-nowrap': true, text: m.type.label }),
         el('span', { 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),
       ]),
       from || null,

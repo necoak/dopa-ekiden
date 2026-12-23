@@ -43,7 +43,7 @@
 
   // ---- 行 ----
 
-  // 名前の上に小さく、値を大きく：「上り」「A 76」
+  // 名前の上に小さく、値を大きく：「山」「A 76」
   function stat(label, rank, value) {
     return el('span', { class: 'stat' }, [nowrap('stat-label', label), parts.rank(rank, value)]);
   }
@@ -155,7 +155,7 @@
       function benchRow(i) {
         var o = common(i);
         o.badge = '補欠';
-        o.top = '得意 ' + o.member.specialty.label;
+        o.top = o.member.type.label;
         o.right = [pickedSection ? trial(pickedSection.name + 'なら', entry.fits[slots[i]][picked]) : stat('総合', o.member.rank, o.member.total)];
         return row(o);
       }
@@ -208,7 +208,7 @@
         // 1区と4区を入れ替えたあと
         preset: 'swapped',
         sample: {
-          what: '故障のいない2年目で、1区と4区を入れ替えると、おまかせより速い', seed: 2, until: SECOND_YEAR.until,
+          what: '故障のいない2年目で、1区と4区を入れ替えると、おまかせより速い', seed: 11, until: SECOND_YEAR.until,
           want: function (v) {
             var fits = v.entry.fits;
             var a = v.entry.auto[0];

@@ -58,7 +58,7 @@
       '.imprint': 'ドパ襷 ver ' + v.version + v.mode.label + 'モード',
       '.card h2': '名鑑に入る卒業生' + (c.alumni.length ? '（' + c.alumni.length + '人）' : ''),
       '.grads li': c.alumni.map(function (m) {
-        return m.name + '得意 ' + m.specialty.label + '総合 ' + m.rank + ' ' + m.total + '区間賞' +
+        return m.name + m.type.label + '総合 ' + m.rank + ' ' + m.total + '区間賞' +
           m.prizes.map(function (x) { return x.year + '年目の' + x.section + '区' + (x.isRecord ? '区間新' : ''); }).join('');
       }).join('｜'),
       '.no-alumni': c.alumni.length ? '' : 'なし区間賞を取った部員が、卒業すると入る',
@@ -134,7 +134,7 @@
 
   // ---- 演出（motion.js）。人の押しは作れないので、始める所からあとを確かめる。押したときの効き方は e2e が見る ----
 
-  var AI = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
+  var AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
 
   test('演出：段の長さの上限。名将だけが祝いを通り、ほかの終わり方は、すぐに結果カードが出る', kit.withMs('contract', 40, function (ctx) {
     var bad = '';
@@ -180,7 +180,7 @@
         c.prestige = [{ before: 100, delta: 0, after: 100 }, { before: 100, delta: -5, after: 95 }][i % 2];
         c.years.forEach(function (y) { Object.assign(y, { ran: true, rank: 16, won: true, seeded: true, handoffsLost: 6 }); });
         c.alumni.forEach(function (m) {
-          Object.assign(m, { total: 100, rank: 'S', specialty: kit.longSpecialty });
+          Object.assign(m, { total: 100, rank: 'S', type: kit.longType });
           m.prizes = kit.longPrizes();
         });
         ui.view = function () { return v; };

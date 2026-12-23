@@ -45,16 +45,24 @@
     return range.getBoundingClientRect();
   };
 
-  // 卒業生の行の「得意」と「総合」（同じ大きさの字）の下端のずれ。1px 以上なら理由、合っていれば ''
+  // 卒業生の行の、型と「総合」（同じ大きさの字）の下端のずれ。1px 以上なら理由、合っていれば ''
   kit.alumnusProblem = function (ctx) {
     var bad = kit.all(ctx, '.alumnus-line').map(function (p) {
       return Math.abs(kit.inkRect(p.children[1].firstChild).bottom - kit.inkRect(p.children[2].firstChild).bottom);
     }).filter(function (d) { return d >= 1; });
-    return bad.length ? '「得意」と「総合」の字の下端が ' + bad[0].toFixed(2) + 'px ずれている' : '';
+    return bad.length ? '型と「総合」の字の下端が ' + bad[0].toFixed(2) + 'px ずれている' : '';
   };
 
-  // 「文字がいちばん長くても」で使う、得意のいちばん長い名前（5文字。docs/api.md 11.1節の型の名前）
-  kit.longSpecialty = { key: 'stamina', label: 'マラソン型' };
+  // 「文字がいちばん長くても」で使う型（view の形）：名前がいちばん長い型と、高い能力を添えるといちばん長い型
+  function longestType(text) {
+    return Dopa.config.member.types.map(function (t) { return Dopa.member.viewType(t.key); }).reduce(function (a, b) { return text(b).length > text(a).length ? b : a; });
+  }
+  // 「長距離型（スピード・スタミナ）」
+  kit.typeLine = function (type) {
+    return type.label + '（' + type.abilities.map(function (a) { return a.label; }).join('・') + '）';
+  };
+  kit.longType = longestType(function (t) { return t.label; });
+  kit.longTypeLine = longestType(kit.typeLine);
   // 4年続けて最後の区間で区間賞と区間新を取った部員の prizes（区間の名前がいちばん長い）
   kit.longPrizes = function () {
     var last = ui.profileView().sections.length;

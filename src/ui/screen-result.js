@@ -140,7 +140,7 @@
             el('span', { 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),
           ]),
           el('p', { class: 'grad-line sub' }, [
-            text('', '得意 ' + m.specialty.label),
+            text('', m.type.label),
             text(m.prizes ? 'grad-prizes' : '', '在学中の区間賞 ' + (m.prizes ? m.prizes + '回' : 'なし')),
           ]),
         ]);
@@ -179,13 +179,13 @@
     beats: function (cue) { return cue.before.phase === 'race' ? ['regret'] : []; },
     steps: { regret: 2 },
     sample: {
-      what: 'シード権を逃し、部員どうしの入れ替えで届いていた', seed: 2, ai: { lineup: 'auto' },
+      what: 'シード権を逃し、部員どうしの入れ替えで届いていた', seed: 4, ai: { lineup: 'auto' },
       until: ended, want: nearMiss,
     },
     presets: [
       {
         preset: 'win',
-        sample: { what: '最後の年に総合優勝', seed: 11, until: ended, want: function (v) { return v.result.won && v.result.isLastYear; } },
+        sample: { what: '最後の年に総合優勝', seed: 7, until: ended, want: function (v) { return v.result.won && v.result.isLastYear; } },
       },
       {
         preset: 'perfect',
@@ -195,7 +195,7 @@
         // いちばん下まで送った
         preset: 'end',
         sample: {
-          what: '最後の年に、声を使い、繰り上げがある', seed: 12, ai: { call: 'push' }, until: ended,
+          what: '最後の年に、声を使い、繰り上げがある', seed: 29, ai: { call: 'push' }, until: ended,
           want: function (v) { return v.result.isLastYear && v.race.runs.some(function (x) { return x.call; }) && v.race.handoffsLost.length > 0; },
         },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
@@ -204,7 +204,7 @@
         // 総合順位は見えていて、悔いの文と秒がまだない所で止めたもの（見本なしの result の途中）
         preset: 'regret',
         sample: {
-          what: '結果へ進むと、シード権を逃し、部員どうしの入れ替えで届いていたと分かる', seed: 2, ai: { lineup: 'auto' }, press: true,
+          what: '結果へ進むと、シード権を逃し、部員どうしの入れ替えで届いていたと分かる', seed: 4, ai: { lineup: 'auto' }, press: true,
           until: function (v) { return v.phase === 'race' && v.race.done; }, want: nearMiss,
         },
         hold: { beat: 'regret', step: 0 },

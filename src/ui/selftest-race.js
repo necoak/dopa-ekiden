@@ -242,12 +242,12 @@
   }
   var RACES = [
     { what: '順位が上がりも下がりもする大会', seed: 1, until: done, want: function (v) { return moves(v.race, true) && moves(v.race, false); } },
-    { what: '往路優勝と区間新のある大会', seed: 26, until: done, want: function (v) { return v.race.legs.out.won && v.race.runs.some(function (x) { return x.isRecord; }); } },
+    { what: '往路優勝と区間新のある大会', seed: 3, until: done, want: function (v) { return v.race.legs.out.won && v.race.runs.some(function (x) { return x.isRecord; }); } },
     {
       what: '最下位になり、最後の区間が繰り上げになる大会', seed: 1, ai: { call: 'push' }, until: done,
       want: function (v) { return v.race.rankHistory.indexOf(v.race.standings.length) >= 0 && v.race.handoffsLost.indexOf(v.race.sections.length) >= 0; },
     },
-    { what: '声を使い、最後の区間が区間賞の大会', seed: 21, ai: { call: 'smart' }, until: done, want: function (v) { return v.race.callsLeft < v.race.callsMax && v.race.runs[v.race.runs.length - 1].isPrize; } },
+    { what: '声を使い、最後の区間が区間賞の大会', seed: 4, ai: { call: 'smart' }, until: done, want: function (v) { return v.race.callsLeft < v.race.callsMax && v.race.runs[v.race.runs.length - 1].isPrize; } },
   ];
   // race の at 区を走る前まで進める
   function reach(race, at) {

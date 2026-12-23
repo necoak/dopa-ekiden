@@ -1,4 +1,4 @@
-/* 勧誘の画面：候補の札（1人1行）と、いまの部員。 */
+/* 勧誘の画面：空く区間、伸び方の説明、候補の札、いまの部員。 */
 
 .recruit .body { padding: 10px var(--gap); }
 .lead h2 {
@@ -6,47 +6,65 @@
   font-size: var(--fs-head);
   line-height: 1.4;
 }
-.lead p { font-size: var(--fs-label); }
+.openings { font-size: var(--fs-label); line-height: 20px; }
+.openings span { display: inline-block; }
+.pace-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-label);
+}
+.pace-notes li { display: flex; align-items: center; gap: 6px; }
+.pace-notes .pace { line-height: 20px; }
 
+/* 札の1段目：名前・伸び方・総合。2段目：型（高い能力）。見出しの行も同じ列にそろえる */
+.candidate-cols,
+.screen .candidate {
+  display: grid;
+  grid-template-columns: 24px 1fr 74px 46px;
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  padding: 3px 8px;
+  border: 1.5px solid transparent;
+}
+.candidate-cols {
+  margin-bottom: -10px;
+  padding-top: 0;
+  padding-bottom: 0;
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+  line-height: 18px;
+}
+.candidate-cols span:first-child { grid-column: 1 / 3; }
+.candidate-cols span:nth-child(2) { text-align: center; }
 .candidates {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 .screen .candidate {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
   min-height: 56px;
-  padding: 4px 10px;
-  border: 1.5px solid var(--line-strong);
+  border-color: var(--line-strong);
   border-radius: 10px;
   background: var(--card);
   color: var(--ink);
   text-align: left;
 }
-.candidate .who,
-.candidate .rumor {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-.candidate .who { flex: 1; }
-.candidate .rumor { width: 112px; }
-.candidate-name { font-weight: 700; }
-.candidate .sub {
-  color: var(--ink-weak);
-  font-size: var(--fs-label);
-  line-height: 1.4;
-}
+.candidate .rank,
+.candidate .rank strong { font-weight: 700; } /* 型・伸び方と同じ太さ（指定しないと、strong だけさらに太くなる） */
+.candidate-type { grid-column: 2 / 5; }
+.candidate-abilities { font-size: var(--fs-label); }
 
 /* 選んだ印：空の丸 → 塗った丸とチェック */
 .candidate .mark {
+  grid-row: 1 / 3;
   position: relative;
-  flex: none;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border: 2px solid var(--line-strong);
   border-radius: 50%;
 }
@@ -62,8 +80,8 @@
 .candidate[aria-pressed="true"] .mark::after {
   content: "";
   position: absolute;
-  top: 3px;
-  left: 7px;
+  top: 2px;
+  left: 6px;
   width: 7px;
   height: 12px;
   border: solid var(--on-accent);

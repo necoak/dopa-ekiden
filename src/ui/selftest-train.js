@@ -225,12 +225,12 @@
   }));
 
   // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
-  test('新しく入った部員の、名前と得意がいちばん長くても崩れない', kit.restoring(function (ctx) {
+  test('新しく入った部員の、名前と型がいちばん長くても崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
     var v = JSON.parse(JSON.stringify(original()));
     if (!ui.longName.on()) v = ui.longName.apply(v);
     v.train.last = null;
-    v.members.forEach(function (m, i) { Object.assign(m, { isNew: i < 3, total: 100, rank: 'S', specialty: kit.longSpecialty }); });
+    v.members.forEach(function (m, i) { Object.assign(m, { isNew: i < 3, total: 100, rank: 'S', type: kit.longType }); });
     try {
       ui.view = function () { return v; };
       ui.show('train');
@@ -298,7 +298,7 @@
 
   // ---- 演出（motion.js）。人の押しは作れないので、始める所からあとを確かめる。押したときの効き方は e2e が見る ----
 
-  var AI = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
+  var AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
   var STEPS = { reel: 7 };
   function ready(v) {
     return v.phase === 'train' && !v.train.done;

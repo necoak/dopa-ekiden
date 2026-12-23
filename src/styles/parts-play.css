@@ -71,13 +71,31 @@
 }
 .ability .rank { font-size: var(--fs-body); }
 
-/* ---- 噂の★ ---- */
-.stars {
-  color: #8f5f00;
-  font-size: var(--fs-lead);
-  line-height: 1.3;
-  letter-spacing: 1px;
+/* ---- 伸び方の印：左の坂は、右へ行くほど強くなる様子（早熟は高い所から少しだけ、晩成は低い所から急に）。
+   文字と形で見分けられるので、色が分からなくてもよい。色は種類の違いだけで、良し悪しを表さない ---- */
+.pace {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px; /* 坂も文字も、上下の行で左がそろう */
+  width: 74px;
+  padding-left: 5px;
+  border-radius: 6px;
+  background: #e4eaf2;
+  font-weight: 700;
+  line-height: 24px;
 }
+.pace::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 14px;
+  background: currentColor;
+  clip-path: polygon(0 62%, 100% 30%, 100% 100%, 0 100%);
+}
+.pace[data-pace="early"] { background: #fff3cf; color: #8a3b00; }
+.pace[data-pace="early"]::before { clip-path: polygon(0 28%, 100% 12%, 100% 100%, 0 100%); }
+.pace[data-pace="late"] { background: #dcf3e3; color: #0d5f33; }
+.pace[data-pace="late"]::before { clip-path: polygon(0 92%, 100% 0, 100% 100%, 0 100%); }
 
 /* ---- 部員の一覧 ----
    札（.card）の余白へ少し広げて置く（幅320 で、開いた能力の名前がくっつかないように） */
@@ -85,16 +103,13 @@
 .member-cols,
 .screen .member-row {
   display: grid;
-  grid-template-columns: 30px 1fr 58px 44px 12px;
+  grid-template-columns: 30px 1fr 68px 44px 12px; /* 型は5文字まで（幅320 で、7文字の名前と並んで1行に入る幅） */
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
   padding: 0 8px;
   text-align: left;
 }
-/* 得意に5文字の名前があるとき（幅320 で、7文字の名前と並んで1行に入る幅） */
-.members[data-wide] .member-cols,
-.screen .members[data-wide] .member-row { grid-template-columns: 30px 1fr 68px 44px 12px; column-gap: 5px; }
 .member-cols {
   color: var(--ink-weak);
   font-size: var(--fs-label);

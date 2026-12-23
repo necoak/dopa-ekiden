@@ -116,7 +116,7 @@
         // いちばん下まで送った
         preset: 'end',
         sample: {
-          what: '名鑑がいっぱいで、区間賞が3つ以上の卒業生がいる', seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+          what: '名鑑がいっぱいで、区間賞が3つ以上の卒業生がいる', seeds: [41, 42, 43, 44, 45, 46, 47, 48, 49, 50],
           want: function (v, before, kept) {
             return kept.alumni.length === kept.alumniMax && kept.alumni.some(function (m) { return m.prizes.length >= 3; });
           },

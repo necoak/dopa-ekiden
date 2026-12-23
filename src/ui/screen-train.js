@@ -112,7 +112,7 @@
     return [el('li', { class: 'news-line title', text: '新しく入った' + rookies.length + '人' })].concat(rookies.map(function (m) {
       return el('li', { class: 'news-line', 'data-news': 'rookie' }, [
         el('span', { class: 'news-name', 'data-name': true, text: m.name }),
-        text('news-detail', '得意 ' + m.specialty.label),
+        text('news-detail', m.type.label),
         el('span', { class: 'news-total', 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),
       ]);
     }));
@@ -255,7 +255,7 @@
       {
         preset: 'result',
         sample: {
-          what: '覚醒・故障・治った部員が全部あり、次が夏合宿', seed: 178, until: function (v) { return ready(v) && v.train.last !== null && v.train.camp; },
+          what: '覚醒・故障・治った部員が全部あり、次が夏合宿', seed: 22, until: function (v) { return ready(v) && v.train.last !== null && v.train.camp; },
           want: function (v) { return v.train.last.awakened.length > 0 && v.train.last.injured.length > 0 && v.train.last.recovered.length > 0; },
         },
       },

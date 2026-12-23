@@ -28,7 +28,7 @@
     var squad = kit.texts(ctx, '.squad li').join('／');
     var leavers = kit.texts(ctx, '.leavers li').join('／');
     var wantSquad = q.graduates ? '' : v.members.map(function (m) { return m.name + (m.canRun ? m.rank + ' ' + m.total : '故障'); }).join('／');
-    var wantLeavers = (q.graduates || []).map(function (m) { return m.name + '得意 ' + m.specialty.label + '総合 ' + m.rank + ' ' + m.total; }).join('／');
+    var wantLeavers = (q.graduates || []).map(function (m) { return m.name + m.type.label + '総合 ' + m.rank + ' ' + m.total; }).join('／');
     var able = v.members.filter(function (m) { return m.canRun; }).length;
     var wantTitle = q.graduates ? '走らずに卒業する4年生' : '走れる部員（' + able + '人）' + (able < v.members.length ? 'と故障（' + (v.members.length - able) + '人）' : '');
     if (kit.texts(ctx, '.card h2').join() !== wantTitle) return '見出しが違う: ' + kit.texts(ctx, '.card h2').join();
@@ -73,7 +73,7 @@
     ['突破', 3, 'entry'],
     ['落選', 1, 'recruit'],
     ['解任', 16, 'contract'],
-    ['4年目の落選', 5, 'contract', { recruit: 'random' }],
+    ['4年目の落選', 74, 'contract', { recruit: 'random' }],
   ].map(function (x) {
     return {
       what: '予選会で' + x[0], kind: x[0], next: x[2], seed: x[1], ai: x[3], press: true,
@@ -100,7 +100,7 @@
 
   // ---- 演出（motion.js）。押したときの効き方は e2e が見る ----
 
-  var AI = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
+  var AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
 
   // 突破でも落選でも、押す前の見た目から窓だけが変わる。卒業する4年生も、帯の「次に落ちたら解任」も、まだ出ない
   test('演出：結果を待つあいだ、突破か落選かが、画面のどこにも（属性にも）出ていない', kit.restoring(function (ctx) {
@@ -155,7 +155,7 @@
     try {
       for (var i = 0; i < 4; i++) {
         var v = JSON.parse(JSON.stringify(base));
-        v.members.forEach(function (m, n) { Object.assign(m, { canRun: n % 4 !== 1, total: 100, rank: 'S', specialty: kit.longSpecialty }); });
+        v.members.forEach(function (m, n) { Object.assign(m, { canRun: n % 4 !== 1, total: 100, rank: 'S', type: kit.longType }); });
         v.qualifyChance = i ? null : 99;
         v.failStreak = i;
         Object.assign(v.qualifier, {
