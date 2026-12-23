@@ -1,9 +1,9 @@
-// 【動き】の完了条件のテスト：本番・練習・予選会の演出（docs/backlog.md の M4 の E1〜E6 と T-401 の8、docs/api.md 9節「演出」。持ち主：e2e）
+// 【動き】の完了条件のテスト：本番・練習・予選会・大会の結果・契約の判定の演出（docs/backlog.md の M4 の E1〜E6、T-401 の8、T-404 の1〜3、docs/api.md 9節「演出」。持ち主：e2e）
 // - 環境は動きを減らす設定（e2e.config.mjs）。ふつうの設定で見る所だけ、browser.emulateMedia で切り替える（画面は、押すたびに設定を読み直す）
 // - 確かめたい押しは本物（マウス・tap・Enter。isTrusted）。そこまでの道は、ページの中の click() で飛ばす（演出は出ない）
 // - 同じ区間を何度も見るときは、押す前の state を取っておいて出し直す（エンジンは state を書き換えない）
 // - 機械の遅さで揺れないように：途中を見るテストでは、見たい段を長く（LONG）、その前の段を短くして、終わりを待たせない。
-//   連打よけの長さも延ばす（SLOW）。既定の値（0.4秒）は open で確かめ、既定のままの間で進めるのは「待てば8タップ」のテスト
+//   連打よけの長さも延ばす（SLOW）。既定の値（0.4秒）は open で確かめ、既定のままの間で進めるのは「待てば」（motion wait）のテスト
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { PAGE, guard, readRoads, useSeed, waitReady } from './support.mjs';
@@ -35,15 +35,22 @@ async function open({ app, browser }, path = RACE) {
     }, true);
     // data-beat の移り変わり。付けてすぐ消しても、書き換えがあれば残る。段の名前に、data-live と aria-busy を添える。同じ段の描き直しは1つに
     w.__beats = [];
-    w.__reels = [];
+    w.__steps = [];
     new MutationObserver(() => {
       const root = document.getElementById('app');
       const now = root.getAttribute('data-beat') ? ['data-beat', 'data-live', 'aria-busy'].map((n) => root.getAttribute(n)).join(' ') : 'なし';
       if (w.__beats.at(-1) !== now) w.__beats.push(now);
-      // 練習のリールの段の、左からの窓の様子（回：回っている、止：止まった）
-      if (root.getAttribute('data-screen') !== 'train' || root.getAttribute('data-beat') !== 'reel') return;
-      const windows = [...root.querySelectorAll('.window')].map((n) => (n.getAttribute('data-tier') === 'spin' ? '回' : '止')).join('');
-      if (w.__reels.at(-1) !== windows) w.__reels.push(windows);
+      // 区切りのある段の中の移り変わり
+      const look = {
+        // 練習のリール：左からの窓の様子（回：回っている、止：止まった）
+        'train reel': () => [...root.querySelectorAll('.window')].map((n) => (n.getAttribute('data-tier') === 'spin' ? '回' : '止')).join(''),
+        // 悔いの1区間：見えている総合順位と、悔いの文か秒が出たか
+        'result regret': () => {
+          const told = root.querySelector('.regret-text, .regret-none') || /\d/.test(root.querySelector('.regret .digits').textContent);
+          return `${root.querySelector('.outcome-rank').textContent}・悔いは${told ? '出た' : 'まだ'}`;
+        },
+      }[`${root.getAttribute('data-screen')} ${root.getAttribute('data-beat')}`];
+      if (look && w.__steps.at(-1) !== look()) w.__steps.push(look());
     }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-beat'] });
     // 主ボタンを click() で押して、until（"局面 年 走った区間の数か、練習の回数か、予選会を済ませた数"。後ろは省ける）で始まる所まで進む
     w.__skipTo = (until) => {
@@ -65,8 +72,16 @@ async function open({ app, browser }, path = RACE) {
     // state で、いまの局面の1回（pick：選ぶ声か方針。なければ、画面が渡すもの）を渡したら通るはずの段（docs/api.md 9節の表）を、エンジンが返すイベントから数える
     w.__expected = (state, pick = null) => {
       const { engine } = globalThis.Dopa;
+      if (!state) return []; // 契約の外（タイトル）
       const v = engine.view(state);
-      if (!['race', 'train', 'qualifier'].includes(v.phase) || engine.actions(state)[0].type === 'next') return []; // 次の局面へ進むだけの押し
+      const [first] = engine.actions(state);
+      if (!first) return []; // 契約の判定のあとは、タイトルへ戻るだけ
+      if (first.type === 'next') { // 次の局面へ進む押し：大会の結果に着くときと、名将の判定に着くときだけ、段がある
+        const done = engine.apply(state, first);
+        if (engine.view(done.state).phase === 'result') return ['regret'];
+        return done.events.some((e) => e.type === 'contractEnded' && e.cleared) ? ['cheer'] : [];
+      }
+      if (!['race', 'train', 'qualifier'].includes(v.phase)) return [];
       const action = { race: { type: 'run', call: pick }, train: { type: 'train', policy: pick ?? v.train?.policy }, qualifier: { type: 'qualify' } }[v.phase];
       const events = engine.apply(state, action).events;
       const of = (type) => events.filter((e) => e.type === type);
@@ -103,11 +118,36 @@ async function open({ app, browser }, path = RACE) {
       }
       throw new Error('見たい場面のある年が見つからない');
     };
+    // 見たい結果・終わり方の、手前の state。見本と同じ決め方で、シード1から順に進んで探す。
+    // 並べ方は適性のいちばん合うもの（fit）。部員どうしを入れ替える悔いは、それでは出ないので、「何も選ばない」並び（auto）で探す
+    w.__findSpot = (name) => {
+      const { engine, sim } = globalThis.Dopa;
+      const ai = { recruit: 'rumor', policy: 'random', lineup: name === 'regret' ? 'auto' : 'fit', call: 'none' };
+      const toResult = (v, next) => v.phase === 'race' && next.phase === 'result'; // 8区を走り終えた所
+      const want = {
+        regret: (v, next) => toResult(v, next) && !next.result.isLastYear && next.result.regret?.kind === 'swap',
+        perfect: (v, next) => toResult(v, next) && !next.result.isLastYear && next.result.regret === null,
+        legend: (v, next) => toResult(v, next) && next.result.isLastYear,
+        renewal: (v, next) => toResult(v, next) && next.result.isLastYear,
+        expired: (v, next) => toResult(v, next) && next.result.isLastYear,
+        dismissed: (v, next) => v.phase === 'qualifier' && next.qualifier?.dismissed, // 2年目の落選が決まる予選会の前
+      }[name];
+      for (let seed = 1; seed <= 3000; seed++) {
+        const states = [engine.create({ seed, mode: 'normal', school: engine.suggestSchool(seed) })];
+        for (let a; (a = sim.choose(states.at(-1), ai));) states.push(engine.apply(states.at(-1), a).state);
+        const views = states.map((s) => engine.view(s));
+        const { ending } = views.at(-1).contract;
+        if (['legend', 'renewal', 'expired', 'dismissed'].includes(name) && ending !== name) continue;
+        const at = views.findIndex((v, i) => i + 1 < views.length && want(v, views[i + 1]));
+        if (at >= 0) return states[at];
+      }
+      throw new Error(`${name} の手前が見つからない`);
+    };
   });
   await app.open(path);
   await waitReady(browser);
   // 既定の長さ（E2）
-  const { guardMs, race, train, qualifier } = await browser.evaluate(() => ({ guardMs: globalThis.Dopa.ui.tapGuard.ms, ...globalThis.Dopa.ui.motion.ms }));
+  const { guardMs, race, train, qualifier, result, contract } = await browser.evaluate(() => ({ guardMs: globalThis.Dopa.ui.tapGuard.ms, ...globalThis.Dopa.ui.motion.ms }));
   expect(guardMs).toBe(MS);
   expect(Object.keys(race)).toEqual(['reel', 'gap', 'rank', 'sash']);
   expect(Object.values(race).reduce((a, b) => a + b)).toBeLessThanOrEqual(LIMIT);
@@ -117,7 +157,11 @@ async function open({ app, browser }, path = RACE) {
   expect(train.reel + train.dopa + train.awake).toBeLessThanOrEqual(2400);
   expect(Object.keys(qualifier)).toEqual(['wait']);
   expect(qualifier.wait).toBeLessThanOrEqual(800);
-  expect([race, train, qualifier].flatMap(Object.values).every((x) => x > 0)).toBe(true);
+  expect(Object.keys(result)).toEqual(['regret']);
+  expect(result.regret).toBeLessThanOrEqual(800);
+  expect(Object.keys(contract)).toEqual(['cheer']);
+  expect(contract.cheer).toBeLessThanOrEqual(1200);
+  expect([race, train, qualifier, result, contract].flatMap(Object.values).every((x) => x > 0)).toBe(true);
   return net;
 }
 
@@ -127,7 +171,7 @@ const html = (browser) => browser.evaluate(() => [document.getElementById('app')
 const beatNow = (browser) => browser.evaluate(() => document.getElementById('app').getAttribute('data-beat'));
 const beats = (browser) => browser.evaluate(() => window.__beats);
 const taps = (browser) => browser.evaluate(() => window.__taps);
-const forget = (browser) => browser.evaluate(() => { window.__taps = []; window.__beats = []; window.__reels = []; });
+const forget = (browser) => browser.evaluate(() => { window.__taps = []; window.__beats = []; window.__steps = []; });
 const skipTo = (browser, until) => browser.evaluate((u) => window.__skipTo(u), until);
 const setGuard = (browser, ms) => browser.evaluate((v) => { globalThis.Dopa.ui.tapGuard.ms = v; }, ms);
 const noProblems = async (browser, net) => expect.soft([...(await browser.evaluate(() => window.__dopaProblems)), ...net]).toEqual([]);
@@ -152,20 +196,42 @@ const waitBeat = (browser, beat) => browser.evaluate((want) => new Promise((done
 }), beat);
 
 // いまの所を name で取っておく・取っておいた所の画面を出し直す（人の押しではないので、演出は出ない）。
+// 周回で残るもの（profile と続き）も、最初の出し直しのときのものに戻す（契約の判定に着くたびに足されるので、比べる2つの道が食い違わないように）。
 // 出し直したあとは、連打よけを0にしておく（次の押しを待たせない）。よける長さは、押したあとで setGuard で決める（よけるかどうかは、押すたびに、始まりからの時間と比べて決まる）
 const keep = (browser, name) => browser.evaluate((n) => { (window.__kept ??= {})[n] = globalThis.Dopa.ui.app.state; }, name);
 const back = async (browser, name) => {
-  await browser.evaluate((n) => { const { ui } = globalThis.Dopa; ui.app.state = window.__kept[n]; ui.tapGuard.ms = 0; ui.showState(); }, name);
+  await browser.evaluate((n) => { const { ui } = globalThis.Dopa; ui.app.state = window.__kept[n]; window.__carry ??= { profile: ui.app.profile, run: ui.app.run }; Object.assign(ui.app, window.__carry); ui.tapGuard.ms = 0; ui.showState(); }, name);
   await forget(browser);
 };
 
-// いまの局面の演出が、段 beat で止まるように長さを決める。その前の段はすぐ過ぎる
-const holdAt = (browser, beat) => browser.evaluate(([b, long]) => {
+// 見たい結果・終わり方（__findSpot の名前）の手前を、name で取っておく
+const keepSpot = (browser, name, spot) => browser.evaluate(([n, s]) => { (window.__kept ??= {})[n] = window.__findSpot(s); }, [name, spot]);
+
+// 次の押しの演出が、段 beat（の step 番目の区切り）で止まるように長さを決める。その前の段と区切りはすぐ過ぎる
+const holdAt = (browser, beat, step = 0) => browser.evaluate(([b, s, long]) => {
   const { ui } = globalThis.Dopa;
-  const ms = ui.motion.ms[ui.view().phase];
+  const all = ui.motion.ms;
+  // 段は、いまの局面の画面のものか、これから着く画面（大会の結果・契約の判定）のもの
+  const ms = [all[ui.view().phase], ...Object.values(all)].find((x) => x && b in x);
   const order = Object.keys(ms);
-  for (const k of order) ms[k] = order.indexOf(k) < order.indexOf(b) ? 1 : long;
-}, [beat, LONG]);
+  for (const k of order) {
+    const get = () => (order.indexOf(k) < order.indexOf(b) || (k === b && ui.app.cue && ui.app.cue.step < s) ? 1 : long);
+    Object.defineProperty(ms, k, { get, configurable: true, enumerable: true });
+  }
+}, [beat, step, LONG]);
+const waitStep = async (browser, beat, step) => {
+  await waitBeat(browser, beat);
+  await browser.evaluate((s) => new Promise((done, fail) => {
+    const until = performance.now() + 20_000;
+    const look = () => {
+      const { cue } = globalThis.Dopa.ui.app;
+      if (cue && cue.step === s) return done(true);
+      if (performance.now() > until) return fail(new Error(`${s} 番目の区切りにならない（いま ${cue && cue.step}）`));
+      setTimeout(look, 5);
+    };
+    look();
+  }), step);
+};
 
 // 次の1回で通るはずの段
 const expected = (browser, pick = null) => browser.evaluate((p) => window.__expected(globalThis.Dopa.ui.app.state, p), pick);
@@ -182,6 +248,8 @@ const PLACES = {
   other: { css: '#app .strip', on: null }, // ボタンではない所
   head: { css: '#app .hud', on: null },
   title: { css: '#app .board-title', on: null },
+  regret: { css: '#app .regret', on: null }, // 悔いの1区間の札
+  stage: { css: '#app .cheer', on: null }, // 名将の祝い
   key: { css: PRIMARY, on: 'go', key: 'Enter' },
 };
 async function press(browser, name) {
@@ -197,10 +265,10 @@ async function press(browser, name) {
   await browser.mouse.up();
 }
 
-// 1回（区間・練習・予選会）を、段 beat の途中で place を押して見る（E4・E5）。call：先に選ぶ声か方針。want：動きを減らす設定で同じ1回を押したあとの #app
-async function interrupt(browser, { from, beat, place, call, want }) {
+// 1回（区間・練習・予選会）を、段 beat（の step 番目の区切り）の途中で place を押して見る（E4・E5）。call：先に選ぶ声か方針。want：動きを減らす設定で同じ1回を押したあとの #app
+async function interrupt(browser, { from, beat, step, place, call, want }) {
   await back(browser, from);
-  await holdAt(browser, beat);
+  await holdAt(browser, beat, step);
   if (call) await press(browser, call);
   const before = await where(browser);
   const list = await expected(browser, call);
@@ -208,7 +276,7 @@ async function interrupt(browser, { from, beat, place, call, want }) {
   await forget(browser);
   await press(browser, 'primary');
   await setGuard(browser, SLOW);
-  await waitBeat(browser, beat);
+  await waitStep(browser, beat, step);
   const after = await where(browser);
   expect.soft(after).not.toBe(before); // 操作はもう渡っている
   const during = await html(browser);
@@ -244,7 +312,7 @@ async function interrupt(browser, { from, beat, place, call, want }) {
   expect(t[3].from - t[2].from).toBeLessThan(SLOW);
 }
 
-// 取っておいた所 'from' から1回押す演出を、tries（段と、押す場所）の数だけ飛ばす。→ 押したあとにいる所
+// 取っておいた所 'from' から1回押す演出を、tries（段と、押す場所。0番目でない区切りを見るなら、その番号）の数だけ飛ばす。→ 押したあとにいる所
 async function skipAll(browser, { call, tries }) {
   // 動きを減らす設定の見た目を、先に取っておく（演出が何かを残しても、比べる側に混ざらない）
   await browser.emulateMedia(calm);
@@ -256,9 +324,16 @@ async function skipAll(browser, { call, tries }) {
   expect.soft(await beats(browser)).toEqual([]);
 
   await browser.emulateMedia(lively);
-  for (const [beat, place] of tries) await interrupt(browser, { from: 'from', beat, place, call, want });
+  for (const [beat, place, step = 0] of tries) await interrupt(browser, { from: 'from', beat, step, place, call, want });
   return at;
 }
+
+// 段の長さを、どれも既定の by 分の1にする（何度呼んでも同じ）
+const shorten = (browser, by) => browser.evaluate((n) => {
+  const { ms } = globalThis.Dopa.ui.motion;
+  window.__ms ??= structuredClone(ms);
+  for (const [name, all] of Object.entries(window.__ms)) for (const k of Object.keys(all)) ms[name][k] = all[k] / n;
+}, by);
 
 // 取っておいた所 from から主ボタンだけを taps 回、動きを減らす設定と、ふつうの設定（演出が終わるのを待って押す）の両方で押して比べる（E1・E3・E5・E6）。
 // → 押したあとにいる所（at）と、通った段（roads）
@@ -281,7 +356,7 @@ async function bothWays(browser, from, count) {
 
   // ふつうの設定：段の長さは5分の1にして回す（連打よけは既定のまま）
   await browser.emulateMedia(lively);
-  await browser.evaluate(() => { for (const ms of Object.values(globalThis.Dopa.ui.motion.ms)) for (const k of Object.keys(ms)) ms[k] /= 5; });
+  await shorten(browser, 5);
   await back(browser, from);
   await setGuard(browser, MS);
   await passGuard(browser);
@@ -290,11 +365,12 @@ async function bothWays(browser, from, count) {
     const list = await expected(browser);
     const spins = list.length > 0 && (await where(browser)).startsWith('train');
     roads.push(list.join(' '));
-    await browser.evaluate(() => { window.__beats = []; window.__reels = []; });
+    await browser.evaluate(() => { window.__beats = []; window.__steps = []; });
     await press(browser, 'primary');
     if (list.length) await waitEnd(browser); // 段は順に進んで、自分で終わる
     expect.soft(await beats(browser)).toEqual(list.length ? log(list) : []);
-    expect.soft(await browser.evaluate(() => window.__reels)).toEqual(spins ? STOPS : []);
+    const { steps, rank } = await browser.evaluate(() => ({ steps: window.__steps, rank: (globalThis.Dopa.ui.app.state && globalThis.Dopa.ui.view().result?.rank) ?? null }));
+    expect.soft(steps).toEqual(spins ? STOPS : list[0] === 'regret' ? [`総合${rank}位・悔いはまだ`, `総合${rank}位・悔いは出た`] : []);
     expect.soft(await where(browser)).toBe(at[n - 1]);
     expect.soft(await html(browser)).toBe(want[n - 1]);
     await passGuard(browser);
@@ -316,15 +392,35 @@ const waitEnd = (browser) => browser.evaluate(() => new Promise((done, fail) => 
 // 練習のリールは、結果によらず左から1本ずつ止まる
 const STOPS = Array.from({ length: REELS + 1 }, (_, n) => '止'.repeat(n) + '回'.repeat(REELS - n));
 
-// 待てば、動きを減らす設定と同じ8タップで8区間を走り終える。どの区間のあとも、最後の見た目は同じ
+// 待てば、動きを減らす設定と同じ8タップで8区間を走り終え、もう1タップで大会の結果に着く。どの区間のあとも、最後の見た目は同じ
 test('motion wait eight', async ({ app, browser }) => {
   const net = await open({ app, browser });
   await keep(browser, 'start');
   const { at, roads } = await bothWays(browser, 'start', COUNT + 1);
   expect.soft(at).toEqual([...Array.from({ length: COUNT }, (_, n) => `race 4 ${n + 1}`), 'result 4']);
   expect(new Set(roads.slice(0, COUNT)).size).toBeGreaterThan(2); // 順位が動いた区間、動かない区間、8区を全部見ている
+  expect.soft(roads[COUNT]).toBe('regret');
   await noProblems(browser, net);
 });
+
+// T-404 の1・2：大会の結果は、悔いがあってもなくても同じ段を通る。契約の判定は、名将のときだけ祝いを通る。待てば、押す数は動きを減らす設定と同じ
+const ENDS = [
+  { name: 'regret', at: ['result', 'recruit'], road: ['regret', ''] },
+  { name: 'perfect', at: ['result', 'recruit'], road: ['regret', ''] },
+  { name: 'legend', at: ['result', 'contract', 'title'], road: ['regret', 'cheer', ''] },
+  { name: 'renewal', at: ['result', 'contract', 'title'], road: ['regret', '', ''] },
+  { name: 'expired', at: ['result', 'contract', 'title'], road: ['regret', '', ''] },
+  { name: 'dismissed', at: ['qualifier', 'contract', 'title'], road: ['wait', '', ''] },
+];
+for (const { name, at: want, road } of ENDS) {
+  test(`motion wait end ${name}`, async ({ app, browser }) => {
+    const net = await open({ app, browser });
+    await keepSpot(browser, 'start', name);
+    const { at, roads } = await bothWays(browser, 'start', want.length);
+    expect.soft([at.map((x) => x.split(' ')[0]), roads]).toEqual([want, road]);
+    await noProblems(browser, net);
+  });
+}
 
 // 練習3回と予選会も同じ：待てば6タップで、次の局面に着く。ドパ級のある突破の年と、特大・覚醒のある落選の年で見る
 for (const passed of [true, false]) {
@@ -386,6 +482,88 @@ test('motion skip qualifier', async ({ app, browser }) => {
     expect(/^entry /.test(await where(browser))).toBe(passed);
   }
   await noProblems(browser, net);
+});
+
+// 大会の結果（悔いあり・悔いなし）は、文と秒が出る前（0番目の区切り）でも、出たあと（1番目）でも同じ。名将の祝いも同じ
+const RESULTS = [
+  { name: 'regret', tries: [['regret', 'primary'], ['regret', 'regret', 1], ['regret', 'head']] },
+  { name: 'perfect', tries: [['regret', 'regret'], ['regret', 'key', 1]] },
+];
+for (const { name, tries } of RESULTS) {
+  test(`motion skip result ${name}`, async ({ app, browser }) => {
+    const net = await open({ app, browser });
+    await keepSpot(browser, 'from', name);
+    expect.soft(await skipAll(browser, { call: null, tries })).toMatch(/^result /);
+    expect(await where(browser)).toMatch(/^recruit /);
+    await noProblems(browser, net);
+  });
+}
+
+test('motion skip cheer', async ({ app, browser }) => {
+  const net = await open({ app, browser });
+  await browser.evaluate(() => {
+    const { engine } = globalThis.Dopa;
+    const last = window.__findSpot('legend');
+    window.__kept = { from: engine.apply(last, engine.actions(last)[0]).state }; // 大会の結果から、契約の判定へ
+  });
+  expect.soft(await skipAll(browser, { call: null, tries: [['cheer', 'primary'], ['cheer', 'stage'], ['cheer', 'key']] })).toBe('contract 4');
+  expect(await where(browser)).toBe('title');
+  await noProblems(browser, net);
+});
+
+// T-404 の1：画面の送りは動かさない。待っているあいだに下へ送っても、文と秒が出たとき・終わったとき・飛ばしたときに、その場所のまま
+test('motion result scroll', async ({ app, browser }) => {
+  const net = await open({ app, browser });
+  await keepSpot(browser, 'from', 'regret');
+  await browser.emulateMedia(lively);
+  const y = () => browser.evaluate(() => Math.round(scrollY));
+  const start = async (step) => {
+    await back(browser, 'from');
+    await holdAt(browser, 'regret', step);
+    await press(browser, 'primary');
+    await waitStep(browser, 'regret', step);
+    expect.soft(await y()).toBe(0); // いちばん上から見せる
+    await browser.evaluate(() => scrollTo(0, 150));
+    expect(await y()).toBe(150);
+  };
+  // 待っているあいだに送ってから、残りの演出を自分で進ませる
+  await back(browser, 'from');
+  await browser.evaluate(() => { globalThis.Dopa.ui.motion.ms.result.regret = 3000; });
+  await press(browser, 'primary');
+  await waitStep(browser, 'regret', 0);
+  await browser.evaluate(() => scrollTo(0, 150));
+  expect((await browser.evaluate(() => window.__steps)).length).toBe(1); // 文と秒はまだ
+  await waitStep(browser, 'regret', 1);
+  expect.soft(await y()).toBe(150);
+  await waitEnd(browser);
+  expect.soft(await y()).toBe(150);
+  // 飛ばす
+  for (const step of [0, 1]) {
+    await start(step);
+    await press(browser, 'primary');
+    expect.soft([await beatNow(browser), await y()]).toEqual([null, 150]);
+  }
+  await noProblems(browser, net);
+});
+
+// docs/api.md 9節：ページを開いた直後は、演出を出さない（名将の結果カードも、大会の結果も）。段で止めた見本を押すと、その場の最後の見た目になる
+test('motion samples', async ({ app, browser }) => {
+  const net = await guard(browser);
+  await browser.emulateMedia(lively);
+  const show = async (query) => {
+    await app.open(`${PAGE}?${query}`);
+    await waitReady(browser);
+    return browser.evaluate(() => { const app_ = document.getElementById('app'); return [app_.getAttribute('data-beat'), app_.getAttribute('data-live')]; });
+  };
+  for (const [last, held, beat] of [['screen=result', 'screen=result&preset=regret', 'regret'], ['screen=contract&preset=legend', 'screen=contract&preset=cheer', 'cheer']]) {
+    expect.soft(await show(last)).toEqual([null, null]);
+    const want = await html(browser);
+    expect.soft(await show(held)).toEqual([beat, null]);
+    expect.soft(await html(browser)).not.toBe(want);
+    await press(browser, 'primary');
+    expect.soft(await html(browser)).toBe(want);
+  }
+  expect.soft([...(await browser.evaluate(() => window.__dopaProblems)), ...net]).toEqual([]);
 });
 
 // 方針の札も声と同じ：演出を飛ばす押しでは選ばれず、飛ばしたすぐあとの押しで選べて、選んだ方針で次の回が回る。演出中に札へ click() が来たら、終わらせてから選ばれる
@@ -501,4 +679,89 @@ test('motion reopen', async ({ app, browser }) => {
     expect.soft([got.closed.raw, got.title.raw, got.spring.raw]).toEqual([saved, saved, saved]); // 本番のあいだは書かない
   }
   await noProblems(browser, net);
+});
+
+// T-404：悔いの1区間・名将の祝いの途中で閉じて開き直しても、動きを減らす設定のときと同じ。演出はもう一度は出ない
+test('motion reopen end', async ({ app, browser }) => {
+  const net = await open({ app, browser }, PAGE);
+  const road = (await readRoads(browser)).find((r) => r.ending === 'legend');
+  expect(road).toBeDefined();
+  const raw = () => browser.evaluate((key) => localStorage.getItem(key), KEY);
+  // 保存を空にして始め、until まで進んで1回押したところで閉じて、開き直す
+  const run = async (until, beat) => {
+    await browser.evaluate(() => localStorage.clear());
+    await app.open(PAGE);
+    await waitReady(browser);
+    await useSeed(browser, road.seed);
+    await skipTo(browser, until);
+    await passGuard(browser);
+    if (beat) await holdAt(browser, beat);
+    await press(browser, 'primary');
+    if (beat) await waitBeat(browser, beat);
+    const closed = { at: await where(browser), beat: await beatNow(browser), raw: await raw() };
+    await app.open(PAGE);
+    await waitReady(browser);
+    const title = { at: await where(browser), beats: await beats(browser), html: await html(browser), raw: await raw() };
+    const resume = await browser.evaluate(() => document.querySelectorAll('#app [data-key="resume"]').length);
+    if (resume) await browser.locator('#app [data-key="resume"]').tap();
+    return { closed, title, resume, next: { at: await where(browser), beats: await beats(browser), html: await html(browser), raw: await raw() } };
+  };
+  // 4年目の大会の結果：続きは4年目の春から。契約の判定：もう終わっていて、続きはない
+  for (const [until, beat, closed, next] of [['race 4 8', 'regret', 'result 4', 'recruit 4'], ['result 4', 'cheer', 'contract 4', 'title']]) {
+    await browser.emulateMedia(calm);
+    const want = await run(until, null);
+    await browser.emulateMedia(lively);
+    const got = await run(until, beat);
+    expect.soft(got).toEqual({ ...want, closed: { ...want.closed, beat } });
+    expect.soft([got.closed.at, got.next.at, got.resume, got.title.beats, got.next.beats]).toEqual([closed, next, next === 'title' ? 0 : 1, [], []]);
+    expect.soft(got.title.raw).toBe(got.closed.raw); // 途中で閉じても、保存は済んでいる
+  }
+  await noProblems(browser, net);
+});
+
+// T-404 の3（M4 の完了条件）：待てば1期＝1タップ。タイトルから、演出が終わるのを待ちながら1契約を最後まで進めると、主ボタンを押した数・着いた所・見た目が、
+// 動きを減らす設定と同じ。長いので Chromium の390×844 だけで回し（docs/backlog.md 割り当て表の回15）、段の長さと連打よけは短くする（既定の連打よけで待つのは motion wait）
+test('motion contract', async ({ app, browser }) => {
+  await browser.goto('about:blank');
+  if ((await browser.evaluate(() => `${/Chrome\//.test(navigator.userAgent) ? 'chromium' : 'webkit'}-${innerWidth}`)) !== 'chromium-390') return;
+  const net = await open({ app, browser }, PAGE);
+  // 7つの局面を全部通って、名将で終わる道
+  const road = (await readRoads(browser, { count: 200 })).find((r) => r.ending === 'legend' && r.phases.includes('qualifier'));
+  expect(road).toBeDefined();
+  const play = async (media) => {
+    await browser.emulateMedia(media);
+    await app.open(`${PAGE}?seed=${road.seed}`); // シードを決めて開くと、保存は読み書きしない
+    await waitReady(browser);
+    await shorten(browser, 10);
+    await setGuard(browser, 60);
+    const out = { at: [], looks: [], beats: [], wrong: [] };
+    do {
+      await browser.evaluate(() => { for (const k of [0, 1, 2]) document.querySelector(`#app [data-key="candidate-${k}"][aria-pressed="false"]`)?.click(); });
+      const list = await expected(browser);
+      await browser.evaluate(() => { window.__beats = []; });
+      await press(browser, 'primary');
+      if (media === lively && list.length) await waitEnd(browser);
+      const seen = await beats(browser);
+      out.at.push(await where(browser));
+      out.looks.push(await html(browser));
+      out.beats.push(...seen);
+      const want = media === lively && list.length ? log(list) : [];
+      if (seen.join() !== want.join()) out.wrong.push(`${out.at.length}回目（${out.at.at(-1)}）：${seen.join('、')}（${want.join('、')} のはず）`);
+      await passGuard(browser);
+    } while (out.at.at(-1) !== 'title' && out.at.length < 200);
+    expect((await taps(browser)).length).toBe(out.at.length);
+    expect.soft(await browser.evaluate(() => window.__dopaProblems)).toEqual([]);
+    return out;
+  };
+  const want = await play(calm);
+  const got = await play(lively);
+  console.log(`motion contract: シード${road.seed}、主ボタン ${want.at.length}回（動きを減らす設定）・${got.at.length}回（待ちながら）`);
+  expect.soft(got.at.length).toBe(want.at.length);
+  expect.soft(got.at).toEqual(want.at);
+  expect.soft(got.looks.map((x, i) => (x === want.looks[i] ? '同じ' : got.at[i])).filter((x) => x !== '同じ')).toEqual([]);
+  expect.soft([want.wrong, want.beats, got.wrong]).toEqual([[], [], []]);
+  expect.soft(got.at.slice(-2)).toEqual(['contract 4', 'title']);
+  // 本番・悔い・祝い・予選会・練習のリールを、どれも通った（特大・ドパ級・覚醒は、道しだい）
+  expect.soft(['reel', 'gap', 'rank', 'sash', 'wait', 'regret', 'cheer'].filter((b) => !got.beats.some((x) => x.startsWith(`${b} `)))).toEqual([]);
+  expect.soft(net).toEqual([]);
 });

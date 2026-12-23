@@ -180,6 +180,10 @@
   "preset": "end"
  },
  {
+  "screen": "result",
+  "preset": "regret"
+ },
+ {
   "screen": "contract",
   "preset": null
  },
@@ -194,6 +198,10 @@
  {
   "screen": "contract",
   "preset": "end"
+ },
+ {
+  "screen": "contract",
+  "preset": "cheer"
  },
  {
   "screen": "records",
