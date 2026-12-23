@@ -71,7 +71,8 @@
       el('div', { class: 'averages' }, shown.team.abilities.map(function (a) {
         return el('div', { class: 'average', role: 'group', 'aria-label': a.label }, [
           parts.rank(a.rank, a.value),
-          text(a.delta ? 'delta up' : 'delta', shown.train.last ? '+' + a.delta : '−'),
+          // 演出のあいだは「−」。前の回の伸びを残すと、いまの回の役の伸びと食い違って見える
+          cue || !shown.train.last ? text('delta', '−') : text(a.delta ? 'delta up' : 'delta', '+' + a.delta),
         ]);
       })),
     ]);

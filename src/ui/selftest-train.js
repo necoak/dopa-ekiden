@@ -57,7 +57,7 @@
     return bad[0] || true;
   }));
 
-  // 演出の途中では、平均・見込み・帯・知らせが、押す前のまま
+  // 演出の途中では、平均・見込み・帯・知らせが、押す前のまま。平均の下の伸びだけは、前の回の数を残さない（「−」）
   function beatProblem(ctx, cue) {
     var v = ui.view();
     var old = cue.before;
@@ -71,7 +71,7 @@
       '.strip': (last.camp ? '夏合宿' : last.index + '回目の練習') + (beat === 'reel' ? '' : 'の結果') + '平均の伸び（覚醒は別）｜チームの平均　総合 ' +
         old.team.rank + ' ' + old.team.total + (old.qualifyChance === null ? '' : '突破の見込み ' + old.qualifyChance + '%'),
       '.reel': v.train.reels.map(function (r, i) { return r.label + (i < stopped ? last.reels[i].tierLabel + '+' + last.reels[i].gain.toFixed(1) : ''); }).join('｜'),
-      '.average': old.team.abilities.map(function (a) { return a.rank + ' ' + a.value + (old.train.last ? '+' + a.delta : '−'); }).join('｜'),
+      '.average': old.team.abilities.map(function (a) { return a.rank + ' ' + a.value + '−'; }).join('｜'),
       '.stage-title': beat === 'reel' ? '' : beat === 'awake' ? (last.awakened.length > 1 ? last.awakened.length + '人が' : '') + '覚醒！' : { huge: '特大！', dopa: 'ドパ級！' }[beat],
       '.stage-list li': beat === 'reel' ? '' : beat === 'awake'
         ? people.map(function (m) { return m.name + m.abilities.map(label).join('・') + '+' + m.gain; }).concat(people.length < last.awakened.length ? 'ほか' + (last.awakened.length - people.length) + '人' : []).join('｜')
@@ -83,6 +83,7 @@
       var got = kit.texts(ctx, selector).join('｜');
       if (got !== want[selector]) return beat + '：' + selector + ' が「' + got + '」（「' + want[selector] + '」のはず）';
     }
+    if (kit.all(ctx, '.delta.up').length) return beat + '：伸びの色が残っている';
     if (kit.all(ctx, '.spin').length !== 5 - stopped) return beat + '：回っている窓が ' + kit.all(ctx, '.spin').length + ' 本';
     // 光るのは、止まったばかりの1本か、当たった窓だけ。はずれの回には、何も付かない
     var lit = kit.all(ctx, '.reel').map(function (n) { return n.getAttribute('data-hit') || '-'; }).join();

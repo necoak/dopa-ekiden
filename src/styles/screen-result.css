@@ -121,6 +121,26 @@
 .regret-none { margin: 10px 0; font-size: 32px; font-weight: 800; line-height: 44px; }
 .regret .phrase { display: inline-block; }
 
+/* 演出：一呼吸おいているあいだの札。「？」は、秒が出る場所 */
+.regret-wait { font-weight: 700; }
+.regret-wait .regret-sec strong { color: #8fb0e2; }
+
+/* 動き：後の半分（400ミリ秒）で、文 → 秒 → 順位。どれも1回だけ。秒は上から落ちて、札ごと沈む */
+[data-live][data-beat="regret"] .outcome-rank { animation: beat 280ms ease-out both; }
+[data-live][data-beat="regret"] .regret { overflow: hidden; }
+[data-live][data-beat="regret"] .regret:not(.waiting) { animation: thud 170ms 210ms ease-out both; }
+[data-live][data-beat="regret"] .regret-text .regret-if { animation: flip-up 110ms ease-out both; }
+[data-live][data-beat="regret"] .regret-text .regret-sec,
+[data-live][data-beat="regret"] .regret-none { animation: slam 260ms 70ms ease-in both; }
+[data-live][data-beat="regret"] .regret-text .regret-then,
+[data-live][data-beat="regret"] .regret:not(.waiting) .regret-who,
+[data-live][data-beat="regret"] .regret-none + .regret-lead { animation: flip-up 120ms 270ms ease-out both; }
+/* 悔いなしの札は、空けておいた場所より低い。下の札が急に跳ばないように、すべらせる */
+[data-live][data-beat="regret"] .perfect ~ .card { animation: settle 200ms ease-out both; }
+@keyframes settle { from { transform: translateY(72px); } to { transform: none; } }
+@keyframes slam { from { opacity: 0; transform: scale(1.9); } 55% { opacity: 1; transform: scale(.9); } 78% { transform: scale(1.05); } to { opacity: 1; transform: none; } }
+@keyframes thud { from { transform: none; } 35% { transform: translateY(6px); } to { transform: none; } }
+
 /* ---- 区間ごとの記録 ---- */
 .log,
 .grads {

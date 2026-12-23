@@ -110,6 +110,15 @@
     return '';
   };
 
+  // いま動いている演出が、どれも1回だけで、段の区切り（ms ミリ秒）のうちに終わるか。違えば理由、合っていれば ''
+  kit.liveProblem = function (ctx, ms) {
+    var bad = document.getAnimations().filter(function (a) {
+      var t = a.effect.getComputedTiming();
+      return ctx.root.contains(a.effect.target) && (t.iterations !== 1 || t.endTime > ms);
+    });
+    return bad.length ? '動き ' + bad[0].animationName + ' が、段のうちに1回で終わらない' : '';
+  };
+
   kit.sleep = function (ms) {
     return new Promise(function (done) { setTimeout(done, ms); });
   };

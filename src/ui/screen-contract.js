@@ -2,6 +2,7 @@
 // 終わり方・クリア・数は、どれも view.contract の値をそのまま出す。
 // 名門度・名鑑・記録は、この画面に着いたときに、もう足して保存してある（flow.js の ui.step）。
 // local は使わない
+// 演出（motion.js）の段：cheer（名将だけ）。結果カードの前に、画面いっぱいの祝い：4年分の順位 → 襷 → 「名将」 → クリア
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -63,6 +64,34 @@
     ]);
   }
 
+  // ---- 名将の祝い（演出の途中だけ） ----
+
+  // 紙ふぶきの場所（左・上の %、傾きの度）。いつも同じ。真ん中の文字には重ねない
+  var PAPERS = [
+    [4, 23, 20], [17, 28, -35], [30, 21, 60], [44, 27, 10], [58, 22, -20], [71, 28, 45], [83, 21, -50], [92, 27, 15],
+    [3, 53, -15], [93, 51, 35], [6, 70, 50], [91, 68, -30],
+    [5, 88, -45], [19, 93, 25], [34, 88, -10], [50, 94, 55], [65, 88, -35], [80, 93, 15], [92, 87, 40],
+  ];
+
+  function cheer(view) {
+    var c = view.contract;
+    return el('section', { class: 'cheer', 'data-sash': view.school.color }, [
+      el('div', { class: 'papers', 'aria-hidden': 'true' }, PAPERS.map(function (p) {
+        return el('i', { style: 'left:' + p[0] + '%;top:' + p[1] + '%;rotate:' + p[2] + 'deg' });
+      })),
+      el('ul', { class: 'cheer-years' }, c.years.map(function (y) {
+        return el('li', { 'data-won': y.won }, [
+          text('cheer-year', y.year + '年目'),
+          text(y.ran ? 'cheer-rank' : 'cheer-rank out', y.ran ? y.rank + '位' : '予選落ち'),
+          text('cheer-mark', y.won ? '優勝' : ''),
+        ]);
+      })),
+      el('div', { class: 'band' }, [el('span', { class: 'band-name', 'data-name': true, text: view.school.name })]),
+      el('p', { class: 'cheer-name', 'data-nowrap': true, text: c.endingLabel }),
+      el('p', { class: 'cheer-note' }, [text('cleared', 'クリア'), text('cheer-wins', '総合優勝' + c.wins + '回')]),
+    ]);
+  }
+
   // ---- 名鑑に入る卒業生 ----
 
   function alumni(list) {
@@ -74,16 +103,17 @@
   }
 
   ui.registerScreen('contract', {
-    render: function () {
+    render: function (local, cue) {
       var view = ui.view();
       return parts.screen({
         name: 'contract',
         scroll: true,
         head: parts.head({ title: '契約の判定' }),
-        body: [resultCard(view), alumni(view.contract.alumni)],
-        foot: [parts.button({ label: 'タイトルへ', key: 'go', primary: true, onclick: function () { ui.toTitle(); } })],
+        body: cue ? [cheer(view)] : [resultCard(view), alumni(view.contract.alumni)],
+        foot: [parts.button({ label: cue ? ui.motion.skipLabel : 'タイトルへ', key: 'go', primary: true, onclick: function () { ui.toTitle(); } })],
       });
     },
+    beats: function (cue) { return cue.before.phase !== 'contract' && ui.view().contract.cleared ? ['cheer'] : []; },
     // ?seed= がなければ、続投の打診
     open: function (seed) { ui.sample.phase('contract', ui.fixedSeed() === null ? 8 : seed); },
     presets: [
@@ -102,6 +132,12 @@
         preset: 'end',
         open: function () { ui.sample.phase('contract', 8); },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
+      },
+      {
+        // 名将の祝いで止めたもの（見本 legend の途中）
+        preset: 'cheer',
+        open: function () { ui.sample.reach({ seed: 48, until: function (v) { return v.phase === 'result' && v.result.isLastYear; } }); },
+        hold: { beat: 'cheer' },
       },
     ],
   });

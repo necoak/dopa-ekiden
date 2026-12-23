@@ -1,6 +1,7 @@
 // 大会の結果の画面（局面 result）。上から：総合順位と判定、悔いの1区間（ここまでが、開いてすぐ見える）、区間ごとの記録、卒業する4年生。
 // 順位・シード権・悔いの1区間は、どれも view.result と view.race の値をそのまま出す。
 // local は使わない
+// 演出（motion.js）の段：regret だけ。前の半分は、総合順位を見せて一呼吸おく（悔いの札には、まだ文も秒もない）。後の半分で、文 → 秒 → 順位の順に出る
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -71,6 +72,22 @@
     ]);
   }
 
+  // 一呼吸おいているあいだの札。どんな悔いでも（悔いなしでも）同じ見た目。
+  // 行の組み方は、部員どうしの入れ替えの札と同じ（場所を空けておくので、文と秒が出ても、下が動かない）
+  function waitingCard() {
+    var blank = '\u00a0';
+    return el('section', { class: 'regret waiting' }, [
+      el('h2', { text: '悔いの1区間' }),
+      el('p', { class: 'regret-lead', 'data-nowrap': true, text: 'その日の出来のまま、1か所だけ替えると' }),
+      el('div', { class: 'regret-wait', 'aria-hidden': 'true' }, [
+        text('regret-if', blank),
+        el('span', { class: 'regret-sec' }, [el('strong', {}, [text('digits', '？')])]),
+        text('regret-then', blank),
+      ]),
+      el('ul', { class: 'regret-who', 'aria-hidden': 'true' }, [el('li', { text: blank }), el('li', { text: blank })]),
+    ]);
+  }
+
   function regretCard(view) {
     var regret = view.result.regret;
     if (!regret) {
@@ -132,7 +149,7 @@
   }
 
   ui.registerScreen('result', {
-    render: function () {
+    render: function (local, cue) {
       var view = ui.view();
       return parts.screen({
         name: 'result',
@@ -140,13 +157,20 @@
         head: parts.hud(view),
         body: [
           outcome(view),
-          regretCard(view),
+          cue && cue.step === 0 ? waitingCard() : regretCard(view),
           parts.card('区間ごとの記録', [el('ul', { class: 'log' }, view.race.runs.map(function (run) { return runRow(view, run); }))]),
           graduates(view.result.graduates),
         ],
-        foot: [parts.button({ label: view.result.isLastYear ? '契約の判定へ' : '来年の春へ', key: 'go', primary: true, onclick: function () { ui.act({ type: 'next' }); } })],
+        foot: [parts.button({
+          label: cue ? ui.motion.skipLabel : view.result.isLastYear ? '契約の判定へ' : '来年の春へ',
+          key: 'go',
+          primary: true,
+          onclick: function (event) { ui.act({ type: 'next' }, event); },
+        })],
       });
     },
+    beats: function (cue) { return cue.before.phase === 'race' ? ['regret'] : []; },
+    steps: { regret: 2 },
     // ?seed= がなければ、シード権を逃し、部員どうしの入れ替えで届いていた大会
     open: function (seed) {
       if (ui.fixedSeed() === null) at({ seed: 2, year: 2, ai: { lineup: 'auto' } });
@@ -168,6 +192,14 @@
         preset: 'end',
         open: function () { at({ seed: 12, year: 4, ai: { call: 'push' } }); },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
+      },
+      {
+        // 総合順位は見えていて、悔いの文と秒がまだない所で止めたもの（見本なしの result の途中）
+        preset: 'regret',
+        open: function () {
+          ui.sample.reach({ seed: 2, ai: { lineup: 'auto' }, until: function (v) { return v.phase === 'race' && v.race.done && v.year === 2; } });
+        },
+        hold: { beat: 'regret', step: 0 },
       },
     ],
   });

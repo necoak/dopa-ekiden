@@ -145,6 +145,80 @@
 .no-alumni span { display: block; }
 .no-alumni .sub { color: var(--ink-weak); font-size: var(--fs-label); }
 
+/* ---- 名将の祝い（演出の途中だけ）。襷の色と金の光の筋に、襷・「名将」・4年分の順位。1画面いっぱい ---- */
+.cheer {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  border: 2px solid #b07a00;
+  border-radius: var(--radius);
+  background: #fff3cf;
+  color: #8a3b00;
+  text-align: center;
+}
+.cheer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(circle at 50% 56%, #fffaea 0 26%, transparent 74%),
+    repeating-conic-gradient(from 5deg at 50% 56%, var(--sash) 0 10deg, #ffd34d 10deg 20deg);
+}
+.papers { position: absolute; inset: 0; z-index: -1; }
+.papers i { position: absolute; width: 9px; height: 14px; border: 1px solid var(--ink); background: var(--sash); }
+.papers i:nth-child(3n) { background: #ffffff; }
+.papers i:nth-child(3n + 1) { background: #c81d33; }
+.cheer-years {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cheer-years li {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0 4px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+}
+.cheer-years [data-won] { border-color: #b07a00; background: linear-gradient(#ffe07a, #ffc93a); color: #5c2600; }
+.cheer-year { font-size: var(--fs-min); line-height: 18px; }
+.cheer-rank { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 26px; }
+.cheer-rank.out { font-size: var(--fs-label); }
+.cheer-mark { min-height: 16px; font-size: var(--fs-min); font-weight: 800; line-height: 16px; }
+.cheer .band { margin-top: 60px; height: 68px; line-height: 68px; }
+.cheer .band-name { font-size: 24px; }
+.cheer-name { font-size: 92px; font-weight: 800; line-height: 124px; }
+.cheer-note { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.cheer-wins { padding: 0 8px; border-radius: 6px; background: #fffaea; font-size: 20px; font-weight: 800; }
+
+/* 動き（合わせて1.2秒）：4年分の順位 → 襷が渡る → 「名将」が落ちて、光が1回だけ広がる → クリア。点滅させない */
+[data-live][data-beat="cheer"] .cheer-years li { animation: pop 180ms ease-out both; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(2) { animation-delay: 90ms; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(3) { animation-delay: 180ms; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(4) { animation-delay: 270ms; }
+[data-live][data-beat="cheer"] .band { animation: sweep 240ms 330ms ease-out both; }
+[data-live][data-beat="cheer"] .cheer-name { animation: slam 300ms 520ms ease-in both; }
+[data-live][data-beat="cheer"] .cheer::before { animation: shine 340ms 660ms ease-out both; }
+[data-live][data-beat="cheer"] .papers i { animation: flutter 420ms 700ms ease-out both; }
+[data-live][data-beat="cheer"] .cheer-note { animation: pop 200ms 820ms ease-out both; }
+@keyframes shine { from { clip-path: circle(0 at 50% 56%); } to { clip-path: circle(100% at 50% 56%); } }
+@keyframes sweep { from { transform: translateX(-105%); } to { transform: none; } }
+@keyframes flutter { from { opacity: 0; transform: translateY(-60px); } 30% { opacity: 1; } to { opacity: 1; transform: none; } }
+
 @media (min-height: 700px) {
   .contract .body { gap: var(--gap); padding-top: var(--gap); }
   .ending { padding: 14px 0 12px; }
@@ -159,6 +233,17 @@
   .counts { padding: 8px 0; }
   .count-value { font-size: 26px; line-height: 34px; }
   .imprint { line-height: 28px; }
+  .cheer-years { top: 12px; }
+  .cheer-year { font-size: var(--fs-label); line-height: 22px; }
+  .cheer-rank { font-size: 26px; line-height: 36px; }
+  .cheer-rank.out { font-size: 14px; }
+  .cheer-mark { min-height: 20px; font-size: var(--fs-label); line-height: 20px; }
+  .cheer .band { margin-top: 70px; height: 92px; line-height: 92px; }
+  .cheer .band-name { font-size: 30px; }
+  .cheer-name { font-size: 124px; line-height: 170px; }
+  .cheer-note { gap: 18px; }
+  .cheer-wins { font-size: 26px; }
+  .cheer .cleared { font-size: 24px; line-height: 42px; }
 }
 /* 縦に長くて幅の狭いスマホ：「100 → 100」が1行に入る大きさに抑える */
 @media (min-height: 700px) and (max-width: 389px) {
@@ -168,4 +253,8 @@
 @media (min-height: 700px) and (max-width: 359px) {
   .fact-value { font-size: 20px; }
   .fact-value strong { font-size: 34px; }
+  .cheer-rank.out { font-size: var(--fs-label); }
+  .cheer .band-name { font-size: 28px; }
+  .cheer-name { font-size: 112px; }
+  .cheer-wins { font-size: 22px; }
 }
