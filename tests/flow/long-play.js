@@ -10,6 +10,8 @@
 // 起動で unpack → create → 毎年の春に pack（書いたものを読み戻して比べる）→ 終わったら settle して pack。
 // 保存は BLOCK 契約ごとに空の profile から始め直す（名門度が100に張り付かないように）。始め直すシードは固定なので、
 // 失敗したシードは、その区切りの頭から回せば同じ状態で再現できる。
+// 100契約以上を回すと「ぜんぶの場合が出たか」も見る。名門度0・100の契約は、その名門度で始める区切り（1つ目と2つ目）の
+// シードが回す範囲にあるときだけ求める（途中の範囲では、出なくても不具合ではない。H-010）。
 //
 // 「あるべき値」（能力の範囲、人数、順位、スピンの数、終わり方、名門度の増減、名鑑と記録）は、企画書から決めて
 // ここに書いている。src/engine/config.js は読まない（config を壊したときに、一緒にゆるまないように）。
@@ -29,6 +31,7 @@ const BLOCK = 25; // この数の契約ごとに、空の profile から始め�
 const COVER = 100; // この数以上を回したら、「ぜんぶの場合が出たか」も見る
 const MAX_STEPS = 100; // 4年で72手ほど。年の途中で開き直すと、その年のぶんが増える
 const DISCARD_OFFSET = 1000000000; // 途中で捨てる契約のシード（遊び切る契約のシードと重ねない）
+const FIXED_PRESTIGE = [0, 100]; // 1つ目・2つ目の区切りが始める名門度
 
 const rankOk = (r) => Number.isInteger(r) && r >= 1 && r <= TEAMS;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -281,8 +284,14 @@ function career(D, box, seed, at) {
 // 区切りの頭の保存。1つ目は名門度0、2つ目は100、あとはシードで決まる 0〜100
 function freshDisk(D, block) {
   const profile = D.save.emptyProfile();
-  profile.prestige = block === 0 ? 0 : block === 1 ? 100 : D.rng.stream(block, 'qa-long-block').int(101);
+  profile.prestige = block < FIXED_PRESTIGE.length ? FIXED_PRESTIGE[block] : D.rng.stream(block, 'qa-long-block').int(101);
   return D.save.pack({ profile, run: null });
+}
+
+// 回す範囲（from から n 契約）で、必ず出るはずの名門度
+function wantedPrestiges(n, from) {
+  const to = from + n - 1;
+  return FIXED_PRESTIGE.filter((_, block) => from <= (block + 1) * BLOCK && to > block * BLOCK);
 }
 
 // options：{ n, from, D }。D を渡すと、そのエンジンで回す（省けば src/engine/ を読む）
@@ -331,7 +340,7 @@ function longPlay({ n = 10000, from = 1, D = load().D } = {}) {
     for (const [group, counts] of [['終わり方', box.endings], ['モード', box.modes], ['選び方', box.styles]]) {
       for (const [key, count] of Object.entries(counts)) if (!count) missing.push(`${group} ${key}`);
     }
-    for (const value of [0, 100]) if (!box.prestiges.has(value)) missing.push(`名門度 ${value} の契約`);
+    for (const value of wantedPrestiges(n, from)) if (!box.prestiges.has(value)) missing.push(`名門度 ${value} の契約`);
     if (!box.resumed) missing.push('読み戻した続き');
     if (!box.reopened) missing.push('年の途中で閉じて開き直す場面');
     if (!box.discarded) missing.push('途中で捨てる契約');
@@ -376,6 +385,6 @@ function main(argv) {
   return result.ok ? 0 : 1;
 }
 
-module.exports = { longPlay };
+module.exports = { longPlay, wantedPrestiges };
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
