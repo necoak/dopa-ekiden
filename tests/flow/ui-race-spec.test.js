@@ -12,10 +12,10 @@ const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-race.js'];
-const SEEDS = 500;
+const SEEDS = 1200; // 4区の繰り上げ（3区までに8分差）はまれなので、この数で見る
 
 // 企画書5・6節から写した値
-const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '峠の下り', 'つなぎ。流れが決まる', 'いちばん長い区間', 'アンカー。シード権争い'];
+const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '朝の峠の下り', '海風の平地', 'いちばん長い区間', 'アンカー。シード権争い'];
 const TIER_SEC = { ブレーキ: 90, 粘り: 20, 好走: 0, 快走: -30, 激走: -60 };
 const CALLS = [
   { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい' },

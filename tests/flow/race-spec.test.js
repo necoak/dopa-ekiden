@@ -13,19 +13,19 @@ const Dopa = loadEngineFast();
 const { race } = Dopa;
 const plain = (v) => structuredClone(v);
 
-const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
+const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const CALLS = [null, 'push', 'calm'];
 const TIERS = ['ブレーキ', '粘り', '好走', '快走', '激走'];
 const TIER_SEC = [90, 20, 0, -30, -60];
 
 // 企画書6節の区間の表：[基準のタイム, 係数, 適性]
 const SECTIONS = [
-  [3750, 1.0, (a) => a.nerve],
+  [3750, 1.0, (a) => a.nerve * 0.6 + a.speed * 0.4],
   [4080, 2.5, (a) => (a.speed + a.stamina) / 2],
-  [3690, 1.5, (a) => a.speed],
-  [4350, 4.0, (a) => a.climb],
-  [3600, 2.5, (a) => a.descent],
-  [3780, 1.5, (a) => a.speed],
+  [3690, 1.5, (a) => a.speed * 0.6 + a.rough * 0.4],
+  [4350, 4.0, (a) => a.mountain],
+  [3600, 2.5, (a) => (a.mountain + a.rough) / 2],
+  [3780, 1.5, (a) => a.speed * 0.6 + a.rough * 0.4],
   [4380, 2.5, (a) => a.stamina],
   [4140, 2.0, (a) => (a.nerve + a.stamina) / 2],
 ];
@@ -132,10 +132,10 @@ test('qa 5節：役の確率の境目が、本番力と声かけの重みのと�
     }
   }
   const table = { 30: [[5.1, 34], [36.8, 55], [0.8, 18]], 60: [[-1.5, 25], [5.8, 46], [0.8, 18]], 90: [[-3.9, 21], [-14.6, 23], [0.8, 18]] };
-  const section = Dopa.config.race.sections[3]; // 4区。上り50なら、タイム−基準＝役の秒数
+  const section = Dopa.config.race.sections[3]; // 4区。山50なら、タイム−基準＝役の秒数
   const n = 20000;
   for (const nerve of [30, 60, 90]) {
-    const m = person(1, { speed: 0, stamina: 0, climb: 50, descent: 0, nerve });
+    const m = person(1, { speed: 0, stamina: 0, mountain: 50, rough: 0, nerve });
     CALLS.forEach((call, c) => {
       const secs = [...Array(n).keys()].map((i) => race.perform(section, m, (i + 0.5) / n, call).time - 4350);
       near(avg(secs), table[nerve][c][0], 0.5, `本番力${nerve} ${call} 平均`);
@@ -320,6 +320,17 @@ test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準
   }
 });
 
+test('qa 6節：8区間の適性と秒の手計算（スピード80・スタミナ60・山70・悪路30・本番力50の部員）', () => {
+  const m = person(1, { speed: 80, stamina: 60, mountain: 70, rough: 30, nerve: 50 });
+  const fits = plain(race.viewFits([m]))[m.id];
+  // 1区 本番力50×0.6＋スピード80×0.4＝62（係数1.0）   2区 (80＋60)÷2＝70（2.5）
+  // 3区 スピード80×0.6＋悪路30×0.4＝60（1.5）         4区 山70（4.0）
+  // 5区 (山70＋悪路30)÷2＝50（2.5）                   6区 3区と同じ 60（1.5）
+  // 7区 スタミナ60（2.5）                              8区 (本番力50＋スタミナ60)÷2＝55（2.0）
+  // 秒は −係数×（適性−50）
+  assert.deepEqual(fits.map((f) => [f.value, f.sec]), [[62, -12], [70, -50], [60, -15], [70, -80], [50, 0], [60, -15], [60, -25], [55, -10]]);
+});
+
 test('qa 5節：声かけは1大会に3回。使った区間だけ残りが減る', () => {
   const members = [...Array(12).keys()].map((i) => person(i + 1, 50));
   let day = race.start({ seed: 3, year: 1, members, lineup: members.slice(0, 8).map((m) => m.id) });
@@ -388,12 +399,13 @@ function bruteForce(day, members, lineup, calls) {
   };
 }
 
-test('qa 6節：悔いの1区間が、総当たりと一致する（自然な600大会＋同じ秒と順位の境を作った600大会）', () => {
+test('qa 6節：悔いの1区間が、総当たりと一致する（自然な1200大会＋同じ秒と順位の境を作った1200大会）', () => {
   const rnd = random(666);
   const seen = {};
   const count = (key) => (seen[key] = (seen[key] || 0) + 1);
-  for (let k = 0; k < 1200; k += 1) {
-    const forced = k >= 600;
+  // 「直せる所なし」は150大会に1回ほど。10回以上を見るため、大会の数は2400
+  for (let k = 0; k < 2400; k += 1) {
+    const forced = k >= 1200;
     const level = 30 + rnd() * 50;
     const members = makeTeam(rnd, forced ? () => rnd.pick([30, 50, 70]) : () => Math.min(100, Math.max(1, level + (rnd() - 0.5) * 40)));
     const { lineup, calls } = makePlan(rnd, members);

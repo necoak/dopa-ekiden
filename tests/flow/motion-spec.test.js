@@ -14,7 +14,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-race.js'];
 
 // 企画書5・6節、api.md 9節、backlog の M4 から写した値
-const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '峠の下り', 'つなぎ。流れが決まる', 'いちばん長い区間', 'アンカー。シード権争い'];
+const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '朝の峠の下り', '海風の平地', 'いちばん長い区間', 'アンカー。シード権争い'];
 const TIERS = { brake: ['ブレーキ', 90], hold: ['粘り', 20], good: ['好走', 0], fast: ['快走', -30], blaze: ['激走', -60] };
 const CALLS = [
   { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい' },

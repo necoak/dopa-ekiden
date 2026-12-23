@@ -19,14 +19,16 @@ const { D, game } = load();
 
 // 企画書6節の区間の表：効く能力と係数
 const SECTIONS = [
-  [{ nerve: 1 }, 1.0], [{ speed: 0.5, stamina: 0.5 }, 2.5], [{ speed: 1 }, 1.5], [{ climb: 1 }, 4.0],
-  [{ descent: 1 }, 2.5], [{ speed: 1 }, 1.5], [{ stamina: 1 }, 2.5], [{ nerve: 0.5, stamina: 0.5 }, 2.0],
+  [{ nerve: 0.6, speed: 0.4 }, 1.0], [{ speed: 0.5, stamina: 0.5 }, 2.5], [{ speed: 0.6, rough: 0.4 }, 1.5], [{ mountain: 1 }, 4.0],
+  [{ mountain: 0.5, rough: 0.5 }, 2.5], [{ speed: 0.6, rough: 0.4 }, 1.5], [{ stamina: 1 }, 2.5], [{ nerve: 0.5, stamina: 0.5 }, 2.0],
 ];
 const BASE = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 
 // 割り当て問題（ハンガリー法）。cost[区間][部員] の合計の最小。実装の並べ方とは別の解き方
+// 値が数でないと下の探索が終わらないので、先に落とす（能力の key が食い違うと NaN になる。T-603 で1回起きた）
 function cheapest(cost) {
+  assert.ok(cost.every((row) => row.every(Number.isFinite)), '割り当ての値に、数でないものがある');
   const n = cost.length;
   const m = cost[0].length;
   const u = new Array(n + 1).fill(0);
@@ -49,6 +51,7 @@ function cheapest(cost) {
         if (cur < low[j]) [low[j], way[j]] = [cur, j0];
         if (low[j] < delta) [delta, j1] = [low[j], j];
       }
+      assert.ok(Number.isFinite(delta), '割り当ての探索が進まない');
       for (let j = 0; j <= m; j += 1) {
         if (used[j]) {
           u[p[j]] += delta;
@@ -353,4 +356,62 @@ test('I10：3種類の年がどれも1件以上で 12・11・4 ちょうど、�
   }
   assert.equal(run(all(), { unfinished: 1 }), false, '終わりに着かない人がいる');
   assert.equal(run(all(), { spinsOk: false }), false, '数え上げた側でスピンの数が合わない');
+});
+
+// ---- H-012：AI の抽選は名前に依らない（api.md 9.5節・11.1節、backlog の T-603 の4） ----
+
+const LOTTERY = { recruit: 'random', policy: 'random', lineup: 'random', call: 'none' };
+
+test('H-012：姓と名の一覧を入れ替えても、Dopa.sim.careers の結果は変わらない（抽選を全部使う AI と、合う区間に置く AI）', () => {
+  const run = (change) => {
+    const E = load().D;
+    change(E.names);
+    const name = E.engine.create({ seed: 1, mode: 'normal' }).members[0].name;
+    const rows = [LOTTERY, { ...LOTTERY, recruit: 'rumor', lineup: 'fit', call: 'smart' }]
+      .flatMap((ai) => E.sim.careers({ n: 60, mode: 'normal', prestige: 0, ai, seedFrom: 500 }));
+    return { name, rows };
+  };
+  const base = run(() => {});
+  const reversed = run((names) => {
+    names.surnames.reverse();
+    names.givenNames.reverse();
+  });
+  const replaced = run((names) => {
+    names.surnames = names.surnames.map((_, i) => `甲${i}`);
+    names.givenNames = names.givenNames.map((_, i) => `乙${i}`);
+  });
+  assert.equal(new Set([base.name, reversed.name, replaced.name]).size, 3, '名前が入れ替わっている');
+  assert.deepEqual(reversed.rows, base.rows);
+  assert.deepEqual(replaced.rows, base.rows);
+});
+
+test('H-012：同じシードなら、勧誘の決め方・並べ方・声が違っても方針の抽選は同じ。シードが違えば違う', () => {
+  const policies = (seed, ai) => {
+    let state = game.create({ seed, mode: 'normal' });
+    const out = {};
+    while (state.phase !== 'contract') {
+      const action = D.sim.choose(state, ai);
+      if (action.type === 'train') out[`${state.year}-${game.view(state).train.index}`] = action.policy;
+      state = game.apply(state, action).state;
+    }
+    return out;
+  };
+  const kinds = new Set();
+  let compared = 0;
+  let differs = 0;
+  let before = null;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const base = policies(seed, LOTTERY);
+    Object.values(base).forEach((p) => kinds.add(p));
+    for (const over of [{ recruit: 'rumor' }, { recruit: 'rumor', lineup: 'fit', call: 'smart' }, { lineup: 'auto', call: 'push' }]) {
+      const other = policies(seed, { ...LOTTERY, ...over });
+      for (const key of Object.keys(base).filter((k) => k in other)) {
+        assert.equal(other[key], base[key], `seed ${seed} ${key}`);
+        compared += 1;
+      }
+    }
+    if (before && JSON.stringify(Object.values(before)) !== JSON.stringify(Object.values(base))) differs += 1;
+    before = base;
+  }
+  assert.ok(compared > 500 && kinds.size === 4 && differs > 35, `${compared} / ${[...kinds]} / ${differs}`);
 });

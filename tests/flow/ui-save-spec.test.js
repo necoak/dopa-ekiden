@@ -271,6 +271,12 @@ const whole = [
   ['数', () => '5', true, false, 'empty'],
   ['形の版が違う', spoil((d) => { d.format = 99; }), true, false, 'empty'],
   ['形の版がない', spoil((d) => { delete d.format; }), true, false, 'empty'],
+  ['版1（改造の前の試遊版。能力が上り・下り）', spoil((d) => {
+    d.format = 1;
+    d.run.v = 1;
+    const rename = { mountain: 'climb', rough: 'descent' };
+    return JSON.stringify(d).replace(/"(mountain|rough)"/g, (_, k) => `"${rename[k]}"`);
+  }), true, false, 'empty'],
   ['直さない：そのまま', spoil(() => {}), false, true, 'kept'],
   ['直さない：続きが null', spoil((d) => { d.run = null; }), false, false, 'kept'],
 ];
@@ -312,7 +318,7 @@ const partial = [
   ['lastSeed が文字', (p) => { p.lastSeed = 'x'; }, () => {}],
   ['区間の記録が1つだけ壊れた', (p) => { p.records[1] = { time: 'x' }; }, (v) => { v.sections[1] = 'first'; }],
   ['区間の記録が配列でない', (p) => { p.records = 'x'; }, (v) => { v.sections = v.sections.map(() => 'first'); }],
-  ['区間の記録が短い', (p) => { p.records.length = 3; }, (v) => { v.sections[4] = 'first'; }],
+  ['区間の記録が短い', (p) => { p.records.length = 3; }, (v) => { v.sections = v.sections.map((s, i) => (i < 3 ? s : 'first')); }],
   ['名鑑の1件が壊れた', (p) => { p.alumni[1].total = 'x'; }, (v) => { v.alumni.splice(v.alumni.length - 2, 1); }],
   ['名鑑の1件が null', (p) => { p.alumni[0] = null; }, (v) => { v.alumni.pop(); }],
   ['名鑑の id の形が違う', (p) => { p.alumni[0].id = 'm001'; }, (v) => { v.alumni.pop(); }],

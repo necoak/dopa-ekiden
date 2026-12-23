@@ -10,7 +10,7 @@ const { loadEngineFast } = require('../helpers/engine.js');
 
 const Dopa = loadEngineFast();
 const [NORMAL, EASY] = Dopa.config.modes;
-const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
+const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const POLICIES = ['speed', 'distance', 'hill', 'tune'];
 const TIMES = { speed: [2, 1, 1, 1, 1], distance: [1, 2, 1, 1, 1], hill: [1, 1, 1.5, 1.5, 1], tune: [0.7, 0.7, 0.7, 0.7, 0.7] };
 

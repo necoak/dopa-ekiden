@@ -18,16 +18,16 @@ const DOC = fs.readFileSync(path.resolve(__dirname, '..', '..', 'docs', 'game-de
 const sec = (t) => t.split(':').reduce((a, x) => a * 60 + Number(x), 0);
 
 // 企画書4節の表の順
-const AB = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
+const AB = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 
 // 企画書6節「区間とタイム」の2つの表：性格、効く能力の重み、係数、基準のタイム、記録の最初の値
 const SECTION_ROWS = [
-  ['集団走。出遅れなければよい', { nerve: 1 }, 1.0, '1:02:30', '1:01:00'],
+  ['集団走。出遅れなければよい', { nerve: 0.6, speed: 0.4 }, 1.0, '1:02:30', '1:01:00'],
   ['エース区間', { speed: 0.5, stamina: 0.5 }, 2.5, '1:08:00', '1:05:45'],
-  ['海風のつなぎ', { speed: 1 }, 1.5, '1:01:30', '0:59:45'],
-  ['峠の上り。いちばん差がつく', { climb: 1 }, 4.0, '1:12:30', '1:09:30'],
-  ['峠の下り', { descent: 1 }, 2.5, '1:00:00', '0:57:45'],
-  ['つなぎ。流れが決まる', { speed: 1 }, 1.5, '1:03:00', '1:01:15'],
+  ['海風のつなぎ', { speed: 0.6, rough: 0.4 }, 1.5, '1:01:30', '0:59:45'],
+  ['峠の上り。いちばん差がつく', { mountain: 1 }, 4.0, '1:12:30', '1:09:30'],
+  ['朝の峠の下り', { mountain: 0.5, rough: 0.5 }, 2.5, '1:00:00', '0:57:45'],
+  ['海風の平地', { speed: 0.6, rough: 0.4 }, 1.5, '1:03:00', '1:01:15'],
   ['いちばん長い区間', { stamina: 1 }, 2.5, '1:13:00', '1:10:45'],
   ['アンカー。シード権争い', { nerve: 0.5, stamina: 0.5 }, 2.0, '1:09:00', '1:07:00'],
 ];
@@ -106,7 +106,7 @@ function actual() {
 const DESIGN = {
   版: '0.1',
   保存: { キー: 'dopaekiden.v1', 名鑑の上限: 20 },
-  能力の順: [['speed', 'スピード'], ['stamina', 'スタミナ'], ['climb', '上り'], ['descent', '下り'], ['nerve', '本番力']],
+  能力の順: [['speed', 'スピード'], ['stamina', 'スタミナ'], ['mountain', '山'], ['rough', '悪路'], ['nerve', '本番力']],
   ランク: [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]],
   部員: {
     範囲: [1, 100],
@@ -247,4 +247,32 @@ test('写し間違いの自己点検：区間の2つの時刻の行と確率の�
   for (const [label, , , prob] of DESIGN.練習の役) {
     assert.match(DOC, new RegExp(`\\| ${label} \\| [^|]+ \\| ${Math.round(prob * 1000) / 10}% \\|`), label);
   }
+});
+
+// 企画書4節の能力の表（名前とリールの順）と、6節の区間の表（性格の文、効く能力の順と重み、係数）を、本文から読む。
+// 上の DESIGN の写し間違いと、「順は企画書の表の順」（docs/api.md 11.1節）の両方を見る
+test('企画書4・6節の表を本文から読んで、能力の名前と順、区間の性格の文・効く能力の順と重み・係数が config と合う', () => {
+  const part = (from, to) => DOC.split(from)[1].split(to)[0];
+  const cells = (line) => line.split('|').slice(1, -1).map((c) => c.trim());
+  const abilities = part('## 4. 能力', '## 5.').split('\n').filter((l) => / [1-5]本目 \|$/.test(l)).map((l) => cells(l)[0]);
+  assert.deepEqual(config.member.abilities.map((a) => a.label), abilities);
+  const rows = part('### 区間とタイム', '- 区間の適性').split('\n').filter((l) => /^\| [1-8]区 \|/.test(l) && cells(l).length === 4).map(cells);
+  assert.equal(rows.length, 8);
+  const label = Object.fromEntries(config.member.abilities.map((a) => [a.key, a.label]));
+  const got = config.race.sections.map((s) => [s.name, s.trait, s.weights.map((w) => [label[w.ability], w.weight]), s.secPerPoint]);
+  const want = rows.map(([name, trait, list, k]) => [
+    name,
+    trait,
+    list.split('・').map((x) => { const [a, w] = x.split(' '); return [a, w === undefined ? 1 : Number(w)]; }),
+    Number(k),
+  ]);
+  assert.deepEqual(got, want);
+});
+
+test('企画書7節：保存の形の版は本文の数。state の版も 2（docs/api.md 11.1節の T-603）', () => {
+  const D = loadEngineFast();
+  const version = Number(DOC.match(/保存の形の版は (\d+)/)[1]);
+  const run = D.engine.create({ seed: 1, mode: 'normal' });
+  const packed = JSON.parse(D.save.pack({ profile: D.save.emptyProfile(), run }));
+  assert.deepEqual([packed.format, packed.run.v, version], [2, 2, 2]);
 });

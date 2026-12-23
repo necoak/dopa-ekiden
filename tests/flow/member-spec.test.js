@@ -15,7 +15,7 @@ const { loadEngineFast } = require('../helpers/engine.js');
 const Dopa = loadEngineFast();
 const { member, names } = Dopa;
 const [NORMAL, EASY] = Dopa.config.modes;
-const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve']; // 企画書4節の表の順
+const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve']; // 企画書4節の表の順
 
 const LABELS = ['素材', 'まずまず', '有望', '逸材', '大物'];
 const REAL_SHARE = [0.0813, 0.2190, 0.3359, 0.2527, 0.1110];

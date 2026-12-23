@@ -12,25 +12,25 @@ const { load } = require('./entry.js');
 const { D, game } = load();
 
 // ---- 企画書から写した表 ----
-const ABILITIES = [['speed', 'スピード'], ['stamina', 'スタミナ'], ['climb', '上り'], ['descent', '下り'], ['nerve', '本番力']]; // 4節
+const ABILITIES = [['speed', 'スピード'], ['stamina', 'スタミナ'], ['mountain', '山'], ['rough', '悪路'], ['nerve', '本番力']]; // 4節
 const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]]; // 4節
 const STARS = [32, 28, 24, 20, 0]; // 3節：★5〜★1 の下の境
 const GROWTH = { none: [0, 0], small: [1, 2], mid: [3, 4], big: [5, 6], huge: [8, 10], dopa: [14, 16] }; // 5節
 const POLICIES = [ // 5節
   ['speed', 'スピード', { speed: 2 }, 1],
   ['distance', '距離', { stamina: 2 }, 1],
-  ['hill', '山', { climb: 1.5, descent: 1.5 }, 1],
-  ['tune', '調整', { speed: 0.7, stamina: 0.7, climb: 0.7, descent: 0.7, nerve: 0.7 }, 0.25],
+  ['hill', '山', { mountain: 1.5, rough: 1.5 }, 1],
+  ['tune', '調整', { speed: 0.7, stamina: 0.7, mountain: 0.7, rough: 0.7, nerve: 0.7 }, 0.25],
 ];
 const TIER_SEC = { ブレーキ: 90, 粘り: 20, 好走: 0, 快走: -30, 激走: -60 }; // 5節
 const hms = (t) => t.split(':').reduce((a, v) => a * 60 + Number(v), 0);
 const SECTIONS = [ // 6節：効く能力、係数、基準のタイム、記録の最初の値
-  [{ nerve: 1 }, 1.0, '1:02:30', '1:01:00'],
+  [{ nerve: 0.6, speed: 0.4 }, 1.0, '1:02:30', '1:01:00'],
   [{ speed: 0.5, stamina: 0.5 }, 2.5, '1:08:00', '1:05:45'],
-  [{ speed: 1 }, 1.5, '1:01:30', '0:59:45'],
-  [{ climb: 1 }, 4.0, '1:12:30', '1:09:30'],
-  [{ descent: 1 }, 2.5, '1:00:00', '0:57:45'],
-  [{ speed: 1 }, 1.5, '1:03:00', '1:01:15'],
+  [{ speed: 0.6, rough: 0.4 }, 1.5, '1:01:30', '0:59:45'],
+  [{ mountain: 1 }, 4.0, '1:12:30', '1:09:30'],
+  [{ mountain: 0.5, rough: 0.5 }, 2.5, '1:00:00', '0:57:45'],
+  [{ speed: 0.6, rough: 0.4 }, 1.5, '1:03:00', '1:01:15'],
   [{ stamina: 1 }, 2.5, '1:13:00', '1:10:45'],
   [{ nerve: 0.5, stamina: 0.5 }, 2.0, '1:09:00', '1:07:00'],
 ];

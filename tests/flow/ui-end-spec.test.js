@@ -192,7 +192,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
           const m = four.find((x) => x.id === id);
           const value = Math.floor(sum(Object.values(m.abilities)) / 5);
           const n = (prizesOf.get(id) || []).length;
-          const label = { speed: 'スピード', stamina: 'スタミナ', climb: '上り', descent: '下り', nerve: '本番力' }[m.specialty];
+          const label = { speed: 'スピード', stamina: 'スタミナ', mountain: '山', rough: '悪路', nerve: '本番力' }[m.specialty];
           return `${m.name}総合 ${letter(value)} ${value}得意 ${label}在学中の区間賞 ${n ? `${n}回` : 'なし'}`;
         });
 

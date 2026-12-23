@@ -14,6 +14,8 @@ const AI = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'smart' };
 // 任期満了（一度もシード権を取れずに4年）は、この AI だと約1%しか出ないので、そうなる契約を先頭に1つ置く。
 // 数値を動かしてここが任期満了でなくなったら、下の確かめが落ちる（別のシードを探す。確かめは外さない）
 const EXPIRED_SEED = 31102;
+// 解任も、名門度が上がったあとはまず出ない。任期満了の次（名門度3）に、そうなる契約を1つ置く（名門度は 0 で止まる）
+const DISMISSED_SEED = 31203;
 
 // docs/api.md 8節の「UI の手順」のとおりに1契約を遊ぶ。disk は保存してある文字列
 function career(disk, seed, mode) {
@@ -79,11 +81,12 @@ test('61契約を1つの保存データで続ける：名門度・回数・優�
   let newRecords = 0;
   let cut = 0;
   for (let n = 1; n <= 61; n += 1) {
-    // 1つ目は任期満了の契約。2つ目からの60契約は、シード 31007 から7ずつで、3つに1つが接待
-    const seed = n === 1 ? EXPIRED_SEED : 31000 + (n - 1) * 7;
+    // 1つ目は任期満了、2つ目は解任の契約。3つ目からの59契約は、シード 31014 から7ずつで、3つに1つが接待
+    const seed = n === 1 ? EXPIRED_SEED : n === 2 ? DISMISSED_SEED : 31000 + (n - 1) * 7;
     const done = career(disk, seed, n > 1 && (n - 1) % 3 === 0 ? 'easy' : 'normal');
     const want = expected(seed, done.log.events);
     if (n === 1) assert.deepEqual([want.ending, done.profile.prestige], ['expired', 3], '先頭の契約は任期満了で、名門度 +3');
+    if (n === 2) assert.deepEqual([want.ending, done.profile.prestige], ['dismissed', 0], '2つ目の契約は解任で、名門度 −5（0 で止まる）');
     disk = done.disk;
     endings.add(want.ending);
     prestige = Math.min(100, Math.max(0, prestige + PRESTIGE[want.ending]));
@@ -180,4 +183,19 @@ test('profileView と runView：api.md の形。まだ何もないときと、�
   assert.equal(D.save.runView(null), null);
   const run = game.create({ seed: 8, mode: 'easy', school: { name: '白波', color: 'indigo' } });
   assert.deepEqual(D.save.runView(run), { school: { name: '白波', color: 'indigo' }, mode: { key: 'easy', label: '接待' }, year: 1, years: 4, exempt: false });
+});
+
+// 改造の前（版1。能力は上り・下り）の試遊版の保存は、引き継がない（企画書7節、api.md 11.1節「保存」）
+test('版1の保存データ（改造の前の形）は、例外を出さず、名鑑も続きも空になって broken', () => {
+  let disk = null;
+  for (let n = 1; n <= 6; n += 1) disk = career(disk, 64000 + n, 'easy').disk;
+  const { profile } = D.save.unpack(disk);
+  assert.ok(profile.alumni.length >= 3 && profile.contracts === 6);
+  const run = game.create({ seed: 64999, mode: 'normal', carry: D.save.carry(profile) });
+  const rename = { mountain: 'climb', rough: 'descent' };
+  const old = JSON.parse(D.save.pack({ profile, run }).replace(/"(mountain|rough)"/g, (_, k) => `"${rename[k]}"`));
+  assert.ok(JSON.stringify(old).includes('"climb"'), '古い key に替わっている');
+  old.format = 1;
+  old.run.v = 1;
+  assert.deepStrictEqual(D.save.unpack(JSON.stringify(old)), { profile: D.save.emptyProfile(), run: null, broken: true });
 });
