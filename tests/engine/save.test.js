@@ -210,9 +210,32 @@ test('unpack：何もなければ空で broken: false。壊れた文字列・形
   for (const nothing of [null, undefined, '']) assert.deepEqual(D.save.unpack(nothing), { profile: empty, run: null, broken: false });
   const good = D.save.pack({ profile, run });
   const versioned = JSON.stringify({ ...JSON.parse(good), format: 999 });
-  for (const bad of [good.slice(0, -1), good.slice(0, 500), 'こわれた', '{', 'null', '1', '"x"', '[]', '{}', '{"format":1}', versioned, 42, {}]) {
+  for (const bad of [good.slice(0, -1), good.slice(0, 500), 'こわれた', '{', 'null', '1', '"x"', '[]', '{}', '{"format":1}', '{"format":2}', versioned, 42, {}]) {
     assert.deepEqual(D.save.unpack(bad), { profile: empty, run: null, broken: true }, String(bad).slice(0, 20));
   }
+});
+
+// 改造の前（形の版1）の保存データ：能力が climb・descent だったときの形に戻したもの
+function oldSave({ profile, run }) {
+  const text = JSON.stringify({ format: 1, profile, run: { ...run, v: 1 } });
+  return text.replaceAll('"mountain"', '"climb"').replaceAll('"rough"', '"descent"');
+}
+
+test('形の版は、保存データが 2、state が 2。版1（改造の前）のデータは、例外なく空になり broken: true', () => {
+  const { D, profile, run } = richSave();
+  const data = JSON.parse(D.save.pack({ profile, run }));
+  assert.deepEqual([data.format, data.run.v, create(D, 1).v], [2, 2, 2]);
+  const empty = { profile: D.save.emptyProfile(), run: null, broken: true };
+  const old = oldSave({ profile, run });
+  assert.ok(old.includes('"climb"') && !old.includes('"mountain"'));
+  assert.deepEqual(D.save.unpack(old), empty);
+  assert.deepEqual(D.save.unpack(JSON.stringify({ ...data, format: 1 })), empty, '中身が新しい形でも、版1なら空');
+  assert.deepEqual(D.save.unpack(JSON.stringify({ ...data, format: '2' })), empty);
+  // 保存データの版だけが新しくても、版1の途中の契約と、なくなった能力の名鑑は読まない
+  assert.deepEqual(D.save.unpack(D.save.pack({ profile, run: JSON.parse(old).run })), { profile, run: null, broken: true });
+  const mixed = D.save.unpack(D.save.pack({ profile: { ...profile, alumni: [{ ...profile.alumni[0], specialty: { key: 'climb', label: '上り' } }] }, run: null }));
+  assert.deepEqual([mixed.profile.alumni, mixed.broken], [[], true]);
+  assert.equal(D.save.profileView(D.save.unpack(old).profile).contracts, 0, '空から遊べる');
 });
 
 test('unpack：run だけが壊れていたら、profile を生かして run は null', () => {

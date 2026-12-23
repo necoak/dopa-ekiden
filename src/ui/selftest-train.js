@@ -200,7 +200,7 @@
       if (fit.length) return list[i].key + '：' + fit[0];
       notes[ctx.root.querySelector('.plan-note').textContent] = true;
     }
-    if (Object.keys(notes).join('／') !== 'スピードの伸び 2倍、故障はふつう／スタミナの伸び 2倍、故障はふつう／上り・下りの伸び 1.5倍、故障はふつう／全部の伸び 0.7倍、故障は4分の1') return '説明が違う: ' + Object.keys(notes).join('／');
+    if (Object.keys(notes).join('／') !== 'スピードの伸び 2倍、故障はふつう／スタミナの伸び 2倍、故障はふつう／山・悪路の伸び 1.5倍、故障はふつう／全部の伸び 0.7倍、故障は4分の1') return '説明が違う: ' + Object.keys(notes).join('／');
     var key = list[list.length - 1].key;
     for (var n = 1; n <= 2; n++) {
       kit.primary(ctx).click();

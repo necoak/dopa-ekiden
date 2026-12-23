@@ -8,17 +8,14 @@
   const sim = {};
 
   // =========================================================================
-  // 決め方。どれも view だけを読む（人が見られない値を使わない）
+  // 決め方。どれも view だけを読む（人が見られない値を使わない）。
+  // draw(use, index)：抽選で決めるもの（random）だけが呼ぶ、AI の抽選の流れ
   // =========================================================================
 
-  // AI の抽選の流れ。ゲームの流れとは別のもの。種も view から作る：部員の名前は契約ごとに違い、
-  // 並べ方や声かけを変えても変わらないので、同じ seed なら AI が違っても同じ抽選になる
-  //
-  // OLD：公開の前に差し替えた姓・名（docs/decisions.md D-028）を、種を作るときだけ元の字に読み替える表（新: 元）。
-  // 種が変わると、画面の見本と tools/sim.mjs の値が全部変わるため。0.1 のあとで、種から名前を外して消す（宿題 H-012）
-  const OLD = {"楢":"柊","浪岡":"風間","霜鳥":"東雲","雲野":"朝霧","蕗谷":"蓮見","萱島":"葛城","粟津":"茅野","櫛引":"速水","櫟":"黛","波多江":"伊集院","麦倉":"七瀬","露木":"天城","栃尾":"西条","楡井":"結城","笹森":"桜庭","蓼沼":"伏見","槻木":"冴島","鳥越":"千歳","苗代":"草薙","峰岸":"葉山","進":"蒼","渓":"碧","靖":"昴","拓":"隼","柾":"諒","努":"新","豊":"薫","勲":"凌","英治":"千早","圭悟":"光流","喜一郎":"慶一郎","昌平":"新太","修平":"隼人","朋樹":"和樹","文哉":"空良","多聞":"虎鉄","奨吾":"勇希","岳人":"竜也","耕太":"亮介","雨森":"雨宮","渡会":"霧島","門倉":"桐島","榎並":"榊","氷見":"氷室","能勢":"神楽","蜂須賀":"鷹取","貫井":"磯貝","魚谷":"浜名","根来":"帆足","真柴":"真壁","柚原":"柚木","氏家":"藤堂","葛巻":"芹沢","花房":"萩尾","諸岡":"諸星","財津":"財前","宇津木":"鏑木","郷原":"郷田","土岐":"鳴海","蒲生":"九鬼","樋渡":"沢渡","小金沢":"二階堂","明神":"新堂","妹尾":"犬飼","木佐貫":"御子柴","沓掛":"桃井","久保寺":"加賀美","笠置":"近衛","真行寺":"西園寺","雫石":"天童","綿貫":"衣笠","久住":"九条","藁科":"霜月","蓬田":"生駒","日比野":"早乙女"};
-  function lottery(view, use, index) {
-    return Dopa.rng.stream(view.members.map((m) => m.name.split(' ').map((p) => OLD[p] || p).join(' ')).join(), 'ai', use, view.year, index);
+  // AI の抽選の流れ。種は state.seed で、ゲームの流れとは名前（'ai'）が違う。用途・年・番号だけで決まるので、
+  // 同じ seed なら、部員の名前・並べ方・声かけ・勧誘の決め方が違っても、同じ抽選になる（docs/api.md 9.5節）
+  function drawerOf(state, year) {
+    return (use, index) => Dopa.rng.stream(state.seed, 'ai', use, year, index);
   }
 
   const recruiters = {
@@ -28,14 +25,14 @@
       const sorted = candidates.slice().sort((a, b) => b.stars - a.stars || a.index - b.index);
       return sorted.slice(0, pick).map((c) => c.index);
     },
-    random(view) {
+    random(view, draw) {
       const { pick, candidates } = view.recruit;
-      return lottery(view, 'recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick);
+      return draw('recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick);
     },
   };
 
   const policies = {
-    random: (view) => lottery(view, 'policy', view.train.index).pick(view.train.policies).key,
+    random: (view, draw) => draw('policy', view.train.index).pick(view.train.policies).key,
   };
 
   // sec の合計がいちばん小さい並び（組み合わせの最適化）。fits は view.entry.fits、size は区間の数。
@@ -82,9 +79,9 @@
       const sorted = view.members.filter((m) => m.canRun).sort((a, b) => b.total - a.total);
       return sorted.slice(0, view.entry.sections.length).map((m) => m.id);
     },
-    random(view) {
+    random(view, draw) {
       const ids = view.members.filter((m) => m.canRun).map((m) => m.id);
-      return lottery(view, 'lineup', 0).shuffle(ids).slice(0, view.entry.sections.length);
+      return draw('lineup', 0).shuffle(ids).slice(0, view.entry.sections.length);
     },
     auto: (view) => view.entry.auto,
   };
@@ -114,15 +111,16 @@
   // ai：{ recruit: 'rumor' | 'random', policy: 'random', lineup: 'fit' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' }
   sim.choose = function (state, ai) {
     const view = Dopa.season.view(state);
+    const draw = drawerOf(state, view.year);
     switch (view.phase) {
       case 'recruit':
-        return { type: 'recruit', picks: recruiters[ai.recruit](view) };
+        return { type: 'recruit', picks: recruiters[ai.recruit](view, draw) };
       case 'train':
-        return view.train.done ? { type: 'next' } : { type: 'train', policy: policies[ai.policy](view) };
+        return view.train.done ? { type: 'next' } : { type: 'train', policy: policies[ai.policy](view, draw) };
       case 'qualifier':
         return { type: view.qualifier.done ? 'next' : 'qualify' };
       case 'entry':
-        return { type: 'enter', lineup: lineups[ai.lineup](view) };
+        return { type: 'enter', lineup: lineups[ai.lineup](view, draw) };
       case 'race':
         return view.race.done ? { type: 'next' } : { type: 'run', call: callers[ai.call](view) };
       case 'result':

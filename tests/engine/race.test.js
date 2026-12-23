@@ -9,7 +9,7 @@ const { loadEngineFast } = require('../helpers/engine.js');
 const Dopa = loadEngineFast();
 const { race } = Dopa;
 const plain = (v) => structuredClone(v);
-const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
+const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const TIERS = ['ブレーキ', '粘り', '好走', '快走', '激走'];
 const CALLS = [null, 'push', 'calm'];
 const BASE = [3750, 4080, 3690, 4350, 3600, 3780, 4380, 4140]; // 1:02:30 1:08:00 1:01:30 1:12:30 1:00:00 1:03:00 1:13:00 1:09:00
@@ -52,15 +52,15 @@ test('区間のタイム：手で計算した例と合う（8区間、声かけ3
   // 本番力50 だとブレーキの重みは 5×1.0。役の境目は
   //   声なし（合計100）5 / 30 / 75 / 96％、行け！（70・25・45・63・12＝215）32.6 / 44.2 / 65.1 / 94.4％、
   //   落ち着け（0・25・45・10.5・2＝82.5）0 / 30.3 / 84.8 / 97.6％
-  const p = person(1, 0, { speed: 62.4, stamina: 57.3, climb: 71.3, descent: 44.5, nerve: 50 });
+  const p = person(1, 0, { speed: 62.4, stamina: 57.3, mountain: 71.3, rough: 44.5, nerve: 50 });
   const cases = [
     // [区, 出来, 声, 役, 秒] 基準 − 係数×（適性−50）＋ 役
-    [1, 0.03, null, 'ブレーキ', 3840], // 3750 − 0 + 90
+    [1, 0.03, null, 'ブレーキ', 3835], // 適性 54.96（50×0.6 ＋ 62.4×0.4）。3750 − 4.96 + 90 = 3835.04
     [2, 0.4, 'push', '粘り', 4075], // 適性 59.85。4080 − 24.625 + 20 = 4075.375
-    [3, 0.2, 'calm', '粘り', 3691], // 3690 − 18.6 + 20 = 3691.4
+    [3, 0.2, 'calm', '粘り', 3702], // 適性 55.24（62.4×0.6 ＋ 44.5×0.4）。3690 − 7.86 + 20 = 3702.14
     [4, 0.8, null, '快走', 4235], // 4350 − 85.2 − 30 = 4234.8
-    [5, 0.95, 'push', '激走', 3554], // 3600 + 13.75 − 60 = 3553.75
-    [6, 0.9, 'calm', '快走', 3731], // 3780 − 18.6 − 30 = 3731.4
+    [5, 0.95, 'push', '激走', 3520], // 適性 57.9（71.3 と 44.5 の半分ずつ）。3600 − 19.75 − 60 = 3520.25
+    [6, 0.9, 'calm', '快走', 3742], // 適性 55.24。3780 − 7.86 − 30 = 3742.14
     [7, 0.5, null, '好走', 4362], // 4380 − 18.25 = 4361.75
     [8, 0.2, null, '粘り', 4153], // 適性 53.65。4140 − 7.3 + 20 = 4152.7
     // 同じ部員・同じ区間・同じ出来で、声だけを変える
@@ -78,8 +78,8 @@ test('区間のタイム：手で計算した例と合う（8区間、声かけ3
 });
 
 test('適性：効く能力の重み付きの平均（企画書6節の表）', () => {
-  const p = person(1, 0, { speed: 10, stamina: 20, climb: 30, descent: 40, nerve: 50 });
-  assert.deepEqual(plain(Dopa.config.race.sections.map((s) => Dopa.member.fit(p, s))), [50, 15, 10, 30, 40, 10, 20, 35]);
+  const p = person(1, 0, { speed: 10, stamina: 20, mountain: 30, rough: 40, nerve: 50 });
+  assert.deepEqual(plain(Dopa.config.race.sections.map((s) => Dopa.member.fit(p, s))), [34, 15, 22, 30, 35, 22, 20, 35]);
 });
 
 test('出来 → 役：悪い順に並び、出来がよいほど役が悪くならない。「落ち着け」と本番力70以上は、出来0でもブレーキにならない', () => {
@@ -252,13 +252,13 @@ test('突破の見込みは 1〜99%', () => {
 // ---------------------------------------------------------------------------
 
 test('おまかせ：1区から順に、残っている中でその区間の適性がいちばん高い人（いちばん速い並びではない）', () => {
-  // m001 は本番力も上りもいちばん高いので、先に見る1区に取られ、4区は次の m002 になる
+  // m001 は本番力も山もいちばん高いので、先に見る1区に取られ、4区は次の m002 になる
   const members = team(40);
-  Object.assign(members[0].abilities, { nerve: 90, climb: 90 });
-  members[1].abilities.climb = 60;
+  Object.assign(members[0].abilities, { nerve: 90, mountain: 90 });
+  members[1].abilities.mountain = 60;
   members[8].abilities.speed = 80; // 2区（スピードが半分効く）
   members[9].abilities.speed = 70; // 3区
-  members[10].abilities.descent = 45; // 5区
+  members[10].abilities.rough = 45; // 5区（悪路が半分効く）
   members[11].abilities.speed = 41; // 6区
   members[4].abilities.stamina = 42; // 7区
   members[3].abilities.stamina = 41.5; // 8区
@@ -267,7 +267,7 @@ test('おまかせ：1区から順に、残っている中でその区間の適�
 
 test('おまかせ：適性が同じなら総合の高いほう、それも同じなら id の順。members の並び順によらない', () => {
   const members = team(40);
-  members[6].abilities.descent = 50; // 1区は全員同じ適性。総合は m007 が高い
+  members[6].abilities.rough = 50; // 悪路は1区に効かないので、1区は全員同じ適性。総合は m007 が高い
   const want = ['m007', 'm001', 'm002', 'm003', 'm004', 'm005', 'm006', 'm008'];
   assert.deepEqual(plain(race.autoLineup(members)), want);
   assert.deepEqual(plain(race.autoLineup(members.slice().reverse())), want);
@@ -280,10 +280,10 @@ test('故障の部員は、おまかせの並びにも適性の一覧にも入�
 });
 
 test('適性の一覧：value は切り捨て、sec は適性50との差（負が速い）。Section に係数と能力の名前', () => {
-  const p = person(1, 0, { speed: 62.4, stamina: 57.3, climb: 71.3, descent: 44.5, nerve: 50 });
+  const p = person(1, 0, { speed: 62.4, stamina: 57.3, mountain: 71.3, rough: 44.5, nerve: 50 });
   assert.deepEqual(plain(race.viewFits([p])).m001, [
-    { value: 50, rank: 'C', sec: 0 }, { value: 59, rank: 'C', sec: -25 }, { value: 62, rank: 'B', sec: -19 }, { value: 71, rank: 'A', sec: -85 },
-    { value: 44, rank: 'D', sec: 14 }, { value: 62, rank: 'B', sec: -19 }, { value: 57, rank: 'C', sec: -18 }, { value: 53, rank: 'C', sec: -7 },
+    { value: 54, rank: 'C', sec: -5 }, { value: 59, rank: 'C', sec: -25 }, { value: 55, rank: 'C', sec: -8 }, { value: 71, rank: 'A', sec: -85 },
+    { value: 57, rank: 'C', sec: -20 }, { value: 55, rank: 'C', sec: -8 }, { value: 57, rank: 'C', sec: -18 }, { value: 53, rank: 'C', sec: -7 },
   ]);
   const sections = plain(race.viewSections());
   assert.deepEqual(sections[1], {

@@ -13,12 +13,17 @@ const BASE = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' }
 const create = (D, seed, mode = 'normal') => D.season.create({ seed, mode });
 const walk = (D, seed, ai, visit, until) => play(D, create(D, seed), { choose: (_, s) => D.sim.choose(s, ai), visit, until });
 
-// 作った view を見せて、操作を1つ選ばせる。state に触ったら落ちる
-const untouchable = new Proxy({}, {
-  get(_, key) { throw new Error(`state.${String(key)} を読んだ`); },
+// 触ったら落ちる state。seed を渡したときだけ、抽選の種の state.seed は読める（docs/api.md 11.1節「自動プレイ」）
+const guarded = (seed) => new Proxy({}, {
+  get(_, key) {
+    if (key === 'seed' && seed !== undefined) return seed;
+    throw new Error(`state.${String(key)} を読んだ`);
+  },
   has() { throw new Error('state を調べた'); },
   ownKeys() { throw new Error('state を調べた'); },
 });
+const untouchable = guarded();
+// 作った view を見せて、操作を1つ選ばせる。state に触ったら落ちる
 function chooseFrom(view, ai) {
   const D = loadEngineFast();
   D.season.view = () => deepFreeze(structuredClone(view));
@@ -27,7 +32,7 @@ function chooseFrom(view, ai) {
 
 // ---- choose ----
 
-test('choose が読むのは view だけ。どの局面でも、state に触らずに同じ操作を選ぶ', () => {
+test('choose が読むのは view だけ。state から読むのは、抽選で決めるときの種（state.seed）だけで、同じ操作を選ぶ', () => {
   const D = loadEngineFast();
   const ais = [BASE, { recruit: 'random', policy: 'random', lineup: 'random', call: 'push' }, { ...BASE, lineup: 'total', call: 'smart' }, { ...BASE, lineup: 'auto' }];
   const phases = new Set();
@@ -38,7 +43,9 @@ test('choose が読むのは view だけ。どの局面でも、state に触ら�
     walk(D, 3, ai, (state, action) => {
       view = deepFreeze(D.season.view(state));
       phases.add(state.phase);
-      assert.deepEqual(E.sim.choose(untouchable, ai), action);
+      // 抽選で決めるのは、方針と、勧誘・並べ方が random のとき。ほかは seed も読まない
+      const draws = (action.type === 'train') || (action.type === 'recruit' && ai.recruit === 'random') || (action.type === 'enter' && ai.lineup === 'random');
+      assert.deepEqual(E.sim.choose(draws ? guarded(state.seed) : untouchable, ai), action);
       assert.deepEqual(D.sim.choose(state, ai), action, '2回聞いても同じ');
     });
   }
@@ -225,6 +232,53 @@ test('同じ seed なら、どの AI でもライバル・リール・当日の�
     for (const change of [{ call: 'push' }, { call: 'smart' }, { lineup: 'random' }, { lineup: 'total' }]) same(base, record(seed, { ...BASE, ...change }), []);
     same(base, record(seed, { ...BASE, recruit: 'random' }), ['部員', '出来']);
   }
+});
+
+// ---- AI の抽選の種（H-012） ----
+
+test('部員の名前は結果に関係しない：姓と名の一覧を入れ替えても、careers の結果が1つも変わらない', () => {
+  const ais = [BASE, { recruit: 'random', policy: 'random', lineup: 'random', call: 'smart' }];
+  const D = loadEngineFast();
+  const nameOf = (E) => create(E, 1).members.map((m) => m.name).join();
+  const rows = (E) => ais.map((ai) => E.sim.careers({ n: 120, mode: 'normal', prestige: 0, ai }));
+  const want = rows(D);
+  const { surnames, givenNames } = D.names;
+  const changes = {
+    一覧の並びを逆に: { surnames: surnames.slice().reverse(), givenNames: givenNames.slice().reverse() },
+    姓の一覧と名の一覧を取り替え: { surnames: givenNames, givenNames: surnames },
+  };
+  for (const [what, lists] of Object.entries(changes)) {
+    const E = loadEngineFast();
+    Object.assign(E.names, structuredClone(lists));
+    assert.notEqual(nameOf(E), nameOf(D), what);
+    assert.deepEqual(rows(E), want, what);
+  }
+});
+
+test('同じ seed なら、勧誘・並べ方・声の決め方が違っても、方針の抽選は同じ。seed が違えば変わる', () => {
+  const D = loadEngineFast();
+  const drawn = (seed, change) => {
+    const out = {};
+    walk(D, seed, { ...BASE, ...change }, (state, action) => {
+      if (action.type === 'train') out[`${state.year}年目 ${state.train.done + 1}回目`] = action.policy;
+    });
+    return out;
+  };
+  const all = new Set();
+  let compared = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const base = drawn(seed, {});
+    all.add(Object.values(base).slice(0, 6).join());
+    for (const change of [{ recruit: 'random' }, { lineup: 'random' }, { call: 'push' }, { recruit: 'random', lineup: 'total', call: 'smart' }]) {
+      const other = drawn(seed, change);
+      // 解任で早く終わる年は、片方にしかないことがある
+      for (const key of Object.keys(base).filter((k) => k in other)) {
+        assert.equal(other[key], base[key], `seed ${seed} ${key}`);
+        compared += 1;
+      }
+    }
+  }
+  assert.ok(compared > 40 * 4 * 6 && all.size > 30);
 });
 
 // ---- career・careers・summary ----

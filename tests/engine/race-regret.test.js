@@ -9,12 +9,13 @@ const { loadEngineFast } = require('../helpers/engine.js');
 const Dopa = loadEngineFast();
 const { race } = Dopa;
 const plain = (v) => structuredClone(v);
-const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
+const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 
 // --- 企画書5節・6節から写した式 ---
 const SECTIONS = [
-  [3750, 1, (a) => a.nerve], [4080, 2.5, (a) => a.speed * 0.5 + a.stamina * 0.5], [3690, 1.5, (a) => a.speed], [4350, 4, (a) => a.climb],
-  [3600, 2.5, (a) => a.descent], [3780, 1.5, (a) => a.speed], [4380, 2.5, (a) => a.stamina], [4140, 2, (a) => a.nerve * 0.5 + a.stamina * 0.5],
+  [3750, 1, (a) => a.nerve * 0.6 + a.speed * 0.4], [4080, 2.5, (a) => a.speed * 0.5 + a.stamina * 0.5], [3690, 1.5, (a) => a.speed * 0.6 + a.rough * 0.4],
+  [4350, 4, (a) => a.mountain], [3600, 2.5, (a) => a.mountain * 0.5 + a.rough * 0.5], [3780, 1.5, (a) => a.speed * 0.6 + a.rough * 0.4],
+  [4380, 2.5, (a) => a.stamina], [4140, 2, (a) => a.nerve * 0.5 + a.stamina * 0.5],
 ];
 function tierSec(form, nerve, call) {
   const w = [5 * Math.max(0, 3.5 - (nerve / 100) * 5), 25, 45, 21, 4];
@@ -144,14 +145,14 @@ test('1秒も速くならなければ null（これ以上の並びはなかっ�
 
 test('同じ秒なら、部員どうし → 補欠、区間の小さい順。故障の補欠は試さない', () => {
   const { members, day } = flat();
-  members[6].abilities.climb = 60; // 7区の人が4区なら −40秒
-  members[8].abilities.climb = 60; // 補欠が4区でも −40秒
+  members[6].abilities.mountain = 60; // 7区の人が4区なら −40秒
+  members[8].abilities.mountain = 60; // 補欠が4区でも −40秒
   assert.deepEqual(plain(race.regret(day, members)), {
     kind: 'swap', a: { section: 4, memberId: 'm004', name: '部員 4' }, b: { section: 7, memberId: 'm007', name: '部員 7' },
     gainSec: 40, rank: race.regret(day, members).rank, reach: race.regret(day, members).reach,
   });
-  members[6].abilities.climb = 50;
-  members[9].abilities.climb = 60;
+  members[6].abilities.mountain = 50;
+  members[9].abilities.mountain = 60;
   const bench = race.regret(day, members);
   assert.deepEqual([bench.kind, bench.a.section, bench.b.section, bench.b.memberId], ['bench', 4, null, 'm009']);
   members[8].rest = 1;
@@ -171,7 +172,7 @@ test('声かけは区間に付いたまま：入れ替わって来た部員に�
 test('reach：優勝とシード権は、実際に届いていなかったときだけ。優勝が先', () => {
   const at = (rankNow, faster) => {
     const { members, day } = flat();
-    members[8].abilities.climb = 60; // −40秒
+    members[8].abilities.mountain = 60; // −40秒
     // rankNow − 1 校が自分より速い。そのうち faster 校は、40秒速くても届かない
     day.rivals.forEach((r, i) => (r.times = SECTIONS.map(([base], s) => base + (s ? 0 : i < faster ? -100 : i < rankNow - 1 ? -10 : 10))));
     const { rank, reach } = race.regret(day, members);

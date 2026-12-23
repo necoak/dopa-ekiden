@@ -9,8 +9,8 @@ const { step, randomChooser, play, at, force } = require('../helpers/season.js')
 
 const Dopa = loadEngineFast();
 const { season } = Dopa;
-const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
-const LABELS = ['スピード', 'スタミナ', '上り', '下り', '本番力'];
+const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
+const LABELS = ['スピード', 'スタミナ', '山', '悪路', '本番力'];
 const newGame = (over = {}, D = Dopa) => D.season.create({ seed: 1, mode: 'normal', school: { name: '青空大学', color: 'gold' }, ...over });
 const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
@@ -196,7 +196,7 @@ test('練習：次の回・合宿・前回の方針・倍率・直前の結果',
   assert.deepEqual(policies.map((p) => [p.key, p.label, p.effects, p.injuryTimes]), [
     ['speed', 'スピード', [{ ability: 'speed', times: 2 }], 1],
     ['distance', '距離', [{ ability: 'stamina', times: 2 }], 1],
-    ['hill', '山', [{ ability: 'climb', times: 1.5 }, { ability: 'descent', times: 1.5 }], 1],
+    ['hill', '山', [{ ability: 'mountain', times: 1.5 }, { ability: 'rough', times: 1.5 }], 1],
     ['tune', '調整', KEYS.map((ability) => ({ ability, times: 0.7 })), 0.25],
   ]);
 });

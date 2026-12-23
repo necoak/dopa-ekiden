@@ -68,8 +68,8 @@
     abilities: [
       { key: 'speed', label: 'スピード' },
       { key: 'stamina', label: 'スタミナ' },
-      { key: 'climb', label: '上り' },
-      { key: 'descent', label: '下り' },
+      { key: 'mountain', label: '山' },
+      { key: 'rough', label: '悪路' },
       { key: 'nerve', label: '本番力' },
     ],
     range: [1, 100], // 能力の範囲（両端を含む）
@@ -120,8 +120,8 @@
         key: 'hill',
         label: '山',
         effects: [
-          { ability: 'climb', times: 1.5 },
-          { ability: 'descent', times: 1.5 },
+          { ability: 'mountain', times: 1.5 },
+          { ability: 'rough', times: 1.5 },
         ],
         injuryTimes: 1,
       },
@@ -203,12 +203,12 @@
     //   leg：'out'＝往路（1〜4区）、'back'＝復路（5〜8区）。weights：効く能力（重み。合計1）
     //   secPerPoint：係数（適性1点が何秒か）。baseSec：基準のタイム（適性が baseFit で好走のとき）
     sections: [
-      { no: 1, name: '1区', leg: 'out', trait: '集団走。出遅れなければよい', weights: [{ ability: 'nerve', weight: 1 }], secPerPoint: 1.0, baseSec: hms(1, 2, 30) },
+      { no: 1, name: '1区', leg: 'out', trait: '集団走。出遅れなければよい', weights: [{ ability: 'nerve', weight: 0.6 }, { ability: 'speed', weight: 0.4 }], secPerPoint: 1.0, baseSec: hms(1, 2, 30) },
       { no: 2, name: '2区', leg: 'out', trait: 'エース区間', weights: [{ ability: 'speed', weight: 0.5 }, { ability: 'stamina', weight: 0.5 }], secPerPoint: 2.5, baseSec: hms(1, 8, 0) },
-      { no: 3, name: '3区', leg: 'out', trait: '海風のつなぎ', weights: [{ ability: 'speed', weight: 1 }], secPerPoint: 1.5, baseSec: hms(1, 1, 30) },
-      { no: 4, name: '4区', leg: 'out', trait: '峠の上り。いちばん差がつく', weights: [{ ability: 'climb', weight: 1 }], secPerPoint: 4.0, baseSec: hms(1, 12, 30) },
-      { no: 5, name: '5区', leg: 'back', trait: '峠の下り', weights: [{ ability: 'descent', weight: 1 }], secPerPoint: 2.5, baseSec: hms(1, 0, 0) },
-      { no: 6, name: '6区', leg: 'back', trait: 'つなぎ。流れが決まる', weights: [{ ability: 'speed', weight: 1 }], secPerPoint: 1.5, baseSec: hms(1, 3, 0) },
+      { no: 3, name: '3区', leg: 'out', trait: '海風のつなぎ', weights: [{ ability: 'speed', weight: 0.6 }, { ability: 'rough', weight: 0.4 }], secPerPoint: 1.5, baseSec: hms(1, 1, 30) },
+      { no: 4, name: '4区', leg: 'out', trait: '峠の上り。いちばん差がつく', weights: [{ ability: 'mountain', weight: 1 }], secPerPoint: 4.0, baseSec: hms(1, 12, 30) },
+      { no: 5, name: '5区', leg: 'back', trait: '朝の峠の下り', weights: [{ ability: 'mountain', weight: 0.5 }, { ability: 'rough', weight: 0.5 }], secPerPoint: 2.5, baseSec: hms(1, 0, 0) },
+      { no: 6, name: '6区', leg: 'back', trait: '海風の平地', weights: [{ ability: 'speed', weight: 0.6 }, { ability: 'rough', weight: 0.4 }], secPerPoint: 1.5, baseSec: hms(1, 3, 0) },
       { no: 7, name: '7区', leg: 'back', trait: 'いちばん長い区間', weights: [{ ability: 'stamina', weight: 1 }], secPerPoint: 2.5, baseSec: hms(1, 13, 0) },
       { no: 8, name: '8区', leg: 'back', trait: 'アンカー。シード権争い', weights: [{ ability: 'nerve', weight: 0.5 }, { ability: 'stamina', weight: 0.5 }], secPerPoint: 2.0, baseSec: hms(1, 9, 0) },
     ],

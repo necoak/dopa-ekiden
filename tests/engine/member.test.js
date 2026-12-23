@@ -7,7 +7,7 @@ const { loadEngineFast } = require('../helpers/engine.js');
 
 const Dopa = loadEngineFast();
 const { member } = Dopa;
-const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
+const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const NORMAL = Dopa.config.modes[0];
 const EASY = Dopa.config.modes[1];
 
@@ -129,7 +129,7 @@ test('能力は1〜100に収まる（ぶれを大きくしても）', () => {
 });
 
 test('総合は5つの能力の平均で、小数のまま', () => {
-  const m = { abilities: { speed: 10, stamina: 20, climb: 30, descent: 40, nerve: 51 } };
+  const m = { abilities: { speed: 10, stamina: 20, mountain: 30, rough: 40, nerve: 51 } };
   near(member.total(m), 30.2, 1e-9, '総合');
 });
 

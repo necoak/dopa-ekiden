@@ -26,7 +26,7 @@
 
   const season = {};
 
-  season.FORMAT = 1; // state の形の版（v）。形を変えたら上げる。save.js が、途中の契約を読めるかどうかを見る
+  season.FORMAT = 2; // state の形の版（v）。形を変えたら上げる。save.js が、途中の契約を読めるかどうかを見る
 
   const copy = (value) => Dopa.util.clone(value);
   const modeOf = (state) => Dopa.util.find(Dopa.config.modes, state.mode);

@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
 
 const Dopa = loadEngineFast();
-const KEYS = ['speed', 'stamina', 'climb', 'descent', 'nerve'];
+const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const [SPRING, SUMMER, AUTUMN] = [1, 2, 3];
 
 // 能力がすべて value の部員 n 人。rest は休みの残り
