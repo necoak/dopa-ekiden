@@ -1,0 +1,425 @@
+'use strict';
+// 練習と予選会の演出（T-402）のうち、ブラウザなしで確かめられる所（持ち主：qa）。
+// 正は docs/game-design.md 5節・10節、docs/api.md 9節「演出」、D-024、docs/backlog.md の M4（E1・E2・E5〜E7、T-402 の1〜6）。
+// 段ごとの値は、エンジンが返すイベントと、押す前の view・画面から組み立てて、画面の全部の文字と比べる。
+// 時間は偽の時計で進める（実際のブラウザでの押し方は tests/e2e/motion.e2e.mjs、見え方は自己テストと基準画像）。
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { loadEngineFast, ROOT } = require('../helpers/engine.js');
+
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js'];
+const LENGTH = { reel: 1000, huge: 500, dopa: 1000, awake: 400, wait: 800 };
+const SKIP = 'タップで飛ばす';
+const GUARD = 400; // ミリ秒。D-024
+const SEASONS = { spring: '春', summer: '夏', autumn: '秋', winter: '12月', newyear: '正月' };
+
+const copy = (x) => JSON.parse(JSON.stringify(x));
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
+
+// ---- 偽の画面と時計（motion-spec.test.js と同じ形） ----
+
+function element(tag) {
+  const node = {
+    tag,
+    attrs: {},
+    on: {},
+    childNodes: [],
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+    removeAttribute(k) { delete this.attrs[k]; },
+    appendChild(c) { this.childNodes.push(c); return c; },
+    addEventListener(type, fn) { this.on[type] = fn; },
+    contains: () => false,
+  };
+  Object.defineProperty(node, 'textContent', {
+    set(v) { node.childNodes = v === '' ? [] : [{ text: String(v) }]; },
+    get() { return node.childNodes.map((c) => ('text' in c ? c.text : c.textContent)).join(''); },
+  });
+  return node;
+}
+
+function load() {
+  const D = loadEngineFast();
+  const env = { now: 1000, timers: [], seq: 0, calm: false, listeners: {}, root: element('div') };
+  const doc = {
+    activeElement: null,
+    hidden: false,
+    createElement: element,
+    createTextNode: (s) => ({ text: String(s) }),
+    getElementById: () => env.root,
+    addEventListener(type, fn) { (env.listeners[type] = env.listeners[type] || []).push(fn); },
+  };
+  const box = { Dopa: D, scrollTo() {}, matchMedia: () => ({ matches: env.calm }) };
+  const setTimeoutFake = (fn, ms) => {
+    env.seq += 1;
+    env.timers.push({ id: env.seq, at: env.now + ms, fn });
+    return env.seq;
+  };
+  const clearTimeoutFake = (id) => { env.timers = env.timers.filter((t) => t.id !== id); };
+  const performance = { now: () => env.now };
+  for (const name of UI_FILES) {
+    const code = fs.readFileSync(path.join(ROOT, 'src', 'ui', name), 'utf8');
+    vm.compileFunction(code, ['globalThis', 'document', 'setTimeout', 'clearTimeout', 'performance'], { filename: `src/ui/${name}` })(box, doc, setTimeoutFake, clearTimeoutFake, performance);
+  }
+  D.ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
+  D.ui.store = { save: () => true }; // 保存は、ここでは見ない
+  for (const name of ['recruit', 'entry', 'race', 'result', 'contract']) D.ui.registerScreen(name, { render: () => element('div') });
+  return { D, ui: D.ui, env };
+}
+
+function advance(env, ms) {
+  const until = env.now + ms;
+  for (;;) {
+    env.timers.sort((a, b) => a.at - b.at || a.id - b.id);
+    const next = env.timers[0];
+    if (!next || next.at > until) break;
+    env.timers.shift();
+    env.now = next.at;
+    next.fn();
+  }
+  env.now = until;
+}
+
+function click(env, node, isTrusted) {
+  let stopped = false;
+  const event = { isTrusted, target: node, preventDefault() {}, stopPropagation() { stopped = true; } };
+  for (const fn of env.listeners.click || []) fn(event);
+  if (!stopped && node && node.on.click) node.on.click(event);
+}
+
+function find(node, match, out = []) {
+  if (!('text' in node)) {
+    if (match(node)) out.push(node);
+    node.childNodes.forEach((c) => find(c, match, out));
+  }
+  return out;
+}
+const byClass = (node, c) => find(node, (n) => (n.className || '').split(' ').includes(c));
+const byKey = (node, key) => find(node, (n) => n.attrs['data-key'] === key)[0];
+const dump = (node) => ('text' in node ? node.text : `<${node.tag} ${node.className || ''} ${node.checked ? 'checked ' : ''}${JSON.stringify(node.attrs)}>${node.childNodes.map(dump).join('')}</>`);
+const textOf = (node, c) => byClass(node, c).map((n) => n.textContent);
+
+// ---- 1回を人が押して、段ごとの画面を全部取る ----
+
+function watch(ui, env) {
+  const stages = [];
+  const t0 = env.now;
+  click(env, byKey(env.root, 'go'), true);
+  while (ui.app.cue) {
+    const cue = ui.app.cue;
+    assert.equal(env.timers.length, 1, '演出のタイマーはいつも1つ');
+    stages.push({ beat: cue.name, step: cue.step, at: env.now - t0, tree: env.root.childNodes[0], dump: dump(env.root), attrs: copy(env.root.attrs) });
+    advance(env, env.timers[0].at - env.now);
+  }
+  return { stages, end: env.now - t0, final: dump(env.root) };
+}
+
+// 練習と予選会の前まで画面の操作と同じエンジンで進め、そのたびに fn を呼ぶ（fn は state を進めない。進めるのはここ）
+function eachSpin(D, ui, env, seeds, fn) {
+  for (const seed of seeds) {
+    const ai = { recruit: seed % 2 ? 'rumor' : 'random', policy: 'random', lineup: 'fit', call: 'none' };
+    const mode = seed % 3 ? 'normal' : 'easy';
+    ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed) });
+    for (let guard = 0; D.engine.actions(ui.app.state).length; guard += 1) {
+      assert.ok(guard < 1000, '契約が終わらない');
+      const state = ui.app.state;
+      const first = D.engine.actions(state)[0];
+      const next = D.engine.apply(state, D.sim.choose(state, ai)).state;
+      if (first.type === 'train' || first.type === 'qualify') {
+        env.now += 5000;
+        ui.show(state.phase);
+        advance(env, GUARD);
+        fn({ seed, state, type: first.type, where: `seed ${seed}・${state.year}年目・${first.type === 'train' ? `${D.engine.view(state).train.index}回目` : '予選会'}` });
+      }
+      ui.app.state = next;
+    }
+  }
+}
+
+function hud(view) {
+  const state = view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '';
+  return `${view.school.name}${SEASONS[view.season]}${view.year}年目（全4年）${state}`;
+}
+
+test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、段の順と長さが決まりのとおりで、画面の文字はその段までの値だけ、終わると演出のない画面と同じ', () => {
+  const { D, ui, env } = load();
+  const seen = { train: 0, plain: 0, huge: 0, dopa: 0, dopaAndHuge: 0, awake: 0, three: 0, more: 0, camp: 0, third: 0, passed: 0, failed: 0, dismissed: 0, graduates: 0, injured: 0, policies: new Set() };
+  eachSpin(D, ui, env, range(1, 700), ({ state, type, where }) => {
+    const view0 = D.engine.view(state);
+    let policy = null;
+    if (type === 'train') {
+      // 方針をいろいろに選んでから回す
+      const keys = view0.train.policies.map((p) => p.key);
+      policy = keys[(state.year + view0.train.index) % keys.length];
+      byKey(env.root, `policy-${policy}`).on.change();
+      seen.policies.add(policy);
+    }
+    const before = env.root.childNodes[0];
+    const action = type === 'train' ? { type, policy } : { type };
+    const done = D.engine.apply(state, action);
+    const view1 = D.engine.view(done.state);
+    const of = (t) => done.events.filter((e) => e.type === t);
+    const tiers = of('reelStopped').map((e) => e.tier);
+    const awakened = of('awakened');
+    const big = tiers.includes('dopa') ? 'dopa' : tiers.includes('huge') ? 'huge' : null;
+    const beats = type === 'qualify' ? ['wait'] : ['reel', ...(big ? [big] : []), ...(awakened.length ? ['awake'] : [])];
+
+    const got = watch(ui, env);
+    assert.deepEqual(copy(ui.app.state), copy(done.state), `${where}：エンジンへの渡し方`);
+    // 段の順と長さ（E1・E2）。reel は7つの区切り
+    const want = beats.flatMap((b) => Array.from({ length: b === 'reel' ? 7 : 1 }, (_, k) => `${b}${k}`));
+    assert.deepEqual(got.stages.map((s) => `${s.beat}${s.step}`), want, `${where}：段の順`);
+    const ats = got.stages.map((s) => s.at).concat(got.end);
+    const lengths = {};
+    got.stages.forEach((s, k) => { lengths[s.beat] = (lengths[s.beat] || 0) + ats[k + 1] - ats[k]; });
+    for (const b of beats) assert.ok(Math.abs(lengths[b] - LENGTH[b]) < 1e-6, `${where}：${b} が ${lengths[b]}`);
+    // 5本が同じ間で止まる
+    if (type === 'train') for (let k = 0; k < 7; k += 1) assert.ok(Math.abs(ats[k + 1] - ats[k] - LENGTH.reel / 7) < 1e-6, `${where}：区切り ${k} の長さ`);
+
+    for (const s of got.stages) {
+      const at = `${where}・${s.beat}${s.step}`;
+      assert.deepEqual([s.attrs['data-screen'], s.attrs['data-beat'], s.attrs['data-live'], s.attrs['aria-busy']], [state.phase, s.beat, 'true', 'true'], at);
+      const primary = find(s.tree, (x) => 'data-primary' in x.attrs);
+      assert.equal(primary.length, 1, at);
+      assert.equal(primary[0].textContent, SKIP, at);
+      if (type === 'qualify') {
+        // 押す前の画面から、窓の中身とボタンの文字だけが変わる（突破でも落選でも同じ文字）
+        const expected = before.textContent
+          .replace(`突破の見込み${view0.qualifyChance}%`, '結果は…ラインとの差を計測中')
+          .replace('予選会に挑む', SKIP);
+        assert.notEqual(expected, before.textContent, at);
+        assert.equal(s.tree.textContent, expected, at);
+        assert.equal(byClass(s.tree, 'board')[0].attrs['data-result'], 'wait', at);
+        assert.equal(byClass(s.tree, 'leavers').length + byClass(s.tree, 'outcome').length + byClass(s.tree, 'notice').length, 0, at);
+        continue;
+      }
+      const label = (key) => view0.train.reels.find((r) => r.key === key).label;
+      const stopped = s.beat === 'reel' ? Math.max(0, s.step - 1) : 5;
+      const camp = view0.train.camp;
+      const caption = (camp ? '夏合宿' : `${view0.train.index}回目の練習`) + (s.beat === 'reel' ? '' : 'の結果') + '平均の伸び（覚醒は別）';
+      assert.equal(textOf(s.tree, 'hud').join(), hud(view0), at);
+      const strips = textOf(s.tree, 'strip');
+      assert.equal(strips[0], caption, at);
+      assert.equal(strips[1], `チームの平均　総合 ${view0.team.rank} ${view0.team.total}${view0.qualifyChance === null ? '' : `突破の見込み ${view0.qualifyChance}%`}`, at);
+      const reels = view0.train.reels.map((r, i) => r.label + (i < stopped ? `${of('reelStopped')[i].tierLabel}+${of('reelStopped')[i].gain.toFixed(1)}` : ''));
+      assert.deepEqual(textOf(s.tree, 'reel'), reels, at);
+      assert.equal(byClass(s.tree, 'spin').length, 5 - stopped, at);
+      assert.deepEqual(textOf(s.tree, 'average'), view0.team.abilities.map((a) => `${a.rank} ${a.value}${view0.train.last ? `+${a.delta}` : '−'}`), at);
+      // 当たりの印：止まったばかりの1本か、大当たりの段の当たった窓だけ
+      const hits = byClass(s.tree, 'reel').map((n) => n.attrs['data-hit'] || '-');
+      assert.deepEqual(hits, tiers.map((t, i) => (s.beat === 'reel' ? (i === stopped - 1 ? t : '-') : s.beat !== 'awake' && (t === 'huge' || t === 'dopa') ? t : '-')), at);
+      // 知らせの場所：reel は前の知らせのまま、そのあとは見せ場
+      const news = byClass(s.tree, 'news');
+      const stage = byClass(s.tree, 'stage');
+      if (s.beat === 'reel') {
+        assert.deepEqual([news.length, stage.length], [1, 0], at);
+        assert.equal(news[0].textContent, byClass(before, 'news')[0].textContent, `${at}：知らせが先に変わった`);
+      } else {
+        assert.deepEqual([news.length, stage.length], [0, 1], at);
+        assert.equal(stage[0].attrs['data-stage'], s.beat, at);
+        let text;
+        if (s.beat === 'awake') {
+          const shown = awakened.length > 4 ? awakened.slice(0, 3) : awakened;
+          text = `${awakened.length > 1 ? `${awakened.length}人が` : ''}覚醒！` +
+            shown.map((m) => `${m.name}${m.abilities.map(label).join('・')}+${m.gain}`).join('') +
+            (shown.length < awakened.length ? `ほか${awakened.length - shown.length}人` : '');
+        } else {
+          text = `${{ huge: '特大', dopa: 'ドパ級' }[s.beat]}！全員の伸び` +
+            of('reelStopped').filter((e) => e.tier === s.beat).map((e) => `${label(e.ability)} +${e.gain.toFixed(1)}`).join('');
+        }
+        assert.equal(stage[0].textContent, text, at);
+      }
+      // 方針：押す前の回の番号で、選んだ方針が選ばれたまま、選べない見た目
+      assert.equal(textOf(s.tree, 'plan-next').join(), `${camp ? '夏合宿' : ''}${view0.train.index}回目（全3回）の練習中`, at);
+      assert.equal(byClass(s.tree, 'finished').length, 0, at);
+      const inputs = find(s.tree, (x) => x.tag === 'input');
+      assert.deepEqual(inputs.map((n) => [n.attrs['aria-disabled'], 'disabled' in n.attrs]), inputs.map(() => ['true', false]), at);
+      assert.deepEqual(inputs.filter((n) => n.checked).map((n) => n.value), [policy], at);
+    }
+
+    // 終わったあと（E5・T-402 の2）：演出なしで出したものと1属性も違わない
+    ui.show(view1.phase);
+    assert.equal(got.final, dump(env.root), `${where}：最後の見た目`);
+    assert.doesNotMatch(got.final, /data-beat|data-live|aria-busy|aria-disabled|data-hit|"stage|タップで飛ばす/, where);
+
+    if (type === 'qualify') {
+      seen[view1.qualifier.result.passed ? 'passed' : 'failed'] += 1;
+      if (view1.qualifier.dismissed) seen.dismissed += 1;
+      if (view1.qualifier.graduates) seen.graduates += 1;
+      return;
+    }
+    seen.train += 1;
+    if (!big && !awakened.length) seen.plain += 1;
+    if (big) seen[big] += 1;
+    if (tiers.includes('dopa') && tiers.includes('huge')) seen.dopaAndHuge += 1;
+    if (awakened.length) seen.awake += 1;
+    if (awakened.length >= 3) seen.three += 1;
+    if (awakened.length > 4) seen.more += 1;
+    if (view0.train.camp) seen.camp += 1;
+    if (view0.train.index === 3) seen.third += 1;
+    if (of('injured').length) seen.injured += 1;
+  });
+  seen.policies = seen.policies.size;
+  assert.ok(seen.train > 3000, `${seen.train} 回`);
+  assert.equal(seen.policies, 4);
+  // 覚醒5人以上（「ほか○人」）は、このシードの範囲ではほぼ出ない。出なければ、自己テストの多い人数の見本に任せる
+  for (const [k, v] of Object.entries(seen)) if (k !== 'more') assert.ok(v > 0, `${k} の場面がない`);
+});
+
+test('T-402 の E7：あとの段の値を何に変えても、前の段の画面は1文字も1属性も変わらない（エンジンの返し方を差し替えて確かめる）', () => {
+  const { D, ui, env } = load();
+  const real = D.engine.apply;
+  const count = { reel: 0, team: 0, wait: 0 };
+  eachSpin(D, ui, env, range(1001, 1040), ({ state, type, where }) => {
+    const start = copy(state);
+    const base = watch(ui, env);
+    const rerun = (change) => {
+      D.engine.apply = (s, a) => {
+        const done = real(s, a);
+        change(done.state, done.events);
+        return done;
+      };
+      ui.app.state = copy(start);
+      env.now += 5000;
+      ui.show(start.phase);
+      advance(env, GUARD);
+      try {
+        return watch(ui, env);
+      } finally {
+        D.engine.apply = real;
+      }
+    };
+    const stagesOf = (got, keep) => got.stages.filter(keep).map((s) => s.dump);
+    if (type === 'qualify') {
+      // 突破と落選を入れ替え、秒も解任も変える
+      const got = rerun((s, events) => {
+        s.qualifier.passed = !s.qualifier.passed;
+        s.qualifier.marginSec = -s.qualifier.marginSec + (s.qualifier.marginSec > 0 ? -7 : 7);
+        s.failStreak = s.qualifier.passed ? 0 : 2;
+      });
+      assert.deepEqual(stagesOf(got, () => true), stagesOf(base, () => true), `${where}：待っている間に結果が出ている`);
+      assert.notEqual(got.final, base.final, `${where}：書き換えが効いていない`);
+      count.wait += 1;
+      return;
+    }
+    // 1) まだ止まっていないリール：k 本目から先の役と伸びを変える（その本が止まる前の区切りは同じ）
+    for (const k of [0, 2, 4]) {
+      const got = rerun((s, events) => {
+        s.train.last.reels.forEach((r, i) => {
+          if (i >= k) Object.assign(r, { tier: 'dopa', tierLabel: 'ドパ級', gain: 44.8 });
+        });
+      });
+      const keep = (s) => s.beat === 'reel' && s.step < k + 2;
+      assert.deepEqual(stagesOf(got, keep), stagesOf(base, keep), `${where}：${k + 1}本目が止まる前に出ている`);
+      count.reel += 1;
+    }
+    // 2) 覚醒・故障・治った・部員と平均：覚醒より前の段には出ない
+    const got = rerun((s) => {
+      const m = s.members[0];
+      s.train.last.awakened = s.train.last.awakened.length ? s.train.last.awakened.map((a) => Object.assign({}, a, { name: '別 人', gain: 99 })) : [{ memberId: m.id, name: m.name, abilities: ['speed', 'nerve'], gain: 99 }];
+      s.train.last.injured = [{ memberId: m.id, name: m.name, outForRace: true }];
+      s.train.last.recovered = [{ memberId: m.id, name: m.name }];
+      s.members.forEach((x) => { for (const key of Object.keys(x.abilities)) x.abilities[key] = 99; });
+    });
+    const keep = (s) => s.beat !== 'awake';
+    assert.deepEqual(stagesOf(got, keep), stagesOf(base, keep), `${where}：平均・見込み・知らせ・覚醒が先に出ている`);
+    assert.notEqual(got.final, base.final, `${where}：書き換えが効いていない`);
+    count.team += 1;
+    ui.app.state = copy(start);
+  });
+  for (const [k, v] of Object.entries(count)) assert.ok(v > 30, `${k}: ${v}`);
+});
+
+test('T-402 の E3・E4：始まって0.4秒は何も起きない→どこを押しても飛ぶだけ→0.4秒は主ボタンが効かない→1回で進む（方針の札も同じ）', () => {
+  const { D, ui, env } = load();
+  const real = D.engine.apply;
+  let applied = 0;
+  D.engine.apply = (s, a) => real(s, a);
+  const seen = { train: 0, qualify: 0 };
+  let turn = 0;
+  eachSpin(D, ui, env, range(2001, 2012), ({ state, type, where }) => {
+    const start = copy(state);
+    D.engine.apply = (s, a) => { applied += 1; return real(s, a); };
+    const whole = watch(ui, env);
+    const restart = () => {
+      ui.app.state = copy(start);
+      env.now += 5000;
+      ui.show(start.phase);
+      advance(env, GUARD);
+      click(env, byKey(env.root, 'go'), true);
+      applied = 0;
+      assert.ok(ui.app.cue, where);
+    };
+    const keys = type === 'train' ? ['go', 'policy-tune', 'policy-hill', null] : ['go', null];
+    const key = keys[turn % keys.length];
+    turn += 1;
+    const press = (k) => {
+      const node = k === null ? env.root : byKey(env.root, k);
+      click(env, node, true);
+    };
+    // 早い押し
+    restart();
+    let shown = dump(env.root);
+    advance(env, 0);
+    press(key);
+    advance(env, 1);
+    press(key);
+    assert.ok(ui.app.cue, `${where}：早い押しで飛んだ`);
+    assert.equal(applied, 0, where);
+    // そのあとの押し：最後の見た目になるだけ
+    advance(env, GUARD);
+    press(key);
+    assert.equal(ui.app.cue, null, `${where}：飛ばない`);
+    assert.equal(dump(env.root), whole.final, `${where}：飛ばしたあと`);
+    assert.equal(applied, 0, `${where}：飛ばすと同時に進んだ`);
+    assert.equal(env.timers.length, 0, where);
+    // 0.4秒は主ボタンが効かず、過ぎれば1回で進む
+    advance(env, GUARD - 1);
+    press('go');
+    assert.equal(applied, 0, `${where}：飛ばしてすぐ進んだ`);
+    advance(env, 1);
+    press('go');
+    assert.equal(applied, 1, `${where}：進まない`);
+    // 終わるまで待っても同じ
+    restart();
+    // 区切りの長さ（1000/7）の足し算は端数が出るので、境目は 1 ミリ秒の幅で見る
+    advance(env, whole.end + GUARD - 1);
+    press('go');
+    assert.equal(applied, 0, `${where}：終わってすぐ進んだ`);
+    advance(env, 1.5);
+    press('go');
+    assert.equal(applied, 1, `${where}：待っても進まない`);
+    D.engine.apply = real;
+    ui.app.state = copy(start);
+    seen[type] += 1;
+  });
+  assert.ok(seen.train > 40 && seen.qualify > 5, JSON.stringify(seen));
+});
+
+test('T-402 の E6：動きを減らす設定と click() では、段を1つも通らず、タップの数は変わらない', () => {
+  const { D, ui, env } = load();
+  let n = 0;
+  eachSpin(D, ui, env, range(3001, 3015), ({ state, where }) => {
+    const start = copy(state);
+    for (const [calm, trusted] of [[true, true], [false, false]]) {
+      env.calm = calm;
+      ui.app.state = copy(start);
+      env.now += 5000;
+      ui.show(start.phase);
+      advance(env, GUARD);
+      click(env, byKey(env.root, 'go'), trusted);
+      assert.deepEqual([ui.app.cue, env.timers.length, env.root.getAttribute('data-beat')], [null, 0, null], where);
+      const shown = dump(env.root);
+      ui.show(ui.app.state.phase);
+      assert.equal(shown, dump(env.root), where);
+    }
+    env.calm = false;
+    ui.app.state = copy(start);
+    n += 1;
+  });
+  assert.ok(n > 100);
+});
