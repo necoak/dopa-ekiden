@@ -135,8 +135,25 @@ rookie: {
 mean: 24,
 abilitySpread: 5,
 personSpread: 4,
-specialtyBonus: 12,
 },
+
+
+types: [
+{ key: 'sprint', label: '短距離型', abilities: ['speed'], bonus: 20 },
+{ key: 'distance', label: '長距離型', abilities: ['speed', 'stamina'], bonus: 12 },
+{ key: 'marathon', label: 'マラソン型', abilities: ['stamina'], bonus: 20 },
+{ key: 'mountain', label: '山型', abilities: ['mountain'], bonus: 20 },
+{ key: 'rough', label: '悪路型', abilities: ['rough', 'nerve'], bonus: 12 },
+],
+
+
+
+paces: [
+{ key: 'early', label: '早熟', prob: 0.25, initial: 10, growthTimes: 0.75, note: 'はじめから強いが、伸びは小さい' },
+{ key: 'normal', label: 'ふつう', prob: 0.5, initial: 0, growthTimes: 1, note: '強さも伸びも、ふつう' },
+{ key: 'late', label: '晩成', prob: 0.25, initial: -8, growthTimes: 1.35, note: 'はじめは弱いが、よく伸びる' },
+],
+
 
 veteran: { bonusPerGrade: 8.5 },
 };
@@ -147,6 +164,7 @@ candidates: 6,
 pick: member.perGrade,
 rumor: {
 
+
 stars: [
 { stars: 1, label: '素材', min: 0 },
 { stars: 2, label: 'まずまず', min: 20 },
@@ -154,8 +172,6 @@ stars: [
 { stars: 4, label: '逸材', min: 28 },
 { stars: 5, label: '大物', min: 32 },
 ],
-upProb: 0.2,
-downProb: 0.2,
 },
 };
 
@@ -724,6 +740,7 @@ Dopa.names = names;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -772,20 +789,22 @@ return 'm' + String(serial).padStart(ID_DIGITS, '0');
 }
 
 
-function drawPerson(rng, bonus) {
+function drawPace(seed, id) {
+return Dopa.rng.stream(seed, 'pace', id).weighted(Dopa.config.member.paces);
+}
+
+
+
+function build(id, name, grade, rng, pace, bonus) {
 const cfg = Dopa.config.member;
-const specialty = rng.pick(cfg.abilities).key;
+const type = rng.pick(cfg.types);
 const person = rng.normal(0, cfg.rookie.personSpread);
 const abilities = member.perAbility((key) =>
 member.clampAbility(
-rng.normal(cfg.rookie.mean, cfg.rookie.abilitySpread) + person + (key === specialty ? cfg.rookie.specialtyBonus : 0) + bonus,
+rng.normal(cfg.rookie.mean, cfg.rookie.abilitySpread) + person + (type.abilities.includes(key) ? type.bonus : 0) + pace.initial + bonus,
 ),
 );
-return { specialty, abilities };
-}
-
-function build(id, name, grade, drawn) {
-return { id, name, grade, specialty: drawn.specialty, abilities: drawn.abilities, delta: member.perAbility(() => 0), rest: 0, prizes: [] };
+return { id, name, grade, type: type.key, pace: pace.key, abilities, delta: member.perAbility(() => 0), rest: 0, prizes: [] };
 }
 
 
@@ -796,8 +815,10 @@ const count = (cfg.grades - 1) * cfg.perGrade;
 const list = Dopa.names.draw(Dopa.rng.stream(seed, 'name', 0), count, []);
 return list.map((name, i) => {
 const grade = cfg.grades - Math.floor(i / cfg.perGrade);
-const rng = Dopa.rng.stream(seed, 'veteran', i);
-return build(idOf(i + 1), name, grade, drawPerson(rng, (grade - 1) * cfg.veteran.bonusPerGrade));
+const id = idOf(i + 1);
+const pace = drawPace(seed, id);
+const grown = (grade - 1) * cfg.veteran.bonusPerGrade * pace.growthTimes;
+return build(id, name, grade, Dopa.rng.stream(seed, 'veteran', i), pace, grown);
 });
 };
 
@@ -819,16 +840,6 @@ return Dopa.config.recruit.rumor.stars.find((s) => s.stars === stars).label;
 };
 
 
-function drawRumor(rng, total) {
-const rumor = Dopa.config.recruit.rumor;
-const roll = rng.next();
-let shift = 0;
-if (roll < rumor.upProb) shift = 1;
-else if (roll < rumor.upProb + rumor.downProb) shift = -1;
-return Dopa.util.clamp(member.starsOf(total) + shift, rumor.stars[0].stars, rumor.stars[rumor.stars.length - 1].stars);
-}
-
-
 
 member.createCandidates = function (options) {
 const { seed, year, mode, prestige, members } = options;
@@ -838,10 +849,9 @@ const bonus = member.prestigeBonus(prestige) + mode.recruitBonus;
 const list = Dopa.names.draw(Dopa.rng.stream(seed, 'name', year), count, members.map((m) => m.name));
 const before = (config.member.grades - 1) * config.member.perGrade + (year - 1) * count;
 return list.map((name, index) => {
-const rng = Dopa.rng.stream(seed, 'recruit', year, index);
-const candidate = build(idOf(before + index + 1), name, 1, drawPerson(rng, bonus));
+const id = idOf(before + index + 1);
+const candidate = build(id, name, 1, Dopa.rng.stream(seed, 'recruit', year, index), drawPace(seed, id), bonus);
 candidate.index = index;
-candidate.stars = drawRumor(rng, member.total(candidate));
 return candidate;
 });
 };
@@ -850,8 +860,37 @@ return candidate;
 member.join = function (candidate) {
 const person = Dopa.util.clone(candidate);
 delete person.index;
-delete person.stars;
 return person;
+};
+
+
+
+
+
+
+member.viewType = function (key) {
+const { types, abilities } = Dopa.config.member;
+const type = Dopa.util.find(types, key);
+return { key, label: type.label, abilities: type.abilities.map((ability) => ({ key: ability, label: Dopa.util.find(abilities, ability).label })) };
+};
+
+
+member.viewPace = function (key) {
+const { label, note } = Dopa.util.find(Dopa.config.member.paces, key);
+return { key, label, note };
+};
+
+
+member.viewAlumnus = function (alumnus) {
+const { key } = alumnus.type;
+return Object.assign(Dopa.util.clone(alumnus), { type: member.viewType(key), specialty: member.viewType(key) });
+};
+
+
+
+member.oldStars = function (total) {
+const stars = member.starsOf(total);
+return { stars, starsMax: Dopa.config.recruit.rumor.stars.length, starsLabel: member.starsLabel(stars) };
 };
 
 Dopa.member = member;
@@ -939,9 +978,10 @@ if (!Dopa.member.isInjured(m)) recovered.push({ memberId: m.id, name: m.name });
 continue;
 }
 
+const pace = util.find(Dopa.config.member.paces, m.pace);
 for (const reel of reels) {
 const from = m.abilities[reel.ability];
-const to = Dopa.member.clampAbility(from + reel.base * times[reel.ability] * luck.spread);
+const to = Dopa.member.clampAbility(from + reel.base * times[reel.ability] * luck.spread * pace.growthTimes);
 m.abilities[reel.ability] = to;
 gained[reel.ability] += to - from;
 }
@@ -1394,12 +1434,13 @@ Dopa.race = race;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
 const season = {};
 
-season.FORMAT = 2;
+season.FORMAT = 3;
 
 const copy = (value) => Dopa.util.clone(value);
 const modeOf = (state) => Dopa.util.find(Dopa.config.modes, state.mode);
@@ -1447,6 +1488,7 @@ members: Dopa.member.createVeterans(seed),
 candidates: null,
 train: { done: 0, policy: config.train.defaultPolicy, last: null, teamDelta: null },
 qualifier: null,
+lastLineup: null,
 day: null,
 history: [],
 alumni: [],
@@ -1519,7 +1561,7 @@ id: m.id,
 name: m.name,
 school: copy(state.school),
 mode: state.mode,
-specialty: labelOf(Dopa.config.member.abilities, m.specialty),
+type: labelOf(Dopa.config.member.types, m.type),
 total: Dopa.util.show(total),
 rank: Dopa.util.rankOf(total),
 prizes: copy(m.prizes),
@@ -1545,6 +1587,7 @@ function finishYear(state, events) {
 const row = yearRow(state);
 const graduates = state.members.filter(isLastGrade);
 state.history = [...state.history, row];
+state.lastLineup = state.day ? state.day.lineup : null;
 state.alumni = [...state.alumni, ...graduates.filter((m) => m.prizes.length > 0).map((m) => toAlumnus(state, m))];
 events.push({ type: 'graduated', members: graduates.map((m) => ({ id: m.id, name: m.name, prizes: m.prizes.length })) });
 
@@ -1605,10 +1648,7 @@ act(state, action, events) {
 const joined = state.candidates.filter((c) => action.picks.includes(c.index));
 events.push({
 type: 'joined',
-members: joined.map((c) => {
-const total = Dopa.member.total(c);
-return { id: c.id, name: c.name, stars: c.stars, total: Dopa.util.show(total), rank: Dopa.util.rankOf(total) };
-}),
+members: joined.map(viewRecruit),
 });
 state.members = [...state.members, ...joined.map(Dopa.member.join)];
 state.candidates = null;
@@ -1772,13 +1812,39 @@ delta: delta[key],
 }));
 }
 
+
+function viewRecruit(m) {
+const total = Dopa.member.total(m);
+return {
+id: m.id,
+name: m.name,
+type: Dopa.member.viewType(m.type),
+pace: Dopa.member.viewPace(m.pace),
+total: Dopa.util.show(total),
+rank: Dopa.util.rankOf(total),
+...Dopa.member.oldStars(total),
+};
+}
+
+
+function viewOpenings(state) {
+if (!state.lastLineup) return null;
+const stays = (id) => state.members.some((m) => m.id === id);
+return Dopa.race
+.viewSections()
+.filter((s, i) => !stays(state.lastLineup[i]))
+.map((s) => ({ section: s.no, name: s.name, abilities: s.abilities }));
+}
+
 function viewMember(state, m) {
 const total = Dopa.member.total(m);
 return {
 id: m.id,
 name: m.name,
 grade: m.grade,
-specialty: labelOf(Dopa.config.member.abilities, m.specialty),
+type: Dopa.member.viewType(m.type),
+specialty: Dopa.member.viewType(m.type),
+pace: Dopa.member.viewPace(m.pace),
 total: Dopa.util.show(total),
 rank: Dopa.util.rankOf(total),
 abilities: viewAbilities(m.abilities, m.delta),
@@ -1822,18 +1888,10 @@ return 'newyear';
 
 const parts = {
 recruit(state) {
-const { recruit, member } = Dopa.config;
 return {
-pick: recruit.pick,
-candidates: state.candidates.map((c) => ({
-index: c.index,
-id: c.id,
-name: c.name,
-specialty: labelOf(member.abilities, c.specialty),
-stars: c.stars,
-starsMax: recruit.rumor.stars.length,
-starsLabel: Dopa.member.starsLabel(c.stars),
-})),
+pick: Dopa.config.recruit.pick,
+candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c), specialty: Dopa.member.viewType(c.type) })),
+openings: viewOpenings(state),
 };
 },
 
@@ -1904,7 +1962,7 @@ seeds: count(state.history, (y) => y.seeded),
 prizes: sum('prizes'),
 records: sum('records'),
 prestige: { before: state.prestige, delta: after - state.prestige, after },
-alumni: copy(state.alumni),
+alumni: state.alumni.map(Dopa.member.viewAlumnus),
 };
 },
 };
@@ -2008,7 +2066,7 @@ id: text,
 name: text,
 school: schoolForm,
 mode: keyIn(modes),
-specialty: shape({ key: keyIn(member.abilities), label: text }),
+type: shape({ key: keyIn(member.types), label: text }),
 total: whole(member.range[0], member.range[1]),
 rank: (v) => ranks.some((r) => r.rank === v),
 prizes: (v) => listOf(prize)(v) && v.length > 0,
@@ -2024,13 +2082,13 @@ const perAbility = (test) => shape(Dopa.member.perAbility(() => test));
 const person = {
 id: text,
 name: text,
-specialty: keyIn(member.abilities),
+type: keyIn(member.types),
+pace: keyIn(member.paces),
 abilities: perAbility(real(member.range[0], member.range[1])),
 delta: perAbility(Number.isInteger),
 rest: whole(0, train.injury.restTurns),
 prizes: listOf(form.prize),
 };
-const stars = recruit.rumor.stars.map((s) => s.stars);
 const year = shape({
 year: whole(1, contract.years),
 exempt: flag,
@@ -2058,9 +2116,10 @@ year: whole(1, contract.years),
 exempt: flag,
 failStreak: whole(0, contract.dismissFails - 1),
 members: listOf(shape(Object.assign({ grade: whole(2, member.grades) }, person)), (member.grades - 1) * member.perGrade),
-candidates: listOf(shape(Object.assign({ grade: same(1), index: whole(0), stars: (v) => stars.includes(v) }, person)), recruit.candidates),
+candidates: listOf(shape(Object.assign({ grade: same(1), index: whole(0) }, person)), recruit.candidates),
 train: shape({ done: same(0), policy: keyIn(train.policies), last: same(null), teamDelta: perAbility(Number.isInteger) }),
 qualifier: same(null),
+lastLineup: orNull(listOf(text, race.sections.length)),
 day: same(null),
 history: listOf(year),
 alumni: listOf(form.alumnus),
@@ -2069,7 +2128,7 @@ ending: same(null),
 if (!ok) return false;
 
 
-const { history, members, candidates } = run;
+const { history, members, candidates, lastLineup } = run;
 const last = history[history.length - 1];
 const ranYears = history.map((y) => y.ran);
 return (
@@ -2079,8 +2138,17 @@ run.exempt === (last ? last.seeded : false) &&
 run.failStreak === history.length - (ranYears.lastIndexOf(true) + 1) &&
 members.every((m, i) => m.grade === member.grades - Math.floor(i / member.perGrade)) &&
 candidates.every((c, i) => c.index === i) &&
-unique([...members, ...candidates].map((m) => m.id))
+unique([...members, ...candidates].map((m) => m.id)) &&
+(lastLineup === null) === !(last && last.ran) &&
+(lastLineup === null || isLastLineup(lastLineup, members, candidates))
 );
+}
+
+
+function isLastLineup(lineup, members, candidates) {
+const has = (list, id) => list.some((m) => m.id === id);
+const gone = lineup.filter((id) => !has(members, id));
+return unique(lineup) && gone.length <= Dopa.config.member.perGrade && !gone.some((id) => has(candidates, id));
 }
 
 
@@ -2174,7 +2242,7 @@ return state && state.phase === 'recruit' ? state : null;
 save.settle = function (profile, state) {
 const next = cleanProfile(profile).profile;
 if (!state || state.phase !== 'contract' || state.seed === next.lastSeed) return next;
-const { wins, bestRank, alumni } = Dopa.season.view(state).contract;
+const { wins, bestRank } = Dopa.season.view(state).contract;
 next.contracts += 1;
 next.wins += wins;
 next.prestige = Dopa.season.prestigeAfter(next.prestige, state.ending);
@@ -2184,7 +2252,7 @@ next.records = next.records.map((mine, i) => {
 const theirs = state.records[i];
 return theirs && (!mine || theirs.time < mine.time) ? Dopa.util.clone(theirs) : mine;
 });
-const added = alumni.map((a) => Object.assign({}, a, { id: alumnusId(next.contracts, a.id) }));
+const added = state.alumni.map((a) => Object.assign({}, a, { id: alumnusId(next.contracts, a.id) }));
 next.alumni = [...next.alumni, ...added].slice(-Dopa.config.storage.maxAlumni);
 next.lastSeed = state.seed;
 return next;
@@ -2226,7 +2294,7 @@ contracts,
 wins,
 bestRank,
 sections: Dopa.config.race.sections.map(({ no, name }, i) => ({ no, name, time: first[i], holder: null, ...records[i] })),
-alumni: alumni.reverse(),
+alumni: alumni.reverse().map(Dopa.member.viewAlumnus),
 alumniMax: Dopa.config.storage.maxAlumni,
 };
 };
@@ -2266,9 +2334,9 @@ return (use, index) => Dopa.rng.stream(state.seed, 'ai', use, year, index);
 
 const recruiters = {
 
-rumor(view) {
+total(view) {
 const { pick, candidates } = view.recruit;
-const sorted = candidates.slice().sort((a, b) => b.stars - a.stars || a.index - b.index);
+const sorted = candidates.slice().sort((a, b) => b.total - a.total || a.index - b.index);
 return sorted.slice(0, pick).map((c) => c.index);
 },
 random(view, draw) {
@@ -2276,6 +2344,8 @@ const { pick, candidates } = view.recruit;
 return draw('recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick);
 },
 };
+
+recruiters.rumor = recruiters.total;
 
 const policies = {
 random: (view, draw) => draw('policy', view.train.index).pick(view.train.policies).key,

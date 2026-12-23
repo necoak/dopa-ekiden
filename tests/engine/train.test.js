@@ -9,10 +9,10 @@ const Dopa = loadEngineFast();
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const [SPRING, SUMMER, AUTUMN] = [1, 2, 3];
 
-// 能力がすべて value の部員 n 人。rest は休みの残り
-const team = (n = 12, value = 40, rest = () => 0) =>
+// 能力がすべて value の部員 n 人。rest は休みの残り、pace は伸び方（番号ごと）
+const team = (n = 12, value = 40, rest = () => 0, pace = () => 'normal') =>
   Array.from({ length: n }, (_, i) => ({
-    id: `m${String(i + 1).padStart(3, '0')}`, name: `部員 ${i + 1}`, grade: 1, specialty: 'speed',
+    id: `m${String(i + 1).padStart(3, '0')}`, name: `部員 ${i + 1}`, grade: 1, type: 'sprint', pace: pace(i),
     abilities: Object.fromEntries(KEYS.map((k) => [k, value])), delta: Object.fromEntries(KEYS.map((k) => [k, 0])), rest: rest(i), prizes: [],
   }));
 
@@ -82,6 +82,31 @@ test('伸び＝役 × 方針 × 合宿 × 部員のぶれ（0.8〜1.44。5能力
   assert.ok(Math.min(...spreads) >= 0.8 - 1e-9 && Math.min(...spreads) < 0.81);
   assert.ok(Math.max(...spreads) <= 1.44 + 1e-9 && Math.max(...spreads) > 1.43);
   near(spreads.reduce((a, b) => a + b, 0) / spreads.length, 1.12, 0.01, 'ぶれの平均');
+});
+
+test('伸び方：役の伸びだけが 早熟 0.75倍・晩成 1.35倍。覚醒の +8・故障・リールは、伸び方で変わらない', () => {
+  const awakened = { early: 0, late: 0 };
+  let injured = 0;
+  for (let seed = 0; seed < 400; seed += 1) {
+    const over = (pace) => ({ seed, index: 1 + (seed % 3), policy: ['speed', 'distance', 'hill', 'tune'][seed % 4], members: team(12, 20, () => 0, () => pace) });
+    const base = spin(over('normal'));
+    for (const [pace, times] of [['early', 0.75], ['late', 1.35]]) {
+      const got = spin(over(pace));
+      const reels = (out) => out.result.reels.map((r) => [r.ability, r.tier, r.base]);
+      assert.deepEqual(reels(got), reels(base));
+      for (const key of ['awakened', 'injured', 'recovered']) assert.deepEqual(got.result[key], base.result[key], key);
+      injured += got.result.injured.length;
+      got.members.forEach((m, i) => {
+        const hit = got.result.awakened.find((x) => x.memberId === m.id);
+        if (hit) awakened[pace] += 1;
+        for (const k of KEYS) {
+          const extra = hit && hit.abilities.includes(k) ? 8 : 0;
+          if (m.abilities[k] < 100 && base.members[i].abilities[k] < 100) near(m.abilities[k] - 20 - extra, (base.members[i].abilities[k] - 20 - extra) * times, 1e-9, `${pace} ${k}`);
+        }
+      });
+    }
+  }
+  assert.ok(awakened.early > 100 && awakened.late > 100 && injured > 100);
 });
 
 test('覚醒：部員ごとに4%。違う能力2つが +8（方針・合宿の倍率は掛からない）', () => {

@@ -21,7 +21,7 @@ const sdOf = (xs) => {
 };
 
 const person = (no, value = 50, over = {}, rest = 0) => ({
-  id: `m${String(no).padStart(3, '0')}`, name: `部員 ${no}`, grade: 1 + (no % 4), specialty: 'speed',
+  id: `m${String(no).padStart(3, '0')}`, name: `部員 ${no}`, grade: 1 + (no % 4), type: 'sprint', pace: 'normal',
   abilities: { ...Object.fromEntries(KEYS.map((k) => [k, value])), ...over }, delta: {}, rest, prizes: [],
 });
 const team = (value = 50, n = 12) => Array.from({ length: n }, (_, i) => person(i + 1, value));

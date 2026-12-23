@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { play, at, deepFreeze } = require('../helpers/season.js');
 
-const BASE = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
+const BASE = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
 const create = (D, seed, mode = 'normal') => D.season.create({ seed, mode });
 const walk = (D, seed, ai, visit, until) => play(D, create(D, seed), { choose: (_, s) => D.sim.choose(s, ai), visit, until });
 
@@ -54,11 +54,14 @@ test('choose が読むのは view だけ。state から読むのは、抽選で�
   assert.equal(D.sim.choose(end, BASE), null, '契約が終わっていれば null');
 });
 
-test('勧誘 rumor：★の多い順に3人。同じなら番号の小さいほう。random：重なりなしの3人を、かたよりなく', () => {
-  const view = (stars) => ({ phase: 'recruit', year: 1, members: [], recruit: { pick: 3, candidates: stars.map((s, index) => ({ index, stars: s })) } });
-  assert.deepEqual(chooseFrom(view([1, 3, 2, 5, 3, 3])).picks, [3, 1, 4]);
-  assert.deepEqual(chooseFrom(view([2, 2, 2, 2, 2, 2])).picks, [0, 1, 2]);
-  assert.deepEqual(chooseFrom(view([1, 2, 3, 4, 5, 5])).picks, [4, 5, 3]);
+test('勧誘 total：見えている総合の高い順に3人。同じなら番号の小さいほう。rumor はその別名。random：重なりなしの3人を、かたよりなく', () => {
+  const view = (totals) => ({ phase: 'recruit', year: 1, members: [], recruit: { pick: 3, candidates: totals.map((total, index) => ({ index, total })) } });
+  for (const recruit of ['total', 'rumor']) {
+    const picks = (totals) => chooseFrom(view(totals), { recruit }).picks;
+    assert.deepEqual(picks([21, 33, 22, 45, 33, 33]), [3, 1, 4]);
+    assert.deepEqual(picks([22, 22, 22, 22, 22, 22]), [0, 1, 2]);
+    assert.deepEqual(picks([9, 20, 30, 40, 100, 100]), [4, 5, 3]);
+  }
 
   const D = loadEngineFast();
   const n = 3000;
@@ -207,7 +210,7 @@ test('同じ seed なら、どの AI でもライバル・リール・当日の�
     const out = {};
     walk(D, seed, ai, (state, action, { state: next }) => {
       const key = (what) => `${what}${state.year}`;
-      if (action.type === 'recruit') out[key('候補')] = state.candidates.map((c) => [c.specialty, c.abilities, c.stars]);
+      if (action.type === 'recruit') out[key('候補')] = state.candidates.map((c) => [c.type, c.pace, c.abilities]);
       if (action.type === 'train') out[key('リール') + next.train.done] = next.train.last.reels.map((r) => [r.tier, r.base]);
       if (action.type === 'enter') {
         out[key('ライバル')] = next.day.rivals;
@@ -286,8 +289,12 @@ test('同じ seed なら、勧誘・並べ方・声の決め方が違っても�
 test('career：api.md の形で、数え方が合う。同じ seed なら同じ結果', () => {
   const D = loadEngineFast();
   const endings = new Set();
-  for (const mode of ['normal', 'easy']) {
-    for (const row of D.sim.careers({ n: 100, mode, prestige: 0, ai: BASE, seedFrom: 1000 })) {
+  // 4つの終わり方が、いまの強さのつり合いによらず出るように、予選会とライバルを厳しくした組も回す
+  const hard = loadEngineFast();
+  hard.config.qualifier.line = 58;
+  hard.config.race.rivals.weakest = 55;
+  for (const [E, mode] of [[D, 'normal'], [D, 'easy'], [hard, 'normal']]) {
+    for (const row of E.sim.careers({ n: 100, mode, prestige: 0, ai: BASE, seedFrom: 1000 })) {
       assert.deepEqual(Object.keys(row), ['seed', 'mode', 'ending', 'wins', 'seeds', 'bestRank', 'years', 'spins', 'ended']);
       assert.deepEqual([row.mode, row.ended], [mode, true]);
       endings.add(row.ending);

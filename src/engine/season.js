@@ -15,6 +15,7 @@
 //     candidates,           ★ 勧誘の候補（recruit のあいだだけ。ほかは null）
 //     train,                { done：今年の練習を終えた回数, policy：前回の方針, last：view.train.last, teamDelta：チームの平均の delta }
 //     qualifier,            今年の予選会 { passed, marginSec }（まだなら null）
+//     lastLineup,           直前に終わった年の、正月の並び（1区から順に部員の id）。走らなかった年のあとと、1年目は null
 //     day,                  ★ 今年の大会（形は race.js。entry を決めてから年が終わるまで。ほかは null）
 //     history,              終わった年（docs/api.md 7節の Year）
 //     alumni,               この契約で卒業した、区間賞のある部員（7節の Alumnus）。名鑑に足すのは契約の終わり（save.js）
@@ -26,7 +27,7 @@
 
   const season = {};
 
-  season.FORMAT = 2; // state の形の版（v）。形を変えたら上げる。save.js が、途中の契約を読めるかどうかを見る
+  season.FORMAT = 3; // state の形の版（v）。形を変えたら上げる。save.js が、途中の契約を読めるかどうかを見る
 
   const copy = (value) => Dopa.util.clone(value);
   const modeOf = (state) => Dopa.util.find(Dopa.config.modes, state.mode);
@@ -74,6 +75,7 @@
       candidates: null,
       train: { done: 0, policy: config.train.defaultPolicy, last: null, teamDelta: null },
       qualifier: null,
+      lastLineup: null,
       day: null,
       history: [],
       alumni: [],
@@ -146,7 +148,7 @@
       name: m.name,
       school: copy(state.school),
       mode: state.mode,
-      specialty: labelOf(Dopa.config.member.abilities, m.specialty),
+      type: labelOf(Dopa.config.member.types, m.type), // 高い能力は、見せるときに足す（member.viewAlumnus）
       total: Dopa.util.show(total),
       rank: Dopa.util.rankOf(total),
       prizes: copy(m.prizes),
@@ -172,6 +174,7 @@
     const row = yearRow(state);
     const graduates = state.members.filter(isLastGrade);
     state.history = [...state.history, row];
+    state.lastLineup = state.day ? state.day.lineup : null;
     state.alumni = [...state.alumni, ...graduates.filter((m) => m.prizes.length > 0).map((m) => toAlumnus(state, m))];
     events.push({ type: 'graduated', members: graduates.map((m) => ({ id: m.id, name: m.name, prizes: m.prizes.length })) });
 
@@ -232,10 +235,7 @@
         const joined = state.candidates.filter((c) => action.picks.includes(c.index));
         events.push({
           type: 'joined',
-          members: joined.map((c) => {
-            const total = Dopa.member.total(c);
-            return { id: c.id, name: c.name, stars: c.stars, total: Dopa.util.show(total), rank: Dopa.util.rankOf(total) };
-          }),
+          members: joined.map(viewRecruit),
         });
         state.members = [...state.members, ...joined.map(Dopa.member.join)];
         state.candidates = null;
@@ -399,13 +399,39 @@
     }));
   }
 
+  // 勧誘のときに見える部員の形（候補の札と、イベント joined）。5つの能力は入れない
+  function viewRecruit(m) {
+    const total = Dopa.member.total(m);
+    return {
+      id: m.id,
+      name: m.name,
+      type: Dopa.member.viewType(m.type),
+      pace: Dopa.member.viewPace(m.pace),
+      total: Dopa.util.show(total),
+      rank: Dopa.util.rankOf(total),
+      ...Dopa.member.oldStars(total),
+    };
+  }
+
+  // 卒業で空いた区間：去年の正月に、卒業した4年生が走った区間。去年走っていなければ null
+  function viewOpenings(state) {
+    if (!state.lastLineup) return null;
+    const stays = (id) => state.members.some((m) => m.id === id);
+    return Dopa.race
+      .viewSections()
+      .filter((s, i) => !stays(state.lastLineup[i]))
+      .map((s) => ({ section: s.no, name: s.name, abilities: s.abilities }));
+  }
+
   function viewMember(state, m) {
     const total = Dopa.member.total(m);
     return {
       id: m.id,
       name: m.name,
       grade: m.grade,
-      specialty: labelOf(Dopa.config.member.abilities, m.specialty),
+      type: Dopa.member.viewType(m.type),
+      specialty: Dopa.member.viewType(m.type), // 古い項目の別名（T-621 で消す）
+      pace: Dopa.member.viewPace(m.pace),
       total: Dopa.util.show(total),
       rank: Dopa.util.rankOf(total),
       abilities: viewAbilities(m.abilities, m.delta),
@@ -449,18 +475,10 @@
   // いまの局面の部分
   const parts = {
     recruit(state) {
-      const { recruit, member } = Dopa.config;
       return {
-        pick: recruit.pick,
-        candidates: state.candidates.map((c) => ({
-          index: c.index,
-          id: c.id,
-          name: c.name,
-          specialty: labelOf(member.abilities, c.specialty),
-          stars: c.stars,
-          starsMax: recruit.rumor.stars.length,
-          starsLabel: Dopa.member.starsLabel(c.stars),
-        })),
+        pick: Dopa.config.recruit.pick,
+        candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c), specialty: Dopa.member.viewType(c.type) })), // specialty は古い項目の別名（T-621 で消す）
+        openings: viewOpenings(state),
       };
     },
 
@@ -531,7 +549,7 @@
         prizes: sum('prizes'),
         records: sum('records'),
         prestige: { before: state.prestige, delta: after - state.prestige, after }, // delta は実際に動いた数
-        alumni: copy(state.alumni),
+        alumni: state.alumni.map(Dopa.member.viewAlumnus),
       };
     },
   };

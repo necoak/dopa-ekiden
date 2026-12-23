@@ -3,11 +3,12 @@
 // 数値は config の member・recruit・prestige・modes から読む。
 //
 // state に入れる部員の形（JSON にできる素の値だけ。画面に見せる形は docs/api.md 7節の Member）：
-//   { id, name, grade, specialty, abilities: { speed, … }, delta: { speed, … }, rest, prizes: [] }
-//     specialty：得意の能力の key。abilities：小数のまま（切り捨てるのは見せるときだけ）
+//   { id, name, grade, type, pace, abilities: { speed, … }, delta: { speed, … }, rest, prizes: [] }
+//     type：型の key（config.member.types）。pace：伸び方の key（config.member.paces）
+//     abilities：小数のまま（切り捨てるのは見せるときだけ）
 //     delta：直前の練習1回で、見える数（切り捨て）がいくつ増えたか
 //     rest：故障であと何回の練習を休むか（0 なら元気）。prizes：在学中の区間賞（中身は大会の側が決める）
-// 勧誘の候補は、これに index（候補の番号）と stars（噂の★）が付いたもの。
+// 勧誘の候補は、これに index（候補の番号）が付いたもの。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -56,21 +57,23 @@
     return 'm' + String(serial).padStart(ID_DIGITS, '0');
   }
 
-  // 能力と得意の抽選（新入生も、1年目に残っている部員も同じ作り方）。bonus は各能力に足す数
-  function drawPerson(rng, bonus) {
+  // 伸び方の抽選。能力の抽選を動かさないように、部員ごとの別の流れから引く
+  function drawPace(seed, id) {
+    return Dopa.rng.stream(seed, 'pace', id).weighted(Dopa.config.member.paces);
+  }
+
+  // 部員を1人作る（新入生も、1年目に残っている部員も同じ作り方）。
+  // rng：型と能力を引く流れ。pace：伸び方（config.member.paces の1つ）。bonus：各能力に足す数
+  function build(id, name, grade, rng, pace, bonus) {
     const cfg = Dopa.config.member;
-    const specialty = rng.pick(cfg.abilities).key;
+    const type = rng.pick(cfg.types);
     const person = rng.normal(0, cfg.rookie.personSpread);
     const abilities = member.perAbility((key) =>
       member.clampAbility(
-        rng.normal(cfg.rookie.mean, cfg.rookie.abilitySpread) + person + (key === specialty ? cfg.rookie.specialtyBonus : 0) + bonus,
+        rng.normal(cfg.rookie.mean, cfg.rookie.abilitySpread) + person + (type.abilities.includes(key) ? type.bonus : 0) + pace.initial + bonus,
       ),
     );
-    return { specialty, abilities };
-  }
-
-  function build(id, name, grade, drawn) {
-    return { id, name, grade, specialty: drawn.specialty, abilities: drawn.abilities, delta: member.perAbility(() => 0), rest: 0, prizes: [] };
+    return { id, name, grade, type: type.key, pace: pace.key, abilities, delta: member.perAbility(() => 0), rest: 0, prizes: [] };
   }
 
   // 1年目に残っている部員（2年生から上。学年の高い順）
@@ -81,8 +84,10 @@
     const list = Dopa.names.draw(Dopa.rng.stream(seed, 'name', 0), count, []);
     return list.map((name, i) => {
       const grade = cfg.grades - Math.floor(i / cfg.perGrade);
-      const rng = Dopa.rng.stream(seed, 'veteran', i);
-      return build(idOf(i + 1), name, grade, drawPerson(rng, (grade - 1) * cfg.veteran.bonusPerGrade));
+      const id = idOf(i + 1);
+      const pace = drawPace(seed, id);
+      const grown = (grade - 1) * cfg.veteran.bonusPerGrade * pace.growthTimes;
+      return build(id, name, grade, Dopa.rng.stream(seed, 'veteran', i), pace, grown);
     });
   };
 
@@ -92,7 +97,7 @@
     return (Dopa.util.clamp(prestige, cfg.range[0], cfg.range[1]) / cfg.range[1]) * cfg.rookieBonusMax;
   };
 
-  // 総合 → 本当の★
+  // 総合 → ★（仮のもの。config.recruit.rumor）
   member.starsOf = function (total) {
     let stars = 0;
     for (const s of Dopa.config.recruit.rumor.stars) if (total >= s.min) stars = s.stars;
@@ -102,16 +107,6 @@
   member.starsLabel = function (stars) {
     return Dopa.config.recruit.rumor.stars.find((s) => s.stars === stars).label;
   };
-
-  // 噂の★：本当の★から、上に1つか下に1つずれることがある
-  function drawRumor(rng, total) {
-    const rumor = Dopa.config.recruit.rumor;
-    const roll = rng.next();
-    let shift = 0;
-    if (roll < rumor.upProb) shift = 1;
-    else if (roll < rumor.upProb + rumor.downProb) shift = -1;
-    return Dopa.util.clamp(member.starsOf(total) + shift, rumor.stars[0].stars, rumor.stars[rumor.stars.length - 1].stars);
-  }
 
   // その年の勧誘の候補。
   // options：{ seed, year（1から）, mode（config.modes の1つ）, prestige, members（いまいる部員。名前の重なりを避ける） }
@@ -123,10 +118,9 @@
     const list = Dopa.names.draw(Dopa.rng.stream(seed, 'name', year), count, members.map((m) => m.name));
     const before = (config.member.grades - 1) * config.member.perGrade + (year - 1) * count;
     return list.map((name, index) => {
-      const rng = Dopa.rng.stream(seed, 'recruit', year, index);
-      const candidate = build(idOf(before + index + 1), name, 1, drawPerson(rng, bonus));
+      const id = idOf(before + index + 1);
+      const candidate = build(id, name, 1, Dopa.rng.stream(seed, 'recruit', year, index), drawPace(seed, id), bonus);
       candidate.index = index;
-      candidate.stars = drawRumor(rng, member.total(candidate));
       return candidate;
     });
   };
@@ -135,8 +129,37 @@
   member.join = function (candidate) {
     const person = Dopa.util.clone(candidate);
     delete person.index;
-    delete person.stars;
     return person;
+  };
+
+  // =========================================================================
+  // 画面が読む形（docs/api.md 7節・11.1節）
+  // =========================================================================
+
+  // 型の key → { key, label, abilities: [{ key, label }] }。abilities は、その型の高い能力（リールの順）
+  member.viewType = function (key) {
+    const { types, abilities } = Dopa.config.member;
+    const type = Dopa.util.find(types, key);
+    return { key, label: type.label, abilities: type.abilities.map((ability) => ({ key: ability, label: Dopa.util.find(abilities, ability).label })) };
+  };
+
+  // 伸び方の key → { key, label, note }
+  member.viewPace = function (key) {
+    const { label, note } = Dopa.util.find(Dopa.config.member.paces, key);
+    return { key, label, note };
+  };
+
+  // 名鑑の1件（保存する形）→ 画面が読む形
+  member.viewAlumnus = function (alumnus) {
+    const { key } = alumnus.type;
+    return Object.assign(Dopa.util.clone(alumnus), { type: member.viewType(key), specialty: member.viewType(key) }); // specialty は古い項目の別名（T-621 で消す）
+  };
+
+  // 古い項目の別名：候補とイベント joined の★（総合から決めた値。ずれなし）。
+  // 画面が使わなくなったら、specialty の別名と一緒に消す（T-621）。state と profile には入れない
+  member.oldStars = function (total) {
+    const stars = member.starsOf(total);
+    return { stars, starsMax: Dopa.config.recruit.rumor.stars.length, starsLabel: member.starsLabel(stars) };
   };
 
   Dopa.member = member;

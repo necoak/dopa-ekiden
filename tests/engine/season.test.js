@@ -152,7 +152,7 @@ test('勧誘：選んだ3人だけが1年生で入る。選ぶ順は結果に影
   const s = newGame();
   const a = step(Dopa, s, { type: 'recruit', picks: [5, 0, 2] });
   assert.deepEqual(a.state.members.slice(9).map((m) => m.id), [0, 2, 5].map((i) => s.candidates[i].id));
-  assert.ok(a.state.members.slice(9).every((m) => m.grade === 1 && !('stars' in m) && !('index' in m)));
+  assert.ok(a.state.members.slice(9).every((m) => m.grade === 1 && !('index' in m)));
   assert.equal(a.state.candidates, null);
   assert.deepEqual(step(Dopa, s, { type: 'recruit', picks: [0, 2, 5] }), a);
 });
@@ -278,7 +278,8 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
           if (e.type === 'joined') {
             assert.deepEqual(e.members, a.picks.map((i) => s.candidates[i]).map((c) => {
               const total = Dopa.member.total(c);
-              return { id: c.id, name: c.name, stars: c.stars, total: Math.floor(total), rank: Dopa.util.rankOf(total) };
+              const { type, pace, stars, starsMax, starsLabel } = Dopa.season.view(s).recruit.candidates[c.index]; // ★は古い項目の別名
+              return { id: c.id, name: c.name, type, pace, total: Math.floor(total), rank: Dopa.util.rankOf(total), stars, starsMax, starsLabel };
             }));
           }
           if (e.type === 'graduated') {
@@ -304,7 +305,7 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
 // 乱数の約束（docs/api.md 1節「守ること」3）
 // ---------------------------------------------------------------------------
 
-test('今年の並べ方と声かけを変えても、翌年からの候補（能力・得意・噂・名前）と練習のリールは変わらない', () => {
+test('今年の並べ方と声かけを変えても、翌年からの候補（能力・型・伸び方・名前）と練習のリールは変わらない', () => {
   // 勧誘と方針は同じにして、並べ方と声だけを変える
   const chooser = (style, seed) => {
     const rng = Dopa.rng.stream(seed, 'test-lineup', style);

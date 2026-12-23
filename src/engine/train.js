@@ -76,10 +76,11 @@
         if (!Dopa.member.isInjured(m)) recovered.push({ memberId: m.id, name: m.name });
         continue;
       }
-      // 伸び＝役 × 方針 × 合宿 × 部員のぶれ
+      // 伸び＝役 × 方針 × 合宿 × 部員のぶれ × 伸び方
+      const pace = util.find(Dopa.config.member.paces, m.pace);
       for (const reel of reels) {
         const from = m.abilities[reel.ability];
-        const to = Dopa.member.clampAbility(from + reel.base * times[reel.ability] * luck.spread);
+        const to = Dopa.member.clampAbility(from + reel.base * times[reel.ability] * luck.spread * pace.growthTimes);
         m.abilities[reel.ability] = to;
         gained[reel.ability] += to - from;
       }

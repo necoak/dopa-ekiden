@@ -167,7 +167,7 @@ test('名鑑に入る卒業生：この契約で卒業した、区間賞のあ�
     assert.ok(want.length > 0 && want.length < 12);
     assert.deepEqual(alumni, want.map((m) => ({
       id: m.id, name: m.name, school: { name: '青空大学', color: 'gold' }, mode: 'easy',
-      specialty: { key: m.specialty, label: D.config.member.abilities.find((x) => x.key === m.specialty).label },
+      type: D.member.viewType(m.type), specialty: D.member.viewType(m.type), // specialty は古い項目の別名
       total: Math.floor(D.member.total(m)), rank: D.util.rankOf(D.member.total(m)), prizes: m.prizes,
     })));
     if (plan[3] === 'fail') dismissedWithPrize = graduated.slice(6).filter((m) => m.prizes.length > 0).length;

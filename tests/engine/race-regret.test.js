@@ -68,7 +68,7 @@ function makeTeam(rng) {
   const level = 40 + rng.next() * 35;
   const injured = rng.int(5);
   return Array.from({ length: 12 }, (_, i) => ({
-    id: `m${String(i + 1).padStart(3, '0')}`, name: `部員 ${i + 1}`, grade: 4 - Math.floor(i / 3), specialty: 'speed',
+    id: `m${String(i + 1).padStart(3, '0')}`, name: `部員 ${i + 1}`, grade: 4 - Math.floor(i / 3), type: 'sprint', pace: 'normal',
     abilities: Object.fromEntries(KEYS.map((k) => [k, Dopa.member.clampAbility(rng.normal(level, 12))])), delta: {}, rest: i % 5 < injured && i < 5 ? 1 : 0, prizes: [],
   }));
 }
@@ -131,7 +131,7 @@ test('悔いのとおりに並べ直して同じ大会を走ると、本当に�
 // 能力50・出来0.5（好走）で、どう並べても基準のタイムちょうどになる大会
 function flat() {
   const members = Array.from({ length: 12 }, (_, i) => ({
-    id: `m${String(i + 1).padStart(3, '0')}`, name: `部員 ${i + 1}`, grade: 1, specialty: 'speed', abilities: Object.fromEntries(KEYS.map((k) => [k, 50])), delta: {}, rest: 0, prizes: [],
+    id: `m${String(i + 1).padStart(3, '0')}`, name: `部員 ${i + 1}`, grade: 1, type: 'sprint', pace: 'normal', abilities: Object.fromEntries(KEYS.map((k) => [k, 50])), delta: {}, rest: 0, prizes: [],
   }));
   const day = finish(1, members, members.slice(0, 8).map((m) => m.id), new Array(8).fill(null));
   for (const m of members) day.forms[m.id] = 0.5;

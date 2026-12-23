@@ -75,23 +75,41 @@
     range: [1, 100], // 能力の範囲（両端を含む）
     grades: 4, // 学年の数
     perGrade: 3, // 各学年の人数。部員は grades × perGrade ＝ 12人
-    // 新入生の初期能力＝ mean ＋ 能力ごとのぶれ ＋ 候補ごとの差（5能力共通）＋ 得意の分 ＋ 名門度の分 ＋ モードの分
+    // 新入生の初期能力＝ mean ＋ 能力ごとのぶれ ＋ 候補ごとの差（5能力共通）＋ 型の分 ＋ 伸び方の分 ＋ 名門度の分 ＋ モードの分
     rookie: {
       mean: 24, // 各能力の前後の中心
       abilitySpread: 5, // 能力ごとのぶれ（標準偏差）
       personSpread: 4, // 候補ごとの差（標準偏差）
-      specialtyBonus: 12, // 得意（1人に1つ）の能力だけに足す数
     },
-    // 1年目に残っている2〜4年生：新入生と同じ作り方に、学年が1つ上がるごとに足す数。名門度とモードの分は付かない
+    // 企画書3節の型の表。1人に1つ、どれも同じ確率。
+    // abilities（リールの順に書く）の能力のそれぞれに、bonus を足す。数は型ごとに持つ
+    types: [
+      { key: 'sprint', label: '短距離型', abilities: ['speed'], bonus: 20 },
+      { key: 'distance', label: '長距離型', abilities: ['speed', 'stamina'], bonus: 12 },
+      { key: 'marathon', label: 'マラソン型', abilities: ['stamina'], bonus: 20 },
+      { key: 'mountain', label: '山型', abilities: ['mountain'], bonus: 20 },
+      { key: 'rough', label: '悪路型', abilities: ['rough', 'nerve'], bonus: 12 },
+    ],
+    // 企画書3節の伸び方の表。1人に1つ、prob の確率で。
+    //   initial：各能力の初期値に足す数。growthTimes：練習の役の伸びの倍率（覚醒には掛けない）
+    //   note：意味を伝える1文（画面がそのまま出す）
+    paces: [
+      { key: 'early', label: '早熟', prob: 0.25, initial: 10, growthTimes: 0.75, note: 'はじめから強いが、伸びは小さい' },
+      { key: 'normal', label: 'ふつう', prob: 0.5, initial: 0, growthTimes: 1, note: '強さも伸びも、ふつう' },
+      { key: 'late', label: '晩成', prob: 0.25, initial: -8, growthTimes: 1.35, note: 'はじめは弱いが、よく伸びる' },
+    ],
+    // 1年目に残っている2〜4年生：新入生と同じ作り方に、学年が1つ上がるごとに足す数（× 伸び方の growthTimes）。
+    // 名門度とモードの分は付かない
     veteran: { bonusPerGrade: 8.5 },
   };
 
-  // 勧誘（企画書3節「勧誘」と★の表）
+  // 勧誘（企画書3節「勧誘」）
   const recruit = {
     candidates: 6, // 候補の人数
     pick: member.perGrade, // 選ぶ人数。1学年の人数と同じもの（3人）
     rumor: {
-      // 噂の★。総合が min 以上になるもののうち、いちばん上（★1は20未満）
+      // ★の表。仮のもので、企画書にはない。画面が古い項目（stars・starsLabel）を使わなくなるまでの別名に使い、
+      // T-621 で消す（docs/api.md 11.1節「乗り換えのあいだだけ」）。総合が min 以上になるもののうち、いちばん上
       stars: [
         { stars: 1, label: '素材', min: 0 },
         { stars: 2, label: 'まずまず', min: 20 },
@@ -99,8 +117,6 @@
         { stars: 4, label: '逸材', min: 28 },
         { stars: 5, label: '大物', min: 32 },
       ],
-      upProb: 0.2, // 本当の★より1つ上にずれる確率（1〜5は超えない）
-      downProb: 0.2, // 1つ下にずれる確率
     },
   };
 

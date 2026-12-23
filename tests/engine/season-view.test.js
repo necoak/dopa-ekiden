@@ -40,7 +40,11 @@ function check(value, type, path) {
 const Rank = oneOf('S', 'A', 'B', 'C', 'D', 'E', 'F', 'G');
 const Named = { key: text, label: text };
 const Ability = { key: oneOf(...KEYS), label: oneOf(...LABELS), value: int, rank: Rank, delta: int };
-const Member = { id: text, name: text, grade: oneOf(1, 2, 3, 4), specialty: Named, total: int, rank: Rank, abilities: [Ability], isNew: bool, injured: bool, canRun: bool, prizes: int };
+const Type = { key: oneOf('sprint', 'distance', 'marathon', 'mountain', 'rough'), label: text, abilities: [Named] };
+const Pace = { key: oneOf('early', 'normal', 'late'), label: oneOf('早熟', 'ふつう', '晩成'), note: text };
+const OldType = { specialty: Type }; // 古い項目の別名（docs/api.md 11.1節「乗り換えのあいだだけ」）
+const OldStars = { stars: oneOf(1, 2, 3, 4, 5), starsMax: oneOf(5), starsLabel: text };
+const Member = { id: text, name: text, grade: oneOf(1, 2, 3, 4), type: Type, ...OldType, pace: Pace, total: int, rank: Rank, abilities: [Ability], isNew: bool, injured: bool, canRun: bool, prizes: int };
 const Margin = { passed: bool, marginSec: (v) => int(v) && v !== 0 };
 const Year = {
   year: int, exempt: bool, qualifier: orNull(Margin), ran: bool, rank: orNull(int), outRank: orNull(int), backRank: orNull(int),
@@ -55,11 +59,14 @@ const Leg = { rank: int, time: int, won: bool };
 const Near = orNull({ name: text, gapSec: int });
 const School = { name: text, color: text };
 const Alumnus = {
-  id: text, name: text, school: School, mode: oneOf('normal', 'easy'), specialty: Named, total: int, rank: Rank,
+  id: text, name: text, school: School, mode: oneOf('normal', 'easy'), type: Type, ...OldType, total: int, rank: Rank,
   prizes: [{ year: int, section: int, time: int, isRecord: bool }],
 };
 const PARTS = {
-  recruit: { pick: int, candidates: [{ index: int, id: text, name: text, specialty: Named, stars: int, starsMax: int, starsLabel: text }] },
+  recruit: {
+    pick: int, candidates: [{ index: int, id: text, name: text, type: Type, pace: Pace, total: int, rank: Rank, ...OldType, ...OldStars }],
+    openings: orNull([{ section: int, name: text, abilities: [Named] }]),
+  },
   train: {
     done: bool, index: int, count: int, camp: bool, policy: text,
     policies: [{ key: text, label: text, effects: [{ ability: oneOf(...KEYS), times: num }], injuryTimes: num }],
@@ -165,13 +172,86 @@ test('部員：値は切り捨て、delta は直前の練習で見える数が�
     assert.deepEqual(m.abilities.map((a) => a.delta), m.abilities.map((a, j) => a.value - before.members[i].abilities[j].value));
     assert.equal(m.total, Math.floor(avg(KEYS.map((k) => raw.abilities[k]))));
     assert.equal(m.isNew, m.grade === 1);
-    assert.equal(m.specialty.label, LABELS[KEYS.indexOf(raw.specialty)]);
+    assert.deepEqual([m.type.key, m.pace.key], [raw.type, raw.pace]);
+    assert.deepEqual(m.specialty, m.type, '古い項目の別名');
   });
   // チームは部員全員の平均
   assert.deepEqual(after.team.abilities.map((a) => a.value), KEYS.map((k) => Math.floor(avg(s.members.map((m) => m.abilities[k])))));
   assert.deepEqual(after.team.abilities.map((a) => a.delta), after.team.abilities.map((a, j) => a.value - before.team.abilities[j].value));
   assert.equal(after.team.total, Math.floor(avg(s.members.map((m) => avg(KEYS.map((k) => m.abilities[k]))))));
   assert.ok(after.team.abilities.some((a) => a.delta > 0));
+});
+
+test('型は高い能力つき、伸び方は説明の1文つきで見える（部員・候補）', () => {
+  const abilities = { sprint: ['スピード'], distance: ['スピード', 'スタミナ'], marathon: ['スタミナ'], mountain: ['山'], rough: ['悪路', '本番力'] };
+  const labels = { sprint: '短距離型', distance: '長距離型', marathon: 'マラソン型', mountain: '山型', rough: '悪路型' };
+  const seen = new Set();
+  for (let seed = 0; seed < 20; seed += 1) {
+    const v = season.view(newGame({ seed }));
+    for (const { type, pace } of [...v.members, ...v.recruit.candidates]) {
+      assert.deepEqual([type.label, type.abilities.map((a) => a.label)], [labels[type.key], abilities[type.key]]);
+      assert.deepEqual(type.abilities.map((a) => LABELS[KEYS.indexOf(a.key)]), abilities[type.key]);
+      assert.equal(pace.note, Dopa.config.member.paces.find((p) => p.key === pace.key).note);
+      seen.add(type.key).add(pace.key);
+    }
+  }
+  assert.equal(seen.size, 8);
+});
+
+test('候補：総合とランクは本当の値で、番号の順のまま。古い項目の★は、総合から決めた値（ずれなし）', () => {
+  let unsorted = 0;
+  for (let seed = 0; seed < 100; seed += 1) {
+    const s = newGame({ seed, mode: seed % 2 ? 'easy' : 'normal', carry: { prestige: seed } });
+    const { candidates, openings } = season.view(s).recruit;
+    assert.equal(openings, null, '1年目');
+    candidates.forEach((c, i) => {
+      const total = avg(KEYS.map((k) => s.candidates[i].abilities[k]));
+      assert.deepEqual([c.index, c.id, c.total, c.rank], [i, s.candidates[i].id, Math.floor(total), Dopa.util.rankOf(total)]);
+      assert.deepEqual(c.specialty, c.type);
+      const stars = [20, 24, 28, 32].filter((min) => total >= min).length + 1;
+      assert.deepEqual([c.stars, c.starsMax, c.starsLabel], [stars, 5, ['素材', 'まずまず', '有望', '逸材', '大物'][stars - 1]]);
+      if (i && c.total > candidates[i - 1].total) unsorted += 1;
+    });
+  }
+  assert.ok(unsorted > 100, '総合の順に並べ替えない');
+});
+
+test('空く区間：去年の正月に、卒業した4年生が走った区間だけ（区間の順）。1年目と、走らなかった年の翌年は null、4年生がみんな補欠なら []', () => {
+  const D = loadEngineFast();
+  const abilitiesOf = [
+    ['本番力', 'スピード'], ['スピード', 'スタミナ'], ['スピード', '悪路'], ['山'], ['山', '悪路'], ['スピード', '悪路'], ['スタミナ'], ['本番力', 'スタミナ'],
+  ];
+  force.lose(D); // 毎年、予選会から
+  D.config.train.injury.prob = 0;
+  const openings = (s) => D.season.view(s).recruit.openings;
+  // 4年生を走らせる区間を決めて、翌年の春まで進める
+  const nextSpring = (s, sections) => {
+    force.pass(D);
+    s = play(D, s, { until: at('entry') });
+    const old = s.members.filter((m) => m.grade === 4).map((m) => m.id);
+    const young = s.members.filter((m) => m.grade < 4).map((m) => m.id);
+    const lineup = Array.from({ length: 8 }, (_, i) => (sections.includes(i + 1) ? old : young).pop());
+    return play(D, step(D, s, { type: 'enter', lineup }).state, { until: at('recruit') });
+  };
+  const shown = (sections) => sections.map((n) => ({ section: n, name: `${n}区`, abilities: abilitiesOf[n - 1] }));
+  const labels = (list) => list.map((o) => ({ ...o, abilities: o.abilities.map((a) => a.label) }));
+
+  for (const sections of [[4, 7], [1, 2, 3], [5, 6, 8], [8], []]) {
+    let s = newGame({ seed: 2 }, D);
+    assert.equal(openings(s), null, '1年目');
+    s = nextSpring(s, sections);
+    assert.equal(s.year, 2);
+    assert.deepEqual(labels(openings(s)), shown(sections));
+    assert.deepEqual(openings(s).flatMap((o) => o.abilities.map((a) => LABELS[KEYS.indexOf(a.key)])), shown(sections).flatMap((o) => o.abilities));
+    // 走らなかった年の翌年は、おととしの並びを出さない
+    force.fail(D);
+    s = play(D, s, { until: at('recruit', 3) });
+    assert.equal(openings(s), null, '走らなかった年の翌年');
+    // もう一度走れば、また出る
+    s = nextSpring(s, [2, 4]);
+    assert.deepEqual(labels(openings(s)), shown([2, 4]));
+    assert.equal(D.season.view(step(D, s, D.season.actions(s)[0]).state).recruit, null);
+  }
 });
 
 test('練習：次の回・合宿・前回の方針・倍率・直前の結果', () => {

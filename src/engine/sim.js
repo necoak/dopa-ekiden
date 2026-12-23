@@ -19,10 +19,10 @@
   }
 
   const recruiters = {
-    // ★の多い順。同じなら番号の小さいほう
-    rumor(view) {
+    // 見えている総合の高い順。同じなら番号の小さいほう
+    total(view) {
       const { pick, candidates } = view.recruit;
-      const sorted = candidates.slice().sort((a, b) => b.stars - a.stars || a.index - b.index);
+      const sorted = candidates.slice().sort((a, b) => b.total - a.total || a.index - b.index);
       return sorted.slice(0, pick).map((c) => c.index);
     },
     random(view, draw) {
@@ -30,6 +30,8 @@
       return draw('recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick);
     },
   };
+
+  recruiters.rumor = recruiters.total; // 古い名前。画面の見本が使わなくなったら消す（T-621）
 
   const policies = {
     random: (view, draw) => draw('policy', view.train.index).pick(view.train.policies).key,
@@ -108,7 +110,7 @@
   };
 
   // 次の操作を1つ。終わっていれば null。
-  // ai：{ recruit: 'rumor' | 'random', policy: 'random', lineup: 'fit' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' }
+  // ai：{ recruit: 'total' | 'random', policy: 'random', lineup: 'fit' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' }
   sim.choose = function (state, ai) {
     const view = Dopa.season.view(state);
     const draw = drawerOf(state, view.year);

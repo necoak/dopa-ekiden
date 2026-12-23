@@ -23,20 +23,27 @@ function walk(seeds, visit) {
   }
 }
 
-test('候補の能力・総合・噂がずれたか：入部するまで出ない。入らなかった候補は、ずっと出ない', () => {
+test('候補の5つの能力：入部するまで出ない（総合が同じなら view は同じ）。入らなかった候補は、ずっと出ない', () => {
   walk(8, (s) => {
     if (s.phase !== 'recruit') return;
     const other = copy(s);
+    // 総合を変えずに、5つの能力だけを変える
     other.candidates.forEach((c, i) => {
-      for (const key of Object.keys(c.abilities)) c.abilities[key] = 5 + 15 * i; // 本当の★も変わる
+      const total = Dopa.member.total(s.candidates[i]);
+      const top = i + 1; // 能力の差のつき方も、候補ごとに変える
+      const values = [top, -top, 0, 1 / 4, -1 / 4];
+      Object.keys(c.abilities).forEach((key, k) => (c.abilities[key] = total + 1e-9 + values[k]));
+      assert.notDeepEqual(season.view({ ...s, members: [c] }).members[0].abilities, season.view({ ...s, members: [s.candidates[i]] }).members[0].abilities);
     });
     sameView(s, other, '勧誘');
-    // 入った3人の本当の値だけが joined で分かる。入らなかった3人の違いは、このあとも出ない
+    // 入った3人の能力だけが、入部すると分かる（joined には総合まで）。入らなかった3人の違いは、このあとも出ない
     const picks = [0, 2, 4];
     const mixed = copy(s);
     for (const i of [1, 3, 5]) mixed.candidates[i] = other.candidates[i];
     assert.deepEqual(season.apply(mixed, { type: 'recruit', picks }), season.apply(s, { type: 'recruit', picks }));
-    assert.notDeepEqual(season.apply(other, { type: 'recruit', picks }).events, season.apply(s, { type: 'recruit', picks }).events);
+    const [a, b] = [s, other].map((x) => season.apply(x, { type: 'recruit', picks }));
+    assert.deepEqual(b.events, a.events);
+    assert.notDeepEqual(season.view(b.state).members, season.view(a.state).members);
   });
 });
 

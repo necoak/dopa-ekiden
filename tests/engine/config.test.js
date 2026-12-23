@@ -70,11 +70,35 @@ test('企画書3・4節：能力5つの順と範囲、部員の数、新入生�
   assert.deepEqual(m.range, [1, 100]);
   assert.equal(m.grades * m.perGrade, 12);
   assert.equal(m.perGrade, 3);
-  assert.deepEqual(m.rookie, { mean: 24, abilitySpread: 5, personSpread: 4, specialtyBonus: 12 });
+  assert.deepEqual(m.rookie, { mean: 24, abilitySpread: 5, personSpread: 4 });
   assert.deepEqual(m.veteran, { bonusPerGrade: 8.5 });
 });
 
-test('企画書3節：勧誘の人数と、噂の★の境目・言葉・ずれ', () => {
+test('企画書3節：型の表。高い能力はリールの順で、足す数は型ごとに持つ', () => {
+  const { types, abilities } = config.member;
+  assert.deepEqual(types.map((t) => [t.key, t.label, t.abilities, t.bonus]), [
+    ['sprint', '短距離型', ['speed'], 20],
+    ['distance', '長距離型', ['speed', 'stamina'], 12],
+    ['marathon', 'マラソン型', ['stamina'], 20],
+    ['mountain', '山型', ['mountain'], 20],
+    ['rough', '悪路型', ['rough', 'nerve'], 12],
+  ]);
+  const order = abilities.map((a) => a.key);
+  for (const t of types) assert.deepEqual(t.abilities, order.filter((k) => t.abilities.includes(k)), t.label);
+});
+
+test('企画書3節：伸び方の表。確率の合計は1で、説明の1文がある', () => {
+  const { paces } = config.member;
+  assert.deepEqual(paces.map((p) => [p.key, p.label, p.prob, p.initial, p.growthTimes]), [
+    ['early', '早熟', 0.25, 10, 0.75],
+    ['normal', 'ふつう', 0.5, 0, 1],
+    ['late', '晩成', 0.25, -8, 1.35],
+  ]);
+  assert.equal(paces.reduce((sum, p) => sum + p.prob, 0), 1);
+  for (const p of paces) assert.ok(typeof p.note === 'string' && p.note.length > 0, p.label);
+});
+
+test('企画書3節：勧誘の人数。★の表は、古い項目の別名のためだけの仮のもの（T-621 で消す）', () => {
   const r = config.recruit;
   assert.equal(r.candidates, 6);
   assert.equal(r.pick, 3);
@@ -85,8 +109,7 @@ test('企画書3節：勧誘の人数と、噂の★の境目・言葉・ずれ'
     [4, '逸材', 28],
     [5, '大物', 32],
   ]);
-  assert.equal(r.rumor.upProb, 0.2);
-  assert.equal(r.rumor.downProb, 0.2);
+  assert.deepEqual(Object.keys(r.rumor), ['stars'], 'ずれの確率はない');
 });
 
 test('企画書5節：練習の役の伸びと確率', () => {

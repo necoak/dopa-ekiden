@@ -45,7 +45,7 @@
         name: text,
         school: schoolForm,
         mode: keyIn(modes),
-        specialty: shape({ key: keyIn(member.abilities), label: text }),
+        type: shape({ key: keyIn(member.types), label: text }),
         total: whole(member.range[0], member.range[1]),
         rank: (v) => ranks.some((r) => r.rank === v),
         prizes: (v) => listOf(prize)(v) && v.length > 0, // 名鑑に入るのは、区間賞のある部員だけ
@@ -61,13 +61,13 @@
     const person = {
       id: text,
       name: text,
-      specialty: keyIn(member.abilities),
+      type: keyIn(member.types),
+      pace: keyIn(member.paces),
       abilities: perAbility(real(member.range[0], member.range[1])),
       delta: perAbility(Number.isInteger),
       rest: whole(0, train.injury.restTurns),
       prizes: listOf(form.prize),
     };
-    const stars = recruit.rumor.stars.map((s) => s.stars);
     const year = shape({
       year: whole(1, contract.years),
       exempt: flag,
@@ -95,9 +95,10 @@
       exempt: flag,
       failStreak: whole(0, contract.dismissFails - 1),
       members: listOf(shape(Object.assign({ grade: whole(2, member.grades) }, person)), (member.grades - 1) * member.perGrade),
-      candidates: listOf(shape(Object.assign({ grade: same(1), index: whole(0), stars: (v) => stars.includes(v) }, person)), recruit.candidates),
+      candidates: listOf(shape(Object.assign({ grade: same(1), index: whole(0) }, person)), recruit.candidates),
       train: shape({ done: same(0), policy: keyIn(train.policies), last: same(null), teamDelta: perAbility(Number.isInteger) }),
       qualifier: same(null),
+      lastLineup: orNull(listOf(text, race.sections.length)),
       day: same(null),
       history: listOf(year),
       alumni: listOf(form.alumnus),
@@ -106,7 +107,7 @@
     if (!ok) return false;
 
     // 項目どうしのつじつま
-    const { history, members, candidates } = run;
+    const { history, members, candidates, lastLineup } = run;
     const last = history[history.length - 1];
     const ranYears = history.map((y) => y.ran);
     return (
@@ -116,8 +117,17 @@
       run.failStreak === history.length - (ranYears.lastIndexOf(true) + 1) &&
       members.every((m, i) => m.grade === member.grades - Math.floor(i / member.perGrade)) && // 学年の高い順に、3人ずつ
       candidates.every((c, i) => c.index === i) &&
-      unique([...members, ...candidates].map((m) => m.id))
+      unique([...members, ...candidates].map((m) => m.id)) &&
+      (lastLineup === null) === !(last && last.ran) &&
+      (lastLineup === null || isLastLineup(lastLineup, members, candidates))
     );
+  }
+
+  // 去年の並びとして合うか：重なりがなく、いまいない部員は卒業した人数まで、今年の候補は入っていない
+  function isLastLineup(lineup, members, candidates) {
+    const has = (list, id) => list.some((m) => m.id === id);
+    const gone = lineup.filter((id) => !has(members, id));
+    return unique(lineup) && gone.length <= Dopa.config.member.perGrade && !gone.some((id) => has(candidates, id));
   }
 
   // =========================================================================
@@ -211,7 +221,7 @@
   save.settle = function (profile, state) {
     const next = cleanProfile(profile).profile;
     if (!state || state.phase !== 'contract' || state.seed === next.lastSeed) return next;
-    const { wins, bestRank, alumni } = Dopa.season.view(state).contract;
+    const { wins, bestRank } = Dopa.season.view(state).contract;
     next.contracts += 1;
     next.wins += wins;
     next.prestige = Dopa.season.prestigeAfter(next.prestige, state.ending);
@@ -221,7 +231,7 @@
       const theirs = state.records[i];
       return theirs && (!mine || theirs.time < mine.time) ? Dopa.util.clone(theirs) : mine;
     });
-    const added = alumni.map((a) => Object.assign({}, a, { id: alumnusId(next.contracts, a.id) }));
+    const added = state.alumni.map((a) => Object.assign({}, a, { id: alumnusId(next.contracts, a.id) }));
     next.alumni = [...next.alumni, ...added].slice(-Dopa.config.storage.maxAlumni);
     next.lastSeed = state.seed;
     return next;
@@ -263,7 +273,7 @@
       wins,
       bestRank,
       sections: Dopa.config.race.sections.map(({ no, name }, i) => ({ no, name, time: first[i], holder: null, ...records[i] })),
-      alumni: alumni.reverse(), // 新しい順
+      alumni: alumni.reverse().map(Dopa.member.viewAlumnus), // 新しい順
       alumniMax: Dopa.config.storage.maxAlumni,
     };
   };
