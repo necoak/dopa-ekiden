@@ -78,29 +78,29 @@
     // 新入生の初期能力＝ mean ＋ 能力ごとのぶれ ＋ 候補ごとの差（5能力共通）＋ 型の分 ＋ 伸び方の分 ＋ 名門度の分 ＋ モードの分
     rookie: {
       mean: 24, // 各能力の前後の中心
-      abilitySpread: 5, // 能力ごとのぶれ（標準偏差）
-      personSpread: 4, // 候補ごとの差（標準偏差）
+      abilitySpread: 3, // 能力ごとのぶれ（標準偏差）
+      personSpread: 2, // 候補ごとの差（標準偏差）
     },
     // 企画書3節の型の表。1人に1つ、どれも同じ確率。
     // abilities（リールの順に書く）の能力のそれぞれに、bonus を足す。数は型ごとに持つ
     types: [
-      { key: 'sprint', label: '短距離型', abilities: ['speed'], bonus: 20 },
-      { key: 'distance', label: '長距離型', abilities: ['speed', 'stamina'], bonus: 12 },
-      { key: 'marathon', label: 'マラソン型', abilities: ['stamina'], bonus: 20 },
-      { key: 'mountain', label: '山型', abilities: ['mountain'], bonus: 20 },
-      { key: 'rough', label: '悪路型', abilities: ['rough', 'nerve'], bonus: 12 },
+      { key: 'sprint', label: '短距離型', abilities: ['speed'], bonus: 28 },
+      { key: 'distance', label: '長距離型', abilities: ['speed', 'stamina'], bonus: 16 },
+      { key: 'marathon', label: 'マラソン型', abilities: ['stamina'], bonus: 28 },
+      { key: 'mountain', label: '山型', abilities: ['mountain'], bonus: 28 },
+      { key: 'rough', label: '悪路型', abilities: ['rough', 'nerve'], bonus: 16 },
     ],
     // 企画書3節の伸び方の表。1人に1つ、prob の確率で。
     //   initial：各能力の初期値に足す数。growthTimes：練習の役の伸びの倍率（覚醒には掛けない）
     //   note：意味を伝える1文（画面がそのまま出す）
     paces: [
-      { key: 'early', label: '早熟', prob: 0.25, initial: 10, growthTimes: 0.75, note: 'はじめから強いが、伸びは小さい' },
+      { key: 'early', label: '早熟', prob: 0.25, initial: 9, growthTimes: 0.75, note: 'はじめから強いが、伸びは小さい' },
       { key: 'normal', label: 'ふつう', prob: 0.5, initial: 0, growthTimes: 1, note: '強さも伸びも、ふつう' },
       { key: 'late', label: '晩成', prob: 0.25, initial: -8, growthTimes: 1.35, note: 'はじめは弱いが、よく伸びる' },
     ],
     // 1年目に残っている2〜4年生：新入生と同じ作り方に、学年が1つ上がるごとに足す数（× 伸び方の growthTimes）。
     // 名門度とモードの分は付かない
-    veteran: { bonusPerGrade: 8.5 },
+    veteran: { bonusPerGrade: 8 },
   };
 
   // 勧誘（企画書3節「勧誘」）
@@ -193,7 +193,7 @@
   const prestige = {
     range: [0, 100],
     byEnding: { legend: 20, renewal: 8, expired: 3, dismissed: -5 }, // 契約の終わりに1回だけ動く。key は contract.endings
-    rookieBonusMax: 10, // 新入生の初期能力に足す数：名門度 ÷ 100（range の上）× これ
+    rookieBonusMax: 8, // 新入生の初期能力に足す数：名門度 ÷ 100（range の上）× これ
   };
 
   // =========================================================================
@@ -202,7 +202,7 @@
   const qualifier = {
     runners: 8, // 走れる部員のうち、総合の上位何人の平均か
     spread: 3, // 平均に足すぶれ（標準偏差）
-    line: 51.5, // 突破ライン。これを超えたら突破（ぴったりは落選）
+    line: 54.8, // 突破ライン。これを超えたら突破（ぴったりは落選）
     secPerPoint: 10, // 秒での見せ方：1点＝10秒
     minMarginSec: 1, // 突破は +1秒以上、落選は −1秒以下で見せる（docs/backlog.md 論点14。0秒にしない）
     chanceRange: [1, 99], // 「突破の見込み ○%」の範囲（docs/api.md 7節 qualifyChance）
@@ -239,11 +239,11 @@
     ],
     // 本番力で変わる重み：tier の重み ×（base − 本番力 ÷ per × slope）。0 より小さくしない（本番力50で ×1、70以上は 0）
     nerveEffect: { tier: 'brake', base: 3.5, slope: 5, per: 100 },
-    // 企画書6節「ライバル15校」。力は弱い校から weakest、weakest ＋ step、…（45〜80）
+    // 企画書6節「ライバル15校」。力は弱い校から weakest、weakest ＋ step、…（54〜83.4）
     rivals: {
       count: 15,
-      weakest: 45,
-      step: 2.5,
+      weakest: 54,
+      step: 2.1,
       yearSpread: 3, // 校の力の、毎年のぶれ（標準偏差。前の年は引きずらない）
       sectionSpread: 7, // 区間の適性の、校の力からのぶれ（標準偏差）
       nerve: 50, // 役のスピンで使う本番力（声なし）
@@ -270,6 +270,7 @@
   // 自動プレイの決め方の数（docs/backlog.md「自動プレイの決め方」の表）。遊ぶ人の規則には使わない
   // =========================================================================
   const sim = {
+    growthPerYear: 10, // 勧誘 pace・type：1年の練習で、能力1つがどれだけ伸びるかの目安（伸び方の倍率を掛ける前）
     push: { fromSection: 1 }, // いつも「行け！」：この区間から、使える回数だけ続けて
     // 使い分け：首位で calm.fromSection 区からあとなら「落ち着け」。
     // 2位以下で push.fromSection 区からあと、次の走者の本番力が push.minNerve 以上なら「行け！」（ほかの条件は表のとおり）

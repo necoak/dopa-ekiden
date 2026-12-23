@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // ドパ襷 バランス検証。
 //
-//   node tools/sim.mjs                 既定の人数で回し、不変条件 I1〜I10（企画書11節「バランス設計」）の合否を出す
-//     --n N                            I1〜I4・I6・I7 の人数（ほかの組は4分の1）
+//   node tools/sim.mjs                 既定の人数で回し、不変条件 I1〜I12（企画書11節「バランス設計」）の合否を出す
+//     --n N                            I1〜I4・I6・I7・I11・I12 の人数（ほかの組は4分の1）
 //     --quick                          少ない人数で素早く見る（形の確認用。率は当てにならない）
 //     --only I1,I3                     見たい不変条件だけ表に出す（測るのも、最後の行で数えるのも全部）
 //     --seed-from N                    シードをこの番号から順に使う（別の人たちで測りなおす）
@@ -29,9 +29,9 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ENGINE_DIR = join(ROOT, 'src', 'engine');
-const DEFAULT_N = 16000; // 既定の人数。I7 の差の標準誤差が MAX_SE 以下になる数
+const DEFAULT_N = 16000; // 既定の人数。I7・I11・I12 の差の標準誤差が MAX_SE 以下になる数
 const QUICK_N = 1200;
-const MAX_SE = 0.003; // I7 の差の標準誤差の上限（docs/backlog.md T-104 の5）
+const MAX_SE = 0.003; // 優勝率の差の標準誤差の上限（docs/backlog.md T-104 の5、「自動プレイの決め方（改造）」）
 
 function loadEngine() {
   const box = {}; // エンジンに globalThis として渡す、空の入れ物
@@ -133,18 +133,23 @@ function finish(results) {
 // 測る
 // ---------------------------------------------------------------------------
 
-// 測る組。決め方の中身は docs/backlog.md「自動プレイの決め方」。
+// 測る組。決め方の中身は docs/backlog.md「自動プレイの決め方」と「自動プレイの決め方（改造）」。
 // どの組も同じシードを順に使うので、同じ番目どうしは、同じ部員・候補・ライバルの契約になる
-const FIT = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
+const FIT = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
 const GROUPS = {
   fit: { label: '合う区間', full: true, mode: 'normal', prestige: 0, ai: FIT },
   smart: { label: '合う区間＋使い分け', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, call: 'smart' } },
   push: { label: '合う区間＋いつも行け！', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, call: 'push' } },
+  pace: { label: '合う区間・勧誘は伸び方', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, recruit: 'pace' } },
+  type: { label: '合う区間・勧誘は型も', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, recruit: 'type' } },
   auto: { label: 'おまかせ', mode: 'normal', prestige: 0, ai: { ...FIT, lineup: 'auto' } },
   total: { label: '総合順', mode: 'normal', prestige: 0, ai: { ...FIT, lineup: 'total' } },
   random: { label: 'でたらめ', mode: 'normal', prestige: 0, ai: { ...FIT, lineup: 'random' } },
   prestige: { label: '合う区間・名門度100', mode: 'normal', prestige: 100, ai: FIT },
   easy: { label: '合う区間・接待', mode: 'easy', prestige: 0, ai: FIT },
+  policySpeed: { label: 'いつも方針「スピード」', mode: 'normal', prestige: 0, ai: { ...FIT, policy: 'speed' } },
+  policyDistance: { label: 'いつも方針「距離」', mode: 'normal', prestige: 0, ai: { ...FIT, policy: 'distance' } },
+  policyHill: { label: 'いつも方針「山」', mode: 'normal', prestige: 0, ai: { ...FIT, policy: 'hill' } },
 };
 const CHUNK = 250; // 1回に渡す人数
 
@@ -202,12 +207,14 @@ const place = (v) => (v === null ? '—' : v.toFixed(2));
 // ---------------------------------------------------------------------------
 // 不変条件（企画書「バランス設計」の表と同じ番号・同じ目標）
 // rows：組ごとの Dopa.sim.careers の結果。stats：組ごとの Dopa.sim.summary。
-// → { results: [{ id, label, ok, actual, target }], sure：I7 の標準誤差が足りているか }
+// → { results: [{ id, label, ok, actual, target }], sure：I7・I11・I12 の標準誤差が足りているか }
 // ---------------------------------------------------------------------------
 export function judge(rows, stats) {
   const { fit, random, prestige, easy } = stats;
   const vsNone = winDiff(rows.smart, rows.fit);
   const vsPush = winDiff(rows.smart, rows.push);
+  const paceVsTotal = winDiff(rows.pace, rows.fit);
+  const typeVsPace = winDiff(rows.type, rows.pace);
 
   const results = [];
   const check = (id, label, ok, actual, target) => results.push({ id, label, ok: !!ok, actual, target });
@@ -223,8 +230,8 @@ export function judge(rows, stats) {
   const byYear = fit.meanRankByYear;
   check('I6', '平均順位が年を追ってよくなる', byYear.every((r, i) => r !== null && (i === 0 || (byYear[i - 1] !== null && r < byYear[i - 1]))), byYear.map(place).join(' → '), '毎年よくなる');
   // 標準誤差が大きいうちは、差が足りていても合格にしない（docs/backlog.md T-104 の5）
-  const sure = Math.max(vsNone.se, vsPush.se) <= MAX_SE;
-  check('I7', '声かけの腕：使い分けの優勝率の差（±は標準誤差）', sure && vsNone.mean >= 0.01 && vsPush.mean >= 0.01, '声なしに ' + diffText(vsNone) + ' / いつも行け！に ' + diffText(vsPush), 'どちらも 1pt以上');
+  const enough = (...diffs) => diffs.every((d) => d.se <= MAX_SE);
+  check('I7', '声かけの腕：使い分けの優勝率の差（±は標準誤差）', enough(vsNone, vsPush) && vsNone.mean >= 0.01 && vsPush.mean >= 0.01, '声なしに ' + diffText(vsNone) + ' / いつも行け！に ' + diffText(vsPush), 'どちらも 1pt以上');
   check('I8', '名門度100 の優勝率（名門度0 より高い）', within(prestige.winRate, 0.35, 0.55) && prestige.winRate > fit.winRate, pct(prestige.winRate), '35〜55%');
   check('I9', '接待の優勝率は通常より高い', gapAtLeast(wonPct(rows.easy), wonPct(rows.fit), 20), '接待 ' + pct(easy.winRate) + ' / 差 ' + pt(easy.winRate - fit.winRate), '20pt以上');
   // 1年のスピン：予選会ありで走った年・免除の年・予選落ちの年。1件もない種類は、確かめていないので合格にしない
@@ -237,8 +244,14 @@ export function judge(rows, stats) {
   const unfinished = Object.values(stats).reduce((n, s) => n + s.unfinished, 0);
   const spinsOk = Object.values(stats).every((s) => s.spinsOk) && spins.every((s) => s.ok);
   check('I10', '全員が終わりに着く。1年のスピンの数', unfinished === 0 && spinsOk, '未完 ' + unfinished + '人 / ' + spins.map((s) => s.text).join('、'), '12・11・4 ちょうど');
-  return { results, sure };
+  const rates = (a, b) => '（' + pct(stats[a].winRate) + ' と ' + pct(stats[b].winRate) + '）';
+  check('I11', '勧誘の腕：伸び方と年を見る − 総合の高い順（優勝率の差）', enough(paceVsTotal) && paceVsTotal.mean >= 0.02, diffText(paceVsTotal) + rates('pace', 'fit'), '2pt以上');
+  check('I12', '勧誘の腕：型も見る − 伸び方と年だけ（優勝率の差）', enough(typeVsPace) && typeVsPace.mean >= 0.01, diffText(typeVsPace) + rates('type', 'pace'), '1pt以上');
+  return { results, sure: enough(vsNone, vsPush, paceVsTotal, typeVsPace) };
 }
+
+// 勧誘で選んだ人のうちの割合。kinds：config.member の types か paces。field：picked の 'type' か 'pace'
+const shares = (picked, kinds, field) => kinds.map((kind) => pct(picked.filter((p) => p[field] === kind.key).length / picked.length));
 
 async function measure(opts, Dopa) {
   const changed = opts.set.map((text) => override(Dopa.config, text));
@@ -251,7 +264,7 @@ async function measure(opts, Dopa) {
   print('ドパ襷 バランス検証（' + opts.n + '人、くらべる組は ' + Math.ceil(opts.n / 4) + '人／シード ' + opts.seedFrom + ' から／' + elapsed + '秒）');
   if (changed.length) print('一時的に替えた値（config.js は元のまま）:\n' + changed.map((line) => '  ' + line).join('\n'));
   if (opts.n < DEFAULT_N) print('注意: 人数が ' + opts.n + '人 なので、率は当てになりません（既定の ' + DEFAULT_N + '人 以上で測ってください）。');
-  if (!sure) print('注意: I7 の標準誤差が ' + MAX_SE * 100 + 'pt を超えているので、I7 は合格にしません（人数を増やしてください）。');
+  if (!sure) print('注意: I7・I11・I12 のどれかの標準誤差が ' + MAX_SE * 100 + 'pt を超えています。超えたものは合格にしません（人数を増やしてください）。');
   printChecks(results, opts.only);
 
   print('## 参考：組ごと（条件の合否には、上の表の値だけを使う）');
@@ -264,6 +277,29 @@ async function measure(opts, Dopa) {
         return [group.label, s.n, pct(s.winRate), ...endings.map(rate), pct(s.firstQualifierFailRate), place(s.meanRank), s.meanRankByYear.map(place).join(' → ')];
       }),
       ['組', 'n', '優勝率', ...endings.map((e) => e.label), '1年目の予選落ち', '平均順位', '年ごとの平均順位'],
+    ),
+  );
+  const { member, contract } = Dopa.config;
+  const recruits = { fit: '総合の高い順', pace: '伸び方も見る', type: '型も見る' };
+  const yearsOf = (key, no) => rows[key].flatMap((r) => r.years).filter((y) => no === undefined || y.year === no);
+  const pickedBy = (key, no) => yearsOf(key, no).flatMap((y) => y.picked);
+  print('## 参考：勧誘で選んだ人の伸び方（年ごと）');
+  print(
+    table(
+      Object.entries(recruits).flatMap(([key, label]) =>
+        Array.from({ length: contract.years }, (_, i) => [label, i + 1 + '年目', ...shares(pickedBy(key, i + 1), member.paces, 'pace')]),
+      ),
+      ['勧誘', '春', ...member.paces.map((p) => p.label)],
+    ),
+  );
+  print('## 参考：勧誘で選んだ人の型（全部の年）と、最後の年の並びの秒（適性50との差の合計。小さいほど速い）');
+  print(
+    table(
+      Object.entries(recruits).map(([key, label]) => {
+        const last = yearsOf(key, contract.years).filter((y) => y.ran);
+        return [label, ...shares(pickedBy(key), member.types, 'type'), (last.reduce((sum, y) => sum + y.fitSec, 0) / last.length).toFixed(1)];
+      }),
+      ['勧誘', ...member.types.map((t) => t.label), '最後の年の秒'],
     ),
   );
   print('## 参考：声かけ（同じシードどうしの優勝率の差と、差の標準誤差）');

@@ -321,10 +321,10 @@ test('突破の見込み：秋の練習が終わるまでは故障中の部員�
   const withStars = (s, done) => ({
     ...s,
     train: { ...s.train, done },
-    // 上位の4人（総合60）が故障中、残りは総合50
-    members: s.members.map((m, i) => ({ ...m, rest: i < 4 ? 1 : 0, abilities: Object.fromEntries(KEYS.map((k) => [k, i < 4 ? 60 : 50])) })),
+    // 上位の4人（総合63.3）が故障中、残りは総合53.3
+    members: s.members.map((m, i) => ({ ...m, rest: i < 4 ? 1 : 0, abilities: Object.fromEntries(KEYS.map((k) => [k, i < 4 ? 63.3 : 53.3])) })),
   });
-  // (55 − 51.5) ÷ 3 ＝ +1.17σ → 88%、(50 − 51.5) ÷ 3 ＝ −0.5σ → 31%
+  // (58.3 − 54.8) ÷ 3 ＝ +1.17σ → 88%、(53.3 − 54.8) ÷ 3 ＝ −0.5σ → 31%
   assert.equal(season.view(withStars(base, 1)).qualifyChance, 88);
   assert.equal(season.view(withStars(base, 2)).qualifyChance, 88);
   assert.equal(season.view(withStars(base, 3)).qualifyChance, 31);

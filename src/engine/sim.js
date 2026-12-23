@@ -18,12 +18,106 @@
     return (use, index) => Dopa.rng.stream(state.seed, 'ai', use, year, index);
   }
 
+  // 部員を1人足す。best[組] ＝ 埋まった区間の組（ビットで表す）ごとの、いちばん小さい合計。costs：区間ごとの、この部員を置いたときの数。
+  // → { best, put }。put[組] ＝ その組の最後に、この部員を置いた区間（置かないなら -1）
+  function addPerson(best, costs) {
+    const next = best.slice();
+    const put = new Array(best.length).fill(-1);
+    for (let filled = 0; filled < best.length; filled += 1) {
+      if (best[filled] === Infinity) continue;
+      for (let s = 0; s < costs.length; s += 1) {
+        if (filled & (1 << s)) continue;
+        const to = filled | (1 << s);
+        const sum = best[filled] + costs[s];
+        if (sum < next[to]) {
+          next[to] = sum;
+          put[to] = s;
+        }
+      }
+    }
+    return { best: next, put };
+  }
+  // まだだれも置いていない表。size は区間の数
+  const emptyBest = (size) => [0, ...new Array((1 << size) - 1).fill(Infinity)];
+
+  // sec の合計がいちばん小さい並び（組み合わせの最適化）。fits は view.entry.fits、size は区間の数
+  function bestLineup(fits, size) {
+    const ids = Object.keys(fits).sort();
+    let best = emptyBest(size);
+    const chosen = ids.map((id) => {
+      const added = addPerson(best, fits[id].map((f) => f.sec));
+      best = added.best;
+      return added.put;
+    });
+    const lineup = new Array(size);
+    let filled = best.length - 1;
+    for (let n = ids.length - 1; n >= 0; n -= 1) {
+      const s = chosen[n][filled];
+      if (s < 0) continue;
+      lineup[s] = ids[n];
+      filled ^= 1 << s;
+    }
+    return lineup;
+  }
+
+  // =========================================================================
+  // 勧誘
+  // =========================================================================
+
+  // score の高い順に pick 人。同じなら番号の小さいほう
+  function topPicks(view, score) {
+    const { pick, candidates } = view.recruit;
+    const sorted = candidates.slice().sort((a, b) => score(b) - score(a) || a.index - b.index);
+    return sorted.slice(0, pick).map((c) => c.index);
+  }
+
+  // 契約の最後の正月までに、1つの能力（総合も同じ）がどれだけ伸びるかの見積もり。その年の春から数える
+  function growthLeft(view, person) {
+    const years = Dopa.config.contract.years - view.year + 1;
+    return Dopa.config.sim.growthPerYear * years * Dopa.util.find(Dopa.config.member.paces, person.pace.key).growthTimes;
+  }
+
+  // 候補の、いまの5つの能力の見積もり：総合から型の足す数を引いて戻し、型の能力にだけ足しなおす
+  function guessAbilities(candidate) {
+    const { types, abilities } = Dopa.config.member;
+    const { abilities: high, bonus } = Dopa.util.find(types, candidate.type.key);
+    const base = candidate.total - (bonus * high.length) / abilities.length;
+    return Dopa.member.perAbility((key) => base + (high.includes(key) ? bonus : 0));
+  }
+
+  // 契約の最後の正月の、区間ごとの、適性 × 係数の見積もり（小さいほど速いように、負で返す）
+  function lastYearCosts(view, person, now) {
+    const grown = growthLeft(view, person);
+    const abilities = Dopa.member.perAbility((key) => Dopa.member.clampAbility(now[key] + grown));
+    return Dopa.config.race.sections.map((s) => -s.secPerPoint * Dopa.member.fit({ abilities }, s));
+  }
+
   const recruiters = {
-    // 見えている総合の高い順。同じなら番号の小さいほう
-    total(view) {
+    // 見えている総合の高い順
+    total: (view) => topPicks(view, (c) => c.total),
+    // 契約の最後の正月までの伸びを足した、総合の見積もりの高い順
+    pace: (view) => topPicks(view, (c) => c.total + growthLeft(view, c)),
+    // 型も見る：契約の最後の正月に残っている部員と合わせて、区間の適性 × 係数の合計がいちばん大きくなる3人。
+    // 残る部員ぶんの最適化は1回だけ済ませ、候補は1人ずつ足して、組どうしで途中の表を使い回す。
+    // 部員が足りなければ、置ける区間だけの合計になる（適性はいつも正なので、置けるだけ置くのがいちばん大きい）
+    type(view) {
       const { pick, candidates } = view.recruit;
-      const sorted = candidates.slice().sort((a, b) => b.total - a.total || a.index - b.index);
-      return sorted.slice(0, pick).map((c) => c.index);
+      const { contract, member, race } = Dopa.config;
+      const stays = view.members.filter((m) => m.grade + contract.years - view.year <= member.grades);
+      const valueOf = (m) => Object.fromEntries(m.abilities.map((a) => [a.key, a.value]));
+      const settled = stays.reduce((best, m) => addPerson(best, lastYearCosts(view, m, valueOf(m))).best, emptyBest(race.sections.length));
+      const costs = candidates.map((c) => lastYearCosts(view, c, guessAbilities(c)));
+      let top = { sum: Infinity, picks: null };
+      const choose = (best, from, picks) => {
+        if (picks.length === pick) {
+          const sum = Math.min(...best);
+          if (sum < top.sum) top = { sum, picks: picks.map((i) => candidates[i].index) };
+          return;
+        }
+        for (let i = from; i < candidates.length; i += 1) choose(addPerson(best, costs[i]).best, i + 1, [...picks, i]);
+      };
+      choose(settled, 0, []);
+      return top.picks;
     },
     random(view, draw) {
       const { pick, candidates } = view.recruit;
@@ -33,46 +127,11 @@
 
   recruiters.rumor = recruiters.total; // 古い名前。画面の見本が使わなくなったら消す（T-621）
 
+  // 方針の抽選。ほかに方針の key も受け取り、いつもその方針を選ぶ
   const policies = {
     random: (view, draw) => draw('policy', view.train.index).pick(view.train.policies).key,
   };
-
-  // sec の合計がいちばん小さい並び（組み合わせの最適化）。fits は view.entry.fits、size は区間の数。
-  // 部員を1人ずつ見て、「埋まった区間の組」ごとに、いちばん小さい合計を覚えていく
-  function bestLineup(fits, size) {
-    const ids = Object.keys(fits).sort();
-    const full = (1 << size) - 1; // 区間の組は、ビットで表す
-    let best = new Array(full + 1).fill(Infinity);
-    best[0] = 0;
-    const chosen = []; // chosen[部員の番号][組] ＝ その組の最後に、この部員を置いた区間（置かないなら -1）
-    ids.forEach((id, n) => {
-      const next = best.slice();
-      const put = new Array(full + 1).fill(-1);
-      for (let filled = 0; filled < full; filled += 1) {
-        if (best[filled] === Infinity) continue;
-        for (let s = 0; s < size; s += 1) {
-          if (filled & (1 << s)) continue;
-          const to = filled | (1 << s);
-          const sec = best[filled] + fits[id][s].sec;
-          if (sec < next[to]) {
-            next[to] = sec;
-            put[to] = s;
-          }
-        }
-      }
-      best = next;
-      chosen[n] = put;
-    });
-    const lineup = new Array(size);
-    let filled = full;
-    for (let n = ids.length - 1; n >= 0; n -= 1) {
-      const s = chosen[n][filled];
-      if (s < 0) continue;
-      lineup[s] = ids[n];
-      filled ^= 1 << s;
-    }
-    return lineup;
-  }
+  const policyOf = (kind, view, draw) => (policies[kind] ? policies[kind](view, draw) : Dopa.util.find(view.train.policies, kind).key);
 
   const lineups = {
     fit: (view) => bestLineup(view.entry.fits, view.entry.sections.length),
@@ -110,7 +169,8 @@
   };
 
   // 次の操作を1つ。終わっていれば null。
-  // ai：{ recruit: 'total' | 'random', policy: 'random', lineup: 'fit' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' }
+  // ai：{ recruit: 'total' | 'pace' | 'type' | 'random', policy: 'random' | 方針の key,
+  //       lineup: 'fit' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' }
   sim.choose = function (state, ai) {
     const view = Dopa.season.view(state);
     const draw = drawerOf(state, view.year);
@@ -118,7 +178,7 @@
       case 'recruit':
         return { type: 'recruit', picks: recruiters[ai.recruit](view, draw) };
       case 'train':
-        return view.train.done ? { type: 'next' } : { type: 'train', policy: policies[ai.policy](view, draw) };
+        return view.train.done ? { type: 'next' } : { type: 'train', policy: policyOf(ai.policy, view, draw) };
       case 'qualifier':
         return { type: view.qualifier.done ? 'next' : 'qualify' };
       case 'entry':
@@ -139,11 +199,14 @@
   const SPINS = ['train', 'qualify', 'run']; // 1スピンに数える操作（docs/api.md 5節）
 
   // options：{ seed, mode, prestige, ai }。
-  // years の passed は、予選会が免除の年は null。ended は、契約の終わりに着いたか
+  // years の passed は、予選会が免除の年は null。ended は、契約の終わりに着いたか。
+  // picked は、その春に選んだ3人の型と伸び方。fitSec は、enter で渡した並びの entry.fits の sec の合計（走らなかった年は null）
   sim.career = function (options) {
     const { seed, mode, prestige, ai } = options;
     let state = Dopa.season.create({ seed, mode, carry: { prestige } });
     const spins = {}; // 年 → スピンの数
+    const picked = {}; // 年 → 選んだ3人
+    const fitSec = {}; // 年 → 並びの秒の合計
     // 上限は無限ループの歯止め（ゲームの数値ではない）
     for (let guard = 0; guard < 10000; guard += 1) {
       const action = sim.choose(state, ai);
@@ -151,6 +214,14 @@
       const { year } = state;
       const out = Dopa.season.apply(state, action);
       if (out.state === state) break; // 断られた
+      if (action.type === 'recruit') {
+        const { candidates } = Dopa.season.view(state).recruit;
+        picked[year] = action.picks.map((index) => candidates.find((c) => c.index === index)).map((c) => ({ type: c.type.key, pace: c.pace.key }));
+      }
+      if (action.type === 'enter') {
+        const { fits } = Dopa.season.view(state).entry;
+        fitSec[year] = action.lineup.reduce((sum, id, i) => sum + fits[id][i].sec, 0);
+      }
       if (SPINS.includes(action.type)) spins[year] = (spins[year] || 0) + 1;
       state = out.state;
     }
@@ -170,6 +241,8 @@
         ran: y.ran,
         rank: y.rank,
         spins: spins[y.year] || 0,
+        picked: picked[y.year],
+        fitSec: y.ran ? fitSec[y.year] : null,
       })),
       spins: Object.values(spins).reduce((a, b) => a + b, 0),
       ended: phase === 'contract',

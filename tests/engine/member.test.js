@@ -21,9 +21,9 @@ const sd = (xs) => {
 const near = (got, want, tol, label) => assert.ok(Math.abs(got - want) <= tol, `${label}：${got}（目標 ${want} ± ${tol}）`);
 // 企画書3節の型の表（高い能力と、足す数）と、伸び方の表（確率・初期値・伸びの倍率）
 const TYPES = {
-  sprint: { speed: 20 }, distance: { speed: 12, stamina: 12 }, marathon: { stamina: 20 }, mountain: { mountain: 20 }, rough: { rough: 12, nerve: 12 },
+  sprint: { speed: 28 }, distance: { speed: 16, stamina: 16 }, marathon: { stamina: 28 }, mountain: { mountain: 28 }, rough: { rough: 16, nerve: 16 },
 };
-const PACES = { early: { prob: 0.25, initial: 10, times: 0.75 }, normal: { prob: 0.5, initial: 0, times: 1 }, late: { prob: 0.25, initial: -8, times: 1.35 } };
+const PACES = { early: { prob: 0.25, initial: 9, times: 0.75 }, normal: { prob: 0.5, initial: 0, times: 1 }, late: { prob: 0.25, initial: -8, times: 1.35 } };
 const boost = (type, key) => TYPES[type][key] || 0;
 const share = (list, test) => list.filter(test).length / list.length;
 
@@ -55,7 +55,7 @@ test('型は5つから同じ割合、伸び方は 25%・50%・25%。型と伸び
   for (const [pace, { prob }] of Object.entries(PACES)) near(share(crowd, (c) => c.pace === pace), prob, 0.02, pace);
 });
 
-test('新入生の初期能力（5千人）：平均24 ＋ 型の分 ＋ 伸び方の分。ぶれは能力ごと5・候補ごと4', () => {
+test('新入生の初期能力（5千人）：平均24 ＋ 型の分 ＋ 伸び方の分。ぶれは能力ごと3・候補ごと2', () => {
   for (const type of Object.keys(TYPES)) {
     const same = crowd.filter((c) => c.type === type);
     for (const k of KEYS) near(mean(same.map((c) => c.abilities[k] - PACES[c.pace].initial)), 24 + boost(type, k), 0.8, `${type} の ${k}`);
@@ -65,9 +65,9 @@ test('新入生の初期能力（5千人）：平均24 ＋ 型の分 ＋ 伸び�
     near(mean(values), 24 + initial, 0.5, `${pace} の平均`);
   }
   const rest = (c) => KEYS.map((k) => c.abilities[k] - boost(c.type, k) - PACES[c.pace].initial);
-  near(sd(crowd.flatMap(rest)), Math.sqrt(5 ** 2 + 4 ** 2), 0.2, '1つの能力の標準偏差');
-  // 候補ごとの差（5能力に共通）を分ける：5能力の平均の分散＝ 4² ＋ 5² ÷ 5
-  near(sd(crowd.map((c) => mean(rest(c)))), Math.sqrt(4 ** 2 + 5 ** 2 / 5), 0.15, '候補の平均の標準偏差');
+  near(sd(crowd.flatMap(rest)), Math.sqrt(3 ** 2 + 2 ** 2), 0.2, '1つの能力の標準偏差');
+  // 候補ごとの差（5能力に共通）を分ける：5能力の平均の分散＝ 2² ＋ 3² ÷ 5
+  near(sd(crowd.map((c) => mean(rest(c)))), Math.sqrt(2 ** 2 + 3 ** 2 / 5), 0.15, '候補の平均の標準偏差');
 });
 
 // config の1か所を変えたエンジンの、候補と1年目の部員（変えないエンジンの同じ人と並べる）
@@ -83,7 +83,7 @@ function changed(change) {
 
 test('足す数は型ごと：1つの型の数だけを替えると、その型の高い能力だけが動く', () => {
   let moved = 0;
-  for (const [before, after] of changed((m) => (m.types.find((t) => t.key === 'rough').bonus = 16))) {
+  for (const [before, after] of changed((m) => (m.types.find((t) => t.key === 'rough').bonus = 20))) {
     assert.deepEqual([after.type, after.pace, after.name], [before.type, before.pace, before.name]);
     for (const k of KEYS) {
       const add = before.type === 'rough' && ['rough', 'nerve'].includes(k) ? 4 : 0;
@@ -101,7 +101,7 @@ test('伸び方は別の流れから引く：確率を替えても、型・能�
     assert.equal(after.pace, 'late');
     assert.deepEqual([after.id, after.name, after.type], [before.id, before.name, before.type]);
     const { initial, times } = PACES[before.pace];
-    const grown = 8.5 * (before.grade - 1);
+    const grown = 8 * (before.grade - 1);
     for (const k of KEYS) {
       if (before.abilities[k] > 1 && after.abilities[k] > 1) near(after.abilities[k] - before.abilities[k], grown - grown * times - initial, 1e-9, k);
     }
@@ -128,18 +128,18 @@ function assertShifted(over, bonus) {
   }
 }
 
-test('名門度：100 で候補の各能力が +10、50 で +5、0 で 0', () => {
-  assertShifted({ prestige: 100 }, 10);
-  assertShifted({ prestige: 50 }, 5);
+test('名門度：100 で候補の各能力が +8、50 で +4、0 で 0', () => {
+  assertShifted({ prestige: 100 }, 8);
+  assertShifted({ prestige: 50 }, 4);
   assert.equal(member.prestigeBonus(0), 0);
 });
 
 test('接待：候補の各能力が +6。名門度の分と重なる', () => {
   assertShifted({ mode: EASY }, 6);
-  assertShifted({ mode: EASY, prestige: 100 }, 16);
+  assertShifted({ mode: EASY, prestige: 100 }, 14);
 });
 
-test('1年目に残っている部員：2〜4年生が3人ずつの9人。伸び方の初期値が付き、学年ごとの +8.5 に伸び方の倍率が掛かる（5千契約）', () => {
+test('1年目に残っている部員：2〜4年生が3人ずつの9人。伸び方の初期値が付き、学年ごとの +8 に伸び方の倍率が掛かる（5千契約）', () => {
   const list = veterans(1);
   assert.deepEqual(list.map((m) => m.grade), [4, 4, 4, 3, 3, 3, 2, 2, 2]);
   assert.deepEqual(list.map((m) => m.id), list.map((m) => m.id).sort());
@@ -150,14 +150,14 @@ test('1年目に残っている部員：2〜4年生が3人ずつの9人。伸び
     for (const grade of [2, 3, 4]) {
       const same = all.filter((m) => m.grade === grade && m.pace === pace);
       near(same.length / (all.length / 3), prob, 0.015, `${grade}年生の ${pace} の割合`);
-      near(mean(same.flatMap(rest)), 24 + initial + 8.5 * times * (grade - 1), 0.3, `${grade}年生の ${pace} の平均`);
-      near(sd(same.flatMap(rest)), Math.sqrt(5 ** 2 + 4 ** 2), 0.2, `${grade}年生の ${pace} の標準偏差`);
+      near(mean(same.flatMap(rest)), 24 + initial + 8 * times * (grade - 1), 0.3, `${grade}年生の ${pace} の平均`);
+      near(sd(same.flatMap(rest)), Math.sqrt(3 ** 2 + 2 ** 2), 0.2, `${grade}年生の ${pace} の標準偏差`);
     }
   }
   for (const type of Object.keys(TYPES)) {
     const same = all.filter((m) => m.type === type);
     near(same.length / all.length, 0.2, 0.01, type);
-    for (const k of KEYS) near(mean(same.map((m) => m.abilities[k] - PACES[m.pace].initial - 8.5 * PACES[m.pace].times * (m.grade - 1))), 24 + boost(type, k), 0.3, `${type} の ${k}`);
+    for (const k of KEYS) near(mean(same.map((m) => m.abilities[k] - PACES[m.pace].initial - 8 * PACES[m.pace].times * (m.grade - 1))), 24 + boost(type, k), 0.3, `${type} の ${k}`);
   }
   // 名門度と接待の分は付かない：受け取る口がない（シードだけで決まる）
   assert.equal(member.createVeterans.length, 1);

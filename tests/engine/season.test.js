@@ -50,7 +50,7 @@ test('create：モードと名門度は1年目の候補に効く。知らない�
   const plain = newGame();
   const gain = (over) => mean(newGame(over)) - mean(plain);
   assert.ok(Math.abs(gain({ mode: 'easy' }) - 6) < 1e-6);
-  assert.ok(Math.abs(gain({ carry: { prestige: 50, bestRank: null, records: new Array(8).fill(null) } }) - 5) < 1e-6);
+  assert.ok(Math.abs(gain({ carry: { prestige: 50, bestRank: null, records: new Array(8).fill(null) } }) - 4) < 1e-6);
   assert.equal(newGame({ mode: 'x' }).mode, 'normal');
   assert.deepEqual([plain.prestige, plain.carryBest, plain.records], [0, null, new Array(8).fill(null)]);
 });

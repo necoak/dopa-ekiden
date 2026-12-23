@@ -133,29 +133,29 @@ perGrade: 3,
 
 rookie: {
 mean: 24,
-abilitySpread: 5,
-personSpread: 4,
+abilitySpread: 3,
+personSpread: 2,
 },
 
 
 types: [
-{ key: 'sprint', label: '短距離型', abilities: ['speed'], bonus: 20 },
-{ key: 'distance', label: '長距離型', abilities: ['speed', 'stamina'], bonus: 12 },
-{ key: 'marathon', label: 'マラソン型', abilities: ['stamina'], bonus: 20 },
-{ key: 'mountain', label: '山型', abilities: ['mountain'], bonus: 20 },
-{ key: 'rough', label: '悪路型', abilities: ['rough', 'nerve'], bonus: 12 },
+{ key: 'sprint', label: '短距離型', abilities: ['speed'], bonus: 28 },
+{ key: 'distance', label: '長距離型', abilities: ['speed', 'stamina'], bonus: 16 },
+{ key: 'marathon', label: 'マラソン型', abilities: ['stamina'], bonus: 28 },
+{ key: 'mountain', label: '山型', abilities: ['mountain'], bonus: 28 },
+{ key: 'rough', label: '悪路型', abilities: ['rough', 'nerve'], bonus: 16 },
 ],
 
 
 
 paces: [
-{ key: 'early', label: '早熟', prob: 0.25, initial: 10, growthTimes: 0.75, note: 'はじめから強いが、伸びは小さい' },
+{ key: 'early', label: '早熟', prob: 0.25, initial: 9, growthTimes: 0.75, note: 'はじめから強いが、伸びは小さい' },
 { key: 'normal', label: 'ふつう', prob: 0.5, initial: 0, growthTimes: 1, note: '強さも伸びも、ふつう' },
 { key: 'late', label: '晩成', prob: 0.25, initial: -8, growthTimes: 1.35, note: 'はじめは弱いが、よく伸びる' },
 ],
 
 
-veteran: { bonusPerGrade: 8.5 },
+veteran: { bonusPerGrade: 8 },
 };
 
 
@@ -248,7 +248,7 @@ endings: [
 const prestige = {
 range: [0, 100],
 byEnding: { legend: 20, renewal: 8, expired: 3, dismissed: -5 },
-rookieBonusMax: 10,
+rookieBonusMax: 8,
 };
 
 
@@ -257,7 +257,7 @@ rookieBonusMax: 10,
 const qualifier = {
 runners: 8,
 spread: 3,
-line: 51.5,
+line: 54.8,
 secPerPoint: 10,
 minMarginSec: 1,
 chanceRange: [1, 99],
@@ -297,8 +297,8 @@ nerveEffect: { tier: 'brake', base: 3.5, slope: 5, per: 100 },
 
 rivals: {
 count: 15,
-weakest: 45,
-step: 2.5,
+weakest: 54,
+step: 2.1,
 yearSpread: 3,
 sectionSpread: 7,
 nerve: 50,
@@ -325,6 +325,7 @@ kinds: [
 
 
 const sim = {
+growthPerYear: 10,
 push: { fromSection: 1 },
 
 
@@ -2332,12 +2333,106 @@ function drawerOf(state, year) {
 return (use, index) => Dopa.rng.stream(state.seed, 'ai', use, year, index);
 }
 
+
+
+function addPerson(best, costs) {
+const next = best.slice();
+const put = new Array(best.length).fill(-1);
+for (let filled = 0; filled < best.length; filled += 1) {
+if (best[filled] === Infinity) continue;
+for (let s = 0; s < costs.length; s += 1) {
+if (filled & (1 << s)) continue;
+const to = filled | (1 << s);
+const sum = best[filled] + costs[s];
+if (sum < next[to]) {
+next[to] = sum;
+put[to] = s;
+}
+}
+}
+return { best: next, put };
+}
+
+const emptyBest = (size) => [0, ...new Array((1 << size) - 1).fill(Infinity)];
+
+
+function bestLineup(fits, size) {
+const ids = Object.keys(fits).sort();
+let best = emptyBest(size);
+const chosen = ids.map((id) => {
+const added = addPerson(best, fits[id].map((f) => f.sec));
+best = added.best;
+return added.put;
+});
+const lineup = new Array(size);
+let filled = best.length - 1;
+for (let n = ids.length - 1; n >= 0; n -= 1) {
+const s = chosen[n][filled];
+if (s < 0) continue;
+lineup[s] = ids[n];
+filled ^= 1 << s;
+}
+return lineup;
+}
+
+
+
+
+
+
+function topPicks(view, score) {
+const { pick, candidates } = view.recruit;
+const sorted = candidates.slice().sort((a, b) => score(b) - score(a) || a.index - b.index);
+return sorted.slice(0, pick).map((c) => c.index);
+}
+
+
+function growthLeft(view, person) {
+const years = Dopa.config.contract.years - view.year + 1;
+return Dopa.config.sim.growthPerYear * years * Dopa.util.find(Dopa.config.member.paces, person.pace.key).growthTimes;
+}
+
+
+function guessAbilities(candidate) {
+const { types, abilities } = Dopa.config.member;
+const { abilities: high, bonus } = Dopa.util.find(types, candidate.type.key);
+const base = candidate.total - (bonus * high.length) / abilities.length;
+return Dopa.member.perAbility((key) => base + (high.includes(key) ? bonus : 0));
+}
+
+
+function lastYearCosts(view, person, now) {
+const grown = growthLeft(view, person);
+const abilities = Dopa.member.perAbility((key) => Dopa.member.clampAbility(now[key] + grown));
+return Dopa.config.race.sections.map((s) => -s.secPerPoint * Dopa.member.fit({ abilities }, s));
+}
+
 const recruiters = {
 
-total(view) {
+total: (view) => topPicks(view, (c) => c.total),
+
+pace: (view) => topPicks(view, (c) => c.total + growthLeft(view, c)),
+
+
+
+type(view) {
 const { pick, candidates } = view.recruit;
-const sorted = candidates.slice().sort((a, b) => b.total - a.total || a.index - b.index);
-return sorted.slice(0, pick).map((c) => c.index);
+const { contract, member, race } = Dopa.config;
+const stays = view.members.filter((m) => m.grade + contract.years - view.year <= member.grades);
+const valueOf = (m) => Object.fromEntries(m.abilities.map((a) => [a.key, a.value]));
+const settled = stays.reduce((best, m) => addPerson(best, lastYearCosts(view, m, valueOf(m))).best, emptyBest(race.sections.length));
+const costs = candidates.map((c) => lastYearCosts(view, c, guessAbilities(c)));
+let top = { sum: Infinity, picks: null };
+const choose = (best, from, picks) => {
+if (picks.length === pick) {
+const sum = Math.min(...best);
+if (sum < top.sum) top = { sum, picks: picks.map((i) => candidates[i].index) };
+return;
+}
+for (let i = from; i < candidates.length; i += 1) choose(addPerson(best, costs[i]).best, i + 1, [...picks, i]);
+};
+choose(settled, 0, []);
+return top.picks;
 },
 random(view, draw) {
 const { pick, candidates } = view.recruit;
@@ -2347,46 +2442,11 @@ return draw('recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick)
 
 recruiters.rumor = recruiters.total;
 
+
 const policies = {
 random: (view, draw) => draw('policy', view.train.index).pick(view.train.policies).key,
 };
-
-
-
-function bestLineup(fits, size) {
-const ids = Object.keys(fits).sort();
-const full = (1 << size) - 1;
-let best = new Array(full + 1).fill(Infinity);
-best[0] = 0;
-const chosen = [];
-ids.forEach((id, n) => {
-const next = best.slice();
-const put = new Array(full + 1).fill(-1);
-for (let filled = 0; filled < full; filled += 1) {
-if (best[filled] === Infinity) continue;
-for (let s = 0; s < size; s += 1) {
-if (filled & (1 << s)) continue;
-const to = filled | (1 << s);
-const sec = best[filled] + fits[id][s].sec;
-if (sec < next[to]) {
-next[to] = sec;
-put[to] = s;
-}
-}
-}
-best = next;
-chosen[n] = put;
-});
-const lineup = new Array(size);
-let filled = full;
-for (let n = ids.length - 1; n >= 0; n -= 1) {
-const s = chosen[n][filled];
-if (s < 0) continue;
-lineup[s] = ids[n];
-filled ^= 1 << s;
-}
-return lineup;
-}
+const policyOf = (kind, view, draw) => (policies[kind] ? policies[kind](view, draw) : Dopa.util.find(view.train.policies, kind).key);
 
 const lineups = {
 fit: (view) => bestLineup(view.entry.fits, view.entry.sections.length),
@@ -2425,6 +2485,7 @@ return nerves[0] >= push.minNerve && higher < callsLeft ? 'push' : null;
 
 
 
+
 sim.choose = function (state, ai) {
 const view = Dopa.season.view(state);
 const draw = drawerOf(state, view.year);
@@ -2432,7 +2493,7 @@ switch (view.phase) {
 case 'recruit':
 return { type: 'recruit', picks: recruiters[ai.recruit](view, draw) };
 case 'train':
-return view.train.done ? { type: 'next' } : { type: 'train', policy: policies[ai.policy](view, draw) };
+return view.train.done ? { type: 'next' } : { type: 'train', policy: policyOf(ai.policy, view, draw) };
 case 'qualifier':
 return { type: view.qualifier.done ? 'next' : 'qualify' };
 case 'entry':
@@ -2454,10 +2515,13 @@ const SPINS = ['train', 'qualify', 'run'];
 
 
 
+
 sim.career = function (options) {
 const { seed, mode, prestige, ai } = options;
 let state = Dopa.season.create({ seed, mode, carry: { prestige } });
 const spins = {};
+const picked = {};
+const fitSec = {};
 
 for (let guard = 0; guard < 10000; guard += 1) {
 const action = sim.choose(state, ai);
@@ -2465,6 +2529,14 @@ if (!action) break;
 const { year } = state;
 const out = Dopa.season.apply(state, action);
 if (out.state === state) break;
+if (action.type === 'recruit') {
+const { candidates } = Dopa.season.view(state).recruit;
+picked[year] = action.picks.map((index) => candidates.find((c) => c.index === index)).map((c) => ({ type: c.type.key, pace: c.pace.key }));
+}
+if (action.type === 'enter') {
+const { fits } = Dopa.season.view(state).entry;
+fitSec[year] = action.lineup.reduce((sum, id, i) => sum + fits[id][i].sec, 0);
+}
 if (SPINS.includes(action.type)) spins[year] = (spins[year] || 0) + 1;
 state = out.state;
 }
@@ -2484,6 +2556,8 @@ passed: y.qualifier ? y.qualifier.passed : null,
 ran: y.ran,
 rank: y.rank,
 spins: spins[y.year] || 0,
+picked: picked[y.year],
+fitSec: y.ran ? fitSec[y.year] : null,
 })),
 spins: Object.values(spins).reduce((a, b) => a + b, 0),
 ended: phase === 'contract',
