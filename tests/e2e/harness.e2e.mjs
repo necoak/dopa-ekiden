@@ -16,6 +16,7 @@ test('harness net', async ({ app, browser }) => {
     Promise.reject(new Error('わざとの拒否'));
     new Image().src = 'https://example.invalid/harness.png';
     fetch('https://example.invalid/harness').catch(() => {});
+    try { new WebSocket('wss://example.invalid/harness'); } catch { /* 止めたしるし */ }
   });
   await new Promise((r) => setTimeout(r, 1500));
   const problems = await browser.evaluate(() => window.__dopaProblems);
@@ -24,6 +25,7 @@ test('harness net', async ({ app, browser }) => {
   expect(problems.some((p) => p.startsWith('Promise の拒否:'))).toBe(true);
   expect(net.some((n) => n.endsWith('https://example.invalid/harness.png'))).toBe(true); // 画像
   expect(net.some((n) => n.endsWith('https://example.invalid/harness'))).toBe(true); // fetch
+  expect(problems).toContain('外部への通信: wss://example.invalid/harness'); // WebSocket
 });
 
 test('harness activation', async ({ app, browser }) => {

@@ -46,12 +46,13 @@ export function loadTargets() {
 
 // app.open の前に呼ぶ。返す配列に、外部への通信（止めたもの）が入る。
 // - 例外、Promise の拒否、console.error を window.__dopaProblems に記録する（e2e には page.on('console') がない）
-// - http・https・ws・wss の通信はすべて止めて記録する（dist は外部を参照しない。CLAUDE.md「外部通信の禁止」）
+// - http・https の通信はすべて止めて記録する（dist は外部を参照しない。CLAUDE.md「外部通信の禁止」）
+// - WebSocket は route を通らない（T-502 で確かめた）。作った時点で止めて、window.__dopaProblems に記録する
 // - e2e（の中の Playwright）がページで処理を動かすと、ページは「ユーザーの操作の直後」になる。
 //   音や振動の自己テストが崩れるので、navigator.userActivation を「操作なし」に固定する（active: true は対照の実験用）
 export async function guard(browser, { active = false } = {}) {
   const net = [];
-  await browser.route(/^(https?|wss?):/, async (route) => {
+  await browser.route(/^https?:/, async (route) => {
     const r = route.request;
     net.push(`外部への通信: ${typeof r?.url === 'function' ? r.url() : (r?.url ?? String(r))}`);
     await route.abort();
@@ -67,6 +68,12 @@ export async function guard(browser, { active = false } = {}) {
       w.__dopaProblems.push(`console.error: ${a.map(String).join(' ')}`);
       original(...a);
     };
+    w.WebSocket = new Proxy(w.WebSocket, {
+      construct(_, [url]) {
+        w.__dopaProblems.push(`外部への通信: ${url}`);
+        throw new Error('WebSocket は止めている');
+      },
+    });
     Object.defineProperty(navigator, 'userActivation', {
       value: { isActive: act, hasBeenActive: act },
       configurable: true,
