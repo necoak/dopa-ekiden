@@ -147,7 +147,7 @@ function hud(view) {
 
 test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、段の順と長さが決まりのとおりで、画面の文字はその段までの値だけ、終わると演出のない画面と同じ', () => {
   const { D, ui, env } = load();
-  const seen = { train: 0, plain: 0, huge: 0, dopa: 0, dopaAndHuge: 0, awake: 0, three: 0, more: 0, camp: 0, third: 0, passed: 0, failed: 0, dismissed: 0, graduates: 0, injured: 0, policies: new Set() };
+  const seen = { train: 0, plain: 0, huge: 0, dopa: 0, dopaAndHuge: 0, awake: 0, three: 0, more: 0, camp: 0, third: 0, passed: 0, failed: 0, dismissed: 0, graduates: 0, injured: 0, hadDelta: 0, policies: new Set() };
   eachSpin(D, ui, env, range(1, 700), ({ state, type, where }) => {
     const view0 = D.engine.view(state);
     let policy = null;
@@ -208,7 +208,9 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
       const reels = view0.train.reels.map((r, i) => r.label + (i < stopped ? `${of('reelStopped')[i].tierLabel}+${of('reelStopped')[i].gain.toFixed(1)}` : ''));
       assert.deepEqual(textOf(s.tree, 'reel'), reels, at);
       assert.equal(byClass(s.tree, 'spin').length, 5 - stopped, at);
-      assert.deepEqual(textOf(s.tree, 'average'), view0.team.abilities.map((a) => `${a.rank} ${a.value}${view0.train.last ? `+${a.delta}` : '−'}`), at);
+      // 平均の値は押す前のまま。その下の伸びは、演出のあいだは前の回の数を残さず「−」にする（T-404 の4）。増えたときの色も付けない
+      assert.deepEqual(textOf(s.tree, 'average'), view0.team.abilities.map((a) => `${a.rank} ${a.value}−`), at);
+      assert.deepEqual([byClass(s.tree, 'delta').map((n) => n.textContent), byClass(s.tree, 'up').length], [view0.team.abilities.map(() => '−'), 0], at);
       // 当たりの印：止まったばかりの1本か、大当たりの段の当たった窓だけ
       const hits = byClass(s.tree, 'reel').map((n) => n.attrs['data-hit'] || '-');
       assert.deepEqual(hits, tiers.map((t, i) => (s.beat === 'reel' ? (i === stopped - 1 ? t : '-') : s.beat !== 'awake' && (t === 'huge' || t === 'dopa') ? t : '-')), at);
@@ -262,6 +264,8 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
     if (view0.train.camp) seen.camp += 1;
     if (view0.train.index === 3) seen.third += 1;
     if (of('injured').length) seen.injured += 1;
+    // 押す前の画面に前の回の数（0でない伸び）が出ていた回があること（なければ、上の「−」の確かめに意味がない）
+    if (view0.train.last && view0.team.abilities.some((a) => a.delta > 0)) seen.hadDelta += 1;
   });
   seen.policies = seen.policies.size;
   assert.ok(seen.train > 3000, `${seen.train} 回`);
