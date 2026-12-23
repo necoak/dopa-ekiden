@@ -72,6 +72,22 @@
   "preset": "done"
  },
  {
+  "screen": "train",
+  "preset": "reel"
+ },
+ {
+  "screen": "train",
+  "preset": "huge"
+ },
+ {
+  "screen": "train",
+  "preset": "dopa"
+ },
+ {
+  "screen": "train",
+  "preset": "awake"
+ },
+ {
   "screen": "qualifier",
   "preset": null
  },
@@ -86,6 +102,10 @@
  {
   "screen": "qualifier",
   "preset": "dismissed"
+ },
+ {
+  "screen": "qualifier",
+  "preset": "wait"
  },
  {
   "screen": "entry",
