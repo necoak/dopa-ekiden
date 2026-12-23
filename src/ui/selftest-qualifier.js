@@ -15,11 +15,14 @@
     if (r.passed) return { board: '突破！ラインより ' + ui.span(r.marginSec) + '速い', next: '区間エントリーへ' };
     return { board: '落選突破ラインまで あと' + ui.span(r.marginSec), next: q.dismissed || q.isLastYear ? '契約の判定へ' : '来年の春へ' };
   }
-  // いま出ている画面が view のとおりか。違えば理由、合っていれば ''
+  // いま出ている画面が view のとおりか（演出の途中は、窓のほかは押す前のまま）。違えば理由、合っていれば ''
   function problem(ctx) {
-    var v = ui.view();
+    var cue = ui.app.cue;
+    var v = cue ? cue.before : ui.view();
     var q = v.qualifier;
-    var want = expected(v);
+    var want = cue ? { board: '結果は…ラインとの差を計測中', next: ui.motion.skipLabel } : expected(v);
+    if (!cue && (ctx.root.hasAttribute('data-beat') || ctx.root.hasAttribute('data-live') || ctx.root.hasAttribute('aria-busy'))) return '演出の印が残っている';
+    if (ctx.root.querySelector('.board').getAttribute('data-result') !== (cue ? 'wait' : !q.done ? 'idle' : q.result.passed ? 'passed' : 'failed')) return '窓の印が違う';
     var board = kit.texts(ctx, '.board-window').join();
     if (board !== want.board) return '窓が「' + board + '」（「' + want.board + '」のはず）';
     var squad = kit.texts(ctx, '.squad li').join('／');
@@ -32,7 +35,7 @@
     if (squad !== wantSquad) return '走れる部員が違う: ' + squad;
     if (leavers !== wantLeavers) return '卒業する4年生が違う: ' + leavers;
     if (q.dismissed !== (ctx.root.textContent.indexOf('2年続けて落ちたため、解任') >= 0)) return '解任の知らせの出方が違う';
-    return kit.hudProblem(ctx) || kit.primaryProblem(ctx, want.next) || ui.fitProblems(ctx.root).concat(ui.nowrapProblems(ctx.root), ui.nameFitProblems(ctx.root))[0] || '';
+    return kit.hudProblem(ctx, v) || kit.primaryProblem(ctx, want.next) || ui.fitProblems(ctx.root).concat(ui.nowrapProblems(ctx.root), ui.nameFitProblems(ctx.root))[0] || '';
   }
 
   test('見本の条件', function (ctx) {
@@ -42,6 +45,7 @@
       passed: q.done && q.result.passed,
       failed: q.done && !q.result.passed && !q.dismissed && !q.isLastYear && ctx.root.textContent.indexOf('次に予選会で落ちたら解任') >= 0,
       dismissed: q.dismissed && v.failStreak === 2,
+      wait: q.done && !!ui.app.cue && ui.app.cue.name === 'wait' && !ui.app.cue.live,
     };
     return ctx.params.preset ? is[ctx.params.preset] === true : !q.done || '回したあとになっている';
   });
@@ -79,6 +83,59 @@
       if (phase !== PATHS[i][3]) return where + kind + 'の次が ' + phase;
     }
     return true;
+  }));
+
+  // ---- 演出（motion.js）。押したときの効き方は e2e が見る ----
+
+  var AI = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
+  function reach(path) {
+    ui.sample.reach({ seed: path[0], until: function (v) { return v.phase === 'qualifier' && v.year === path[1]; } });
+  }
+
+  // 突破でも落選でも、押す前の見た目から窓だけが変わる。卒業する4年生も、帯の「次に落ちたら解任」も、まだ出ない
+  test('演出：結果を待つあいだ、突破か落選かが、画面のどこにも（属性にも）出ていない', kit.restoring(function (ctx) {
+    var original = ui.view;
+    if (Object.keys(ui.motion.ms.qualifier).join() !== 'wait' || ui.motion.ms.qualifier.wait > 800) return '段の長さが違う: ' + JSON.stringify(ui.motion.ms.qualifier);
+    try {
+      for (var i = 0; i < PATHS.length; i++) {
+        reach(PATHS[i]);
+        ui.show('qualifier');
+        var top = kit.primary(ctx).getBoundingClientRect().top;
+        var idle = original();
+        var bad = kit.eachBeat('qualifier', AI, {}, function (cue) {
+          if (problem(ctx)) return problem(ctx);
+          if (kit.primary(ctx).getBoundingClientRect().top !== top) return '主ボタンが動いた';
+          var shown = ctx.root.cloneNode(true);
+          cue.events.length = 0;
+          // 結果を消した view（押す前と同じ）でも、結果が逆の view でも、同じ見た目
+          var other = JSON.parse(JSON.stringify(original()));
+          Object.assign(other, { failStreak: 1, exempt: false });
+          Object.assign(other.qualifier, { result: { passed: !other.qualifier.result.passed, marginSec: 7 }, dismissed: !other.qualifier.dismissed, graduates: other.qualifier.graduates ? null : other.members.slice(0, 2) });
+          for (var k = 0; k < 2; k++) {
+            ui.view = [function () { return other; }, function () { return idle; }][k];
+            ui.redraw();
+            var same = ctx.root.isEqualNode(shown);
+            ui.view = original;
+            if (!same) return '結果が見えている';
+          }
+          return '';
+        });
+        if (bad) return PATHS[i][2] + '：' + bad;
+      }
+      return true;
+    } finally {
+      ui.view = original;
+    }
+  }));
+
+  test('演出：待っても、途中で止めても、最後の見た目は演出がないときと同じ', kit.withMs('qualifier', 20, function (ctx) {
+    return [[0, true], [1, true], [2, true], [1, false]].reduce(function (chain, x) {
+      return chain.then(function (bad) {
+        if (bad !== true) return bad;
+        reach(PATHS[x[0]]);
+        return kit.playThrough(ctx, 'qualifier', AI, 'wait', x[1]).then(function (why) { return why ? PATHS[x[0]][2] + '：' + why : true; });
+      });
+    }, Promise.resolve(true));
   }));
 
   // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）

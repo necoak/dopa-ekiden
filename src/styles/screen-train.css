@@ -28,12 +28,15 @@
 .delta { color: var(--ink-weak); height: 16px; font-size: var(--fs-min); line-height: 16px; }
 .delta.up { color: #0d5f33; font-weight: 700; }
 
-/* ---- 知らせ：いつも5行分の高さ ---- */
-.news {
+/* ---- 知らせ：いつも5行分の高さ。大当たりと覚醒の見せ場（.stage）も、同じ場所と高さ ---- */
+.news,
+.stage {
   flex: 1 0 110px;
+  max-height: 176px;
+}
+.news {
   display: grid;
   grid-template-rows: repeat(5, minmax(20px, 1fr));
-  max-height: 176px;
   margin: 0;
   padding: 4px 8px;
   border: 1px solid var(--line);
@@ -65,6 +68,106 @@
 [data-news="out"] .news-tag { background: var(--danger); color: #ffffff; }
 [data-news="out"] .news-detail { color: var(--danger); font-weight: 700; }
 [data-news="recovered"] .news-tag { background: #1c6b3c; color: #ffffff; }
+
+/* 演出で、まだ変わっていない前の知らせ：色を落とす */
+.news.old * { color: var(--ink-weak); }
+.news.old .news-tag { background: #d5e0ee; }
+[data-beat] .plan-note { background: var(--ink-weak); }
+
+/* ---- 大当たりと覚醒の見せ場（演出の途中だけ） ---- */
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  column-gap: 8px;
+  padding: 3px 6px;
+  border: 2px solid #b07a00;
+  border-radius: 8px;
+  background: #fff3cf;
+  color: #8a3b00;
+}
+.stage-title { font-size: 28px; font-weight: 800; line-height: 34px; }
+.stage-sub { font-size: var(--fs-label); font-weight: 700; }
+.stage-list {
+  flex: 0 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 20px;
+}
+.stage-list strong { font-size: var(--fs-lead); font-weight: 800; font-variant-numeric: tabular-nums; }
+.stage[data-count="1"] .stage-list { font-size: 20px; line-height: 36px; }
+.stage[data-count="1"] .stage-list strong { font-size: 28px; }
+.stage[data-count="2"] .stage-list { font-size: var(--fs-body); line-height: 28px; }
+.stage[data-count="2"] .stage-list strong { font-size: 20px; }
+
+/* ドパ級：台が赤くなり、画面の地に金の光の筋が広がる。見せ場は白抜きのいちばん大きい字 */
+#app[data-beat="dopa"] .train .body { position: relative; isolation: isolate; }
+#app[data-beat="dopa"] .train .body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-conic-gradient(from 5deg at 50% 45%, #ffe08a 0 10deg, #fff7dd 10deg 20deg);
+}
+#app[data-beat="dopa"] .train .foot { background: #fff7dd; }
+#app[data-beat="dopa"] .train .machine { --accent: #a50f26; }
+[data-stage="dopa"] { border-color: #ffd34d; background: #7d0a1c; color: #ffffff; }
+[data-stage="dopa"] strong { color: #ffd34d; }
+[data-stage="dopa"][data-count="1"] .stage-title,
+[data-stage="dopa"][data-count="2"] .stage-title { font-size: 44px; line-height: 50px; }
+
+/* 当たった窓：特大は金の縁。ドパ級は白と金の二重の縁で、能力の名前にも金の札が付く */
+[data-beat="huge"] [data-hit] .window,
+[data-beat="dopa"] [data-hit] .window { z-index: 1; outline: 3px solid #ffd34d; outline-offset: -1px; }
+[data-beat="dopa"] [data-hit="dopa"] .window { outline-color: #ffffff; outline-offset: 0; box-shadow: inset 0 0 0 3px #ffd34d; }
+[data-beat="dopa"] [data-hit="dopa"] .reel-name { border-radius: 4px 4px 0 0; background: #ffd34d; color: var(--ink); }
+
+/* 覚醒：紺の地に白い札。2人までは札を横に並べ、3人からは1人1行 */
+[data-stage="awake"] { border-color: var(--accent-deep); background: var(--accent-deep); color: #ffd34d; }
+[data-stage="awake"] .stage-title { font-size: 20px; line-height: 26px; }
+[data-stage="awake"] .stage-list { flex-direction: column; gap: 2px; font-size: var(--fs-label); line-height: 17px; }
+[data-stage="awake"] li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--ink);
+}
+[data-stage="awake"] .stage-list strong { color: #8a3b00; font-size: var(--fs-body); }
+[data-stage="awake"] .stage-more { justify-content: center; }
+[data-stage="awake"][data-count="3"] .stage-list { line-height: 22px; }
+[data-stage="awake"][data-count="1"] .stage-list,
+[data-stage="awake"][data-count="2"] .stage-list { flex-flow: row; gap: 6px; font-size: var(--fs-label); line-height: 20px; }
+[data-stage="awake"][data-count="1"] li,
+[data-stage="awake"][data-count="2"] li { flex: 0 1 50%; flex-direction: column; min-width: 0; padding: 2px 0; }
+[data-stage="awake"][data-count="1"] .stage-name,
+[data-stage="awake"][data-count="2"] .stage-name { font-size: var(--fs-body); }
+[data-stage="awake"][data-count="1"] .stage-list strong,
+[data-stage="awake"][data-count="2"] .stage-list strong { font-size: 24px; line-height: 26px; }
+
+/* 動き：どれも1回だけ（点滅させない） */
+[data-live][data-beat="huge"] [data-hit] .window { animation: jump 260ms ease-out both; }
+[data-live][data-beat="huge"] .stage-title { animation: pop 220ms ease-out both; }
+[data-live][data-beat="huge"] .stage-list { animation: pop 220ms 100ms ease-out both; }
+[data-live][data-beat="dopa"] [data-hit="dopa"] .window { animation: jump-high 320ms ease-out both; }
+[data-live][data-beat="dopa"] .train .body::before { animation: burst 300ms ease-out both; }
+[data-live][data-beat="dopa"] .stage { animation: pop 200ms ease-out both; }
+[data-live][data-beat="dopa"] .stage-title { animation: pop-big 340ms 60ms ease-out both; }
+[data-live][data-beat="dopa"] .stage-list { animation: pop 260ms 340ms ease-out both; }
+[data-live][data-beat="awake"] .stage-title { animation: pop 180ms ease-out both; }
+[data-live][data-beat="awake"] .stage-list li { animation: flip-up 180ms 60ms ease-out both; }
+@keyframes burst { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
 
 /* ---- 次の回の方針：言葉1行、4つの札、選んだ方針の中身1行 ---- */
 .plan {
@@ -122,8 +225,40 @@
   .plan-next { height: 24px; }
   .plan-note { height: 30px; line-height: 30px; }
   .train .tabs .choice .face { min-height: 54px; }
+  .stage-title { font-size: 40px; line-height: 48px; }
+  .stage[data-count="1"] .stage-list { font-size: 24px; line-height: 48px; }
+  .stage[data-count="1"] .stage-list strong { font-size: 38px; }
+  .stage[data-count="2"] .stage-list { line-height: 40px; }
+  .stage-list { line-height: 26px; }
+  [data-stage="dopa"][data-count="1"] .stage-title,
+  [data-stage="dopa"][data-count="2"] .stage-title { font-size: 52px; line-height: 64px; }
+  [data-stage="awake"] .stage-title { font-size: 24px; line-height: 34px; }
+  [data-stage="awake"] .stage-list { line-height: 26px; }
+  [data-stage="awake"][data-count="3"] .stage-list { line-height: 34px; }
+  [data-stage="awake"][data-count="1"] .stage-list,
+  [data-stage="awake"][data-count="2"] .stage-list { font-size: var(--fs-label); line-height: 30px; }
+  [data-stage="awake"][data-count="1"] .stage-list strong,
+  [data-stage="awake"][data-count="2"] .stage-list strong { font-size: 32px; line-height: 40px; }
 }
-/* 縦に長くて幅の狭いスマホ：「ドパ級」が細い窓に1行で入る大きさに抑える */
-@media (min-height: 700px) and (max-width: 359px) {
+@media (min-height: 700px) and (min-width: 390px) {
+  [data-stage="dopa"][data-count="1"] .stage-title,
+  [data-stage="dopa"][data-count="2"] .stage-title { font-size: 62px; line-height: 74px; }
+  [data-stage="awake"][data-count="1"] .stage-list,
+  [data-stage="awake"][data-count="2"] .stage-list { font-size: var(--fs-body); }
+  [data-stage="awake"][data-count="1"] .stage-name,
+  [data-stage="awake"][data-count="2"] .stage-name { font-size: var(--fs-lead); }
+}
+/* 幅の狭いスマホ：どの役の字も、細い窓の左右に4px以上の余りを持つ大きさに抑える */
+@media (min-height: 700px) and (max-width: 389px) {
+  .train .tier[data-length="2"] { font-size: 26px; }
+  .train .tier[data-length="3"] { font-size: 17px; }
+}
+@media (max-width: 359px) {
+  .train .tier[data-length="2"] { font-size: 22px; }
   .train .tier[data-length="3"] { font-size: 15px; }
+}
+@media (min-height: 700px) and (max-width: 359px) {
+  .train .tier[data-length="1"] { font-size: 44px; }
+  [data-stage="dopa"][data-count="1"] .stage-title,
+  [data-stage="dopa"][data-count="2"] .stage-title { font-size: 48px; }
 }

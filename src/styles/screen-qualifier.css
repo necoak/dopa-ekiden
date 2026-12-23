@@ -36,6 +36,8 @@
 [data-result="passed"] .board-main { color: #8a3b00; }
 [data-result="failed"] .board-window { background: linear-gradient(#bfcbda, #e4eaf2 22%, #e4eaf2 78%, #bfcbda); }
 [data-result="failed"] .board-main { color: var(--ink); }
+[data-live][data-beat="wait"] .board-main { animation: pop 240ms ease-out both; }
+[data-live][data-beat="wait"] .board-label { animation: flip-up 240ms 240ms ease-out both; }
 
 .squad,
 .leavers {
@@ -83,6 +85,7 @@
 
 @media (min-height: 700px) {
   .board-main { font-size: 68px; line-height: 84px; }
+  [data-result="wait"] .board-main { font-size: 56px; }
   .board-label { font-size: 20px; line-height: 32px; }
   .squad li { line-height: 34px; }
 }

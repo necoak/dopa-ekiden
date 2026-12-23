@@ -13,7 +13,8 @@
 // 押すボタン：onclick: function (event) { ui.act(操作, event); }（event を渡さないと、演出しない）
 //
 // cue：{ name: いまの段, step: 段の中の何番目か（0から）, beats, before, events, live: 本当に動かしているか（止めた見本は false）,
-//        reached(段): その段まで来たか（通らない段は、順で後ろの段に進んだら来たことにする）, find(type): 今回のイベント（なければ undefined） }
+//        reached(段): その段まで来たか（通らない段は、順で後ろの段に進んだら来たことにする）, find(type): 今回のイベント（なければ undefined）,
+//        elapsed(): 段が始まってからの、決まりの時間（ミリ秒。描き直しをまたいで動き続ける見た目に使う） }
 //
 // 見た目（CSS）：#app[data-beat="段"] が付く。動かす @keyframes は、必ず #app[data-live] の中にだけ書く。
 //   止めた見本には data-live が付かないので、動かさなくても段の見た目になっていること（途中の位置に頼らない）
@@ -57,6 +58,7 @@
       live: live,
       reached: function (beat) { return order.indexOf(beat) <= order.indexOf(cue.name); },
       find: function (type) { return events.filter(function (e) { return e.type === type; })[0]; },
+      elapsed: function () { return Math.round(cue.step * stepMs(cue)); },
     };
     cue.beats = def.beats(cue);
     cue.name = cue.beats[0];
@@ -66,6 +68,11 @@
   function stepsOf(cue) {
     var steps = ui.findScreen(cue.screen).steps;
     return (steps && steps[cue.name]) || 1;
+  }
+
+  // 段の1つの区切りの長さ（ミリ秒）
+  function stepMs(cue) {
+    return motion.ms[cue.screen][cue.name] / stepsOf(cue);
   }
 
   // 次の区切りへ。もうなければ false
@@ -86,7 +93,7 @@
       if (!advance(cue)) return motion.finish();
       ui.redraw();
       wait(cue);
-    }, motion.ms[cue.screen][cue.name] / stepsOf(cue));
+    }, stepMs(cue));
   }
 
   // 演出のあいだの押し：どこを押しても、ボタンには届かせない。始まってすぐ（連打よけの間）は何もせず、そのあとは最後の見た目にする。
@@ -98,7 +105,12 @@
       event.stopPropagation();
       if (ui.tapGuard.blocks(event)) return;
     }
+    var radio = !event.isTrusted && event.target.type === 'radio' ? event.target.getAttribute('data-key') : null;
     motion.finish();
+    if (radio === null) return;
+    // 選ぶ札（ラジオ）は、描き直しで画面から外れると、押しても選ばれない。新しい札を押し直す（もうなければ、何もしない）
+    var fresh = document.querySelector('#app [data-key="' + radio + '"]');
+    if (fresh) fresh.click();
   }
 
   function listen() {

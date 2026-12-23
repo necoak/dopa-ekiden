@@ -190,21 +190,25 @@
 .window[data-tier="blaze"] { background: linear-gradient(#8f1020, #c81d33 26%, #c81d33 74%, #8f1020); color: #ffffff; }
 .window[data-tier="brake"] { background: linear-gradient(#59606e, #2f3643 26%, #2f3643 74%, #59606e); color: #ffb4a8; }
 
-/* 回っている窓（演出の途中だけ）：流れてぼやけた役の色。文字はない。強い明滅にならないように、淡い色だけを使う */
+/* 回っている窓（演出の途中だけ）：文字はない。流れてぼやけた役は、縦の筋で見せる（動く向きに同じ色なので、ちらつかない）。
+   その上を、うすい光の帯が下へ流れる。帯で明るさが変わるのは、いちばん濃い筋の所でも 0.1 未満（WCAG の計算で、点滅に数えない差） */
 .window[data-tier="spin"] { overflow: hidden; }
 .window[data-tier="spin"]::before,
 .window[data-tier="spin"]::after { z-index: 1; }
-.spin { position: absolute; inset: 0 16%; opacity: .75; }
+.spin {
+  position: absolute;
+  inset: 0 10%;
+  overflow: hidden;
+  background: linear-gradient(90deg, transparent, #c2d5ee 12%, #dfe8f4 24%, #a9c3e4 38%, #c2d5ee 50%, #a9c3e4 62%, #dfe8f4 76%, #c2d5ee 88%, transparent);
+}
 .spin::before {
   content: "";
   position: absolute;
-  inset: -130px 0 0;
-  background: repeating-linear-gradient(
-    transparent 0, #8f9bb0 13px, transparent 26px, #93add0 39px, transparent 52px, #6f9fe0 65px,
-    transparent 78px, #7fc297 91px, transparent 104px, #e08a95 117px, transparent 130px);
+  inset: -80px 0 0;
+  background: repeating-linear-gradient(transparent 0, rgba(255, 255, 255, .2) 40px, transparent 80px);
 }
-[data-live] .spin::before { animation: spin 180ms linear infinite; }
-@keyframes spin { from { transform: none; } to { transform: translateY(130px); } }
+[data-live] .spin::before { animation: spin 240ms var(--elapsed) linear infinite; }
+@keyframes spin { from { transform: none; } to { transform: translateY(80px); } }
 
 /* 止まったばかりの窓（.reel の data-hit。中身は役の key）：文字が上から落ちて止まる。大きい当たりは跳ねて金の縁、悪い役は沈む */
 [data-hit="fast"] .window,

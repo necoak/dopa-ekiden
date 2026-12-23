@@ -279,3 +279,11 @@
   background: var(--accent-deep);
 }
 .tabs .choice input:checked + .face::before { content: none; }
+/* 演出のあいだだけ、選べない見た目（parts.choices の resting） */
+.tabs .choice input[aria-disabled="true"] + .face {
+  border-color: var(--line);
+  background: #d5e0ee;
+  color: var(--ink-weak);
+}
+.tabs .choice input[aria-disabled="true"]:checked + .face,
+.tabs .choice input[aria-disabled="true"]:checked + .face::after { border-color: var(--ink-weak); background: var(--ink-weak); color: var(--on-accent); }

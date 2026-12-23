@@ -66,9 +66,12 @@
     ]);
   };
 
-  // 回っているリールの窓（演出の途中だけ）。役の文字は、どこにも入れない
-  parts.spinWindow = function () {
-    return el('div', { class: 'window', 'data-tier': 'spin', 'aria-hidden': 'true' }, [el('span', { class: 'spin' })]);
+  // 回っているリールの窓（演出の途中だけ）。役の文字は、どこにも入れない。
+  // 区切りごとに描き直しても流れが途切れないように、動かしているときは、段の始まりからの時間だけ先に進めておく
+  parts.spinWindow = function (cue) {
+    return el('div', { class: 'window', 'data-tier': 'spin', 'aria-hidden': 'true' }, [
+      el('span', { class: 'spin', style: cue.live ? '--elapsed: ' + -cue.elapsed() + 'ms' : null }),
+    ]);
   };
 
   // 5つの能力を横に並べる。list は view の abilities

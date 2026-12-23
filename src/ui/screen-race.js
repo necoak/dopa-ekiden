@@ -67,7 +67,7 @@
       el('div', { class: 'lane' }, [
         el('div', { class: 'reels' }, [
           el('div', { class: 'reel', 'data-hit': hit && last.tier }, [
-            spinning(cue) ? parts.spinWindow() : parts.reelWindow(last && { tier: last.tier, label: last.tierLabel, gain: ui.diff(last.tierSec) }),
+            spinning(cue) ? parts.spinWindow(cue) : parts.reelWindow(last && { tier: last.tier, label: last.tierLabel, gain: ui.diff(last.tierSec) }),
           ]),
         ]),
         result(race, last, cue),

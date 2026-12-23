@@ -91,9 +91,9 @@
     return el('span', { class: 'sash', 'data-sash': color, 'aria-hidden': 'true' });
   };
 
-  // 1つを選ぶ札：{ group, label（まとまりの名前）, value, options: [{ key, label, face: 要素 }], onchange(key), look }
+  // 1つを選ぶ札：{ group, label（まとまりの名前）, value, options: [{ key, label, face: 要素 }], onchange(key), look, resting }
   // look：'tabs' なら、横1列の低い札（選んでいる札の下に、そのまま説明の帯を置く）
-  // 選んでいる札は、太い枠と右下の印で分かる（色だけに頼らない）
+  // 選んでいる札は、太い枠と右下の印で分かる（色だけに頼らない）。resting：演出のあいだだけ、選べない見た目にする（parts.button と同じ）
   parts.choices = function (o) {
     return el('div', { class: o.look ? 'choices ' + o.look : 'choices', role: 'radiogroup', 'aria-label': o.label }, o.options.map(function (opt) {
       return el('label', { class: 'choice' }, [
@@ -103,6 +103,7 @@
           value: opt.key,
           checked: opt.key === o.value,
           'data-key': o.group + '-' + opt.key,
+          'aria-disabled': o.resting ? 'true' : null,
           onchange: function () { o.onchange(opt.key); },
         }),
         el('span', { class: 'face' }, [opt.face || null, el('span', { 'data-nowrap': true, text: opt.label })]),

@@ -1,6 +1,7 @@
 // 予選会の画面（局面 qualifier）。上に大きな窓（回す前は突破の見込み、回したあとは結果）、下に部員の札。
 // 高さ560に収める。突破ラインの点数は view にない。見せるのは見込みの % と秒の差だけ（企画書 U9）。
 // local は使わない
+// 演出（motion.js）の段：wait（結果を待つ）だけ。どこも、押す前の値（cue.before）で描く
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -12,14 +13,17 @@
     return el('span', { class: cls, 'data-nowrap': true, text: t });
   }
 
-  // 窓の中身。落選の秒は「あと○秒」、突破の秒は「○秒速い」
-  function board(view) {
+  // 窓の中身。落選の秒は「あと○秒」、突破の秒は「○秒速い」。waiting：結果を待っているあいだ（view は押す前のもの）
+  function board(view, waiting) {
     var q = view.qualifier;
     var r = q.result;
-    var state = !r ? 'idle' : r.passed ? 'passed' : 'failed';
+    var state = waiting ? 'wait' : !r ? 'idle' : r.passed ? 'passed' : 'failed';
     return el('section', { class: 'board', 'data-result': state }, [
       el('p', { class: 'board-title', 'data-nowrap': true, text: '予選会' }),
-      el('div', { class: 'board-window', role: 'status' }, !r ? [
+      el('div', { class: 'board-window', role: waiting ? null : 'status' }, waiting ? [
+        nowrap('board-main', '結果は…'),
+        nowrap('board-label', 'ラインとの差を計測中'),
+      ] : !r ? [
         nowrap('board-label', '突破の見込み'),
         nowrap('board-main', view.qualifyChance + '%'),
       ] : [
@@ -72,22 +76,26 @@
   }
 
   ui.registerScreen('qualifier', {
-    render: function () {
-      var view = ui.view();
+    render: function (local, cue) {
+      var view = cue ? cue.before : ui.view();
       var q = view.qualifier;
       return parts.screen({
         name: 'qualifier',
         head: parts.hud(view),
         body: q.graduates
           ? [board(view), outcome(view), graduates(q.graduates)]
-          : [board(view), team(view)],
+          : [board(view, !!cue), team(view)],
         foot: [
-          q.done
-            ? parts.button({ label: nextLabel(q), key: 'go', primary: true, onclick: function () { ui.act({ type: 'next' }); } })
-            : parts.button({ label: '予選会に挑む', key: 'go', primary: true, onclick: function () { ui.act({ type: 'qualify' }); } }),
+          parts.button({
+            label: cue ? ui.motion.skipLabel : q.done ? nextLabel(q) : '予選会に挑む',
+            key: 'go',
+            primary: true,
+            onclick: function (event) { ui.act({ type: ui.view().qualifier.done ? 'next' : 'qualify' }, event); },
+          }),
         ],
       });
     },
+    beats: function (cue) { return cue.find('qualified') ? ['wait'] : []; },
     // ?seed= がなければ、見本 passed と同じ契約の、回す前
     open: function (seed) { ui.sample.phase('qualifier', ui.fixedSeed() === null ? 3 : seed); },
     presets: [
@@ -104,6 +112,12 @@
         // 2年続けて落選
         preset: 'dismissed',
         open: function () { ui.sample.reach({ seed: 16, until: function (v) { return v.phase === 'qualifier' && v.qualifier.dismissed; } }); },
+      },
+      {
+        // 結果を待っている所で止めたもの（見本 passed の途中）
+        preset: 'wait',
+        open: function () { ui.sample.phase('qualifier', 3); },
+        hold: { beat: 'wait' },
       },
     ],
   });

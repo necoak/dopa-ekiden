@@ -69,9 +69,10 @@
     return lower.length || !button.closest('.foot') ? '主ボタンがいちばん下でない' : '';
   };
 
-  // 上の帯が view のとおりか。違えば理由、合っていれば ''（プレイ中のどの画面でも使える）
-  kit.hudProblem = function (ctx) {
-    var v = ui.view();
+  // 上の帯が view のとおりか。違えば理由、合っていれば ''（プレイ中のどの画面でも使える）。
+  // view：帯がまだ前のままのはずの、演出の途中（練習・予選会）では、押す前の view を渡す
+  kit.hudProblem = function (ctx, view) {
+    var v = view || ui.view();
     var season = { spring: '春', summer: '夏', autumn: '秋', winter: '12月', newyear: '正月' }[v.season];
     var state = v.result ? '' : v.exempt ? 'シード権あり' : v.failStreak === 1 && v.year < v.years ? '次に予選会で落ちたら解任' : '';
     var want = v.school.name + season + v.year + '年目（全' + v.years + '年）' + state;
@@ -89,6 +90,67 @@
     });
     if (document.documentElement.scrollWidth > globalThis.innerWidth) bad.push('横スクロールが出る');
     return bad[0] || '';
+  };
+
+  // いまの state から1回押した、段ごとの途中の見た目を全部描いて look(cue) を呼ぶ。理由が返ったらそこで止める。
+  // name：画面。ai：次の1回の決め方（Dopa.sim.choose に渡す）。steps：段の名前 → 区切りの数（なければ1）
+  kit.eachBeat = function (name, ai, steps, look) {
+    var action = Dopa.sim.choose(ui.app.state, ai);
+    var state = ui.app.state;
+    var beats = ui.motion.hold(action, Object.keys(ui.motion.ms[name])[0]).beats;
+    for (var i = 0; i < beats.length; i++) {
+      for (var step = 0; step < (steps[beats[i]] || 1); step++) {
+        ui.app.state = state;
+        var cue = ui.motion.hold(action, beats[i], step);
+        ui.show(name, null, cue);
+        var bad = look(cue);
+        if (bad) return bad;
+      }
+    }
+    return '';
+  };
+
+  kit.sleep = function (ms) {
+    return new Promise(function (done) { setTimeout(done, ms); });
+  };
+  // 画面 name の段の長さを、どれも ms にして fn（Promise を返す）を呼び、終わったら戻す
+  kit.withMs = function (name, ms, fn) {
+    return kit.restoring(function (ctx) {
+      var original = ui.motion.ms[name];
+      ui.motion.ms[name] = {};
+      Object.keys(original).forEach(function (k) { ui.motion.ms[name][k] = ms; });
+      function back() { ui.motion.ms[name] = original; }
+      return fn(ctx).then(function (r) { back(); return r; }, function (e) { back(); throw e; });
+    });
+  };
+  // 演出が終わるまで待つ（長くても LIMIT ミリ秒）
+  var LIMIT = 5000;
+  function untilDone(from) {
+    if (!ui.app.cue || performance.now() - from > LIMIT) return null;
+    return kit.sleep(10).then(function () { return untilDone(from); });
+  }
+  // 次の1回（ai の決め方）を演出つきで進める。最後まで待つか（wait が真）、途中で止めて、
+  // 最後の見た目が演出のないときと同じで、通った段が beats（'a,b' の形）のとおりか。違えば理由、合っていれば ''
+  kit.playThrough = function (ctx, name, ai, beats, wait) {
+    var before = ui.view();
+    var events = ui.step(Dopa.sim.choose(ui.app.state, ai));
+    ui.show(name);
+    var plain = ctx.root.cloneNode(true);
+    var seen = [];
+    var watch = new MutationObserver(function () {
+      var beat = ctx.root.getAttribute('data-beat');
+      if (beat && beat !== seen[seen.length - 1]) seen.push(beat);
+    });
+    watch.observe(ctx.root, { attributes: true });
+    if (!ui.motion.start(before, events)) return Promise.resolve('演出が始まらない');
+    if (ctx.root.isEqualNode(plain)) return Promise.resolve('最初から最後の見た目');
+    return Promise.resolve(wait ? untilDone(performance.now()) : kit.sleep(0)).then(function () {
+      if (!wait) ui.motion.finish();
+      watch.disconnect();
+      if (ui.app.cue) return '演出が終わらない';
+      if (!ctx.root.isEqualNode(plain)) return '最後の見た目が、演出のないときと違う';
+      return !wait || seen.join() === beats ? '' : '通った段が ' + seen.join() + '（' + beats + ' のはず）';
+    });
   };
 
   // いちばん下まで送ってあるか
