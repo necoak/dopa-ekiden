@@ -541,7 +541,7 @@ Dopa.sim.summary(rows) -> { n, winRate, noSeedRate, dismissedRate, firstQualifie
 
 この約束を変えるときは、PM の承認が要ります（`CLAUDE.md`）。変えたら、この文書と `docs/decisions.md` の両方を直してから、エンジンとUIの担当に伝えます。
 
-## 11. 改造で変える約束（D-030・D-031。`docs/remodel.md`）
+## 11. 改造で変える約束（D-030・D-031・D-033。`docs/remodel.md`）
 
 **読み方**：段1の実装（`docs/backlog.md` の T-601〜T-608）が終わるまで、1〜9.5節と食い違う所は**この節が勝つ**。段1の終わりに PM が本文へ写し、11.1 を消す。規則と数値の正は企画書（PO が段の前に書く）。
 
@@ -567,14 +567,18 @@ Dopa.sim.summary(rows) -> { n, winRate, noSeedRate, dismissedRate, firstQualifie
 **型と伸び方**（T-604）：`specialty`（得意）をやめ、`type` と `pace` に替える。
 
 ```js
-type: { key, label }   // 'sprint' 短距離型 | 'distance' 長距離型 | 'marathon' マラソン型 | 'mountain' 山型 | 'rough' 悪路型
-pace: { key, label }   // 'early' 早熟 | 'normal' ふつう | 'late' 晩成
+type: { key, label, abilities: [{ key, label }] }   // 'sprint' 短距離型 | 'distance' 長距離型 | 'marathon' マラソン型 | 'mountain' 山型 | 'rough' 悪路型
+                                                    // abilities は、その型の高い能力（1つか2つ。リールの順）。「マラソン型（スタミナ）」のように出せる
+pace: { key, label, note }                          // 'early' 早熟 | 'normal' ふつう | 'late' 晩成。note は説明の1文（config.member.paces が持つ）
 Member    = { …いまのもの（specialty を除く）, type, pace }
 Alumnus   = { …いまのもの（specialty を除く）, type }
 ```
 
-- 型の高い能力・足す数、伸び方の初期値と倍率は `config.member.types`・`config.member.paces`。画面は読まない（要る言葉は view で受け取る）
-- 伸び方の倍率は、**役の伸び**にだけ掛ける（覚醒の +8 には掛けない）。1年目に残っている2〜4年生にも、型と伸び方がある
+- 型の高い能力・足す数、伸び方の初期値・倍率・説明の1文は `config.member.types`・`config.member.paces`。画面は読まない（要る言葉は view で受け取る）。**足す数は型ごとに持つ**（1つの数を全部の型で使い回さない。T-605 で型ごとに動かすため）
+- 伸び方の倍率は、**練習のスピンの中では**、役の伸びにだけ掛ける（覚醒の +8 には掛けない）
+- 1年目に残っている2〜4年生にも、型と伸び方がある。新入生と同じく伸び方の初期値（早熟 +10・晩成 −8）が付き、**学年が1つ上がるごとの +8.5 にも伸び方の倍率を掛ける**（練習のスピンの外の話なので、上の行とは別の決まり）
+- 値（+20・+12、+10・−8、0.75・1.35、8.5）は出発点。T-605 で動いたら企画書が正
+- 保存する名鑑の1件の `type` は `key` と `label` があればよい。`abilities` は view を作るときに足す
 - 型が選ばれる確率は同じ。型は、いまの「得意」を引いている所で同じ回数だけ引く。伸び方は、**新しい名前の流れ**（部員ごと）から引く
 
 **勧誘の候補**（T-604）：★と噂のずれをやめる。
@@ -583,7 +587,7 @@ Alumnus   = { …いまのもの（specialty を除く）, type }
 recruit = {
   pick: 3,
   candidates: [{ index, id, name, type, pace, total, rank }],     // 6人。total・rank は本当の値（見える数）
-  openings: null | [{ section, name, abilities: [{ key, label }] }]   // 去年の正月に、卒業した4年生が走った区間（区間の順。0〜3つ）
+  openings: null | [{ section, name, abilities: [{ key, label }] }]   // 去年の正月に、卒業した4年生が走った区間（区間の順。0〜3つ）。name は区間の名前（「4区」）。部員の名前ではない
 }
 ```
 
@@ -594,12 +598,27 @@ recruit = {
 
 **乗り換えのあいだだけ**（T-604 から T-621 まで）：画面を壊さないように、`view` とイベントにだけ古い項目を残す（state と `profile` には持たない）。`Member`・`Alumnus`・候補の `specialty` は `type` と同じ中身、候補と `joined` の `stars`・`starsMax`・`starsLabel` は総合から決めた値（ずれなし）。T-606 で画面が使わなくなり、段2の最初のタスク（T-621）で dev-engine が消す。
 
-**保存**（T-603・T-604）：`pack` の形の版を 2 に上げる（キー `dopaekiden.v1` は同じ）。版1は8節の「形の版が違う」のとおり、空にして `broken: true`。state の形の版も上げる。段2からは、state の形が変わる段ごとに state の版を上げる（途中の契約だけが読めなくなり、`profile` は残る）。
+- `Alumnus` の別名は、**契約の view（`view.contract.alumni`）と `Dopa.save.profileView()` の両方**で付ける（保存する中身には入れない）
+- `specialty` のラベルは型のラベルのまま（「マラソン型」）。ただし T-602 で、5文字を入れると8区間の基準画像の差0が保てないと分かったときだけ、別名のラベルから「型」を除く（「マラソン」。`type.label` は変えない）
+- `config.recruit.rumor.stars`（★の表）も T-621 まで残す仮のもの。**企画書にはない**ので、`config.js` のコメントにそう書く。噂のずれの確率（`upProb`・`downProb`）は T-604 で消す
+- 段1の判定（T-608）の「約束と実装が合う」は、この別名があることを含めて読む
 
-**自動プレイ**（9.5節。H-012 は T-603、`total` は T-604、`pace`・`plan` は T-605）：
+**保存**（T-603・T-604）：キー `dopaekiden.v1` は同じで、形の版だけ上げる。
+
+| タスク | `pack` の版 | state の版 |
+| --- | --- | --- |
+| いま | 1 | 1 |
+| T-603 | **2** | **2** |
+| T-604 | 2 のまま | **3** |
+
+`pack` の版1は8節の「形の版が違う」のとおり、空にして `broken: true`。T-603 と T-604 のあいだに作った版2の保存データ（名鑑に `type` がない）は、開発の途中だけのものなので引き継がない（8節のとおり、読めない1件だけを捨てる）。段2からは、state の形が変わる段ごとに state の版を上げる（途中の契約だけが読めなくなり、`profile` は残る）。
+
+**自動プレイ**（9.5節。H-012 は T-603、`total` は T-604、`pace`・`type` は T-605）：
 
 - AI の抽選の種は、部員の名前でなく **`state.seed`** から、ゲームとは別の名前の流れで作る。`choose` が決めるのに読むのは、これまでどおり `view` だけ（`state.seed` は抽選の種にだけ使う）
-- `recruit` は `'total' | 'pace' | 'plan' | 'random'`（`'plan'` は `config.member.types` の足す数も読む。遊ぶ人が型から察することの代わり）。`'rumor'` は `'total'` の別名として T-621 まで残す。中身は `docs/backlog.md` の「自動プレイの決め方（改造）」
+- `recruit` は `'total' | 'pace' | 'type' | 'random'`（`'type'` は `config.member.types` の足す数も読む。遊ぶ人が型から察することの代わり）。`'rumor'` は `'total'` の別名として T-621 まで残す。中身は `docs/backlog.md` の「自動プレイの決め方（改造）」
+- `policy` は `'random'` のほかに、方針の `key`（`'speed'`・`'distance'`・`'hill'`・`'tune'`）も受け取り、いつもその方針を選ぶ（T-605。3つの方針がそろうかを測るため）
+- `row.years` の1件に2つ足す（T-605。参考の表と、I12 が届かないときの見分けに使う）：`picked: [{ type, pace }]`（その春に選んだ3人の `key`）、`fitSec`（`enter` で渡した並びの、`entry.fits` の `sec` の合計。小さいほど速い。走らなかった年は `null`）
 
 **画面の見本**（T-601。UI の内部の約束）：見本は「条件」と「控えのシード」で書く。
 
@@ -613,19 +632,20 @@ ui.sample.find({ seed: 控え, until, want, ai, school })   // until：止まる
 
 ### 11.2 段2〜4で足すものの置き場（見通し。細かい形は段の前に書く）
 
-段1の形を壊さずに足せることを確かめた置き場。段1では作らない。
+段1の形を壊さずに足せることを確かめた置き場。段1では作らない。シニアPM の点検（2026-12-23。D-033）を反映済み。
 
 | 段 | 足すもの | 置き場 |
 | --- | --- | --- |
 | 2 | 予報 | `view.entry.forecast`（1日目・2日目の、天候ごとの確率）。転倒の見込みは `entry.fits[id][i]` に1項目足す（4〜7区だけ。ほかは `null`） |
 | 2 | 天候 | `view.race.weather`（`{ out, back }`。決まっていない日は `null`）。1日目は `enter` のあと、2日目は5区を走ったあとに見せる。決まる前の天候と、アクシデントの抽選は「見せてはいけない値」 |
 | 2 | 朝の入れ替え | 局面は足さない。`race` で `next` が 1 か 6 のときだけ、操作 `{ type: 'swap', section, memberId }` を出せる（1日1回。走る前の区間と、走れる補欠）。`actions` の先頭は `run` のまま、スピンに数えない。`day.lineup` を書き換えるだけで、出来・声かけ・ライバルは変わらない |
-| 2 | アクシデント | `Run` に1項目（なければ `null`）。ライバルのぶんは `sectionRun` に、走り終えた区間のものだけ |
-| 2 | 称号 | `Member`・`Alumnus`・`Run` に `titles` |
-| 3 | お金・スポンサー | いつも入っている `view.money`。候補に `cost` と `trait`（ひとこと。なければ `null`）。財布を超える `recruit` は断る。0円の3人がいるので `actions` は空にならない |
-| 3 | 行き先 | `view.train.policies`・`policy` と操作の `policy` を、`places`・`place` に**替える**（足すのではない。シニアPM の点検が要る）。`camp` は消える |
-| 4 | 担当区間 | 局面 `plan`（画面は `entry` を使う）を `recruit` と `train` のあいだに足す。操作 `{ type: 'plan', lineup }`。冬の `entry.auto` は「おまかせ」のまま残し、`entry.planned` を足す |
+| 2 | アクシデント | `Run` に1項目（なければ `null`）。ライバルのぶんは **`view.race` にも置く**（走り終えた区間のものだけ。校名つき）。`sectionRun` は動かす合図。イベントがなくても view だけで描ける、を保つため（6節） |
+| 2 | 称号 | `Member`・`Alumnus`・`Run` に `titles`。本番力の +3 は**年の終わりに足す**（区間賞を取った所で足すと、その大会の残りの区間と悔いの計算が動く）。**`titles` のない保存データも読める**（なければ `[]`。壊れた扱いにせず、`broken` にしない） |
+| 3 | お金・スポンサー | いつも入っている `view.money`。候補に `cost` と `quirk`（ひとこと。なければ `null`。`trait` は区間の性格の名前なので使わない）。財布を超える `recruit` は断る。0円の3人がいるので `actions` は空にならない |
+| 3 | 行き先 | `view.train.policies`・`policy` と操作の `policy` を、`places`・`place` に**替える**（足すのではない。段3の約束を書いたら、シニアPM の点検が要る）。`camp` は消える。`actions` の先頭は「前回の行き先が、いまの財布で払えて、営業でなければそれ。だめなら自校」。海外トレは役の**重みだけ**を替え、乱数を引く回数は変えない |
+| 4 | 担当区間 | 局面 `plan` を `recruit` と `train` のあいだに足す。画面は `entry` を使うので、4節の「phase と画面は1対1」はここだけ崩れる：`src/ui/flow.js` の `showState`（いまは局面の名前の画面をそのまま出す）を直す。局面 `plan` でも **`view.entry` を入れ**、`fits` は**全員ぶん**（12人）。操作 `{ type: 'plan', lineup }`。冬の `entry.auto` は「おまかせ」のまま残し、`entry.planned` を足す |
 | 4 | 設備 | `view.train.gear`。操作 `buy`・`repair`（スピンに数えない。局面は進まない） |
 
-- **新しい抽選は、すべて新しい名前の流れから引く**（1節の「守ること」4）。段1のあとは、いまある抽選が動かないので、変わる見本と基準画像を、その段で触った画面に近い範囲にとどめられる
-- 局面が進まない操作（`swap`・`buy`・`repair`）を足しても、「先頭だけを選び続けると必ず終わりに着く」を守る
+- **新しい抽選は、すべて新しい名前の流れから引く**（1節の「守ること」4）。いまある抽選は動かさない
+- それでも、**段2〜4の基準画像は、段ごとに遊びの画面がほぼ全部変わる**（天候・お金・行き先・担当区間は、部員の伸びと順位を動かすので、見本の中の数と名前が変わる）。段ごとに、段1の T-607・T-608 と同じくらい（約3時間）の作り直しを見込む
+- 局面が進まない操作（`swap`・`buy`・`repair`）を足すと、1つの局面で出せる操作が2種類以上になる。いまの `season.apply` は「いま出せる種類は1つ」（`typeNow`）で断るかを決めているので、**出せる種類の集合**に直す（段2で `swap` を足すときに）。`actions` の先頭は、いつも局面が進む操作にする（「先頭だけを選び続けると必ず終わりに着く」を守る）
