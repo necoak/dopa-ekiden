@@ -3,8 +3,10 @@
 // 画面のファイル（screen-*.js）は、読み込みのときに登録する：
 //   ui.registerScreen('名前', {
 //     render(local, cue) → 要素,    // local：その画面だけの途中の状態（選んだ札など）。書き換えたら ui.redraw()。cue：演出の途中だけ（motion.js）
-//     open(seed) → local,           // ?screen=名前 で開くとき。局面の画面は、ここで ui.app.state を用意する
-//     presets: [{ preset: '見本の名前', open(seed) → local, after(root) }],  // after：描いたあとにすること（下まで送るなど。なくてよい）
+//     sample,                       // ?screen=名前 で開くとき、ui.app に用意するもの（samples.js）。?seed=N が付いていたら、そのシードで、この局面に最初に着いた所
+//     seeded(seed),                 // ?seed=N のとき、代わりに呼ぶもの（局面でない画面だけ）
+//     open(seed) → local,           // 用意ができたあと、この画面だけの途中の状態を決める（なくてよい）
+//     presets: [{ preset: '見本の名前', sample, open(seed) → local, after(root) }],  // after：描いたあとにすること（下まで送るなど。なくてよい）
 //   })
 // 演出のある画面は、ほかに beats・steps と、見本の hold を足す（motion.js のはじめに書いてある）。
 // 局面の画面は view.phase と同じ名前にする。登録すれば、その局面で自動で出る。

@@ -119,6 +119,11 @@
     return bad.length ? '動き ' + bad[0].animationName + ' が、段のうちに1回で終わらない' : '';
   };
 
+  // Promise を返す fn を呼び、どう終わっても（始めてすぐの例外でも）back を1回呼ぶ
+  kit.lastly = function (fn, back) {
+    return new Promise(function (done) { done(fn()); }).then(function (r) { back(); return r; }, function (e) { back(); throw e; });
+  };
+
   kit.sleep = function (ms) {
     return new Promise(function (done) { setTimeout(done, ms); });
   };
@@ -129,7 +134,7 @@
       ui.motion.ms[name] = {};
       Object.keys(original).forEach(function (k) { ui.motion.ms[name][k] = ms; });
       function back() { ui.motion.ms[name] = original; }
-      return fn(ctx).then(function (r) { back(); return r; }, function (e) { back(); throw e; });
+      return kit.lastly(function () { return fn(ctx); }, back);
     });
   };
   // 演出が終わるまで待つ（長くても LIMIT ミリ秒）
@@ -160,6 +165,22 @@
       if (!ctx.root.isEqualNode(plain)) return '最後の見た目が、演出のないときと違う';
       return !wait || seen.join() === beats ? '' : '通った段が ' + seen.join() + '（' + beats + ' のはず）';
     });
+  };
+
+  // 画面 screen の見本 preset（null なら見本なし）の「見せたいもの」（samples.js の書き方）。なければ null
+  kit.sampleOf = function (screen, preset) {
+    var def = ui.findScreen(screen);
+    if (preset) def = def.presets.filter(function (p) { return p.preset === preset; })[0];
+    return def.sample || null;
+  };
+  // いま出ているものが、見本の条件に合うか（条件は画面のファイルに1つだけ書いてある）。違えば理由、合っていれば ''。
+  // ?seed=N は、表にない状態を開くためのものなので、見ない
+  kit.sampleProblem = function (ctx) {
+    if (!ctx.params.preset && ctx.params.seed !== null) return '';
+    var sample = kit.sampleOf(ctx.root.getAttribute('data-screen'), ctx.params.preset);
+    var cue = ui.app.cue;
+    if (cue && cue.live) return '止めた見本が動いている';
+    return !sample || ui.sample.fits(sample, cue && cue.before) ? '' : '見本の条件に合わない：' + sample.what;
   };
 
   // いちばん下まで送ってあるか

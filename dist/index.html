@@ -2907,6 +2907,8 @@ el('span', { class: 'sub', 'data-nowrap': true, text: '区間賞を取った部�
 
 
 
+
+
 (function () {
 'use strict';
 var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -3280,6 +3282,12 @@ ui.motion = motion;
 
 
 
+
+
+
+
+
+
 (function () {
 'use strict';
 var Dopa = globalThis.Dopa;
@@ -3288,38 +3296,124 @@ var ui = Dopa.ui;
 
 var AI = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
 
-var sample = {};
+var STEPS = 45000;
 
-function play(o) {
-var ai = Object.assign({}, AI, o.ai);
-ui.begin({ seed: o.seed, mode: Dopa.config.modes[0].key, school: o.school || Dopa.engine.suggestSchool(o.seed) });
-for (;;) {
-if (o.until(Dopa.engine.view(ui.app.state))) return;
-var action = Dopa.sim.choose(ui.app.state, ai);
-if (!action) throw new Error('シード ' + o.seed + ' では、見せたい局面に着きません');
+var found = new Map();
+
+
+var sample = { moved: [] };
+
+function choose(state, ai) {
+return Dopa.sim.choose(state, Object.assign({}, AI, ai));
+}
+function atEnd(view) {
+return view.phase === 'contract';
+}
+
+
+
+
+function matches(o, state, profile) {
+var view = Dopa.engine.view(state);
+if (!(o.until || atEnd)(view)) return false;
+if (!o.want) return true;
+var after = o.press ? Dopa.engine.view(Dopa.engine.apply(state, choose(state, o.ai)).state) : view;
+return o.want(after, o.press ? view : null, o.seeds ? Dopa.save.profileView(Dopa.save.settle(profile, state)) : null) === true;
+}
+
+function create(seed, profile, school) {
+return Dopa.engine.create({ seed: seed, mode: Dopa.config.modes[0].key, school: school || Dopa.engine.suggestSchool(seed), carry: Dopa.save.carry(profile) });
+}
+
+
+function walk(o, seeds, count) {
+var profile = Dopa.save.emptyProfile();
+for (var i = 0; i < seeds.length; i++) {
+var last = i === seeds.length - 1;
+var state = create(seeds[i], profile, last && o.school);
+for (var at = 0; ; at++) {
+if (last && matches(o, state, profile)) return at;
+var action = choose(state, last && o.ai);
+if (!action) break;
+state = Dopa.engine.apply(state, action).state;
+count();
+}
+profile = Dopa.save.settle(profile, state);
+}
+return -1;
+}
+
+function search(o) {
+var spare = o.seeds || [o.seed];
+var steps = 0;
+function count() { steps += 1; }
+var at = walk(o, spare, count);
+if (at >= 0) return { seeds: spare, at: at };
+for (var from = 1; steps < STEPS; from += spare.length) {
+var seeds = spare.map(function (_, i) { return from + i; });
+at = walk(o, seeds, count);
+if (at < 0) continue;
+sample.moved.push({ what: o.what, seeds: seeds });
+return { seeds: seeds, at: at };
+}
+throw new Error('見せたいもの（' + o.what + '）がそろうシードがありません（控え ' + spare.join() + ' と、1〜' + (from - 1) + 'を試した）');
+}
+
+
+
+
+function play(seed, stop, o) {
+ui.begin({ seed: seed, mode: Dopa.config.modes[0].key, school: o.school || Dopa.engine.suggestSchool(seed) });
+for (var at = 0; !stop(Dopa.engine.view(ui.app.state), at); at++) {
+var action = choose(ui.app.state, o.ai);
+if (!action) throw new Error('シード ' + seed + ' では、見せたい局面に着きません');
 ui.step(action);
 }
 }
 
-sample.reach = function (o) {
-sample.career([], o);
+
+sample.career = function (seeds) {
+ui.app.profile = Dopa.save.emptyProfile();
+seeds.forEach(function (seed) { play(seed, atEnd, {}); });
 };
 
-sample.career = function (seeds, o) {
-ui.app.profile = Dopa.save.emptyProfile();
-seeds.forEach(function (seed) {
-play({ seed: seed, until: function (view) { return view.phase === 'contract'; } });
-});
-if (o) play(o);
+
+sample.find = function (o) {
+if (!found.has(o)) found.set(o, search(o));
+var hit = found.get(o);
+sample.career(hit.seeds.slice(0, -1));
+play(hit.seeds[hit.seeds.length - 1], function (_, at) { return at === hit.at; }, o);
+return hit.seeds;
 };
+
+
+sample.open = function (o) {
+var seeds = sample.find(o).join();
+if (seeds !== (o.seeds || [o.seed]).join()) document.documentElement.setAttribute('data-sample-seed', seeds);
+};
+
+
+sample.fits = function (o, before) {
+var state = ui.app.state || ui.app.run;
+var view = state && Dopa.engine.view(state);
+if (o.until && !o.until(before || view)) return false;
+return !o.want || o.want(view, before || null, o.seeds ? Dopa.save.profileView(ui.app.profile) : null) === true;
+};
+
+
+sample.reach = function (o) {
+ui.app.profile = Dopa.save.emptyProfile();
+play(o.seed, o.until, o);
+};
+
 
 sample.phase = function (phase, seed) {
 sample.reach({ seed: seed, until: function (view) { return view.phase === phase; } });
 };
 
 
-sample.hold = function (o) {
-return ui.motion.hold(Dopa.sim.choose(ui.app.state, Object.assign({}, AI, o.ai)), o.beat, o.step);
+sample.hold = function (o, ai) {
+return ui.motion.hold(choose(ui.app.state, ai), o.beat, o.step);
 };
 
 ui.sample = sample;
@@ -3426,8 +3520,12 @@ parts.button({ label: '名鑑と記録', key: 'records', onclick: function () { 
 }
 
 
-function sampleRun() {
-ui.sample.reach({ seed: 2, until: function (v) { return v.phase === 'recruit' && v.year === 2; } });
+var SECOND_SPRING = {
+what: 'シード権のある2年目の春', seed: 2, until: function (v) { return v.phase === 'recruit' && v.year === 2; },
+want: function (v) { return v.exempt; },
+};
+
+function leave() {
 ui.app.state = null;
 }
 
@@ -3457,33 +3555,32 @@ presets: [
 { preset: 'series-link', open: function () { return { series: 'link' }; } },
 { preset: 'moved', open: function () { return { series: 'moved' }; } },
 { preset: 'broken', open: function () { return { broken: true }; } },
-{ preset: 'continue', open: function () { sampleRun(); } },
+{ preset: 'continue', sample: SECOND_SPRING, open: leave },
 {
 
 preset: 'confirm',
+sample: SECOND_SPRING,
 open: function () {
-sampleRun();
+leave();
 return { confirm: Dopa.config.modes[0].key };
 },
 },
 {
-
 preset: 'returning',
-open: function () {
-ui.sample.career([8, 48]);
-ui.app.state = null;
-},
+sample: { what: '契約を2回終えて名門度があり、続きはない', seeds: [8, 48], want: function (v, before, kept) { return kept.prestige > 0; } },
+open: leave,
 },
 {
 
 preset: 'full',
-open: function () {
-ui.sample.career([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], {
-seed: 11,
+sample: {
+what: '契約を10回終えて名門度が2桁以上、シード権のある3年目の春の続き', seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
 school: { name: ui.longName.school, color: 'white' },
 until: function (v) { return v.phase === 'recruit' && v.year === 3; },
-});
-ui.app.state = null;
+want: function (v, before, kept) { return v.exempt && kept.prestige >= 10; },
+},
+open: function () {
+leave();
 return { broken: true };
 },
 },
@@ -3662,6 +3759,8 @@ el('span', { class: 'sub', 'data-nowrap': true, text: '噂は「' + c.starsLabel
 var UNSAVED_TEXT = 'この端末では保存できません。遊べますが、閉じると消えます';
 var SAVED_TEXT = ['この年の春まで保存しました。', '途中で閉じても、ここから続けられます'];
 
+var FIRST_SPRING = { what: '1年目の春', seed: 1, until: function (v) { return v.phase === 'recruit'; } };
+
 ui.registerScreen('recruit', {
 render: function (local) {
 var view = ui.view();
@@ -3706,25 +3805,25 @@ onclick: function () { ui.act({ type: 'recruit', picks: picks }); },
 ],
 });
 },
-open: function (seed) { ui.sample.phase('recruit', seed); },
+sample: FIRST_SPRING,
 presets: [
 {
 preset: 'picked',
-open: function (seed) {
-ui.sample.phase('recruit', seed);
-return { picks: [0, 2, 5] };
-},
+sample: FIRST_SPRING,
+open: function () { return { picks: [0, 2, 5] }; },
 },
 {
-
 preset: 'warned',
-open: function () { ui.sample.reach({ seed: 1, until: function (v) { return v.phase === 'recruit' && v.year === 2; } }); },
+sample: {
+what: '前の年に予選会で落ちた2年目', seed: 1, until: function (v) { return v.phase === 'recruit' && v.year === 2; },
+want: function (v) { return !v.history[0].qualifier.passed; },
+},
 },
 {
 
 preset: 'members',
-open: function (seed) {
-ui.sample.phase('recruit', seed);
+sample: FIRST_SPRING,
+open: function () {
 var open = {};
 open[ui.view().members[4].id] = true;
 return { open: open };
@@ -3734,10 +3833,8 @@ after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeigh
 {
 
 preset: 'unsaved',
-open: function () {
-ui.sample.phase('recruit', 1);
-ui.app.unsaved = true;
-},
+sample: FIRST_SPRING,
+open: function () { ui.app.unsaved = true; },
 },
 ],
 });
@@ -3955,6 +4052,13 @@ view.exempt ? el('p', { text: 'シード権があるので、予選会はない'
 ]);
 }
 
+
+function ready(v) { return v.phase === 'train' && !v.train.done; }
+
+function jackpots(v, from, to) {
+return v.train.last.reels.slice(from, to).some(function (r) { return r.tier === 'huge' || r.tier === 'dopa'; });
+}
+
 ui.registerScreen('train', {
 render: function (local, cue) {
 var view = ui.view();
@@ -3991,49 +4095,55 @@ var last = ui.view().train.last;
 return ['reel'].concat(hits(last, 'dopa').length ? 'dopa' : hits(last, 'huge').length ? 'huge' : [], last.awakened.length ? 'awake' : []);
 },
 steps: { reel: REEL_STEPS },
-open: function (seed) { ui.sample.phase('train', seed); },
+sample: { what: '1年目の1回目を回す前', seed: 1, until: ready },
 presets: [
 {
-
 preset: 'result',
-open: function () { ui.sample.reach({ seed: 178, until: function (v) { return v.year === 2 && v.phase === 'train' && v.train.last !== null; } }); },
+sample: {
+what: '覚醒・故障・治った部員が全部あり、次が夏合宿', seed: 178, until: function (v) { return ready(v) && v.train.last !== null && v.train.camp; },
+want: function (v) { return v.train.last.awakened.length > 0 && v.train.last.injured.length > 0 && v.train.last.recovered.length > 0; },
+},
 },
 {
-
 preset: 'done',
-open: function () { ui.sample.reach({ seed: 21, until: function (v) { return v.phase === 'train' && v.train.done; } }); },
+sample: {
+what: '3回終わり、秋の故障で走れない部員がいて、次が予選会', seed: 21, until: function (v) { return v.phase === 'train' && v.train.done; },
+want: function (v) { return !v.exempt && v.train.last.injured.some(function (m) { return m.outForRace; }); },
+},
 },
 
 {
 
 preset: 'reel',
-open: function () { before({ seed: 15, year: 4, index: 1 }); },
+sample: {
+what: '左の2本は大当たりでなく、右の3本のどれかにドパ級が出る', seed: 15, press: true, until: ready,
+want: function (v) { return !jackpots(v, 0, 2) && hits(v.train.last, 'dopa').length > 0; },
+},
 hold: { beat: 'reel', step: 3 },
 },
 {
-
 preset: 'huge',
-open: function () { before({ seed: 8, year: 2, index: 2 }); },
+sample: {
+what: '特大が2本と、伸びなしがあり、ドパ級はない', seed: 8, press: true, until: ready,
+want: function (v) { return hits(v.train.last, 'huge').length === 2 && hits(v.train.last, 'none').length > 0 && !hits(v.train.last, 'dopa').length; },
+},
 hold: { beat: 'huge' },
 },
 {
 preset: 'dopa',
-open: function () { before({ seed: 15, year: 4, index: 1 }); },
+sample: { what: 'ドパ級が1本', seed: 15, press: true, until: ready, want: function (v) { return hits(v.train.last, 'dopa').length === 1; } },
 hold: { beat: 'dopa' },
 },
 {
-
 preset: 'awake',
-open: function () { before({ seed: 28, year: 1, index: 2 }); },
+sample: {
+what: '2人が覚醒し、リールは伸びなしが3本以上で、大当たりがない', seed: 28, press: true, until: ready,
+want: function (v) { return v.train.last.awakened.length === 2 && hits(v.train.last, 'none').length >= 3 && !jackpots(v, 0); },
+},
 hold: { beat: 'awake' },
 },
 ],
 });
-
-
-function before(o) {
-ui.sample.reach({ seed: o.seed, until: function (v) { return v.phase === 'train' && v.year === o.year && !v.train.done && v.train.index === o.index; } });
-}
 })();
 //# sourceURL=src/ui/screen-train.js
 </script>
@@ -4116,6 +4226,11 @@ if (q.result.passed) return '区間エントリーへ';
 return q.dismissed || q.isLastYear ? '契約の判定へ' : '来年の春へ';
 }
 
+
+function idle(v) { return v.phase === 'qualifier' && !v.qualifier.done; }
+function done(v) { return v.phase === 'qualifier' && v.qualifier.done; }
+function passed(v) { return v.qualifier.result.passed; }
+
 ui.registerScreen('qualifier', {
 render: function (local, cue) {
 var view = cue ? cue.before : ui.view();
@@ -4137,27 +4252,27 @@ onclick: function (event) { ui.act({ type: ui.view().qualifier.done ? 'next' : '
 });
 },
 beats: function (cue) { return cue.find('qualified') ? ['wait'] : []; },
-
-open: function (seed) { ui.sample.phase('qualifier', ui.fixedSeed() === null ? 3 : seed); },
+sample: { what: '予選会を回す前', seed: 3, until: idle },
 presets: [
 {
 preset: 'passed',
-open: function () { ui.sample.reach({ seed: 3, until: function (v) { return v.phase === 'qualifier' && v.qualifier.done; } }); },
+sample: { what: '突破', seed: 3, until: done, want: passed },
 },
 {
-
 preset: 'failed',
-open: function () { ui.sample.reach({ seed: 1, until: function (v) { return v.phase === 'qualifier' && v.qualifier.done; } }); },
+sample: {
+what: '落選。まだ続きがあり、次に落ちたら解任', seed: 1, until: done,
+want: function (v) { return !v.qualifier.result.passed && !v.qualifier.dismissed && !v.qualifier.isLastYear; },
+},
 },
 {
-
 preset: 'dismissed',
-open: function () { ui.sample.reach({ seed: 16, until: function (v) { return v.phase === 'qualifier' && v.qualifier.dismissed; } }); },
+sample: { what: '2年続けて落選し、解任', seed: 16, until: done, want: function (v) { return v.qualifier.dismissed; } },
 },
 {
 
 preset: 'wait',
-open: function () { ui.sample.phase('qualifier', 3); },
+sample: { what: '回すと突破するところ', seed: 3, press: true, until: idle, want: passed },
 hold: { beat: 'wait' },
 },
 ],
@@ -4279,6 +4394,11 @@ parts.abilities(member.abilities),
 ]);
 }
 
+var SECOND_YEAR = {
+what: '故障のいない2年目', seed: 2, until: function (v) { return v.phase === 'entry' && v.year === 2; },
+want: function (v) { return !v.entry.unavailable.length; },
+};
+
 ui.registerScreen('entry', {
 render: function (local) {
 var view = ui.view();
@@ -4358,27 +4478,29 @@ parts.button({ label: 'この並びで走る', key: 'go', primary: true, onclick
 ],
 });
 },
-
-open: function (seed) {
-if (ui.fixedSeed() === null) secondYear();
-else ui.sample.phase('entry', seed);
-},
+sample: SECOND_YEAR,
 presets: [
 {
 
 preset: 'swap',
-open: function () {
-secondYear();
-return { picked: 3 };
-},
+sample: SECOND_YEAR,
+open: function () { return { picked: 3 }; },
 
 after: function (root) { root.querySelector('.slot[aria-pressed="true"]').scrollIntoView({ block: 'nearest' }); },
 },
 {
 
 preset: 'swapped',
+sample: {
+what: '故障のいない2年目で、1区と4区を入れ替えると、おまかせより速い', seed: 2, until: SECOND_YEAR.until,
+want: function (v) {
+var fits = v.entry.fits;
+var a = v.entry.auto[0];
+var b = v.entry.auto[3];
+return SECOND_YEAR.want(v) && fits[b][0].sec + fits[a][3].sec < fits[a][0].sec + fits[b][3].sec;
+},
+},
 open: function () {
-secondYear();
 var slots = autoSlots(ui.view());
 return { slots: [slots[3], slots[1], slots[2], slots[0]].concat(slots.slice(4)), swapped: [0, 3] };
 },
@@ -4386,18 +4508,15 @@ return { slots: [slots[3], slots[1], slots[2], slots[0]].concat(slots.slice(4)),
 {
 
 preset: 'end',
-open: function () {
-ui.sample.reach({ seed: 28, until: function (v) { return v.phase === 'entry' && v.year === 4; } });
-return { picked: ui.view().entry.sections.length };
+sample: {
+what: '4年目で、故障で走れない部員がいて、補欠もいる', seed: 28, until: function (v) { return v.phase === 'entry' && v.year === 4; },
+want: function (v) { return v.entry.unavailable.length > 0 && v.members.length - v.entry.unavailable.length > v.entry.sections.length; },
 },
+open: function () { return { picked: ui.view().entry.sections.length }; },
 after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
 },
 ],
 });
-
-function secondYear() {
-ui.sample.reach({ seed: 2, until: function (v) { return v.phase === 'entry' && v.year === 2; } });
-}
 })();
 //# sourceURL=src/ui/screen-entry.js
 </script>
@@ -4642,6 +4761,21 @@ el('p', { 'data-nowrap': true, text: '合計 ' + ui.time(find(race.standings, 'i
 ]);
 }
 
+
+function lastRun(v) { return v.race.runs[v.race.runs.length - 1]; }
+function beforeThree(v) { return v.phase === 'race' && v.race.next === 3; }
+function afterThree(v) { return v.phase === 'race' && v.race.next === 4; }
+
+function overnight(v) {
+var r = v.race;
+return v.phase === 'race' && r.next > 1 && r.sections[r.next - 1].leg === 'back' && r.sections[r.next - 2].leg === 'out';
+}
+
+var RISE = {
+what: '3区が快走と区間賞で、順位が上がる', seed: 2, press: true, until: beforeThree,
+want: function (v, before) { return lastRun(v).tier === 'fast' && lastRun(v).isPrize && v.race.rank < before.race.rank; },
+};
+
 ui.registerScreen('race', {
 render: function (local, cue) {
 var view = ui.view();
@@ -4679,73 +4813,78 @@ if (!run) return [];
 return ['reel', 'gap'].concat(run.rankBefore === run.rankAfter ? [] : 'rank', cue.find('raceFinished') ? [] : 'sash');
 },
 steps: { reel: SPIN_STEPS + 1 },
-
-open: function (seed) {
-if (ui.fixedSeed() === null) at({ seed: 1, year: 4, runs: 0 });
-else ui.sample.phase('race', seed);
-},
+sample: { what: '4年目の、1区の前', seed: 1, until: function (v) { return v.phase === 'race' && v.year === 4 && !v.race.runs.length; } },
 presets: [
 {
 
 preset: 'mid',
-open: function () {
-at({ seed: 1, year: 4, runs: 3 });
-return { call: 'push' };
+sample: {
+what: '4区の前。直前がブレーキで、前と後ろに校がいて、次の部員の本番力がA以上でない', seed: 1, until: afterThree,
+want: function (v) {
+var nerve = find(find(v.members, 'id', v.race.lineup[v.race.next - 1].memberId).abilities, 'key', 'nerve').rank;
+return lastRun(v).tier === 'brake' && !!v.race.ahead && !!v.race.behind && nerve !== 'S' && nerve !== 'A';
 },
+},
+open: function () { return { call: 'push' }; },
 },
 {
-
 preset: 'top',
-open: function () { at({ seed: 26, year: 4, runs: 4 }); },
+sample: {
+what: '往路が終わって、首位で往路優勝。直前が区間新', seed: 26, until: overnight,
+want: function (v) { return v.race.rank === 1 && v.race.legs.out.won && lastRun(v).isRecord; },
+},
 },
 {
-
 preset: 'handoff',
-open: function () { at({ seed: 1, year: 3, runs: 7, ai: { call: 'push' } }); },
+sample: {
+what: '最後の区間が繰り上げスタートで、声の残りが0', seed: 1, ai: { call: 'push' }, until: function (v) { return v.phase === 'race' && v.race.next === v.race.sections.length; },
+want: function (v) { return v.race.nextHandoffLost && v.race.callsLeft === 0; },
+},
 },
 {
-
 preset: 'done',
-open: function () { at({ seed: 21, year: 4, runs: 8 }); },
+sample: { what: '全部の区間が終わり、最後の区間が区間賞', seed: 21, until: function (v) { return v.phase === 'race' && v.race.done; }, want: function (v) { return lastRun(v).isPrize; } },
 },
 
 {
 
 preset: 'reel',
-open: function () { at({ seed: 2, year: 3, runs: 2 }); },
+sample: RISE,
 hold: { beat: 'reel' },
 },
 {
 
 preset: 'gap',
-open: function () { at({ seed: 1, year: 4, runs: 2 }); },
+sample: {
+what: '3区がブレーキで、先頭との差が30秒以上広がり、順位も変わる', seed: 1, press: true, until: beforeThree,
+want: function (v, before) { return lastRun(v).tier === 'brake' && v.race.leaderGap - before.race.leaderGap >= 30 && v.race.rank !== before.race.rank; },
+},
 hold: { beat: 'gap' },
 },
 {
-
 preset: 'rank',
-open: function () { at({ seed: 2, year: 3, runs: 2 }); },
+sample: RISE,
 hold: { beat: 'rank' },
 },
 {
 
 preset: 'sash',
-open: function () { at({ seed: 2, year: 3, runs: 2 }); },
+sample: {
+what: RISE.what + '。4区へ襷がつながる', seed: 2, press: true, until: beforeThree,
+want: function (v, before) { return RISE.want(v, before) && !v.race.nextHandoffLost; },
+},
 hold: { beat: 'sash' },
 },
 {
-
 preset: 'lost',
-open: function () { at({ seed: 1, year: 3, runs: 6, ai: { call: 'push' } }); },
-hold: { beat: 'sash', ai: { call: 'push' } },
+sample: {
+what: '襷が途切れ、最後の区間が繰り上げスタート', seed: 1, ai: { call: 'push' }, press: true,
+until: function (v) { return v.phase === 'race' && v.race.next === v.race.sections.length - 1; }, want: function (v) { return v.race.nextHandoffLost; },
+},
+hold: { beat: 'sash' },
 },
 ],
 });
-
-
-function at(o) {
-ui.sample.reach({ seed: o.seed, ai: o.ai, until: function (v) { return v.phase === 'race' && v.year === o.year && v.race.runs.length === o.runs; } });
-}
 })();
 //# sourceURL=src/ui/screen-race.js
 </script>
@@ -4901,6 +5040,13 @@ text(m.prizes ? 'grad-prizes' : '', '在学中の区間賞 ' + (m.prizes ? m.pri
 ]);
 }
 
+
+function ended(v) { return v.phase === 'result'; }
+function nearMiss(v) {
+var g = v.result.regret;
+return !v.result.seeded && !!g && g.kind === 'swap' && g.reach === 'seed';
+}
+
 ui.registerScreen('result', {
 render: function (local, cue) {
 var view = ui.view();
@@ -4924,42 +5070,39 @@ onclick: function (event) { ui.act({ type: 'next' }, event); },
 },
 beats: function (cue) { return cue.before.phase === 'race' ? ['regret'] : []; },
 steps: { regret: 2 },
-
-open: function (seed) {
-if (ui.fixedSeed() === null) at({ seed: 2, year: 2, ai: { lineup: 'auto' } });
-else ui.sample.phase('result', seed);
+sample: {
+what: 'シード権を逃し、部員どうしの入れ替えで届いていた', seed: 2, ai: { lineup: 'auto' },
+until: ended, want: nearMiss,
 },
 presets: [
 {
-
 preset: 'win',
-open: function () { at({ seed: 11, year: 4 }); },
+sample: { what: '最後の年に総合優勝', seed: 11, until: ended, want: function (v) { return v.result.won && v.result.isLastYear; } },
 },
 {
-
 preset: 'perfect',
-open: function () { at({ seed: 2, year: 2 }); },
+sample: { what: '悔いなし', seed: 2, until: ended, want: function (v) { return v.result.regret === null; } },
 },
 {
 
 preset: 'end',
-open: function () { at({ seed: 12, year: 4, ai: { call: 'push' } }); },
+sample: {
+what: '最後の年に、声を使い、繰り上げがある', seed: 12, ai: { call: 'push' }, until: ended,
+want: function (v) { return v.result.isLastYear && v.race.runs.some(function (x) { return x.call; }) && v.race.handoffsLost.length > 0; },
+},
 after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
 },
 {
 
 preset: 'regret',
-open: function () {
-ui.sample.reach({ seed: 2, ai: { lineup: 'auto' }, until: function (v) { return v.phase === 'race' && v.race.done && v.year === 2; } });
+sample: {
+what: '結果へ進むと、シード権を逃し、部員どうしの入れ替えで届いていたと分かる', seed: 2, ai: { lineup: 'auto' }, press: true,
+until: function (v) { return v.phase === 'race' && v.race.done; }, want: nearMiss,
 },
 hold: { beat: 'regret', step: 0 },
 },
 ],
 });
-
-function at(o) {
-ui.sample.reach({ seed: o.seed, ai: o.ai, until: function (v) { return v.phase === 'result' && v.year === o.year; } });
-}
 })();
 //# sourceURL=src/ui/screen-result.js
 </script>
@@ -5069,6 +5212,10 @@ list.length
 ]);
 }
 
+
+function ended(v) { return v.phase === 'contract'; }
+function legend(v) { return v.contract.ending === 'legend' && v.contract.wins >= 2; }
+
 ui.registerScreen('contract', {
 render: function (local, cue) {
 var view = ui.view();
@@ -5081,29 +5228,29 @@ foot: [parts.button({ label: cue ? ui.motion.skipLabel : 'タイトルへ', key:
 });
 },
 beats: function (cue) { return cue.before.phase !== 'contract' && ui.view().contract.cleared ? ['cheer'] : []; },
-
-open: function (seed) { ui.sample.phase('contract', ui.fixedSeed() === null ? 8 : seed); },
+sample: { what: '続投の打診', seed: 8, until: ended, want: function (v) { return v.contract.ending === 'renewal'; } },
 presets: [
 {
-
 preset: 'legend',
-open: function () { ui.sample.phase('contract', 48); },
+sample: { what: '名将。優勝2回以上', seed: 48, until: ended, want: legend },
 },
 {
-
 preset: 'dismissed',
-open: function () { ui.sample.phase('contract', 16); },
+sample: {
+what: '解任。正月を一度も走らず、名鑑に入る卒業生もいない', seed: 16, until: ended,
+want: function (v) { return v.contract.ending === 'dismissed' && v.contract.bestRank === null && !v.contract.alumni.length; },
+},
 },
 {
 
 preset: 'end',
-open: function () { ui.sample.phase('contract', 8); },
+sample: { what: '名鑑に入る卒業生が5人以上', seed: 8, until: ended, want: function (v) { return v.contract.alumni.length >= 5; } },
 after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
 },
 {
 
 preset: 'cheer',
-open: function () { ui.sample.reach({ seed: 48, until: function (v) { return v.phase === 'result' && v.result.isLastYear; } }); },
+sample: { what: '名将になるところ。優勝2回以上', seed: 48, press: true, until: function (v) { return v.phase === 'result' && v.result.isLastYear; }, want: legend },
 hold: { beat: 'cheer' },
 },
 ],
@@ -5186,9 +5333,12 @@ return parts.button({ label: '卒業生の名鑑（' + kept.alumni.length + '人
 }
 
 
-function after(seeds) {
-ui.sample.career(seeds);
+function leave() {
 ui.app.state = null;
+}
+
+function broken(kept) {
+return kept.sections.filter(function (s) { return s.holder; }).length;
 }
 
 ui.registerScreen('records', {
@@ -5208,18 +5358,32 @@ list,
 foot: [parts.button({ label: 'タイトルへ', key: 'go', primary: true, onclick: function () { ui.toTitle(); } })],
 });
 },
+sample: {
+what: '契約を5回終え、優勝・区間の記録・名鑑の卒業生がある', seeds: [1, 2, 3, 4, 5],
+want: function (v, before, kept) { return kept.wins > 0 && broken(kept) > 0 && kept.alumni.length > 0; },
+},
 
-open: function (seed) { after(ui.fixedSeed() === null ? [1, 2, 3, 4, 5] : [seed]); },
+seeded: function (seed) { ui.sample.career([seed]); },
+open: leave,
 presets: [
 {
-
 preset: 'new',
-open: function () { after([16]); },
+sample: {
+what: '正月を一度も走らずに契約が終わり、記録も名鑑も名門度も、まだない', seeds: [16],
+want: function (v, before, kept) { return kept.bestRank === null && !kept.prestige && !broken(kept) && !kept.alumni.length; },
+},
+open: leave,
 },
 {
 
 preset: 'end',
-open: function () { after([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); },
+sample: {
+what: '名鑑がいっぱいで、区間賞が3つ以上の卒業生がいる', seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+want: function (v, before, kept) {
+return kept.alumni.length === kept.alumniMax && kept.alumni.some(function (m) { return m.prizes.length >= 3; });
+},
+},
+open: leave,
 after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
 },
 ],
@@ -5239,14 +5403,21 @@ function open(root) {
 var want = ui.params.screen || 'title';
 var known = ui.findScreen(want) !== null;
 var name = known ? want : 'title';
+var seed = ui.previewSeed();
 var opening = ui.findScreen(name);
 if (ui.params.preset) {
 opening = (opening.presets || []).filter(function (p) { return p.preset === ui.params.preset; })[0];
 if (!opening) throw new Error('知らない見本: ' + name + ':' + ui.params.preset);
 document.documentElement.setAttribute('data-preset', ui.params.preset);
 }
-var local = opening.open ? opening.open(ui.previewSeed()) : null;
-ui.show(name, local, opening.hold ? ui.sample.hold(opening.hold) : null);
+
+if (opening.sample) {
+if (ui.params.preset || ui.fixedSeed() === null) ui.sample.open(opening.sample);
+else if (opening.seeded) opening.seeded(seed);
+else ui.sample.phase(name, seed);
+}
+var local = opening.open ? opening.open(seed) : null;
+ui.show(name, local, opening.hold ? ui.sample.hold(opening.hold, opening.sample.ai) : null);
 if (opening.after) opening.after(root);
 if (!known) root.setAttribute('data-screen-unknown', want);
 }

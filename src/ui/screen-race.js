@@ -237,6 +237,21 @@
     ]);
   }
 
+  // 見本の条件
+  function lastRun(v) { return v.race.runs[v.race.runs.length - 1]; }
+  function beforeThree(v) { return v.phase === 'race' && v.race.next === 3; }
+  function afterThree(v) { return v.phase === 'race' && v.race.next === 4; }
+  // 往路が終わって、復路の前
+  function overnight(v) {
+    var r = v.race;
+    return v.phase === 'race' && r.next > 1 && r.sections[r.next - 1].leg === 'back' && r.sections[r.next - 2].leg === 'out';
+  }
+
+  var RISE = {
+    what: '3区が快走と区間賞で、順位が上がる', seed: 2, press: true, until: beforeThree,
+    want: function (v, before) { return lastRun(v).tier === 'fast' && lastRun(v).isPrize && v.race.rank < before.race.rank; },
+  };
+
   ui.registerScreen('race', {
     render: function (local, cue) {
       var view = ui.view();
@@ -274,71 +289,76 @@
       return ['reel', 'gap'].concat(run.rankBefore === run.rankAfter ? [] : 'rank', cue.find('raceFinished') ? [] : 'sash');
     },
     steps: { reel: SPIN_STEPS + 1 },
-    // ?seed= がなければ、見本 mid と同じ大会の、1区の前
-    open: function (seed) {
-      if (ui.fixedSeed() === null) at({ seed: 1, year: 4, runs: 0 });
-      else ui.sample.phase('race', seed);
-    },
+    sample: { what: '4年目の、1区の前', seed: 1, until: function (v) { return v.phase === 'race' && v.year === 4 && !v.race.runs.length; } },
     presets: [
       {
-        // 直前がブレーキ、前と後ろに校がいて、「行け！」を選んだ
+        // 「行け！」を選んだ
         preset: 'mid',
-        open: function () {
-          at({ seed: 1, year: 4, runs: 3 });
-          return { call: 'push' };
+        sample: {
+          what: '4区の前。直前がブレーキで、前と後ろに校がいて、次の部員の本番力がA以上でない', seed: 1, until: afterThree,
+          want: function (v) {
+            var nerve = find(find(v.members, 'id', v.race.lineup[v.race.next - 1].memberId).abilities, 'key', 'nerve').rank;
+            return lastRun(v).tier === 'brake' && !!v.race.ahead && !!v.race.behind && nerve !== 'S' && nerve !== 'A';
+          },
+        },
+        open: function () { return { call: 'push' }; },
+      },
+      {
+        preset: 'top',
+        sample: {
+          what: '往路が終わって、首位で往路優勝。直前が区間新', seed: 26, until: overnight,
+          want: function (v) { return v.race.rank === 1 && v.race.legs.out.won && lastRun(v).isRecord; },
         },
       },
       {
-        // 首位で往路優勝。直前が区間新
-        preset: 'top',
-        open: function () { at({ seed: 26, year: 4, runs: 4 }); },
-      },
-      {
-        // 次が繰り上げスタート。声の残りが0
         preset: 'handoff',
-        open: function () { at({ seed: 1, year: 3, runs: 7, ai: { call: 'push' } }); },
+        sample: {
+          what: '最後の区間が繰り上げスタートで、声の残りが0', seed: 1, ai: { call: 'push' }, until: function (v) { return v.phase === 'race' && v.race.next === v.race.sections.length; },
+          want: function (v) { return v.race.nextHandoffLost && v.race.callsLeft === 0; },
+        },
       },
       {
-        // 8区間が終わった。8区が区間賞
         preset: 'done',
-        open: function () { at({ seed: 21, year: 4, runs: 8 }); },
+        sample: { what: '全部の区間が終わり、最後の区間が区間賞', seed: 21, until: function (v) { return v.phase === 'race' && v.race.done; }, want: function (v) { return lastRun(v).isPrize; } },
       },
-      // ここから、演出の途中で止めたもの（runs は、最後の1回を押す前まで）
+      // ここから、演出の途中で止めたもの
       {
         // 3区が走っている。順位は前のまま
         preset: 'reel',
-        open: function () { at({ seed: 2, year: 3, runs: 2 }); },
+        sample: RISE,
         hold: { beat: 'reel' },
       },
       {
-        // 3区がブレーキで、先頭との差が広がった
+        // 順位はまだ前のまま
         preset: 'gap',
-        open: function () { at({ seed: 1, year: 4, runs: 2 }); },
+        sample: {
+          what: '3区がブレーキで、先頭との差が30秒以上広がり、順位も変わる', seed: 1, press: true, until: beforeThree,
+          want: function (v, before) { return lastRun(v).tier === 'brake' && v.race.leaderGap - before.race.leaderGap >= 30 && v.race.rank !== before.race.rank; },
+        },
         hold: { beat: 'gap' },
       },
       {
-        // 3区が快走と区間賞で、順位が上がった
         preset: 'rank',
-        open: function () { at({ seed: 2, year: 3, runs: 2 }); },
+        sample: RISE,
         hold: { beat: 'rank' },
       },
       {
         // 襷が、3区から4区へ渡る途中
         preset: 'sash',
-        open: function () { at({ seed: 2, year: 3, runs: 2 }); },
+        sample: {
+          what: RISE.what + '。4区へ襷がつながる', seed: 2, press: true, until: beforeThree,
+          want: function (v, before) { return RISE.want(v, before) && !v.race.nextHandoffLost; },
+        },
         hold: { beat: 'sash' },
       },
       {
-        // 7区のあと、8区が繰り上げスタート
         preset: 'lost',
-        open: function () { at({ seed: 1, year: 3, runs: 6, ai: { call: 'push' } }); },
-        hold: { beat: 'sash', ai: { call: 'push' } },
+        sample: {
+          what: '襷が途切れ、最後の区間が繰り上げスタート', seed: 1, ai: { call: 'push' }, press: true,
+          until: function (v) { return v.phase === 'race' && v.race.next === v.race.sections.length - 1; }, want: function (v) { return v.race.nextHandoffLost; },
+        },
+        hold: { beat: 'sash' },
       },
     ],
   });
-
-  // その年の大会で、runs 区間を走り終えた所まで進める
-  function at(o) {
-    ui.sample.reach({ seed: o.seed, ai: o.ai, until: function (v) { return v.phase === 'race' && v.year === o.year && v.race.runs.length === o.runs; } });
-  }
 })();

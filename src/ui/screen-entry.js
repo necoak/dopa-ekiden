@@ -110,6 +110,11 @@
     ]);
   }
 
+  var SECOND_YEAR = {
+    what: '故障のいない2年目', seed: 2, until: function (v) { return v.phase === 'entry' && v.year === 2; },
+    want: function (v) { return !v.entry.unavailable.length; },
+  };
+
   ui.registerScreen('entry', {
     render: function (local) {
       var view = ui.view();
@@ -189,44 +194,43 @@
         ],
       });
     },
-    // ?seed= がなければ、見本 swap と同じ、故障のいない2年目
-    open: function (seed) {
-      if (ui.fixedSeed() === null) secondYear();
-      else ui.sample.phase('entry', seed);
-    },
+    sample: SECOND_YEAR,
     presets: [
       {
         // 4区を選んだ
         preset: 'swap',
-        open: function () {
-          secondYear();
-          return { picked: 3 };
-        },
+        sample: SECOND_YEAR,
+        open: function () { return { picked: 3 }; },
         // 低い画面でも、選んだ行が下の帯に隠れないように
         after: function (root) { root.querySelector('.slot[aria-pressed="true"]').scrollIntoView({ block: 'nearest' }); },
       },
       {
-        // 1区と4区を入れ替えたあと。おまかせより速い
+        // 1区と4区を入れ替えたあと
         preset: 'swapped',
+        sample: {
+          what: '故障のいない2年目で、1区と4区を入れ替えると、おまかせより速い', seed: 2, until: SECOND_YEAR.until,
+          want: function (v) {
+            var fits = v.entry.fits;
+            var a = v.entry.auto[0];
+            var b = v.entry.auto[3];
+            return SECOND_YEAR.want(v) && fits[b][0].sec + fits[a][3].sec < fits[a][0].sec + fits[b][3].sec;
+          },
+        },
         open: function () {
-          secondYear();
           var slots = autoSlots(ui.view());
           return { slots: [slots[3], slots[1], slots[2], slots[0]].concat(slots.slice(4)), swapped: [0, 3] };
         },
       },
       {
-        // 故障で走れない部員が3人。補欠を選んで、下まで送った
+        // 補欠を選んで、下まで送った
         preset: 'end',
-        open: function () {
-          ui.sample.reach({ seed: 28, until: function (v) { return v.phase === 'entry' && v.year === 4; } });
-          return { picked: ui.view().entry.sections.length };
+        sample: {
+          what: '4年目で、故障で走れない部員がいて、補欠もいる', seed: 28, until: function (v) { return v.phase === 'entry' && v.year === 4; },
+          want: function (v) { return v.entry.unavailable.length > 0 && v.members.length - v.entry.unavailable.length > v.entry.sections.length; },
         },
+        open: function () { return { picked: ui.view().entry.sections.length }; },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
       },
     ],
   });
-
-  function secondYear() {
-    ui.sample.reach({ seed: 2, until: function (v) { return v.phase === 'entry' && v.year === 2; } });
-  }
 })();

@@ -143,28 +143,21 @@
   });
 
   test('見本の条件', function (ctx) {
-    var v = ui.view();
-    var t = v.train;
+    var t = ui.view().train;
     var cue = ui.app.cue;
-    if (cue && cue.live) return '止めた見本が動いている';
-    var tiers = t.last ? t.last.reels.map(function (r) { return r.tier; }).join() : '';
+    if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
     switch (ctx.params.preset) {
       case 'reel':
-        return (cue.name === 'reel' && kit.texts(ctx, '.tier').join() === '小,小' && kit.all(ctx, '.spin').length === 3 && tiers.indexOf('dopa') > 0) || '「小」が2本止まり、3本が回っていて、このあとドパ級が出る所でない';
+        return (cue.name === 'reel' && kit.all(ctx, '.tier').length === 2 && kit.all(ctx, '.spin').length === 3) || '2本が止まり、3本が回っている所でない';
       case 'huge':
-        return (cue.name === 'huge' && tiers === 'none,huge,mid,big,huge') || '特大が2本と、伸びなしが1本の所でない: ' + tiers;
       case 'dopa':
-        return (cue.name === 'dopa' && kit.texts(ctx, '.stage-list').join() === '上り +14.9') || 'ドパ級（上り +14.9）の所でない: ' + tiers;
+        return (cue.name === ctx.params.preset && kit.all(ctx, '.stage-list li').length > 0) || '大当たりを見せている所でない';
       case 'awake':
-        return (cue.name === 'awake' && t.last.awakened.length === 2 && tiers === 'mid,small,none,none,none') || '2人が覚醒し、伸びなしが3本の所でない: ' + tiers;
-    }
-    if (ctx.params.preset === 'result') {
-      if (!t.last || !t.last.awakened.length || !t.last.injured.length || !t.last.recovered.length) return '覚醒・故障・治った部員が全部はない';
-      return t.camp && !t.done || '次が夏合宿でない';
-    }
-    if (ctx.params.preset === 'done') {
-      if (!t.done || !t.last.injured.some(function (m) { return m.outForRace; })) return '3回終わって、今年は走れない部員がいる所でない';
-      return kit.primaryProblem(ctx, '予選会へ') || true;
+        return (cue.name === 'awake' && kit.all(ctx, '.stage-list li').length === 2) || '2人の覚醒を見せている所でない';
+      case 'result':
+        return true;
+      case 'done':
+        return kit.primaryProblem(ctx, '予選会へ') || true;
     }
     if (t.last || t.index !== 1) return '1回目を回す前でない';
     if (policy(ctx) !== 'speed') return '選ばれている方針: ' + policy(ctx);
@@ -290,16 +283,64 @@
 
   var AI = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
   var STEPS = { reel: 7 };
-  // [シード, 年, 回, 通るはずの段]。はずれ／特大／特大3本と覚醒／ドパ級／ドパ級2本／ドパ級と特大／覚醒3人（夏合宿）・5人・3回目のドパ級
-  var SPINS = [
-    [1, 1, 1, 'reel'], [2, 3, 1, 'reel,huge'], [39, 2, 2, 'reel,huge,awake'], [15, 4, 1, 'reel,dopa'], [403, 3, 2, 'reel,dopa,awake'],
-    [86, 4, 1, 'reel,dopa,awake'], [11, 2, 2, 'reel,dopa,awake'], [90, 3, 1, 'reel,awake'], [11, 3, 3, 'reel,dopa,awake'],
-  ];
-  function reach(s) {
-    ui.sample.reach({ seed: s[0], until: function (v) { return v.phase === 'train' && v.year === s[1] && !v.train.done && v.train.index === s[2]; } });
+  function ready(v) {
+    return v.phase === 'train' && !v.train.done;
   }
-  function where(s) {
-    return 'シード' + s[0] + '・' + s[1] + '年目の' + s[2] + '回目・';
+  function camping(v) {
+    return ready(v) && v.train.camp;
+  }
+  function count(last, tier) {
+    return last.reels.filter(function (r) { return r.tier === tier; }).length;
+  }
+  // 出た役と覚醒から、通るはずの段
+  function beatsOf(last) {
+    return ['reel'].concat(count(last, 'dopa') ? 'dopa' : count(last, 'huge') ? 'huge' : [], last.awakened.length ? 'awake' : []).join();
+  }
+  // ふつうに遊んで出る回：通るはずの段と、控えのシード（書き方は samples.js）
+  function real(what, beats, seed, want) {
+    return { what: what, beats: beats, seed: seed, press: true, until: ready, want: function (v) { return beatsOf(v.train.last) === beats && (!want || want(v.train)); } };
+  }
+  // めったに出ない回（1000契約に1回ほど）：どのシードにもある回の、結果の view の写しだけを書き換える（state には触らない）
+  function rare(what, beats, until, tiers, awakened) {
+    return {
+      what: what, beats: beats, seed: 1, until: until,
+      rewrite: function (v) {
+        var last = v.train.last;
+        last.reels.forEach(function (r, i) {
+          var tier = Dopa.config.reel.tiers.filter(function (t) { return t.key === tiers[i]; })[0];
+          Object.assign(r, { tier: tier.key, tierLabel: tier.label, base: tier.growth[1], gain: tier.growth[1] });
+        });
+        last.awakened = v.members.slice(0, awakened).map(function (m) { return { memberId: m.id, name: m.name, abilities: ['speed', 'nerve'], gain: 8 }; });
+        return v;
+      },
+    };
+  }
+  var MISS = real('はずれ。まだ次の回がある', 'reel', 1, function (t) { return !t.done; });
+  var LAST_DOPA = real('3回目にドパ級と覚醒', 'reel,dopa,awake', 11, function (t) { return t.done; });
+  var HUGE = real('特大', 'reel,huge', 2);
+  var DOPA = real('ドパ級', 'reel,dopa', 15);
+  var BOTH = real('ドパ級と特大と覚醒', 'reel,dopa,awake', 86, function (t) { return count(t.last, 'huge') > 0; });
+  var SPINS = [
+    MISS, HUGE, DOPA, BOTH, LAST_DOPA,
+    real('覚醒だけ', 'reel,awake', 28),
+    rare('特大3本と覚醒', 'reel,huge,awake', ready, ['huge', 'none', 'huge', 'small', 'huge'], 1),
+    rare('ドパ級2本と覚醒', 'reel,dopa,awake', ready, ['none', 'dopa', 'mid', 'dopa', 'none'], 1),
+    rare('夏合宿でドパ級と、3人の覚醒', 'reel,dopa,awake', camping, ['small', 'mid', 'none', 'big', 'dopa'], 3),
+    rare('5人の覚醒', 'reel,awake', ready, ['none', 'small', 'mid', 'big', 'none'], 5),
+  ];
+  // s の回を回す前まで進めて fn を呼ぶ。rare の回は、回したあとの view（state が替わったあと）を書き換えて見せる
+  function trying(s, fn) {
+    var original = ui.view;
+    ui.sample.find(s);
+    var start = ui.app.state;
+    if (s.rewrite) {
+      ui.view = function () { return ui.app.state === start ? original() : s.rewrite(JSON.parse(JSON.stringify(original()))); };
+    }
+    try {
+      return fn();
+    } finally {
+      ui.view = original;
+    }
   }
 
   test('演出：段の順と長さの上限。どの結果でも、リールの段は同じ長さ', function () {
@@ -309,8 +350,7 @@
   });
 
   test('演出：どの段も、その段までの値だけで描かれ、主ボタンとリールと方針が動かない', kit.restoring(function (ctx) {
-    for (var i = 0; i < SPINS.length; i++) {
-      reach(SPINS[i]);
+    function look(s) {
       ui.show('train');
       var at = places(ctx);
       var tabs = kit.all(ctx, 'input').map(function (n) { return n.getBoundingClientRect().top; }).join();
@@ -322,17 +362,20 @@
         if (kit.all(ctx, 'input').map(function (n) { return n.getBoundingClientRect().top; }).join() !== tabs) return cue.name + 'で方針が動いた';
         return beatProblem(ctx, cue) || (places(ctx) === at ? '' : cue.name + 'で動いた: ' + at + ' → ' + places(ctx));
       });
-      if (bad) return where(SPINS[i]) + bad;
-      if (beats !== SPINS[i][3]) return where(SPINS[i]) + '段が ' + beats + '（' + SPINS[i][3] + ' のはず。数値を変えたなら、シードを選び直す）';
+      if (bad) return bad;
+      if (beats !== s.beats) return '段が ' + beats + '（' + s.beats + ' のはず）';
       ui.show('train');
-      if (restProblem(ctx) || places(ctx) !== at) return where(SPINS[i]) + '最後の見た目：' + (restProblem(ctx) || '動いた');
+      return restProblem(ctx) || places(ctx) !== at ? '最後の見た目：' + (restProblem(ctx) || '動いた') : '';
+    }
+    for (var i = 0; i < SPINS.length; i++) {
+      var why = trying(SPINS[i], look.bind(null, SPINS[i]));
+      if (why) return SPINS[i].what + '：' + why;
     }
     return true;
   }));
 
   // あとの段の値を別のものにしても、いまの段の画面は、文字も属性も1つも変わらない
   test('演出：あとの段の結果が、画面のどこにも（属性にも）出ていない', kit.restoring(function (ctx) {
-    var original = ui.view;
     function fake(v, cue) {
       var last = v.train.last;
       if (cue.name === 'reel') {
@@ -348,52 +391,51 @@
       v.train.done = !v.train.done;
       return v;
     }
-    try {
-      for (var i = 0; i < SPINS.length; i++) {
-        reach(SPINS[i]);
-        var bad = kit.eachBeat('train', AI, STEPS, function (cue) {
-          var shown = ctx.root.cloneNode(true);
-          var other = fake(JSON.parse(JSON.stringify(original())), cue);
-          cue.events.length = 0; // イベントの側にも頼っていない
-          ui.view = function () { return other; };
-          ui.redraw();
-          var same = ctx.root.isEqualNode(shown);
-          ui.view = original;
-          return same ? '' : cue.name + ' の ' + cue.step + ' で、あとの段の値が見えている';
-        });
-        if (bad) return where(SPINS[i]) + bad;
-      }
-      return true;
-    } finally {
-      ui.view = original;
+    function look() {
+      var view = ui.view;
+      return kit.eachBeat('train', AI, STEPS, function (cue) {
+        var shown = ctx.root.cloneNode(true);
+        var other = fake(JSON.parse(JSON.stringify(view())), cue);
+        cue.events.length = 0; // イベントの側にも頼っていない
+        ui.view = function () { return other; };
+        ui.redraw();
+        var same = ctx.root.isEqualNode(shown);
+        ui.view = view;
+        return same ? '' : cue.name + ' の ' + cue.step + ' で、あとの段の値が見えている';
+      });
     }
+    for (var i = 0; i < SPINS.length; i++) {
+      var bad = trying(SPINS[i], look);
+      if (bad) return SPINS[i].what + '：' + bad;
+    }
+    return true;
   }));
 
   test('演出：最後まで待っても、途中で止めても、最後の見た目は演出がないときと同じ', kit.withMs('train', 20, function (ctx) {
-    return [[0, true], [1, true], [6, true], [8, true], [3, false], [8, false]].reduce(function (chain, x) {
+    return [[MISS, true], [HUGE, true], [BOTH, true], [LAST_DOPA, true], [DOPA, false], [LAST_DOPA, false]].reduce(function (chain, x) {
       return chain.then(function (bad) {
         if (bad !== true) return bad;
-        var s = SPINS[x[0]];
-        reach(s);
-        return kit.playThrough(ctx, 'train', AI, s[3], x[1]).then(function (why) { return why ? where(s) + why : true; });
+        ui.sample.find(x[0]);
+        return kit.playThrough(ctx, 'train', AI, x[0].beats, x[1]).then(function (why) { return why ? x[0].what + '：' + why : true; });
       });
     }, Promise.resolve(true));
   }));
 
   test('演出：途中の click() は、終わらせてからボタンと方針に効く', kit.withMs('train', 60, function (ctx) {
     function start(s) {
-      reach(s);
+      ui.sample.find(s);
       var before = ui.view();
       ui.motion.start(before, ui.step(Dopa.sim.choose(ui.app.state, AI)));
     }
-    start(SPINS[0]);
+    start(MISS);
+    var index = ui.view().train.last.index;
     kit.primary(ctx).click();
-    if (ui.app.cue || ui.view().train.last.index !== 2 || restProblem(ctx)) return Promise.resolve('主ボタンの click() が次の回に効かない ' + restProblem(ctx));
-    start(SPINS[0]);
+    if (ui.app.cue || ui.view().train.last.index !== index + 1 || restProblem(ctx)) return Promise.resolve('主ボタンの click() が次の回に効かない ' + restProblem(ctx));
+    start(MISS);
     var other = kit.all(ctx, 'input:not(:checked)')[0].value;
     ctx.root.querySelector('input[value="' + other + '"]').click();
-    if (ui.app.cue || ui.view().train.last.index !== 1 || policy(ctx) !== other || restProblem(ctx)) return Promise.resolve('方針の click() が効かない ' + restProblem(ctx));
-    start(SPINS[8]);
+    if (ui.app.cue || ui.view().train.last.index !== index || policy(ctx) !== other || restProblem(ctx)) return Promise.resolve('方針の click() が効かない ' + restProblem(ctx));
+    start(LAST_DOPA);
     kit.all(ctx, 'input')[0].click();
     if (ui.app.cue || !ui.view().train.done || restProblem(ctx)) return Promise.resolve('3回目の途中の click() で崩れる ' + restProblem(ctx));
     return Promise.resolve(true);
@@ -414,7 +456,7 @@
   // まず出ない、いちばん長い文字と多い数を、view の写しで描く（state には触らない）
   test('演出：大当たりが5本でも、覚醒が何人でも、名前が長くても崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
-    reach(SPINS[2]);
+    ui.sample.find(HUGE);
     var before = original();
     ui.step(Dopa.sim.choose(ui.app.state, AI));
     var base = original();

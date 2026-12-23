@@ -73,46 +73,40 @@
   }
 
   test('見本の条件', function (ctx) {
-    var v = ui.view();
-    var r = v.result;
-    switch (ctx.params.preset) {
-      case 'win':
-        return (r.won && r.isLastYear) || '4年目の総合優勝でない';
-      case 'perfect':
-        return r.regret === null || '悔いがある';
-      case 'regret':
-        return (ui.app.cue.name === 'regret' && ui.app.cue.step === 0 && !ui.app.cue.live && r.rank === 9 && r.regret.kind === 'swap') || '総合9位で、悔いを見せる前の所でない';
-      case 'end':
-        if (!v.race.runs.some(function (x) { return x.call; }) || !v.race.handoffsLost.length) return '声と繰り上げがそろっていない';
-        return kit.scrolledToEnd() || '下まで送っていない';
-      default:
-        if (ctx.params.seed !== null) return true; // ?seed=N は、表にない状態を開くためのもの
-        return (!r.seeded && r.regret && r.regret.kind === 'swap' && r.regret.reach === 'seed') || 'シード権を逃し、部員どうしの入れ替えで届いていた大会でない';
-    }
+    if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
+    if (ctx.params.preset === 'regret') return (ui.app.cue.name === 'regret' && ui.app.cue.step === 0) || '悔いを見せる前の所でない';
+    return ctx.params.preset !== 'end' || kit.scrolledToEnd() || '下まで送っていない';
   });
 
   test('画面の文字が view のとおりで、悔いの1区間が送らずに見える', function (ctx) {
     return problem(ctx) || true;
   });
 
-  // ふつうに遊んで着く大会を順に開き、押して、次の画面まで見る。[シード, 年, 決め方, 悔い, 次の局面]
+  // ふつうに遊んで着く大会を順に開き、押して、次の画面まで見る。[悔い, 次の局面, 控えのシード, 決め方]（書き方は samples.js）
+  function kindOf(r) {
+    return !r.regret ? 'none' : r.regret.kind + '-' + (r.regret.reach || (r.regret.rank === r.rank ? 'same' : 'up'));
+  }
   var PATHS = [
-    [2, 2, { lineup: 'auto' }, 'swap-seed', 'recruit'],
-    [2, 2, {}, 'none', 'recruit'],
-    [12, 4, { call: 'push' }, 'bench-seed', 'contract'],
-    [11, 4, {}, 'bench-same', 'contract'],
-  ];
+    ['swap-seed', 'recruit', 2, { lineup: 'auto' }],
+    ['none', 'recruit', 2, {}],
+    ['bench-seed', 'contract', 12, { call: 'push' }],
+    ['bench-same', 'contract', 11, {}],
+  ].map(function (x) {
+    return {
+      what: '悔いが ' + x[0] + ' で、次が ' + x[1], kind: x[0], next: x[1], seed: x[2], ai: x[3], press: true,
+      until: function (v) { return v.phase === 'race' && v.race.done; },
+      want: function (v) { return kindOf(v.result) === x[0] && v.result.isLastYear === (x[1] === 'contract'); },
+    };
+  });
   test('主ボタンで、翌年の春か契約の判定へ進む', kit.restoring(function (ctx) {
     for (var i = 0; i < PATHS.length; i++) {
-      var where = 'シード' + PATHS[i][0] + '・' + PATHS[i][1] + '年目：';
-      ui.sample.reach({ seed: PATHS[i][0], ai: PATHS[i][2], until: function (v) { return v.phase === 'result' && v.year === PATHS[i][1]; } });
+      var where = PATHS[i].kind + '：';
+      ui.sample.find(PATHS[i]);
+      ui.step({ type: 'next' });
       ui.show('result');
-      var r = ui.view().result;
-      var kind = !r.regret ? 'none' : r.regret.kind + '-' + (r.regret.reach || (r.regret.rank === r.rank ? 'same' : 'up'));
-      if (kind !== PATHS[i][3]) return where + '悔いが ' + kind + '（' + PATHS[i][3] + ' のはず。数値を変えたなら、シードを選び直す）';
       if (problem(ctx)) return where + problem(ctx);
       kit.primary(ctx).click();
-      if (ui.app.screen !== PATHS[i][4]) return where + '次の画面が ' + ui.app.screen;
+      if (ui.app.screen !== PATHS[i].next) return where + '次の画面が ' + ui.app.screen;
     }
     return true;
   }));
@@ -121,11 +115,7 @@
 
   var STEPS = { regret: 2 };
   function ai(path) {
-    return Object.assign({ recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' }, path[2]);
-  }
-  // 8区を走り終えた所まで進める
-  function finish(path) {
-    ui.sample.reach({ seed: path[0], ai: path[2], until: function (v) { return v.phase === 'race' && v.race.done && v.year === path[1]; } });
+    return Object.assign({ recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' }, path.ai);
   }
   function box(ctx, selector) {
     var b = ctx.root.querySelector(selector).getBoundingClientRect();
@@ -138,20 +128,20 @@
 
   test('演出：総合順位が先に出て、悔いの文と秒はあとから出る。ボタンと順位と札の上端は動かない', kit.restoring(function (ctx) {
     for (var i = 0; i < PATHS.length; i++) {
-      finish(PATHS[i]);
+      ui.sample.find(PATHS[i]);
       var at = [];
       var bad = kit.eachBeat('result', ai(PATHS[i]), STEPS, function (cue) {
         at.push([box(ctx, '[data-primary]'), box(ctx, '.outcome-card'), box(ctx, '.regret')]);
         return problem(ctx) && cue.step + '：' + problem(ctx);
       });
-      if (bad) return PATHS[i][3] + '：' + bad;
+      if (bad) return PATHS[i].kind + '：' + bad;
       ui.show('result');
-      if (problem(ctx)) return PATHS[i][3] + '：最後の見た目：' + problem(ctx);
+      if (problem(ctx)) return PATHS[i].kind + '：最後の見た目：' + problem(ctx);
       at.push([box(ctx, '[data-primary]'), box(ctx, '.outcome-card'), box(ctx, '.regret')]);
       for (var n = 1; n < at.length; n++) {
-        if (at[n][0] !== at[0][0] || at[n][1] !== at[0][1] || at[n][2].split('-')[0] !== at[0][2].split('-')[0]) return PATHS[i][3] + '：動いた: ' + at.join(' → ');
+        if (at[n][0] !== at[0][0] || at[n][1] !== at[0][1] || at[n][2].split('-')[0] !== at[0][2].split('-')[0]) return PATHS[i].kind + '：動いた: ' + at.join(' → ');
       }
-      if (PATHS[i][3] === 'swap-seed' && at[1][2] !== at[0][2]) return '空けてある場所の高さが違う: ' + at[0][2] + ' → ' + at[1][2];
+      if (PATHS[i].kind === 'swap-seed' && at[1][2] !== at[0][2]) return '空けてある場所の高さが違う: ' + at[0][2] + ' → ' + at[1][2];
     }
     return true;
   }));
@@ -161,7 +151,7 @@
     var original = ui.view;
     try {
       for (var i = 0; i < PATHS.length; i++) {
-        finish(PATHS[i]);
+        ui.sample.find(PATHS[i]);
         var bad = kit.eachBeat('result', ai(PATHS[i]), {}, function (cue) {
           var shown = ctx.root.cloneNode(true);
           var other = JSON.parse(JSON.stringify(original()));
@@ -178,7 +168,7 @@
           }
           return '';
         });
-        if (bad) return PATHS[i][3] + '：' + bad;
+        if (bad) return PATHS[i].kind + '：' + bad;
       }
       return true;
     } finally {
@@ -188,14 +178,14 @@
 
   test('演出：動きは、どれも1回で、段のうちに終わる', kit.restoring(function (ctx) {
     for (var i = 0; i < PATHS.length; i++) {
-      finish(PATHS[i]);
+      ui.sample.find(PATHS[i]);
       var before = ui.view();
       ui.motion.start(before, ui.step(Dopa.sim.choose(ui.app.state, ai(PATHS[i]))));
       for (var step = 0; step < 2; step++) {
         ui.app.cue.step = step;
         ui.redraw();
         var bad = kit.liveProblem(ctx, ui.motion.ms.result.regret / 2);
-        if (bad) return PATHS[i][3] + '：' + bad;
+        if (bad) return PATHS[i].kind + '：' + bad;
       }
       ui.motion.finish();
     }
@@ -206,14 +196,14 @@
     return [[0, true], [1, true], [2, true], [3, false]].reduce(function (chain, x) {
       return chain.then(function (bad) {
         if (bad !== true) return bad;
-        finish(PATHS[x[0]]);
-        return kit.playThrough(ctx, 'result', ai(PATHS[x[0]]), 'regret', x[1]).then(function (why) { return why ? PATHS[x[0]][3] + '：' + why : true; });
+        ui.sample.find(PATHS[x[0]]);
+        return kit.playThrough(ctx, 'result', ai(PATHS[x[0]]), 'regret', x[1]).then(function (why) { return why ? PATHS[x[0]].kind + '：' + why : true; });
       });
     }, Promise.resolve(true));
   }));
 
   test('演出：途中の click() は、終わらせてから次へ進む', kit.withMs('result', 400, function (ctx) {
-    finish(PATHS[0]);
+    ui.sample.find(PATHS[0]);
     ui.motion.start(ui.view(), ui.step(Dopa.sim.choose(ui.app.state, ai(PATHS[0]))));
     kit.primary(ctx).click();
     return Promise.resolve((ui.app.cue === null && ui.app.screen === 'recruit' && !ctx.root.hasAttribute('data-beat')) || '次の画面が ' + ui.app.screen);

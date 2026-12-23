@@ -82,34 +82,45 @@
 
   test('見本の条件', function (ctx) {
     var c = ui.view().contract;
+    if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
     switch (ctx.params.preset) {
       case 'legend':
-        return (c.ending === 'legend' && c.cleared && c.wins === 2) || '優勝2回の名将でない';
+        return c.cleared || 'クリアになっていない';
       case 'cheer':
-        return (c.ending === 'legend' && c.wins === 2 && !!ui.app.cue && ui.app.cue.name === 'cheer' && !ui.app.cue.live) || '名将の祝いの途中でない';
+        return (!!ui.app.cue && ui.app.cue.name === 'cheer') || '名将の祝いの途中でない';
       case 'dismissed':
-        return (c.ending === 'dismissed' && c.bestRank === null && !c.alumni.length && c.prestige.before === 0 && c.prestige.after === 0) || '正月を一度も走らない解任でない';
+        return (c.prestige.before === 0 && c.prestige.after === 0) || '名門度が 0 → 0 でない';
       case 'end':
-        if (c.alumni.length !== 7) return '名鑑に入る卒業生が ' + c.alumni.length + ' 人';
         return kit.scrolledToEnd() || '下まで送っていない';
-      default:
-        if (ctx.params.seed !== null) return true; // ?seed=N は、表にない状態を開くためのもの
-        return c.ending === 'renewal' || '続投の打診でない';
     }
+    return true;
   });
 
   test('画面の文字が view のとおりで、終わり方・最高順位・名門度が送らずに見える', function (ctx) {
     return problem(ctx) || true;
   });
 
-  // [シード, 終わり方]。4つの終わり方を順に開き、押してタイトルに戻り、続けて次の契約を始める
-  var ENDINGS = [[48, 'legend'], [8, 'renewal'], [72, 'expired'], [16, 'dismissed']];
+  // 契約の判定へ進む前（最後の年の結果か、解任か4年目の落選のあとの予選会）
+  function beforeEnd(v) {
+    if (v.phase === 'result') return v.result.isLastYear;
+    return v.phase === 'qualifier' && v.qualifier.done && !v.qualifier.result.passed && (v.qualifier.dismissed || v.qualifier.isLastYear);
+  }
+  // 終わり方・控えのシード・決め方（書き方は samples.js）。いつもの決め方ではめったに出ない任期満了は、でたらめに選んで出す。
+  // 4つの終わり方を順に開き、押してタイトルに戻り、続けて次の契約を始める
+  var ENDINGS = [['legend', 48], ['renewal', 8], ['expired', 1, { recruit: 'random', lineup: 'random' }], ['dismissed', 16]].map(function (x) {
+    return { what: '終わり方が ' + x[0], ending: x[0], seed: x[1], ai: x[2], press: true, until: beforeEnd, want: function (v) { return v.contract.ending === x[0]; } };
+  });
+  // 契約の判定へ進む前まで進め、そのときの view を返す
+  function toEnd(ending) {
+    ui.sample.find(ending);
+    return ui.view();
+  }
   test('「タイトルへ」で戻り、続けて次の契約を始められる（4つの終わり方）', kit.restoring(function (ctx) {
     for (var i = 0; i < ENDINGS.length; i++) {
-      ui.sample.phase('contract', ENDINGS[i][0]);
+      toEnd(ENDINGS[i]);
+      ui.step({ type: 'next' });
       ui.show('contract');
-      var got = ui.view().contract.ending;
-      if (got !== ENDINGS[i][1]) return 'シード' + ENDINGS[i][0] + 'が ' + got + '（' + ENDINGS[i][1] + ' のはず。数値を変えたなら、シードを選び直す）';
+      var got = ENDINGS[i].ending;
       if (problem(ctx)) return got + '：' + problem(ctx);
       kit.primary(ctx).click();
       if (ui.app.screen !== 'title' || ui.app.state !== null) return got + 'のあと、タイトルに戻らない';
@@ -124,29 +135,19 @@
   // ---- 演出（motion.js）。人の押しは作れないので、始める所からあとを確かめる。押したときの効き方は e2e が見る ----
 
   var AI = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
-  // 契約の判定へ進む前（結果か、落選のあとの予選会）まで進め、そこから1回進めて { before, events } を返す
-  function toEnd(seed) {
-    var next = null;
-    ui.sample.reach({ seed: seed, until: function (v) {
-      if (v.phase !== 'result' && !(v.phase === 'qualifier' && v.qualifier.done && !v.qualifier.result.passed)) return false;
-      next = v;
-      return v.result ? v.result.isLastYear : v.qualifier.dismissed || v.qualifier.isLastYear;
-    } });
-    return next;
-  }
 
   test('演出：段の長さの上限。名将だけが祝いを通り、ほかの終わり方は、すぐに結果カードが出る', kit.withMs('contract', 40, function (ctx) {
     var bad = '';
     for (var i = 1; i < ENDINGS.length && !bad; i++) {
-      var before = toEnd(ENDINGS[i][0]);
+      var before = toEnd(ENDINGS[i]);
       var started = ui.motion.start(before, ui.step({ type: 'next' }));
-      if (started || ui.view().contract.ending !== ENDINGS[i][1]) bad = ENDINGS[i][1] + 'で演出が始まる';
+      if (started || ui.view().contract.ending !== ENDINGS[i].ending) bad = ENDINGS[i].ending + 'で演出が始まる';
     }
     if (bad) return Promise.resolve(bad);
-    toEnd(48);
+    toEnd(ENDINGS[0]);
     return kit.playThrough(ctx, 'contract', AI, 'cheer', true).then(function (why) {
       if (why) return why;
-      toEnd(48);
+      toEnd(ENDINGS[0]);
       return kit.playThrough(ctx, 'contract', AI, 'cheer', false).then(function (w) { return w || problem(ctx) || true; });
     });
   }));
@@ -154,7 +155,7 @@
   test('演出：祝いは1.2秒まで。動きは、どれも1回で、段のうちに終わる。途中の click() はタイトルへ戻る', kit.restoring(function (ctx) {
     var ms = ui.motion.ms.contract;
     if (Object.keys(ms).join() !== 'cheer' || ms.cheer > 1200) return '段の長さが ' + JSON.stringify(ms);
-    ui.motion.start(toEnd(48), ui.step({ type: 'next' }));
+    ui.motion.start(toEnd(ENDINGS[0]), ui.step({ type: 'next' }));
     // 場所は、止めた見本と「文字がいちばん長くても」で見る（動いている間は、拡大の途中の大きさになる）
     var bad = kit.all(ctx, '.cheer').length !== 1 ? '祝いが出ない' : kit.liveProblem(ctx, ms.cheer);
     if (bad) return bad;
@@ -165,7 +166,7 @@
   // まず出ない、いちばん長い文字と、襷の6色を、view の写しで描く（state には触らない）
   test('文字がいちばん長くても、どの襷の色でも崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
-    ui.sample.phase('contract', 8);
+    ui.sample.find(kit.sampleOf('contract', 'end'));
     var base = original();
     if (!ui.longName.on()) base = ui.longName.apply(base);
     var endings = [['legend', '名将'], ['renewal', '続投の打診'], ['expired', '任期満了'], ['dismissed', '解任']];

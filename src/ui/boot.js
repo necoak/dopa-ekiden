@@ -8,14 +8,21 @@
     var want = ui.params.screen || 'title';
     var known = ui.findScreen(want) !== null;
     var name = known ? want : 'title';
+    var seed = ui.previewSeed();
     var opening = ui.findScreen(name);
     if (ui.params.preset) {
       opening = (opening.presets || []).filter(function (p) { return p.preset === ui.params.preset; })[0];
       if (!opening) throw new Error('知らない見本: ' + name + ':' + ui.params.preset);
       document.documentElement.setAttribute('data-preset', ui.params.preset);
     }
-    var local = opening.open ? opening.open(ui.previewSeed()) : null;
-    ui.show(name, local, opening.hold ? ui.sample.hold(opening.hold) : null);
+    // 見本なしの画面に ?seed=N を付けたら、見本を探さず、そのシードの契約を見せる
+    if (opening.sample) {
+      if (ui.params.preset || ui.fixedSeed() === null) ui.sample.open(opening.sample);
+      else if (opening.seeded) opening.seeded(seed);
+      else ui.sample.phase(name, seed);
+    }
+    var local = opening.open ? opening.open(seed) : null;
+    ui.show(name, local, opening.hold ? ui.sample.hold(opening.hold, opening.sample.ai) : null);
     if (opening.after) opening.after(root);
     if (!known) root.setAttribute('data-screen-unknown', want);
   }

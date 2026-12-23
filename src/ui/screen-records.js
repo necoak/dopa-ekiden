@@ -70,10 +70,13 @@
     return parts.button({ label: '卒業生の名鑑（' + kept.alumni.length + '人）を見る', key: 'alumni', onclick: function () { target.scrollIntoView(); } });
   }
 
-  // 契約を続けて終えたあと
-  function after(seeds) {
-    ui.sample.career(seeds);
+  // 見本はどれも、契約を続けて終えて、契約の画面を離れたあと
+  function leave() {
     ui.app.state = null;
+  }
+  // 部員が破った区間の記録の数
+  function broken(kept) {
+    return kept.sections.filter(function (s) { return s.holder; }).length;
   }
 
   ui.registerScreen('records', {
@@ -93,18 +96,32 @@
         foot: [parts.button({ label: 'タイトルへ', key: 'go', primary: true, onclick: function () { ui.toTitle(); } })],
       });
     },
+    sample: {
+      what: '契約を5回終え、優勝・区間の記録・名鑑の卒業生がある', seeds: [1, 2, 3, 4, 5],
+      want: function (v, before, kept) { return kept.wins > 0 && broken(kept) > 0 && kept.alumni.length > 0; },
+    },
     // ?seed=N なら、そのシードの契約を1回終えたあと
-    open: function (seed) { after(ui.fixedSeed() === null ? [1, 2, 3, 4, 5] : [seed]); },
+    seeded: function (seed) { ui.sample.career([seed]); },
+    open: leave,
     presets: [
       {
-        // 正月を一度も走らずに解任。記録も名鑑も、まだ何もない
         preset: 'new',
-        open: function () { after([16]); },
+        sample: {
+          what: '正月を一度も走らずに契約が終わり、記録も名鑑も名門度も、まだない', seeds: [16],
+          want: function (v, before, kept) { return kept.bestRank === null && !kept.prestige && !broken(kept) && !kept.alumni.length; },
+        },
+        open: leave,
       },
       {
-        // 名鑑が上限の20人の、いちばん下
+        // いちばん下まで送った
         preset: 'end',
-        open: function () { after([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); },
+        sample: {
+          what: '名鑑がいっぱいで、区間賞が3つ以上の卒業生がいる', seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+          want: function (v, before, kept) {
+            return kept.alumni.length === kept.alumniMax && kept.alumni.some(function (m) { return m.prizes.length >= 3; });
+          },
+        },
+        open: leave,
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
       },
     ],

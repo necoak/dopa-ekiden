@@ -47,19 +47,10 @@
 
   test('見本の条件', function (ctx) {
     var kept = Dopa.save.profileView(ui.app.profile);
-    var broken = kept.sections.filter(function (s) { return s.holder; }).length;
-    var got = [kept.prestige, kept.contracts, kept.wins, kept.bestRank].join();
-    switch (ctx.params.preset) {
-      case 'new':
-        return (got === '0,1,0,' && !broken && !kept.alumni.length) || 'まだ何もない状態でない: ' + got;
-      case 'end':
-        if (kept.alumni.length !== kept.alumniMax) return '名鑑が ' + kept.alumni.length + ' 人（いっぱいでない）';
-        if (!kept.alumni.some(function (m) { return m.prizes.length === 3; })) return '区間賞が3つの卒業生がいない';
-        return kit.scrolledToEnd() || '下まで送っていない';
-      default:
-        if (ctx.params.seed !== null) return true; // ?seed=N は、表にない状態を開くためのもの
-        return (got === '47,5,1,1' && broken > 0 && kept.alumni.length > 0) || '名門度・契約・優勝・最高順位が ' + got;
-    }
+    if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
+    var contracts = !ctx.params.preset && ctx.params.seed !== null ? 1 : kit.sampleOf('records', ctx.params.preset).seeds.length;
+    if (kept.contracts !== contracts) return '務めた契約が ' + kept.contracts + ' 回（' + contracts + ' のはず）';
+    return ctx.params.preset !== 'end' || kit.scrolledToEnd() || '下まで送っていない';
   });
 
   test('画面の文字が profileView のとおり', function (ctx) {
@@ -79,8 +70,12 @@
     return (ctx.root.contains(button) && ctx.root.textContent === before) || '画面が変わった';
   }));
 
+  var TWO = {
+    what: '続けて終えた2つの契約のどちらにも、名鑑に入る卒業生がいる', seeds: [3, 8],
+    want: function (v, before, kept) { return v.contract.alumni.length > 0 && kept.alumni.length > v.contract.alumni.length; },
+  };
   test('名鑑は新しい順で、終えたばかりの契約の卒業生が上に入っている', kit.restoring(function (ctx) {
-    ui.sample.career([3], { seed: 8, until: function (v) { return v.phase === 'contract'; } });
+    ui.sample.find(TWO);
     ui.show('contract');
     var entered = kit.texts(ctx, '.grad-name');
     kit.primary(ctx).click();
@@ -94,7 +89,7 @@
   // まず出ない、いちばん長い文字と、襷の6色と、接待を、ProfileView の写しで描く（profile には触らない）
   test('文字がいちばん長くても崩れない。接待の卒業生には「接待」が付く', kit.restoring(function (ctx) {
     var original = ui.profileView;
-    ui.sample.career([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    ui.sample.find(kit.sampleOf('records', 'end'));
     var kept = ui.longName.applyProfile(Dopa.save.profileView(ui.app.profile));
     var colors = Dopa.config.school.colors;
     Object.assign(kept, { prestige: 100, contracts: 9999, wins: 9999, bestRank: 16 });

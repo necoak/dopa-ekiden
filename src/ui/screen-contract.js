@@ -102,6 +102,10 @@
     ]);
   }
 
+  // 見本の条件
+  function ended(v) { return v.phase === 'contract'; }
+  function legend(v) { return v.contract.ending === 'legend' && v.contract.wins >= 2; }
+
   ui.registerScreen('contract', {
     render: function (local, cue) {
       var view = ui.view();
@@ -114,29 +118,29 @@
       });
     },
     beats: function (cue) { return cue.before.phase !== 'contract' && ui.view().contract.cleared ? ['cheer'] : []; },
-    // ?seed= がなければ、続投の打診
-    open: function (seed) { ui.sample.phase('contract', ui.fixedSeed() === null ? 8 : seed); },
+    sample: { what: '続投の打診', seed: 8, until: ended, want: function (v) { return v.contract.ending === 'renewal'; } },
     presets: [
       {
-        // 名将。優勝2回
         preset: 'legend',
-        open: function () { ui.sample.phase('contract', 48); },
+        sample: { what: '名将。優勝2回以上', seed: 48, until: ended, want: legend },
       },
       {
-        // 解任。正月を一度も走っていない
         preset: 'dismissed',
-        open: function () { ui.sample.phase('contract', 16); },
+        sample: {
+          what: '解任。正月を一度も走らず、名鑑に入る卒業生もいない', seed: 16, until: ended,
+          want: function (v) { return v.contract.ending === 'dismissed' && v.contract.bestRank === null && !v.contract.alumni.length; },
+        },
       },
       {
-        // 名鑑に入る卒業生が7人の契約の、いちばん下
+        // いちばん下まで送った
         preset: 'end',
-        open: function () { ui.sample.phase('contract', 8); },
+        sample: { what: '名鑑に入る卒業生が5人以上', seed: 8, until: ended, want: function (v) { return v.contract.alumni.length >= 5; } },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
       },
       {
         // 名将の祝いで止めたもの（見本 legend の途中）
         preset: 'cheer',
-        open: function () { ui.sample.reach({ seed: 48, until: function (v) { return v.phase === 'result' && v.result.isLastYear; } }); },
+        sample: { what: '名将になるところ。優勝2回以上', seed: 48, press: true, until: function (v) { return v.phase === 'result' && v.result.isLastYear; }, want: legend },
         hold: { beat: 'cheer' },
       },
     ],

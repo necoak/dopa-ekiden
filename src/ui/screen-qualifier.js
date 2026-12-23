@@ -75,6 +75,11 @@
     return q.dismissed || q.isLastYear ? '契約の判定へ' : '来年の春へ';
   }
 
+  // 見本の条件
+  function idle(v) { return v.phase === 'qualifier' && !v.qualifier.done; }
+  function done(v) { return v.phase === 'qualifier' && v.qualifier.done; }
+  function passed(v) { return v.qualifier.result.passed; }
+
   ui.registerScreen('qualifier', {
     render: function (local, cue) {
       var view = cue ? cue.before : ui.view();
@@ -96,27 +101,27 @@
       });
     },
     beats: function (cue) { return cue.find('qualified') ? ['wait'] : []; },
-    // ?seed= がなければ、見本 passed と同じ契約の、回す前
-    open: function (seed) { ui.sample.phase('qualifier', ui.fixedSeed() === null ? 3 : seed); },
+    sample: { what: '予選会を回す前', seed: 3, until: idle },
     presets: [
       {
         preset: 'passed',
-        open: function () { ui.sample.reach({ seed: 3, until: function (v) { return v.phase === 'qualifier' && v.qualifier.done; } }); },
+        sample: { what: '突破', seed: 3, until: done, want: passed },
       },
       {
-        // 落選。まだ続きがある
         preset: 'failed',
-        open: function () { ui.sample.reach({ seed: 1, until: function (v) { return v.phase === 'qualifier' && v.qualifier.done; } }); },
+        sample: {
+          what: '落選。まだ続きがあり、次に落ちたら解任', seed: 1, until: done,
+          want: function (v) { return !v.qualifier.result.passed && !v.qualifier.dismissed && !v.qualifier.isLastYear; },
+        },
       },
       {
-        // 2年続けて落選
         preset: 'dismissed',
-        open: function () { ui.sample.reach({ seed: 16, until: function (v) { return v.phase === 'qualifier' && v.qualifier.dismissed; } }); },
+        sample: { what: '2年続けて落選し、解任', seed: 16, until: done, want: function (v) { return v.qualifier.dismissed; } },
       },
       {
         // 結果を待っている所で止めたもの（見本 passed の途中）
         preset: 'wait',
-        open: function () { ui.sample.phase('qualifier', 3); },
+        sample: { what: '回すと突破するところ', seed: 3, press: true, until: idle, want: passed },
         hold: { beat: 'wait' },
       },
     ],

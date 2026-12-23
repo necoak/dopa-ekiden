@@ -21,10 +21,11 @@
     var id = v.race.lineup[v.race.next - 1].memberId;
     return v.members.filter(function (m) { return m.id === id; })[0];
   }
-  // どの見本からでも同じ、見本なしの大会の1区の前から始める
+  // どの見本からでも同じ大会の、1区の前から始める
+  var START = { what: '1区の前', seed: 1, until: function (v) { return v.phase === 'race'; } };
   function fromStart(fn) {
     return kit.restoring(function (ctx) {
-      ui.sample.phase('race', ui.previewSeed());
+      ui.sample.find(START);
       ui.show('race');
       return fn(ctx);
     });
@@ -170,31 +171,25 @@
 
   test('見本の条件', function (ctx) {
     var r = ui.view().race;
-    var last = r.runs[r.runs.length - 1];
     var cue = ui.app.cue;
-    var old = cue && cue.before.race;
-    if (cue && cue.live) return '止めた見本が動いている';
+    if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
     switch (ctx.params.preset) {
       case 'reel':
-        return (cue.name === 'reel' && cue.step === 0 && r.next === 4 && old.rank === 11 && r.rank !== 11) || '3区が走っていて、順位が前の11位の所でない';
+        return (cue.name === 'reel' && cue.step === 0) || '回り始めた所でない';
       case 'gap':
-        return (cue.name === 'gap' && last.section === 3 && last.tier === 'brake' && old.rank === 8 && r.rank !== 8 && old.leaderGap === 40 && r.leaderGap === 118) || '3区がブレーキで、先頭との差が40秒から1分58秒に広がり、順位がまだ8位の所でない';
+        return cue.name === 'gap' || '先頭との差を見せている所でない';
       case 'rank':
-        return (cue.name === 'rank' && last.section === 3 && last.tier === 'fast' && last.isPrize && old.rank === 11 && r.rank === 5) || '3区が快走と区間賞で、11位から5位の所でない';
+        return cue.name === 'rank' || '順位を見せている所でない';
       case 'sash':
-        return (cue.name === 'sash' && r.next === 4 && !r.nextHandoffLost && ui.view().school.color === 'scarlet') || '緋の襷が3区から4区へ渡る所でない';
       case 'lost':
-        return (cue.name === 'sash' && r.next === 8 && r.nextHandoffLost) || '襷が途切れて、8区が繰り上げスタートの所でない';
+        return cue.name === 'sash' || '襷を渡している所でない';
       case 'mid':
-        if (r.next !== 4 || last.tier !== 'brake' || !r.ahead || !r.behind) return '直前がブレーキで、前と後ろに校がいる4区の前でない';
-        if (pressed(ctx) !== 'push') return '「行け！」を選んでいない';
-        return runnerOf(ui.view()).abilities[4].rank === 'C' || '次の部員の本番力が C でない';
+        return pressed(ctx) === 'push' || '「行け！」を選んでいない';
       case 'top':
-        return (r.next === 5 && r.rank === 1 && !r.ahead && r.legs.out.won && last.isRecord) || '首位・往路優勝・区間新がそろっていない';
+        return !r.ahead || '前に校がいる';
       case 'handoff':
-        return (r.next === 8 && r.nextHandoffLost && r.callsLeft === 0) || '次が繰り上げスタートで、声の残りが0の所でない';
       case 'done':
-        return (r.done && last.isPrize) || '8区間が終わって、8区が区間賞の所でない';
+        return true;
       default:
         return (r.runs.length === 0 && r.callsLeft === r.callsMax && pressed(ctx) === '') || '1区の前で、声なしの所でない';
     }
@@ -237,22 +232,43 @@
     return (button.disabled && pressed(ctx) === '') || '残りが0なのに選べる';
   }));
 
-  // 首位、最下位、往路優勝、繰り上げ、区間新が出る大会を、1区から結果まで。[シード, 年, 声]
-  var RACES = [[1, 4, 'none'], [26, 4, 'none'], [1, 3, 'push'], [21, 4, 'smart']];
-  test('8回押すと8区間が終わって「結果へ」になり、どの区間のあとも view のとおりで、ボタンが動かない', kit.restoring(function (ctx) {
+  // 首位、最下位、往路優勝、繰り上げ、区間新が出る大会を、1区から結果まで。何が出るかで選ぶ（書き方は samples.js）
+  function done(v) {
+    return v.phase === 'race' && v.race.done;
+  }
+  // 順位が、上がった所（up が真）か下がった所があるか
+  function moves(r, up) {
+    return r.rankHistory.some(function (x, i) { return i > 0 && (up ? x < r.rankHistory[i - 1] : x > r.rankHistory[i - 1]); });
+  }
+  var RACES = [
+    { what: '順位が上がりも下がりもする大会', seed: 1, until: done, want: function (v) { return moves(v.race, true) && moves(v.race, false); } },
+    { what: '往路優勝と区間新のある大会', seed: 26, until: done, want: function (v) { return v.race.legs.out.won && v.race.runs.some(function (x) { return x.isRecord; }); } },
+    {
+      what: '最下位になり、最後の区間が繰り上げになる大会', seed: 1, ai: { call: 'push' }, until: done,
+      want: function (v) { return v.race.rankHistory.indexOf(v.race.standings.length) >= 0 && v.race.handoffsLost.indexOf(v.race.sections.length) >= 0; },
+    },
+    { what: '声を使い、最後の区間が区間賞の大会', seed: 21, ai: { call: 'smart' }, until: done, want: function (v) { return v.race.callsLeft < v.race.callsMax && v.race.runs[v.race.runs.length - 1].isPrize; } },
+  ];
+  // race の at 区を走る前まで進める
+  function reach(race, at) {
+    if (!race.found) race.found = { seed: ui.sample.find(race)[0], year: ui.view().year };
+    ui.sample.reach({ seed: race.found.seed, ai: race.ai, until: function (v) { return v.phase === 'race' && v.year === race.found.year && v.race.next === at; } });
+  }
+  test('区間の数だけ押すと走り終えて「結果へ」になり、どの区間のあとも view のとおりで、ボタンが動かない', kit.restoring(function (ctx) {
     for (var i = 0; i < RACES.length; i++) {
-      var where = 'シード' + RACES[i][0] + '・' + RACES[i][1] + '年目の';
-      ui.sample.reach({ seed: RACES[i][0], ai: { call: RACES[i][2] }, until: function (v) { return v.phase === 'race' && v.year === RACES[i][1]; } });
+      var where = RACES[i].what + 'の';
+      reach(RACES[i], 1);
       ui.show('race');
       var at = places(ctx);
-      for (var n = 1; n <= 8; n++) {
+      var size = ui.view().race.sections.length;
+      for (var n = 1; n <= size; n++) {
         if (problem(ctx, null)) return where + n + '区の前：' + problem(ctx, null);
         if (places(ctx) !== at) return where + n + '区の前にボタンが動いた: ' + at + ' → ' + places(ctx);
         kit.primary(ctx).click();
         if (ui.view().race.runs.length !== n) return where + n + '回押して ' + ui.view().race.runs.length + ' 区間';
       }
-      if (problem(ctx, null)) return where + '8区のあと：' + problem(ctx, null);
-      if (places(ctx) !== at.split(',')[0]) return where + '8区のあとに主ボタンが動いた';
+      if (problem(ctx, null)) return where + '最後の区間のあと：' + problem(ctx, null);
+      if (places(ctx) !== at.split(',')[0]) return where + '最後の区間のあとに主ボタンが動いた';
       kit.primary(ctx).click();
       if (ui.app.screen !== 'result') return where + '次の画面が ' + ui.app.screen;
     }
@@ -261,16 +277,24 @@
 
   // ---- 演出（motion.js）。人の押しは作れないので、始める所からあとを確かめる。押したときの効き方は e2e が見る ----
 
-  // race の at 区を走る前まで進め、1区走らせて、そのときの（走る前の view とイベント）を返す
+  function callOf(race) {
+    return race.ai ? race.ai.call : 'none';
+  }
+  // 1区間走った、いまの view で、通るはずの段（順位が変わらなければ rank はなく、最後の区間のあとは sash がない）
+  function beatsNow() {
+    var h = ui.view().race.rankHistory;
+    return 'reel,gap' + (h[h.length - 1] === h[h.length - 2] ? '' : ',rank') + (ui.view().race.done ? '' : ',sash');
+  }
+  // race の at 区を走る前まで進め、1区間走らせて、そのときの（走る前の view とイベント）を返す
   function spinAt(race, at) {
-    ui.sample.reach({ seed: race[0], ai: { call: race[2] }, until: function (v) { return v.phase === 'race' && v.year === race[1] && v.race.next === at; } });
+    reach(race, at);
     var before = ui.view();
-    return { before: before, events: ui.step(Dopa.sim.choose(ui.app.state, { call: race[2] })) };
+    return { before: before, events: ui.step(Dopa.sim.choose(ui.app.state, { call: callOf(race) })) };
   }
   // 1区走らせたあとの、通る段と、その途中の見た目を全部描いて、fn(cue) を呼ぶ。理由が返ったらそこで止める
   function eachBeat(race, at, fn) {
-    ui.sample.reach({ seed: race[0], ai: { call: race[2] }, until: function (v) { return v.phase === 'race' && v.year === race[1] && v.race.next === at; } });
-    var action = Dopa.sim.choose(ui.app.state, { call: race[2] });
+    reach(race, at);
+    var action = Dopa.sim.choose(ui.app.state, { call: callOf(race) });
     var state = ui.app.state;
     var beats = ui.motion.hold(action, 'reel').beats;
     for (var i = 0; i < beats.length; i++) {
@@ -294,8 +318,10 @@
 
   test('演出：どの区間のどの段も、その段までの値だけで描かれ、主ボタンと声のボタンが動かない', kit.restoring(function (ctx) {
     for (var i = 0; i < RACES.length; i++) {
-      for (var n = 1; n <= 8; n++) {
-        var where = 'シード' + RACES[i][0] + '・' + RACES[i][1] + '年目の' + n + '区・';
+      reach(RACES[i], 1);
+      var size = ui.view().race.sections.length;
+      for (var n = 1; n <= size; n++) {
+        var where = RACES[i].what + 'の' + n + '区・';
         var at = null;
         var beats = null;
         var bad = eachBeat(RACES[i], n, function (cue) {
@@ -304,13 +330,10 @@
           return beatProblem(ctx, cue) || (places(ctx) === at ? '' : cue.name + 'でボタンが動いた: ' + at + ' → ' + places(ctx));
         });
         if (bad) return where + bad;
-        var r = ui.view().race;
-        var old = n > 1 ? r.rankHistory[n - 2] : null;
-        var want = 'reel,gap' + (old === r.rank ? '' : ',rank') + (n === 8 ? '' : ',sash');
-        if (beats !== want) return where + '段が ' + beats + '（' + want + ' のはず）';
+        if (beats !== beatsNow()) return where + '段が ' + beats + '（' + beatsNow() + ' のはず）';
         ui.show('race');
         if (problem(ctx, null)) return where + '最後の見た目：' + problem(ctx, null);
-        if (n < 8 ? places(ctx) !== at : places(ctx) !== at.split(',')[0]) return where + '最後の見た目でボタンが動いた';
+        if (n < size ? places(ctx) !== at : places(ctx) !== at.split(',')[0]) return where + '最後の見た目でボタンが動いた';
       }
     }
     return true;
@@ -319,7 +342,11 @@
   // あとの段の値を別のものにしても、いまの段の画面は、文字も属性も1つも変わらない
   test('演出：あとの段の結果が、画面のどこにも（属性にも）出ていない', kit.restoring(function (ctx) {
     var original = ui.view;
-    var plans = [[RACES[0], 1], [RACES[0], 3], [RACES[1], 4], [RACES[2], 7], [RACES[3], 8]];
+    reach(RACES[0], 1);
+    var sections = original().race.sections;
+    var size = sections.length;
+    var outward = sections.filter(function (s) { return s.leg === 'out'; }).length; // 往路の最後の区間
+    var plans = [[RACES[0], 1], [RACES[0], 3], [RACES[1], outward], [RACES[2], size - 1], [RACES[3], size]];
     function fake(v, beat, spin) {
       var r = v.race;
       var run = r.runs[r.runs.length - 1];
@@ -364,12 +391,14 @@
       var original = ui.motion.ms.race;
       ui.motion.ms.race = { reel: ms, gap: ms, rank: ms, sash: ms };
       function back() { ui.motion.ms.race = original; }
-      return fn(ctx).then(function (r) { back(); return r; }, function (e) { back(); throw e; });
+      return kit.lastly(function () { return fn(ctx); }, back);
     });
   }
 
   test('演出：最後まで待っても、途中で止めても、最後の見た目は演出がないときと同じ', withMs(30, function (ctx) {
     var plain;
+    reach(RACES[2], 1);
+    var size = ui.view().race.sections.length;
     var seen = [];
     var watch = new MutationObserver(function () {
       var beat = ctx.root.getAttribute('data-beat');
@@ -387,10 +416,10 @@
         if (ui.app.cue && wait < 100) ui.motion.finish();
         if (ui.app.cue) return n + '区の演出が終わらない';
         if (!ctx.root.isEqualNode(plain)) return n + '区の最後の見た目が違う';
-        return wait < 100 || seen.join() === (n === 8 ? 'reel,gap' : n === 7 ? 'reel,gap,sash' : 'reel,gap,rank,sash') ? '' : n + '区で通った段が ' + seen.join();
+        return wait < 100 || seen.join() === beatsNow() ? '' : n + '区で通った段が ' + seen.join();
       });
     }
-    return run(1, 400).then(function (bad) { return bad || run(7, 400); }).then(function (bad) { return bad || run(8, 400); })
+    return run(1, 400).then(function (bad) { return bad || run(size - 1, 400); }).then(function (bad) { return bad || run(size, 400); })
       .then(function (bad) { return bad || run(1, 40); }).then(function (bad) { watch.disconnect(); return bad || true; });
   }));
 
@@ -415,7 +444,7 @@
   // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
   test('文字がいちばん長くても崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
-    ui.sample.reach({ seed: 1, until: function (v) { return v.phase === 'race' && v.race.runs.length === 7; } });
+    ui.sample.find({ what: '7区間を走り終えた所', seed: 1, until: function (v) { return v.phase === 'race' && v.race.runs.length === 7; } });
     var base = original();
     // 名前は、いちばん長い見本（?name=long と同じ）
     if (!ui.longName.on()) base = ui.longName.apply(base);

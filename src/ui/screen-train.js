@@ -207,6 +207,13 @@
     ]);
   }
 
+  // 見本の条件
+  function ready(v) { return v.phase === 'train' && !v.train.done; }
+  // from 本目から to 本目の前までに、大当たり（特大かドパ級）があるか
+  function jackpots(v, from, to) {
+    return v.train.last.reels.slice(from, to).some(function (r) { return r.tier === 'huge' || r.tier === 'dopa'; });
+  }
+
   ui.registerScreen('train', {
     render: function (local, cue) {
       var view = ui.view();
@@ -243,47 +250,53 @@
       return ['reel'].concat(hits(last, 'dopa').length ? 'dopa' : hits(last, 'huge').length ? 'huge' : [], last.awakened.length ? 'awake' : []);
     },
     steps: { reel: REEL_STEPS },
-    open: function (seed) { ui.sample.phase('train', seed); },
+    sample: { what: '1年目の1回目を回す前', seed: 1, until: ready },
     presets: [
       {
-        // 覚醒・故障・治った部員が全部あり、次が夏合宿
         preset: 'result',
-        open: function () { ui.sample.reach({ seed: 178, until: function (v) { return v.year === 2 && v.phase === 'train' && v.train.last !== null; } }); },
+        sample: {
+          what: '覚醒・故障・治った部員が全部あり、次が夏合宿', seed: 178, until: function (v) { return ready(v) && v.train.last !== null && v.train.camp; },
+          want: function (v) { return v.train.last.awakened.length > 0 && v.train.last.injured.length > 0 && v.train.last.recovered.length > 0; },
+        },
       },
       {
-        // 3回終わり、秋の故障で走れない部員がいる
         preset: 'done',
-        open: function () { ui.sample.reach({ seed: 21, until: function (v) { return v.phase === 'train' && v.train.done; } }); },
+        sample: {
+          what: '3回終わり、秋の故障で走れない部員がいて、次が予選会', seed: 21, until: function (v) { return v.phase === 'train' && v.train.done; },
+          want: function (v) { return !v.exempt && v.train.last.injured.some(function (m) { return m.outForRace; }); },
+        },
       },
-      // ここから、演出の途中で止めたもの（index は、押す回）
+      // ここから、演出の途中で止めたもの
       {
-        // 左の2本が止まり、右の3本は回っている。このあと、ドパ級が出る
+        // 左の2本が止まり、右の3本は回っている
         preset: 'reel',
-        open: function () { before({ seed: 15, year: 4, index: 1 }); },
+        sample: {
+          what: '左の2本は大当たりでなく、右の3本のどれかにドパ級が出る', seed: 15, press: true, until: ready,
+          want: function (v) { return !jackpots(v, 0, 2) && hits(v.train.last, 'dopa').length > 0; },
+        },
         hold: { beat: 'reel', step: 3 },
       },
       {
-        // 特大が2本
         preset: 'huge',
-        open: function () { before({ seed: 8, year: 2, index: 2 }); },
+        sample: {
+          what: '特大が2本と、伸びなしがあり、ドパ級はない', seed: 8, press: true, until: ready,
+          want: function (v) { return hits(v.train.last, 'huge').length === 2 && hits(v.train.last, 'none').length > 0 && !hits(v.train.last, 'dopa').length; },
+        },
         hold: { beat: 'huge' },
       },
       {
         preset: 'dopa',
-        open: function () { before({ seed: 15, year: 4, index: 1 }); },
+        sample: { what: 'ドパ級が1本', seed: 15, press: true, until: ready, want: function (v) { return hits(v.train.last, 'dopa').length === 1; } },
         hold: { beat: 'dopa' },
       },
       {
-        // 2人が覚醒
         preset: 'awake',
-        open: function () { before({ seed: 28, year: 1, index: 2 }); },
+        sample: {
+          what: '2人が覚醒し、リールは伸びなしが3本以上で、大当たりがない', seed: 28, press: true, until: ready,
+          want: function (v) { return v.train.last.awakened.length === 2 && hits(v.train.last, 'none').length >= 3 && !jackpots(v, 0); },
+        },
         hold: { beat: 'awake' },
       },
     ],
   });
-
-  // その年の index 回目を回す前まで進める
-  function before(o) {
-    ui.sample.reach({ seed: o.seed, until: function (v) { return v.phase === 'train' && v.year === o.year && !v.train.done && v.train.index === o.index; } });
-  }
 })();

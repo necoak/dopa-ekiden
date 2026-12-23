@@ -148,6 +148,13 @@
     ]);
   }
 
+  // 見本の条件
+  function ended(v) { return v.phase === 'result'; }
+  function nearMiss(v) {
+    var g = v.result.regret;
+    return !v.result.seeded && !!g && g.kind === 'swap' && g.reach === 'seed';
+  }
+
   ui.registerScreen('result', {
     render: function (local, cue) {
       var view = ui.view();
@@ -171,40 +178,37 @@
     },
     beats: function (cue) { return cue.before.phase === 'race' ? ['regret'] : []; },
     steps: { regret: 2 },
-    // ?seed= がなければ、シード権を逃し、部員どうしの入れ替えで届いていた大会
-    open: function (seed) {
-      if (ui.fixedSeed() === null) at({ seed: 2, year: 2, ai: { lineup: 'auto' } });
-      else ui.sample.phase('result', seed);
+    sample: {
+      what: 'シード権を逃し、部員どうしの入れ替えで届いていた', seed: 2, ai: { lineup: 'auto' },
+      until: ended, want: nearMiss,
     },
     presets: [
       {
-        // 4年目に総合優勝
         preset: 'win',
-        open: function () { at({ seed: 11, year: 4 }); },
+        sample: { what: '最後の年に総合優勝', seed: 11, until: ended, want: function (v) { return v.result.won && v.result.isLastYear; } },
       },
       {
-        // 悔いなし
         preset: 'perfect',
-        open: function () { at({ seed: 2, year: 2 }); },
+        sample: { what: '悔いなし', seed: 2, until: ended, want: function (v) { return v.result.regret === null; } },
       },
       {
-        // 声を使い、繰り上げがある大会の、いちばん下
+        // いちばん下まで送った
         preset: 'end',
-        open: function () { at({ seed: 12, year: 4, ai: { call: 'push' } }); },
+        sample: {
+          what: '最後の年に、声を使い、繰り上げがある', seed: 12, ai: { call: 'push' }, until: ended,
+          want: function (v) { return v.result.isLastYear && v.race.runs.some(function (x) { return x.call; }) && v.race.handoffsLost.length > 0; },
+        },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
       },
       {
         // 総合順位は見えていて、悔いの文と秒がまだない所で止めたもの（見本なしの result の途中）
         preset: 'regret',
-        open: function () {
-          ui.sample.reach({ seed: 2, ai: { lineup: 'auto' }, until: function (v) { return v.phase === 'race' && v.race.done && v.year === 2; } });
+        sample: {
+          what: '結果へ進むと、シード権を逃し、部員どうしの入れ替えで届いていたと分かる', seed: 2, ai: { lineup: 'auto' }, press: true,
+          until: function (v) { return v.phase === 'race' && v.race.done; }, want: nearMiss,
         },
         hold: { beat: 'regret', step: 0 },
       },
     ],
   });
-
-  function at(o) {
-    ui.sample.reach({ seed: o.seed, ai: o.ai, until: function (v) { return v.phase === 'result' && v.year === o.year; } });
-  }
 })();

@@ -41,13 +41,18 @@
   test('見本の条件', function (ctx) {
     var v = ui.view();
     var q = v.qualifier;
-    var is = {
-      passed: q.done && q.result.passed,
-      failed: q.done && !q.result.passed && !q.dismissed && !q.isLastYear && ctx.root.textContent.indexOf('次に予選会で落ちたら解任') >= 0,
-      dismissed: q.dismissed && v.failStreak === 2,
-      wait: q.done && !!ui.app.cue && ui.app.cue.name === 'wait' && !ui.app.cue.live,
-    };
-    return ctx.params.preset ? is[ctx.params.preset] === true : !q.done || '回したあとになっている';
+    if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
+    switch (ctx.params.preset) {
+      case 'failed':
+        return ctx.root.textContent.indexOf('次に予選会で落ちたら解任') >= 0 || '解任の知らせがない';
+      case 'dismissed':
+        return v.failStreak === 2 || '続けて落ちた数が ' + v.failStreak;
+      case 'wait':
+        return (!!ui.app.cue && ui.app.cue.name === 'wait') || '結果を待っている途中でない';
+      case 'passed':
+        return true;
+    }
+    return !q.done || '回したあとになっている';
   });
 
   test('窓、部員、卒業生、主ボタンが view のとおり', function (ctx) {
@@ -59,28 +64,36 @@
     return got === '0秒／13秒／59秒／1分／1分20秒／2分／10分5秒／±0秒／−12秒／+1分20秒／−2分' || got;
   });
 
-  // ふつうに遊んで着く結果を順に開き、押して、次の画面まで見る。[シード, 年, 結果, 次の局面]
+  // ふつうに遊んで着く結果を順に開き、押して、次の画面まで見る。[結果, 控えのシード, 次の局面, 決め方]（書き方は samples.js。4年目だけの落選は少ないので、部員をでたらめに選んで出す）
+  function kindOf(v) {
+    var q = v.qualifier;
+    return q.result.passed ? '突破' : q.dismissed ? '解任' : q.isLastYear ? '4年目の落選' : '落選';
+  }
   var PATHS = [
-    [3, 1, '突破', 'entry'],
-    [1, 1, '落選', 'recruit'],
-    [16, 2, '解任', 'contract'],
-    [72, 4, '4年目の落選', 'contract'],
-  ];
+    ['突破', 3, 'entry'],
+    ['落選', 1, 'recruit'],
+    ['解任', 16, 'contract'],
+    ['4年目の落選', 5, 'contract', { recruit: 'random' }],
+  ].map(function (x) {
+    return {
+      what: '予選会で' + x[0], kind: x[0], next: x[2], seed: x[1], ai: x[3], press: true,
+      until: function (v) { return v.phase === 'qualifier' && !v.qualifier.done; },
+      want: function (v) { return kindOf(v) === x[0]; },
+    };
+  });
   test('挑むと結果が出て、次の局面へ進む（突破・落選・解任・4年目の落選）', kit.restoring(function (ctx) {
     for (var i = 0; i < PATHS.length; i++) {
-      var where = 'シード' + PATHS[i][0] + '・' + PATHS[i][1] + '年目：';
-      ui.sample.reach({ seed: PATHS[i][0], until: function (v) { return v.phase === 'qualifier' && v.year === PATHS[i][1]; } });
+      var where = PATHS[i].kind + '：';
+      ui.sample.find(PATHS[i]);
       ui.show('qualifier');
       if (problem(ctx)) return where + '回す前の' + problem(ctx);
       kit.primary(ctx).click();
       var q = ui.view().qualifier;
       if (!q || !q.done) return where + '結果が出ない';
       if (problem(ctx)) return where + '回したあとの' + problem(ctx);
-      var kind = q.result.passed ? '突破' : q.dismissed ? '解任' : q.isLastYear ? '4年目の落選' : '落選';
-      if (kind !== PATHS[i][2]) return where + kind + '（' + PATHS[i][2] + ' のはず。数値を変えたなら、シードを選び直す）';
       kit.primary(ctx).click();
       var phase = ui.app.screen;
-      if (phase !== PATHS[i][3]) return where + kind + 'の次が ' + phase;
+      if (phase !== PATHS[i].next) return where + '次が ' + phase;
     }
     return true;
   }));
@@ -88,9 +101,6 @@
   // ---- 演出（motion.js）。押したときの効き方は e2e が見る ----
 
   var AI = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
-  function reach(path) {
-    ui.sample.reach({ seed: path[0], until: function (v) { return v.phase === 'qualifier' && v.year === path[1]; } });
-  }
 
   // 突破でも落選でも、押す前の見た目から窓だけが変わる。卒業する4年生も、帯の「次に落ちたら解任」も、まだ出ない
   test('演出：結果を待つあいだ、突破か落選かが、画面のどこにも（属性にも）出ていない', kit.restoring(function (ctx) {
@@ -98,7 +108,7 @@
     if (Object.keys(ui.motion.ms.qualifier).join() !== 'wait' || ui.motion.ms.qualifier.wait > 800) return '段の長さが違う: ' + JSON.stringify(ui.motion.ms.qualifier);
     try {
       for (var i = 0; i < PATHS.length; i++) {
-        reach(PATHS[i]);
+        ui.sample.find(PATHS[i]);
         ui.show('qualifier');
         var top = kit.primary(ctx).getBoundingClientRect().top;
         var idle = original();
@@ -120,7 +130,7 @@
           }
           return '';
         });
-        if (bad) return PATHS[i][2] + '：' + bad;
+        if (bad) return PATHS[i].kind + '：' + bad;
       }
       return true;
     } finally {
@@ -132,8 +142,8 @@
     return [[0, true], [1, true], [2, true], [1, false]].reduce(function (chain, x) {
       return chain.then(function (bad) {
         if (bad !== true) return bad;
-        reach(PATHS[x[0]]);
-        return kit.playThrough(ctx, 'qualifier', AI, 'wait', x[1]).then(function (why) { return why ? PATHS[x[0]][2] + '：' + why : true; });
+        ui.sample.find(PATHS[x[0]]);
+        return kit.playThrough(ctx, 'qualifier', AI, 'wait', x[1]).then(function (why) { return why ? PATHS[x[0]].kind + '：' + why : true; });
       });
     }, Promise.resolve(true));
   }));

@@ -95,9 +95,13 @@
     ]);
   }
 
-  // 2年目の春の続き（契約はまだ終えていない）
-  function sampleRun() {
-    ui.sample.reach({ seed: 2, until: function (v) { return v.phase === 'recruit' && v.year === 2; } });
+  // 見本：シード権のある2年目の春の続き（契約はまだ終えていない）
+  var SECOND_SPRING = {
+    what: 'シード権のある2年目の春', seed: 2, until: function (v) { return v.phase === 'recruit' && v.year === 2; },
+    want: function (v) { return v.exempt; },
+  };
+  // 見本は、契約の画面を離れたあと
+  function leave() {
     ui.app.state = null;
   }
 
@@ -127,33 +131,32 @@
       { preset: 'series-link', open: function () { return { series: 'link' }; } },
       { preset: 'moved', open: function () { return { series: 'moved' }; } },
       { preset: 'broken', open: function () { return { broken: true }; } },
-      { preset: 'continue', open: function () { sampleRun(); } },
+      { preset: 'continue', sample: SECOND_SPRING, open: leave },
       {
         // 「通常ではじめる」を1回押した
         preset: 'confirm',
+        sample: SECOND_SPRING,
         open: function () {
-          sampleRun();
+          leave();
           return { confirm: Dopa.config.modes[0].key };
         },
       },
       {
-        // 契約を2回終えた。続きなし
         preset: 'returning',
-        open: function () {
-          ui.sample.career([8, 48]);
-          ui.app.state = null;
-        },
+        sample: { what: '契約を2回終えて名門度があり、続きはない', seeds: [8, 48], want: function (v, before, kept) { return kept.prestige > 0; } },
+        open: leave,
       },
       {
         // 文字がいちばん多い：知らせ、名門度、いちばん長い大学名の続き
         preset: 'full',
+        sample: {
+          what: '契約を10回終えて名門度が2桁以上、シード権のある3年目の春の続き', seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+          school: { name: ui.longName.school, color: 'white' },
+          until: function (v) { return v.phase === 'recruit' && v.year === 3; },
+          want: function (v, before, kept) { return v.exempt && kept.prestige >= 10; },
+        },
         open: function () {
-          ui.sample.career([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], {
-            seed: 11,
-            school: { name: ui.longName.school, color: 'white' },
-            until: function (v) { return v.phase === 'recruit' && v.year === 3; },
-          });
-          ui.app.state = null;
+          leave();
           return { broken: true };
         },
       },

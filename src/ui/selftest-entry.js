@@ -67,8 +67,9 @@
   test('見本の条件', function (ctx) {
     var v = ui.view();
     var out = v.entry.unavailable.length;
+    if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
     if (ctx.params.preset === 'end') {
-      if (out !== 3 || picked(ctx) !== '8') return '走れない部員 ' + out + '人、選んだ行 ' + picked(ctx);
+      if (picked(ctx) !== String(v.entry.sections.length)) return '選んだ行 ' + picked(ctx);
       var end = globalThis.scrollY + globalThis.innerHeight;
       return end >= document.documentElement.scrollHeight - 1 || '下まで送っていない: ' + end;
     }

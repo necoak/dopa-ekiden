@@ -29,10 +29,10 @@
     var v = ui.view();
     var n = picked(ctx).split(',').filter(Boolean).length;
     var opened = kit.all(ctx, '.member .abilities').length;
+    if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
     if (ctx.params.preset === 'picked') return n === v.recruit.pick || n + '人しか選んでいない';
     if (n !== 0) return n + '人を選んでいる';
     if (ctx.params.preset === 'warned') {
-      if (v.year !== 2 || v.history[0].qualifier.passed) return '前の年に予選会で落ちた2年目でない';
       return ctx.root.textContent.indexOf('次に予選会で落ちたら解任') >= 0 || '解任の知らせがない';
     }
     if (ctx.params.preset === 'members') {

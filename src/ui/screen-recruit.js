@@ -34,6 +34,8 @@
   var UNSAVED_TEXT = 'この端末では保存できません。遊べますが、閉じると消えます';
   var SAVED_TEXT = ['この年の春まで保存しました。', '途中で閉じても、ここから続けられます'];
 
+  var FIRST_SPRING = { what: '1年目の春', seed: 1, until: function (v) { return v.phase === 'recruit'; } };
+
   ui.registerScreen('recruit', {
     render: function (local) {
       var view = ui.view();
@@ -78,25 +80,25 @@
         ],
       });
     },
-    open: function (seed) { ui.sample.phase('recruit', seed); },
+    sample: FIRST_SPRING,
     presets: [
       {
         preset: 'picked',
-        open: function (seed) {
-          ui.sample.phase('recruit', seed);
-          return { picks: [0, 2, 5] };
-        },
+        sample: FIRST_SPRING,
+        open: function () { return { picks: [0, 2, 5] }; },
       },
       {
-        // 前の年に予選会で落ちた
         preset: 'warned',
-        open: function () { ui.sample.reach({ seed: 1, until: function (v) { return v.phase === 'recruit' && v.year === 2; } }); },
+        sample: {
+          what: '前の年に予選会で落ちた2年目', seed: 1, until: function (v) { return v.phase === 'recruit' && v.year === 2; },
+          want: function (v) { return !v.history[0].qualifier.passed; },
+        },
       },
       {
         // 下まで送り、部員1人の能力を開いた
         preset: 'members',
-        open: function (seed) {
-          ui.sample.phase('recruit', seed);
+        sample: FIRST_SPRING,
+        open: function () {
           var open = {};
           open[ui.view().members[4].id] = true;
           return { open: open };
@@ -104,12 +106,10 @@
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
       },
       {
-        // 1年目の春。保存に失敗した
+        // 保存に失敗した
         preset: 'unsaved',
-        open: function () {
-          ui.sample.phase('recruit', 1);
-          ui.app.unsaved = true;
-        },
+        sample: FIRST_SPRING,
+        open: function () { ui.app.unsaved = true; },
       },
     ],
   });

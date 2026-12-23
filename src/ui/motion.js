@@ -8,8 +8,8 @@
 //   steps: { reel: 3 }                            段を等分して、その区切りでも描き直すとき（なければ1つ）
 //   render: function (local, cue) → 要素          cue がなければ最後の見た目。ui.view() はいつも「あと」の値を返すので、
 //                                                 まだ来ていない段の値には cue.before（押す前の view）を使う
-//   presets: [{ preset, open, hold: { beat: 'gap', step: 0, ai: {…} } }]
-//                                                 open で押す前まで進めておくと、次の1回を押して、その段で止めた見本になる
+//   presets: [{ preset, sample, hold: { beat: 'gap', step: 0 } }]
+//                                                 sample で押す前まで進めておくと（press: true）、次の1回を押して、その段で止めた見本になる
 // 押すボタン：onclick: function (event) { ui.act(操作, event); }（event を渡さないと、演出しない）
 //
 // cue：{ name: いまの段, step: 段の中の何番目か（0から）, beats, before, events, live: 本当に動かしているか（止めた見本は false）,
