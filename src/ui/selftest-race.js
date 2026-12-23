@@ -48,7 +48,7 @@
     });
     var who = r.sections[run.section - 1].name + run.name;
     var m = v.members.filter(function (x) { return x.id === run.memberId; })[0];
-    var nerve = m.abilities[4];
+    var nerve = m.abilities.filter(function (a) { return a.key === 'nerve'; })[0];
     var second = r.sections[run.section - 1].leg === 'back';
     var newDay = !r.done && r.sections[r.next - 1].leg !== r.sections[run.section - 1].leg;
     var want = {
@@ -97,7 +97,7 @@
     var r = v.race;
     var last = r.runs[r.runs.length - 1];
     var section = r.sections[(r.next || last.section) - 1];
-    var shown = last ? r.sections[last.section - 1] : section; // 台に出ている結果の区間（4区のあとも1日目）
+    var shown = last ? r.sections[last.section - 1] : section; // 台に出ている結果の区間（往路の最後の区間のあとも1日目）
     var none = last ? 'なし' : '—';
     var want = {
       '.strip': v.raceName + (shown.leg === 'out' ? '1日目（往路）' : '2日目（復路）'),
@@ -444,8 +444,12 @@
   // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
   test('文字がいちばん長くても崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
-    ui.sample.find({ what: '7区間を走り終えた所', seed: 1, until: function (v) { return v.phase === 'race' && v.race.runs.length === 7; } });
+    ui.sample.find({ what: '最後の区間だけを残した所', seed: 1, until: function (v) { return v.phase === 'race' && v.race.next === v.race.sections.length; } });
     var base = original();
+    var size = base.race.sections.length;
+    var at = size - 2; // 走り終えたばかりの区間（最後の1つ前）の、runs と lineup の中の場所
+    // どの区間のあとも、2桁の順位
+    var ranks = base.race.sections.map(function (s, n) { return 16 - n % 7; });
     // 名前は、いちばん長い見本（?name=long と同じ）
     if (!ui.longName.on()) base = ui.longName.apply(base);
     var tiers = [['brake', 'ブレーキ', 90], ['hold', '粘り', 20], ['good', '好走', 0], ['fast', '快走', -30], ['blaze', '激走', -60]];
@@ -456,15 +460,15 @@
         var t = tiers[i % tiers.length];
         var done = i >= tiers.length;
         v.members.forEach(function (m) { m.abilities.forEach(function (a) { Object.assign(a, { value: 100, rank: 'S' }); }); });
-        Object.assign(r.runs[6], { tier: t[0], tierLabel: t[1], tierSec: t[2], time: 4559, sectionRank: 1, isPrize: true, isRecord: true });
-        r.next = 1 + (i % 4) * 2;
+        Object.assign(r.runs[at], { tier: t[0], tierLabel: t[1], tierSec: t[2], time: 4559, sectionRank: 1, isPrize: true, isRecord: true });
+        r.next = 1 + (i * 2) % size; // 奇数の区間を順に
         r.nextHandoffLost = i % 2 === 0;
         r.callsLeft = i % 4;
         r.rank = 16;
         r.leaderGap = 1259;
         r.ahead = { name: '海鳴国際大学', gapSec: 599 };
         r.behind = { name: '朧月文化大学', gapSec: 599 };
-        r.rankHistory = [16, 15, 14, 13, 12, 11, 10];
+        r.rankHistory = ranks.slice(0, size - 1);
         r.legs = { out: { rank: 1, time: 1, won: true }, back: { rank: 1, time: 1, won: true } };
         if (done) Object.assign(r, { done: true, next: null, nextHandoffLost: false, rankHistory: r.rankHistory.concat(16) });
         r.standings.forEach(function (s, k) { Object.assign(s, { isMine: k === 15, total: 35999 }); });
@@ -472,15 +476,15 @@
         ui.show('race');
         if (problem(ctx, null)) return (i + 1) + '：' + problem(ctx, null);
         // 演出のどの段でも。前の値も、いちばん長いもの
-        Object.assign(r.runs[6], { call: ['push', 'calm'][i % 2], rankAfter: 16, gapAfter: 1259 });
+        Object.assign(r.runs[at], { call: ['push', 'calm'][i % 2], rankAfter: 16, gapAfter: 1259 });
         r.done = false;
-        r.next = r.next || 8;
-        r.lineup[r.next - 1].name = r.lineup[6].name;
+        r.next = r.next || size;
+        r.lineup[r.next - 1].name = r.lineup[at].name;
         var before = JSON.parse(JSON.stringify(v));
         // 広がった・変わらない・縮んだ。どれも、いちばん長い秒差で
         var gapBefore = [1139, 1259, 1319][i % 3];
         Object.assign(before.race, { rank: 10, leaderGap: gapBefore });
-        var event = { type: 'sectionRun', run: r.runs[6], rankBefore: 10, rankAfter: 16, gapBefore: gapBefore, gapAfter: 1259 };
+        var event = { type: 'sectionRun', run: r.runs[at], rankBefore: 10, rankAfter: 16, gapBefore: gapBefore, gapAfter: 1259 };
         for (var b = 0; b < 6; b++) {
           var name = ['reel', 'reel', 'reel', 'gap', 'rank', 'sash'][b];
           ui.show('race', null, {

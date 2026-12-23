@@ -15,6 +15,10 @@
       return fn(ctx);
     });
   }
+  // 区間の数。走る部員の行は、上からこの数だけ
+  function count() {
+    return ui.view().entry.sections.length;
+  }
   function rows(ctx) {
     return kit.all(ctx, '.slot:not([disabled])');
   }
@@ -40,7 +44,7 @@
     return lineup.reduce(function (s, id, i) { return s + fits[id][i].sec; }, 0);
   }
   function totalProblem(ctx) {
-    var diff = sum(ids(ctx).slice(0, 8)) - sum(ui.view().entry.auto);
+    var diff = sum(ids(ctx).slice(0, count())) - sum(ui.view().entry.auto);
     var want = '並びの合計' + (diff ? 'おまかせより ' + ui.span(diff) + (diff < 0 ? '速い' : '遅い') : 'おまかせと同じ');
     var got = kit.texts(ctx, '.desk-total').join();
     return got === want ? '' : '合計が「' + got + '」（「' + want + '」のはず）';
@@ -77,9 +81,9 @@
     if (picked(ctx)) return '選んでいる行がある: ' + picked(ctx);
     if (ctx.params.preset === 'swapped') {
       if (kit.all(ctx, '[data-swapped]').length !== 2) return '入れ替えたばかりの印が2つでない';
-      return sum(ids(ctx).slice(0, 8)) < sum(v.entry.auto) || 'おまかせより速くない';
+      return sum(ids(ctx).slice(0, count())) < sum(v.entry.auto) || 'おまかせより速くない';
     }
-    return (ctx.params.seed !== null || out === 0) && ids(ctx).slice(0, 8).join() === v.entry.auto.join() || 'おまかせの並びでない（走れない部員 ' + out + '人）';
+    return (ctx.params.seed !== null || out === 0) && ids(ctx).slice(0, count()).join() === v.entry.auto.join() || 'おまかせの並びでない（走れない部員 ' + out + '人）';
   });
 
   test('開いたときはおまかせの並び。行の文字が view のとおり', fresh(function (ctx) {
@@ -88,12 +92,12 @@
     var by = {};
     v.members.forEach(function (m) { by[m.id] = m; });
     var order = ids(ctx);
-    if (order.slice(0, 8).join() !== e.auto.join()) return 'おまかせの並びでない: ' + order.join();
-    if (order.concat(e.unavailable).sort().join() !== v.members.map(function (m) { return m.id; }).sort().join()) return '12人がそろっていない';
+    if (order.slice(0, count()).join() !== e.auto.join()) return 'おまかせの並びでない: ' + order.join();
+    if (order.concat(e.unavailable).sort().join() !== v.members.map(function (m) { return m.id; }).sort().join()) return '部員が全員そろっていない';
     var want = order.map(function (id, i) {
       var m = by[id];
       var who = m.name + m.grade + '年';
-      if (i >= 8) return '補欠得意 ' + m.specialty.label + who + '総合' + m.rank + ' ' + m.total;
+      if (i >= count()) return '補欠得意 ' + m.specialty.label + who + '総合' + m.rank + ' ' + m.total;
       return e.sections[i].name + e.sections[i].trait + ui.diff(e.fits[id][i].sec) + who + e.sections[i].abilities.map(function (a) {
         var have = m.abilities.filter(function (x) { return x.key === a.key; })[0];
         return a.label + have.rank + ' ' + have.value;
@@ -108,6 +112,7 @@
     var v = ui.view();
     var e = v.entry;
     var order = ids(ctx);
+    var size = count();
     function shown(label, fit) { return label + 'なら' + fit.rank + ' ' + fit.value + ui.diff(fit.sec); }
     for (var p = 0; p < order.length; p++) {
       press(ctx, p);
@@ -117,7 +122,7 @@
       if (kit.texts(ctx, '.desk .abilities').join() !== abilities || kit.texts(ctx, '.desk-name').join() !== m.name) return (p + 1) + '行目の能力が違う';
       var got = trials(ctx);
       for (var i = 0; i < order.length; i++) {
-        var want = i === p || (p >= 8 && i >= 8) ? '' : p < 8 ? shown(e.sections[p].name, e.fits[order[i]][p]) : shown(m.name.split(' ')[0], e.fits[m.id][i]);
+        var want = i === p || (p >= size && i >= size) ? '' : p < size ? shown(e.sections[p].name, e.fits[order[i]][p]) : shown(m.name.split(' ')[0], e.fits[m.id][i]);
         if (got[i] !== want) return (p + 1) + '行目を選んだときの' + (i + 1) + '行目が「' + got[i] + '」（「' + want + '」のはず）';
       }
       if (layoutProblem(ctx)) return (p + 1) + '行目：' + layoutProblem(ctx);
@@ -130,7 +135,8 @@
   // 区間どうし、区間と補欠（どちらが先でも）、補欠どうし。何度替えても合計が合い、おまかせに戻せる
   test('押す → 押すで2人が入れ替わり、合計の差が出て、おまかせに戻せる', fresh(function (ctx) {
     var first = names(ctx);
-    var pairs = [[3, 0], [1, 8], [8, 5], [7, 2]];
+    var size = count();
+    var pairs = [[3, 0], [1, size], [size, 5], [size - 1, 2]].filter(function (p) { return Math.max(p[0], p[1]) < first.length; }); // 補欠がいなければ、区間どうしだけ
     var now = first.slice();
     for (var n = 0; n < pairs.length; n++) {
       var a = pairs[n][0];
@@ -144,11 +150,11 @@
       if (picked(ctx)) return '入れ替えたあとも選んだまま';
       if (totalProblem(ctx) || layoutProblem(ctx)) return totalProblem(ctx) || layoutProblem(ctx);
     }
-    if (now.length > 9) {
-      press(ctx, 8);
-      press(ctx, 9);
-      if (names(ctx).join() !== now.join() || picked(ctx) !== '9') return '補欠どうしが選び直しにならない';
-      press(ctx, 9);
+    if (now.length > size + 1) {
+      press(ctx, size);
+      press(ctx, size + 1);
+      if (names(ctx).join() !== now.join() || picked(ctx) !== String(size + 1)) return '補欠どうしが選び直しにならない';
+      press(ctx, size + 1);
     }
     ctx.root.querySelector('[data-key="reset"]').click();
     if (names(ctx).join() !== first.join()) return 'おまかせに戻らない';
@@ -162,7 +168,7 @@
       return globalThis.scrollY + ':' + kit.all(ctx, '.slot, .foot').map(function (n) { return Math.round(n.getBoundingClientRect().top); }).join();
     }
     var before = at();
-    var steps = [5, 2, 6, 8, 4, 4];
+    var steps = [5, 2, 6, rows(ctx).length - 1, 4, 4]; // 4つめは、いちばん下の行（補欠がいれば補欠）
     for (var i = 0; i < steps.length; i++) {
       press(ctx, steps[i]);
       if (at() !== before) return (i + 1) + '回目に押したら動いた: ' + before + ' → ' + at();
@@ -170,12 +176,12 @@
     return true;
   }));
 
-  test('並べたとおりの8人が、1区から順にエンジンに渡る', fresh(function (ctx) {
+  test('並べたとおりの走者が、1区から順にエンジンに渡る', fresh(function (ctx) {
     press(ctx, 0);
     press(ctx, 6);
-    press(ctx, 8);
+    press(ctx, rows(ctx).length - 1);
     press(ctx, 3);
-    var lineup = ids(ctx).slice(0, 8);
+    var lineup = ids(ctx).slice(0, count());
     kit.primary(ctx).click();
     var v = ui.view();
     if (v.phase !== 'race') return '次の局面: ' + v.phase;
@@ -188,7 +194,7 @@
     var original = ui.view;
     var v = JSON.parse(JSON.stringify(original()));
     v.members.forEach(function (m) {
-      Object.assign(m, { total: 100, rank: 'S' });
+      Object.assign(m, { total: 100, rank: 'S', specialty: kit.longSpecialty });
       m.abilities.forEach(function (a) { Object.assign(a, { value: 100, rank: 'S' }); });
       if (v.entry.fits[m.id]) v.entry.fits[m.id].forEach(function (f) { Object.assign(f, { value: 100, rank: 'S', sec: -200 }); });
     });
@@ -199,14 +205,41 @@
       ui.view = function () { return v; };
       ui.show('entry');
       if (layoutProblem(ctx)) return layoutProblem(ctx);
-      for (var p = 0; p < 9; p += 8) {
-        press(ctx, p);
+      var ends = [0, rows(ctx).length - 1]; // 1区と、いちばん下の行（補欠がいれば補欠）
+      for (var p = 0; p < ends.length; p++) {
+        press(ctx, ends[p]);
         if (layoutProblem(ctx)) return layoutProblem(ctx);
-        press(ctx, p);
+        press(ctx, ends[p]);
       }
       press(ctx, 0);
       press(ctx, 1);
-      if (kit.texts(ctx, '.desk-total').join() !== '並びの合計おまかせより 13分20秒遅い') return '合計が違う: ' + kit.texts(ctx, '.desk-total').join();
+      // 速い2人（−200秒）が、どちらも +200秒の区間へ移る
+      if (kit.texts(ctx, '.desk-total').join() !== '並びの合計おまかせより ' + ui.span(4 * 200) + '遅い') return '合計が違う: ' + kit.texts(ctx, '.desk-total').join();
+      return totalProblem(ctx) || layoutProblem(ctx) || true;
+    } finally {
+      ui.view = original;
+    }
+  }));
+
+  // 走れる部員が区間の数ちょうど（残りは全員故障）の年
+  test('補欠が1人もいなくても、並べ替えられて崩れない', kit.restoring(function (ctx) {
+    var original = ui.view;
+    var v = JSON.parse(JSON.stringify(original()));
+    v.members.forEach(function (m) {
+      m.canRun = v.entry.auto.indexOf(m.id) >= 0;
+      if (!m.canRun) delete v.entry.fits[m.id];
+    });
+    v.entry.unavailable = v.members.filter(function (m) { return !m.canRun; }).map(function (m) { return m.id; });
+    try {
+      ui.view = function () { return v; };
+      ui.show('entry');
+      var first = names(ctx);
+      if (first.length !== count() || kit.all(ctx, '.slot[disabled]').length !== v.members.length - count()) return '行の数が違う: ' + first.length;
+      press(ctx, count() - 1);
+      if (trials(ctx).filter(Boolean).length !== count() - 1 || layoutProblem(ctx)) return '選んだとき：' + (layoutProblem(ctx) || trials(ctx).join('｜'));
+      press(ctx, 0);
+      var now = names(ctx);
+      if (now[0] !== first[count() - 1] || now[count() - 1] !== first[0]) return '入れ替わらない';
       return totalProblem(ctx) || layoutProblem(ctx) || true;
     } finally {
       ui.view = original;

@@ -53,6 +53,14 @@
     return bad.length ? '「得意」と「総合」の字の下端が ' + bad[0].toFixed(2) + 'px ずれている' : '';
   };
 
+  // 「文字がいちばん長くても」で使う、得意のいちばん長い名前（5文字。docs/api.md 11.1節の型の名前）
+  kit.longSpecialty = { key: 'stamina', label: 'マラソン型' };
+  // 4年続けて最後の区間で区間賞と区間新を取った部員の prizes（区間の名前がいちばん長い）
+  kit.longPrizes = function () {
+    var last = ui.profileView().sections.length;
+    return [1, 2, 3, 4].map(function (year) { return { year: year, section: last, time: 1, isRecord: true }; });
+  };
+
   // 主ボタン（ちょうど1つでなければ例外＝不合格）
   kit.primary = function (ctx) {
     var list = kit.all(ctx, '[data-primary]');

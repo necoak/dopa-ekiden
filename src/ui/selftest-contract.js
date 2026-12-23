@@ -169,18 +169,19 @@
     ui.sample.find(kit.sampleOf('contract', 'end'));
     var base = original();
     if (!ui.longName.on()) base = ui.longName.apply(base);
+    var prizes = base.years * ui.profileView().sections.length; // 4年間、全部の区間で
     var endings = [['legend', '名将'], ['renewal', '続投の打診'], ['expired', '任期満了'], ['dismissed', '解任']];
     try {
       Dopa.config.school.colors.forEach(function (color, i) {
         var v = JSON.parse(JSON.stringify(base));
         var c = v.contract;
         v.school.color = color.key;
-        Object.assign(c, { ending: endings[i % 4][0], endingLabel: endings[i % 4][1], cleared: i % 4 === 0, bestRank: 16, wins: 4, seeds: i % 2 ? 0 : 4, prizes: 32, records: 32 });
+        Object.assign(c, { ending: endings[i % 4][0], endingLabel: endings[i % 4][1], cleared: i % 4 === 0, bestRank: 16, wins: 4, seeds: i % 2 ? 0 : 4, prizes: prizes, records: prizes });
         c.prestige = [{ before: 100, delta: 0, after: 100 }, { before: 100, delta: -5, after: 95 }][i % 2];
         c.years.forEach(function (y) { Object.assign(y, { ran: true, rank: 16, won: true, seeded: true, handoffsLost: 6 }); });
         c.alumni.forEach(function (m) {
-          Object.assign(m, { total: 100, rank: 'S', specialty: { key: 'stamina', label: 'スタミナ' } });
-          m.prizes = [1, 2, 3, 4].map(function (year) { return { year: year, section: 8, time: 1, isRecord: true }; });
+          Object.assign(m, { total: 100, rank: 'S', specialty: kit.longSpecialty });
+          m.prizes = kit.longPrizes();
         });
         ui.view = function () { return v; };
         ui.show('contract');

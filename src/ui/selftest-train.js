@@ -224,6 +224,23 @@
     return ui.view().phase === 'qualifier' || '次の局面: ' + ui.view().phase;
   }));
 
+  // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
+  test('新しく入った部員の、名前と得意がいちばん長くても崩れない', kit.restoring(function (ctx) {
+    var original = ui.view;
+    var v = JSON.parse(JSON.stringify(original()));
+    if (!ui.longName.on()) v = ui.longName.apply(v);
+    v.train.last = null;
+    v.members.forEach(function (m, i) { Object.assign(m, { isNew: i < 3, total: 100, rank: 'S', specialty: kit.longSpecialty }); });
+    try {
+      ui.view = function () { return v; };
+      ui.show('train');
+      if (news(ctx, 'rookie').length !== 3) return '新しく入った部員が ' + news(ctx, 'rookie').length + ' 人';
+      return ui.fitProblems(ctx.root)[0] || kit.layoutProblem(ctx) || true;
+    } finally {
+      ui.view = original;
+    }
+  }));
+
   // ふつうのシードではまず出ない、文字のいちばん多い状態を、view の写しで作って描く（state には触らない）
   test('知らせが入りきらなくても崩れず、「今年は走れない」は全員出る。免除の年は見込みを出さない', kit.restoring(function (ctx) {
     var original = ui.view;

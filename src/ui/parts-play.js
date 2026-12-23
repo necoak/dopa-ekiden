@@ -31,6 +31,12 @@
     ]);
   };
 
+  // 得意の場所を広げる目印（data-wide）を付けるか：4文字（スタミナ）より長い得意がある。
+  // 列をそろえる一覧（12人の一覧、走らずに卒業する4年生）では、行ごとにずれないように、行ではなく一覧に付ける
+  parts.wideSpecialty = function (members) {
+    return members.some(function (m) { return m.specialty.label.length > 4; });
+  };
+
   // ランクと値：「C 58」。能力（value）にも総合（total）にも使う
   parts.rank = function (rank, value) {
     return el('span', { class: 'rank', 'data-nowrap': true }, [el('strong', { text: rank }), ' ' + value]);
@@ -89,7 +95,7 @@
   // 部員の一覧：学年・名前・得意・総合。押すと5つの能力が開き、もう一度押すと閉じる（開くのは何人でも）
   // { members, open: { 部員の id: true }, ontoggle(id) }
   parts.members = function (o) {
-    return el('div', { class: 'members' }, [
+    return el('div', { class: 'members', 'data-wide': parts.wideSpecialty(o.members) }, [
       el('div', { class: 'member-cols', 'aria-hidden': 'true' }, ['学年', '名前', '得意', '総合'].map(function (t) { return el('span', { text: t }); })),
     ].concat(o.members.map(function (m) {
       var open = !!o.open[m.id];
@@ -109,7 +115,7 @@
   // from：どの大学の卒業生かの行（要素）。契約の終わりの画面は1校だけなので、渡さない
   parts.alumnus = function (m, from) {
     return el('li', {}, [
-      el('p', { class: 'grad-line alumnus-line' }, [
+      el('p', { class: 'grad-line alumnus-line', 'data-wide': parts.wideSpecialty([m]) }, [
         el('span', { class: 'grad-name', 'data-name': true, text: m.name }),
         el('span', { class: 'alumnus-specialty', 'data-nowrap': true, text: '得意 ' + m.specialty.label }),
         el('span', { 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),

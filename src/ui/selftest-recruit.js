@@ -128,6 +128,29 @@
     return kit.all(ctx, '.member .abilities').length === 0 || '閉じない';
   }));
 
+  // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
+  test('名前と得意がいちばん長くても、候補の札と一覧が崩れない', kit.restoring(function (ctx) {
+    var original = ui.view;
+    var v = JSON.parse(JSON.stringify(original()));
+    if (!ui.longName.on()) v = ui.longName.apply(v);
+    var open = {};
+    v.recruit.candidates.forEach(function (c) { c.specialty = kit.longSpecialty; });
+    v.members.forEach(function (m, i) {
+      Object.assign(m, { total: 100, rank: 'S' });
+      if (i % 2) m.specialty = kit.longSpecialty; // 短い名前と混ざっても、列がそろう
+      open[m.id] = i < 2;
+    });
+    try {
+      ui.view = function () { return v; };
+      ui.show('recruit', { open: open });
+      var lefts = kit.all(ctx, '.member-cols, .member-row').map(function (r) { return Math.round(r.children[2].getBoundingClientRect().left); });
+      if (lefts.some(function (x) { return x !== lefts[0]; })) return '得意の列がそろわない: ' + lefts.join();
+      return kit.layoutProblem(ctx) || true;
+    } finally {
+      ui.view = original;
+    }
+  }));
+
   test('いちばん下まで送ると、部員の一覧と「タイトルへ」が主ボタンに隠れない', kit.restoring(function (ctx) {
     globalThis.scrollTo(0, document.documentElement.scrollHeight);
     var end = ctx.root.querySelector('.body').lastChild.getBoundingClientRect().bottom;

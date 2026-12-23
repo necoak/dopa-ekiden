@@ -92,6 +92,9 @@
   padding: 0 8px;
   text-align: left;
 }
+/* 得意に5文字の名前があるとき（幅320 で、7文字の名前と並んで1行に入る幅） */
+.members[data-wide] .member-cols,
+.screen .members[data-wide] .member-row { grid-template-columns: 30px 1fr 68px 44px 12px; column-gap: 5px; }
 .member-cols {
   color: var(--ink-weak);
   font-size: var(--fs-label);

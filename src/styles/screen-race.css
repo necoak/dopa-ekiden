@@ -304,7 +304,7 @@
 @keyframes snap { from { transform: translateX(-40px) skewX(-24deg); } 45% { transform: translateX(14px) skewX(-24deg); } to { transform: skewX(-24deg); } }
 @keyframes fall { from { opacity: 1; transform: translateX(-64px) skewX(-24deg); } 45% { opacity: 1; transform: translateX(-10px) skewX(-24deg); } to { opacity: .25; transform: translateY(22px) skewX(-24deg) rotate(38deg); } }
 
-/* 8区間が終わったあと。高さは同じ */
+/* 全部の区間が終わったあと。高さは同じ */
 .finish {
   display: flex;
   flex-direction: column;

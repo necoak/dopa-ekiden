@@ -92,15 +92,16 @@
     ui.sample.find(kit.sampleOf('records', 'end'));
     var kept = ui.longName.applyProfile(Dopa.save.profileView(ui.app.profile));
     var colors = Dopa.config.school.colors;
+    var prizes = kit.longPrizes();
     Object.assign(kept, { prestige: 100, contracts: 9999, wins: 9999, bestRank: 16 });
     kept.sections.forEach(function (s, i) {
       s.time = 4 * 3600 - 1;
       s.holder = { name: kept.alumni[i].name, school: ui.longName.school };
     });
     kept.alumni.forEach(function (m, i) {
-      Object.assign(m, { total: 100, rank: 'S', specialty: { key: 'stamina', label: 'スタミナ' }, mode: i % 2 ? 'easy' : 'normal' });
+      Object.assign(m, { total: 100, rank: 'S', specialty: kit.longSpecialty, mode: i % 2 ? 'easy' : 'normal' });
       m.school.color = colors[i % colors.length].key;
-      m.prizes = [1, 2, 3, 4].map(function (year) { return { year: year, section: 8, time: 1, isRecord: true }; });
+      m.prizes = prizes;
     });
     ui.profileView = function () { return kept; };
     try {

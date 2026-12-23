@@ -1,5 +1,5 @@
-// 区間エントリーの画面（局面 entry）。8区間と補欠の行を「押す → 押す → 入れ替わる」。
-// local：{ slots: [部員の id。先頭の8つが1区〜8区、残りが補欠], picked: 選んだ行の番号, swapped: [入れ替えたばかりの行の番号] }
+// 区間エントリーの画面（局面 entry）。区間の行と補欠の行を「押す → 押す → 入れ替わる」。
+// local：{ slots: [部員の id。先頭から、区間の数だけが1区から順の走者、残りが補欠], picked: 選んだ行の番号, swapped: [入れ替えたばかりの行の番号] }
 // - 行の場所は動かない。入れ替わるのは中の部員だけ（補欠の行も、押した行に入る）
 // - 適性と秒は view.entry.fits をそのまま出す。画面でするのは、合計（sec の足し算）とおまかせの合計との差だけ（docs/api.md 7節）
 // - auto はいちばん速い並びではない（D-008）。「おまかせ」以外の呼び方をしない
@@ -14,7 +14,7 @@
     return el('span', { class: cls, 'data-nowrap': true, text: t });
   }
 
-  // 開いたときの並び：おまかせの8人と、残りの走れる部員（一覧の順）
+  // 開いたときの並び：おまかせの走者と、残りの走れる部員（一覧の順）
   function autoSlots(view) {
     var auto = view.entry.auto;
     return auto.concat(view.members.filter(function (m) { return m.canRun && auto.indexOf(m.id) < 0; }).map(function (m) { return m.id; }));
@@ -218,7 +218,10 @@
         },
         open: function () {
           var slots = autoSlots(ui.view());
-          return { slots: [slots[3], slots[1], slots[2], slots[0]].concat(slots.slice(4)), swapped: [0, 3] };
+          var first = slots[0];
+          slots[0] = slots[3];
+          slots[3] = first;
+          return { slots: slots, swapped: [0, 3] };
         },
       },
       {

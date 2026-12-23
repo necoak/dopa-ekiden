@@ -50,7 +50,7 @@
 
   function graduates(list) {
     return parts.card('走らずに卒業する4年生', [
-      el('ul', { class: 'leavers' }, list.map(function (m) {
+      el('ul', { class: 'leavers', 'data-wide': parts.wideSpecialty(list) }, list.map(function (m) {
         return el('li', {}, [
           el('span', { class: 'leaver-name', 'data-name': true, text: m.name }),
           nowrap('leaver-specialty', '得意 ' + m.specialty.label),

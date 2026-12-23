@@ -59,7 +59,7 @@
   function machine(view, cue) {
     var race = view.race;
     var last = race.runs[race.runs.length - 1];
-    var section = find(race.sections, 'no', last ? last.section : race.next); // 下に出ている結果の日。4区のあとも1日目
+    var section = find(race.sections, 'no', last ? last.section : race.next); // 下に出ている結果の日。往路の最後の区間のあとも1日目
     // 止まったばかりの役は、跳ねるか沈む（data-hit。reel の終わりで動き、gap のあいだは形だけ残る）
     var hit = !spinning(cue) && (during(cue, 'reel') || during(cue, 'gap'));
     return el('section', { class: 'machine' }, [
@@ -228,7 +228,7 @@
     ]);
   }
 
-  // 8区間が終わったあと
+  // 全部の区間が終わったあと
   function finish(race) {
     return el('section', { class: 'relay finish', role: 'status' }, [
       el('p', { 'data-nowrap': true, text: race.sections.length + '区間を走り終えた' }),
@@ -239,8 +239,10 @@
 
   // 見本の条件
   function lastRun(v) { return v.race.runs[v.race.runs.length - 1]; }
-  function beforeThree(v) { return v.phase === 'race' && v.race.next === 3; }
-  function afterThree(v) { return v.phase === 'race' && v.race.next === 4; }
+  // n 区間を走り終えて、次を走る前
+  function ran(n) {
+    return function (v) { return v.phase === 'race' && !v.race.done && v.race.runs.length === n; };
+  }
   // 往路が終わって、復路の前
   function overnight(v) {
     var r = v.race;
@@ -248,7 +250,7 @@
   }
 
   var RISE = {
-    what: '3区が快走と区間賞で、順位が上がる', seed: 2, press: true, until: beforeThree,
+    what: '3区が快走と区間賞で、順位が上がる', seed: 2, press: true, until: ran(2),
     want: function (v, before) { return lastRun(v).tier === 'fast' && lastRun(v).isPrize && v.race.rank < before.race.rank; },
   };
 
@@ -282,7 +284,7 @@
         ],
       });
     },
-    // 順位が変わらなければ rank はない（1区のあとは必ずある）。8区のあとは、渡す相手がいない
+    // 順位が変わらなければ rank はない（1区のあとは必ずある）。最後の区間のあとは、渡す相手がいない
     beats: function (cue) {
       var run = cue.find('sectionRun');
       if (!run) return [];
@@ -295,7 +297,7 @@
         // 「行け！」を選んだ
         preset: 'mid',
         sample: {
-          what: '4区の前。直前がブレーキで、前と後ろに校がいて、次の部員の本番力がA以上でない', seed: 1, until: afterThree,
+          what: '4区の前。直前がブレーキで、前と後ろに校がいて、次の部員の本番力がA以上でない', seed: 1, until: ran(3),
           want: function (v) {
             var nerve = find(find(v.members, 'id', v.race.lineup[v.race.next - 1].memberId).abilities, 'key', 'nerve').rank;
             return lastRun(v).tier === 'brake' && !!v.race.ahead && !!v.race.behind && nerve !== 'S' && nerve !== 'A';
@@ -332,7 +334,7 @@
         // 順位はまだ前のまま
         preset: 'gap',
         sample: {
-          what: '3区がブレーキで、先頭との差が30秒以上広がり、順位も変わる', seed: 1, press: true, until: beforeThree,
+          what: '3区がブレーキで、先頭との差が30秒以上広がり、順位も変わる', seed: 1, press: true, until: ran(2),
           want: function (v, before) { return lastRun(v).tier === 'brake' && v.race.leaderGap - before.race.leaderGap >= 30 && v.race.rank !== before.race.rank; },
         },
         hold: { beat: 'gap' },
@@ -346,7 +348,7 @@
         // 襷が、3区から4区へ渡る途中
         preset: 'sash',
         sample: {
-          what: RISE.what + '。4区へ襷がつながる', seed: 2, press: true, until: beforeThree,
+          what: RISE.what + '。4区へ襷がつながる', seed: 2, press: true, until: ran(2),
           want: function (v, before) { return RISE.want(v, before) && !v.race.nextHandoffLost; },
         },
         hold: { beat: 'sash' },

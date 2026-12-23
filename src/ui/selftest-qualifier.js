@@ -155,7 +155,7 @@
     try {
       for (var i = 0; i < 4; i++) {
         var v = JSON.parse(JSON.stringify(base));
-        v.members.forEach(function (m, n) { Object.assign(m, { canRun: n % 4 !== 1, total: 100, rank: 'S' }); });
+        v.members.forEach(function (m, n) { Object.assign(m, { canRun: n % 4 !== 1, total: 100, rank: 'S', specialty: kit.longSpecialty }); });
         v.qualifyChance = i ? null : 99;
         v.failStreak = i;
         Object.assign(v.qualifier, {

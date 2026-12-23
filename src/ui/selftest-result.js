@@ -156,7 +156,7 @@
           var shown = ctx.root.cloneNode(true);
           var other = JSON.parse(JSON.stringify(original()));
           var people = other.members;
-          var others = [null, { kind: 'bench', gainSec: 7, rank: 1, reach: 'win', a: { section: 5, memberId: people[0].id, name: people[0].name }, b: { section: null, memberId: people[1].id, name: people[1].name } }];
+          var others = [null, { kind: 'bench', gainSec: 7, rank: 1, reach: 'win', a: { section: 1, memberId: people[0].id, name: people[0].name }, b: { section: null, memberId: people[1].id, name: people[1].name } }];
           cue.events.length = 0; // イベントの側にも頼っていない
           for (var k = 0; k < others.length; k++) {
             other.result.regret = others[k];
@@ -215,9 +215,13 @@
     var base = original();
     if (!ui.longName.on()) base = ui.longName.apply(base);
     var people = base.members;
+    var sections = base.race.sections;
+    var last = sections.length;
+    // 繰り上げが付きうる区間：1区と、復路の最初の区間（翌日の出発）のほか
+    var lost = sections.filter(function (s, n) { return n > 0 && s.leg === sections[n - 1].leg; }).map(function (s) { return s.no; });
     var regrets = [
-      { kind: 'swap', b: 8, gainSec: 779, rank: 1, reach: 'win' },
-      { kind: 'swap', b: 8, gainSec: 779, rank: 16, reach: null },
+      { kind: 'swap', b: last, gainSec: 779, rank: 1, reach: 'win' },
+      { kind: 'swap', b: last, gainSec: 779, rank: 16, reach: null },
       { kind: 'bench', b: null, gainSec: 779, rank: 8, reach: 'seed' },
       { kind: 'bench', b: null, gainSec: 779, rank: 14, reach: null },
       null,
@@ -233,11 +237,11 @@
           b: { section: g.b, memberId: people[1].id, name: people[1].name },
         };
         v.race.legs = { out: { rank: 16, time: 1, won: true }, back: { rank: 16, time: 1, won: true } };
-        v.race.handoffsLost = [2, 3, 4, 6, 7, 8];
+        v.race.handoffsLost = lost;
         v.race.runs.forEach(function (x, n) {
           Object.assign(x, { call: v.race.calls[n % v.race.calls.length].key, tier: 'brake', tierLabel: 'ブレーキ', time: 4559, sectionRank: 16, isPrize: true, isRecord: true });
         });
-        v.result.graduates.forEach(function (m) { Object.assign(m, { total: 100, rank: 'S', prizes: 4, specialty: { key: 'stamina', label: 'スタミナ' } }); });
+        v.result.graduates.forEach(function (m) { Object.assign(m, { total: 100, rank: 'S', prizes: 4, specialty: kit.longSpecialty }); });
         ui.view = function () { return v; };
         ui.show('result');
         if (problem(ctx)) return (i + 1) + '：' + problem(ctx);

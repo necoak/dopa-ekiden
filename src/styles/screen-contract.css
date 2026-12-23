@@ -134,6 +134,7 @@
 .contract .grad-name,
 .records .grad-name { flex: 1; }
 .alumnus-line { align-items: baseline; } /* 「得意」と「総合」の字の下端をそろえる */
+.alumnus-line[data-wide] { gap: 3px; } /* 得意が5文字のとき（幅320 で、7文字の名前と並んで1行に入る幅） */
 .alumnus-prizes {
   display: flex;
   flex-wrap: wrap;

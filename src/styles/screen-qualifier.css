@@ -67,6 +67,9 @@
 .leavers li { font-size: var(--fs-label); line-height: 34px; }
 .leaver-name { flex: 1; }
 .leaver-specialty { width: 84px; }
+/* 得意に5文字の名前があるとき（幅320 で、7文字の名前と並んで1行に入る幅） */
+.leavers[data-wide] li { gap: 2px; }
+.leavers[data-wide] .leaver-specialty { width: 97px; }
 .leaver-name,
 .leavers .rank { font-size: var(--fs-body); }
 .outcome { font-weight: 700; text-align: center; }
