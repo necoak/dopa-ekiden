@@ -1,7 +1,7 @@
 'use strict';
 // 練習のスピンを、企画書の文から確かめる（持ち主：qa。T-101 の検証で足した）。
 //
-// 期待値は docs/game-design.md 5節（役の表、方針の表、合宿・覚醒・故障・処理の順）と8節（接待）、
+// 期待値は docs/game-design.md 3節（伸び方の表）・5節（役の表、方針の表、合宿・覚醒・故障・処理の順）と8節（接待）、
 // docs/api.md 1節（乱数の約束）から写した数。config.js の値は期待値に使わない。
 
 const test = require('node:test');
@@ -12,6 +12,8 @@ const Dopa = loadEngineFast();
 const [NORMAL, EASY] = Dopa.config.modes;
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const POLICIES = ['speed', 'distance', 'hill', 'tune'];
+const PACE_TIMES = { early: 0.75, normal: 1, late: 1.35 }; // 企画書3節の伸び方の表の「練習の伸び」
+const PACE_OF = ['early', 'normal', 'late'];
 const TIMES = { speed: [2, 1, 1, 1, 1], distance: [1, 2, 1, 1, 1], hill: [1, 1, 1.5, 1.5, 1], tune: [0.7, 0.7, 0.7, 0.7, 0.7] };
 
 const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -27,7 +29,8 @@ const squad = (value = 40, n = 12) =>
     id: `q${String(i + 1).padStart(3, '0')}`,
     name: `部員 ${i + 1}`,
     grade: 1 + (i % 4),
-    specialty: 'speed',
+    type: 'sprint',
+    pace: PACE_OF[i % 3],
     abilities: Object.fromEntries(KEYS.map((k) => [k, value])),
     delta: Object.fromEntries(KEYS.map((k) => [k, 0])),
     rest: 0,
@@ -66,14 +69,14 @@ test('qa 5節の役の表：通常は 20・42・24・10・3.5・0.5%。接待は
   }
 });
 
-test('qa 5節：伸び＝役 × 方針 × 合宿 1.4（夏だけ）× 部員のぶれ 0.8〜1.44。覚醒は倍率を掛けず、違う能力2つに +8', () => {
+test('qa 5節：伸び＝役 × 方針 × 合宿 1.4（夏だけ）× 部員のぶれ 0.8〜1.44 × 伸び方。覚醒は倍率を掛けず、違う能力2つに +8', () => {
   const spreads = [];
   let awakenedSeen = 0;
   for (const policy of POLICIES) {
     for (const index of [1, 2, 3]) {
       for (let seed = 1; seed <= 400; seed += 1) {
-        // 能力は20から：いちばん大きい伸び（16×2×1.4×1.44＝64.5）と覚醒の8を足しても、上限の100に当たらない
-        const { members, result } = spin({ seed, index, policy, members: squad(20) });
+        // 能力は1から：いちばん大きい伸び（16×2×1.4×1.44×1.35＝87.1）と覚醒の8を足しても、上限の100に当たらない
+        const { members, result } = spin({ seed, index, policy, members: squad(1) });
         const camp = index === 2 ? 1.4 : 1;
         for (const m of members) {
           const woke = result.awakened.find((a) => a.memberId === m.id);
@@ -86,9 +89,9 @@ test('qa 5節：伸び＝役 × 方針 × 合宿 1.4（夏だけ）× 部員の�
           const extra = KEYS.map((k) => (woke && woke.abilities.includes(k) ? 8 : 0));
           const ratios = [];
           KEYS.forEach((k, i) => {
-            const grown = m.abilities[k] - 20 - extra[i];
+            const grown = m.abilities[k] - 1 - extra[i]; // 覚醒の +8 には、伸び方の倍率を掛けない
             if (units[i] === 0) near(grown, 0, 1e-9, `${policy} 伸びなしの能力 ${k}`);
-            else ratios.push(grown / units[i]);
+            else ratios.push(grown / units[i] / PACE_TIMES[m.pace]);
           });
           for (const r of ratios) near(r, ratios[0], 1e-9, `${policy} 夏${camp} 5能力で同じぶれ`);
           if (ratios.length) spreads.push(ratios[0]);
@@ -221,6 +224,25 @@ test('qa 乱数の約束：部員の故障や人数は、リールと、ほか�
       }
     }
   }
+});
+
+test('qa T-604 の5：伸び方の倍率は、覚醒・故障・治る部員・リールを動かさない（全員の伸び方を替えて比べる）', () => {
+  let woke = 0;
+  let hurt = 0;
+  for (let seed = 1; seed <= 600; seed += 1) {
+    const options = { seed, year: 1 + (seed % 4), index: 1 + (seed % 3), policy: POLICIES[seed % 4] };
+    const base = squad(30);
+    base[seed % 12].rest = 1;
+    const runs = PACE_OF.map((pace) => spin({ ...options, members: base.map((m) => ({ ...structuredClone(m), pace })) }));
+    for (const run of runs.slice(1)) {
+      assert.deepEqual(run.result.reels.map((x) => [x.tier, x.base]), runs[0].result.reels.map((x) => [x.tier, x.base]));
+      for (const key of ['awakened', 'injured', 'recovered']) assert.deepEqual(run.result[key], runs[0].result[key], `seed ${seed} ${key}`);
+      assert.deepEqual(run.members.map((m) => m.rest), runs[0].members.map((m) => m.rest));
+    }
+    woke += runs[0].result.awakened.length;
+    hurt += runs[0].result.injured.length;
+  }
+  assert.ok(woke > 100 && hurt > 100, `${woke} ${hurt}`);
 });
 
 test('qa 4節：能力は 1〜100（99.9 から伸ばしても超えない）。覚醒も超えない', () => {

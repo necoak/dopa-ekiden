@@ -105,6 +105,14 @@ test('T-203 の1〜3・api 7節：予選会の画面の秒と見込みと卒業�
       const all = dump(tree);
       assert.ok(!all.includes(line), `seed ${seed}：突破ラインの点数 ${line} が出ている`);
       assert.doesNotMatch(all, /[0-9]点/, `seed ${seed}：点数が出ている`);
+      // 突破ラインの数は小さいので、画面のほかの数と重なると見落とし・誤検知になる。目立つ数に差し替えても、画面に出ないことを見る
+      const kept = D.config.qualifier.line;
+      D.config.qualifier.line = 987654.5;
+      try {
+        assert.doesNotMatch(dump(ui.findScreen('qualifier').render({})), /98765/, `seed ${seed}：突破ラインを読んで画面に出している`);
+      } finally {
+        D.config.qualifier.line = kept;
+      }
       assert.doesNotMatch(all, /おすすめ|最善|ベスト/);
       const primary = find(tree, (n) => 'data-primary' in n.attrs);
       assert.equal(primary.length, 1);

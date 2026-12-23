@@ -44,7 +44,7 @@ function checkAbility(x, what) {
 function chooser(D, seed, style) {
   const rng = D.rng.stream(seed, 'qa-long-choose');
   const ai = {
-    recruit: rng.pick(['rumor', 'random']),
+    recruit: rng.pick(['total', 'pace', 'type', 'random']),
     policy: 'random',
     lineup: rng.pick(['fit', 'fit', 'total', 'random', 'auto']),
     call: rng.pick(['none', 'smart', 'push']),

@@ -1,8 +1,9 @@
 'use strict';
-// 自動プレイとバランス検証（持ち主：qa）。企画書11節、docs/backlog.md「自動プレイの決め方」、docs/api.md 9.5節から書く。
+// 自動プレイとバランス検証（持ち主：qa）。企画書11節、docs/backlog.md「自動プレイの決め方」と「自動プレイの決め方（改造）」、
+// docs/api.md 9.5節・11.1節から書く。
 //
 // - 決め方：Dopa.sim.choose の操作を、このファイルで決め方の表から書いた選びと1手ずつ突き合わせる
-// - 数え方：tools/sim.mjs の I1〜I10 の表の値と合否を、少ない人数でイベントから別に数えて突き合わせる
+// - 数え方：tools/sim.mjs の I1〜I12 の表の値と合否を、少ない人数でイベントから別に数えて突き合わせる
 // - 合否の線：tools/sim.mjs の judge の番号・目標・境目を、企画書11節の表の「目標」の列から読んで確かめる
 //   （平均どうしの差で決める I5・I9 は、BigInt の分数で数えた答えと突き合わせる）
 
@@ -22,7 +23,13 @@ const SECTIONS = [
   [{ nerve: 0.6, speed: 0.4 }, 1.0], [{ speed: 0.5, stamina: 0.5 }, 2.5], [{ speed: 0.6, rough: 0.4 }, 1.5], [{ mountain: 1 }, 4.0],
   [{ mountain: 0.5, rough: 0.5 }, 2.5], [{ speed: 0.6, rough: 0.4 }, 1.5], [{ stamina: 1 }, 2.5], [{ nerve: 0.5, stamina: 0.5 }, 2.0],
 ];
-const BASE = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
+const BASE = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+// 企画書3節の型の表と伸び方の表の倍率
+const TYPES = {
+  sprint: [['speed'], 28], distance: [['speed', 'stamina'], 16], marathon: [['stamina'], 28], mountain: [['mountain'], 28], rough: [['rough', 'nerve'], 16],
+};
+const GROWTH_TIMES = { early: 0.75, normal: 1, late: 1.35 };
+const ABILITY = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 
 // 割り当て問題（ハンガリー法）。cost[区間][部員] の合計の最小。実装の並べ方とは別の解き方
@@ -79,8 +86,10 @@ test('決め方の表のとおり：勧誘・並べ方（fit は別の解き方�
       const v = game.view(state);
       const action = D.sim.choose(state, ai);
       if (v.phase === 'recruit') {
-        const stars = v.recruit.candidates.slice().sort((a, b) => b.stars - a.stars || a.index - b.index).slice(0, 3);
-        assert.deepEqual(action.picks.slice().sort(), stars.map((c) => c.index).sort());
+        // 勧誘 total：見えている総合の高い順に3人。同じなら番号の小さいほう。rumor は同じ動きの別名
+        const top = v.recruit.candidates.slice().sort((a, b) => b.total - a.total || a.index - b.index).slice(0, 3);
+        assert.deepEqual(action.picks.slice().sort(), top.map((c) => c.index).sort());
+        assert.deepEqual(D.sim.choose(state, { ...ai, recruit: 'rumor' }), action);
       }
       if (v.phase === 'entry') {
         const able = v.members.filter((m) => m.canRun);
@@ -156,13 +165,96 @@ function count(seed, mode, prestige, ai) {
   return row;
 }
 
-test('tools/sim.mjs の I1〜I10 の実測と合否が、イベントから別に数えた値と合う（80人、ほかの組は20人）', () => {
+// 勧誘 type の見積もり（backlog「自動プレイの決め方（改造）」）を、このファイルで組み直す。
+// 4年目の8区間の適性 × 係数の合計の最大。人が8人に満たなければ、置ける区間だけ
+function bestValue(people) {
+  if (!people.length) return 0;
+  const cost = SECTIONS.map(([weights, k]) => people.map((a) => -k * sum(Object.entries(weights).map(([key, w]) => a[key] * w))));
+  const table = people.length >= SECTIONS.length ? cost : people.map((_, j) => cost.map((row) => row[j]));
+  return -cheapest(table);
+}
+const grownBy = (year, pace) => 10 * (4 - year + 1) * GROWTH_TIMES[pace]; // 1年の伸びの目安 10（config.sim）× 残りの年 × 倍率
+const grow = (abilities, plus) => Object.fromEntries(ABILITY.map((k) => [k, Math.min(100, Math.max(1, abilities[k] + plus))]));
+function guess(candidate) {
+  const [high, bonus] = TYPES[candidate.type.key];
+  const base = candidate.total - (bonus * high.length) / 5;
+  return Object.fromEntries(ABILITY.map((k) => [k, base + (high.includes(k) ? bonus : 0)]));
+}
+const triples = [];
+for (let a = 0; a < 6; a += 1) for (let b = a + 1; b < 6; b += 1) for (let c = b + 1; c < 6; c += 1) triples.push([a, b, c]);
+
+test('決め方の表のとおり：勧誘 pace（伸び方と残りの年）と type（型も）。方針は key を渡すといつもそれ。40契約', () => {
+  const seen = { years: new Set(), differ: 0, typeDiffers: 0 };
+  for (let seed = 1; seed <= 40; seed += 1) {
+    let state = game.create({ seed: 9100 + seed, mode: seed % 4 ? 'normal' : 'easy' });
+    const fixed = ['speed', 'distance', 'hill', 'tune'][seed % 4];
+    while (state.phase !== 'contract') {
+      const v = game.view(state);
+      let action = D.sim.choose(state, { ...BASE, recruit: 'type', policy: fixed });
+      if (v.phase === 'train' && !v.train.done) assert.equal(action.policy, fixed);
+      if (v.phase === 'recruit') {
+        assert.equal(triples.length, 20);
+        const list = v.recruit.candidates;
+        // pace：総合 ＋ 10 × 残りの年 × 伸び方の倍率 の高い順
+        const score = (c) => c.total + grownBy(v.year, c.pace.key);
+        const pace = list.slice().sort((a, b) => score(b) - score(a) || a.index - b.index).slice(0, 3).map((c) => c.index);
+        assert.deepEqual(D.sim.choose(state, { ...BASE, recruit: 'pace' }).picks.slice().sort(), pace.slice().sort(), `seed ${seed} ${v.year}年目 pace`);
+        // type：4年目まで残る部員と合わせて、値がいちばん大きい3人の組（20通り）
+        const stays = v.members.filter((m) => m.grade + (4 - v.year) <= 4)
+          .map((m) => grow(Object.fromEntries(m.abilities.map((a) => [a.key, a.value])), grownBy(v.year, m.pace.key)));
+        const joined = list.map((c) => grow(guess(c), grownBy(v.year, c.pace.key)));
+        const values = triples.map((t) => bestValue([...stays, ...t.map((i) => joined[i])]));
+        const mine = bestValue([...stays, ...list.map((c, i) => [c, i]).filter(([c]) => action.picks.includes(c.index)).map(([, i]) => joined[i])]);
+        assert.equal(new Set(action.picks).size, 3);
+        assert.ok(mine >= Math.max(...values) - 1e-6, `seed ${seed} ${v.year}年目 type：選んだ組 ${mine}、いちばんは ${Math.max(...values)}`);
+        seen.years.add(v.year);
+        const totalPicks = D.sim.choose(state, BASE).picks.slice().sort().join();
+        if (pace.slice().sort().join() !== totalPicks) seen.differ += 1;
+        if (action.picks.slice().sort().join() !== pace.slice().sort().join()) seen.typeDiffers += 1;
+      }
+      state = game.apply(state, action).state;
+    }
+  }
+  assert.ok(seen.years.size === 4 && seen.differ > 30 && seen.typeDiffers > 30, `${seen.years.size} ${seen.differ} ${seen.typeDiffers}`);
+});
+
+test('api.md 11.1節：sim.career の years に、その春に選んだ3人の型と伸び方（picked）と、並びの秒の合計（fitSec）が付く', () => {
+  let ran = 0;
+  let notRan = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const ai = { ...BASE, recruit: ['total', 'pace', 'type', 'random'][seed % 4] };
+    const row = D.sim.career({ seed, mode: 'normal', prestige: 0, ai });
+    let state = game.create({ seed, mode: 'normal', carry: { prestige: 0 } });
+    const picked = {};
+    const fitSec = {};
+    while (state.phase !== 'contract') {
+      const action = D.sim.choose(state, ai);
+      const v = game.view(state);
+      const out = game.apply(state, action);
+      if (action.type === 'recruit') picked[v.year] = out.events.find((e) => e.type === 'joined').members.map((m) => ({ type: m.type.key, pace: m.pace.key }));
+      if (action.type === 'enter') fitSec[v.year] = sum(action.lineup.map((id, i) => v.entry.fits[id][i].sec));
+      state = out.state;
+    }
+    for (const y of row.years) {
+      const key = (list) => list.map((x) => `${x.type}/${x.pace}`).sort();
+      assert.deepEqual(key(y.picked), key(picked[y.year]), `seed ${seed} ${y.year}年目`);
+      assert.equal(y.fitSec, y.ran ? fitSec[y.year] : null, `seed ${seed} ${y.year}年目`);
+      if (y.ran) ran += 1;
+      else notRan += 1;
+    }
+  }
+  assert.ok(ran > 50 && notRan > 0, `${ran} ${notRan}`);
+});
+
+test('tools/sim.mjs の I1〜I12 の実測と合否が、イベントから別に数えた値と合う（80人、ほかの組は20人）', () => {
   const N = 80;
   const FROM = 2000;
   const run = (n, over = {}) => Array.from({ length: n }, (_, i) => count(FROM + i, over.mode || 'normal', over.prestige || 0, { ...BASE, ...over.ai }));
   const fit = run(N);
   const smart = run(N, { ai: { call: 'smart' } });
   const push = run(N, { ai: { call: 'push' } });
+  const paceAi = run(N, { ai: { recruit: 'pace' } });
+  const typeAi = run(N, { ai: { recruit: 'type' } });
   const random = run(N / 4, { ai: { lineup: 'random' } });
   const famous = run(N / 4, { prestige: 100 });
   const easy = run(N / 4, { mode: 'easy' });
@@ -181,6 +273,8 @@ test('tools/sim.mjs の I1〜I10 の実測と合否が、イベントから別�
   };
   const vsNone = paired(smart, fit);
   const vsPush = paired(smart, push);
+  const paceVsTotal = paired(paceAi, fit);
+  const typeVsPace = paired(typeAi, paceAi);
   const diff = ({ m, se }) => `${pt(m)}（±${(se * 100).toFixed(2)}）`;
   const inside = (x, lo, hi) => x >= lo && x <= hi;
   const byYear = [1, 2, 3, 4].map((y) => place(fit, y));
@@ -192,7 +286,7 @@ test('tools/sim.mjs の I1〜I10 の実測と合否が、イベントから別�
   const skillOk = anyRankSum * fitRuns - fitRankSum * anyRuns >= 3 * fitRuns * anyRuns; // でたらめの平均 − 合う区間の平均 ≧ 3位
   const winners = (rows) => rows.filter((r) => r.win).length;
   const gapOk = 5 * (winners(easy) * fit.length - winners(fit) * easy.length) >= fit.length * easy.length; // 差 ≧ 20pt ＝ 1/5
-  const groups = [fit, smart, push, random, famous, easy];
+  const groups = [fit, smart, push, paceAi, typeAi, random, famous, easy];
   const years = groups.flat().flatMap((r) => r.years);
   for (const y of years) {
     const total = y.train + y.qualify + y.run;
@@ -209,12 +303,14 @@ test('tools/sim.mjs の I1〜I10 の実測と合否が、イベントから別�
     I7: [`声なしに ${diff(vsNone)} / いつも行け！に ${diff(vsPush)}`, Math.max(vsNone.se, vsPush.se) <= 0.003 && vsNone.m >= 0.01 && vsPush.m >= 0.01],
     I8: [pct(rate(famous, 'win')), inside(rate(famous, 'win'), 0.35, 0.55) && rate(famous, 'win') > rate(fit, 'win')],
     I9: [`接待 ${pct(rate(easy, 'win'))} / 差 ${pt(rate(easy, 'win') - rate(fit, 'win'))}`, gapOk],
+    I11: [`${diff(paceVsTotal)}（${pct(rate(paceAi, 'win'))} と ${pct(rate(fit, 'win'))}）`, paceVsTotal.se <= 0.003 && paceVsTotal.m >= 0.02],
+    I12: [`${diff(typeVsPace)}（${pct(rate(typeAi, 'win'))} と ${pct(rate(paceAi, 'win'))}）`, typeVsPace.se <= 0.003 && typeVsPace.m >= 0.01],
   };
 
   const out = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'sim.mjs'), '--n', String(N), '--seed-from', String(FROM)], { encoding: 'utf8' }).stdout;
   const table = new Map(out.split('\n').filter((l) => /^\| I\d/.test(l)).map((l) => l.split('|').map((c) => c.trim())).map((c) => [c[1], c]));
-  assert.deepEqual([...table.keys()], Array.from({ length: 10 }, (_, i) => `I${i + 1}`));
-  assert.match(out, new RegExp(`結果: ${[...Object.values(want).map(([, ok]) => ok), true].filter(Boolean).length}/10 合格\n$`));
+  assert.deepEqual([...table.keys()], Array.from({ length: 12 }, (_, i) => `I${i + 1}`));
+  assert.match(out, new RegExp(`結果: ${[...Object.values(want).map(([, ok]) => ok), true].filter(Boolean).length}/12 合格\n$`));
   for (const [id, [actual, ok]] of Object.entries(want)) {
     assert.equal(table.get(id)[4], actual, `${id} の実測`);
     assert.equal(table.get(id)[5], ok ? '合格' : '不合格', `${id} の合否`);
@@ -245,25 +341,47 @@ const person = ({ wins = 0, ranks = [7, 6, 5, 4], spins = null } = {}) => ({
 // 組ごとの行と、数え上げた値。stats は条件ごとに書き換えて使う
 function material(over = {}) {
   const full = () => Array.from({ length: 10000 }, () => person());
-  const rows = { fit: full(), smart: full(), push: full(), random: [person({ ranks: [null, 9, 7, 6] })], prestige: [person()], easy: [person()], ...over };
+  const rows = {
+    fit: over.fit || full(), smart: over.smart || full(), push: over.push || full(), pace: over.pace || full(), type: over.type || full(),
+    random: over.random || [person({ ranks: [null, 9, 7, 6] })], prestige: over.prestige || [person()], easy: over.easy || [person()],
+  };
   const base = { winRate: 0.15, noSeedRate: 0.1, dismissedRate: 0.05, firstQualifierFailRate: 0.25, meanRank: 6, meanRankByYear: [7, 6, 5, 4], unfinished: 0, spinsOk: true };
   const stats = Object.fromEntries(Object.keys(rows).map((key) => [key, { ...base }]));
   stats.prestige.winRate = 0.45;
   return { rows, stats };
 }
 
-test('I1〜I10 の番号と目標の文字は、企画書11節の表と同じ', async () => {
+test('I1〜I12 の番号と目標の文字は、企画書11節の表と同じ', async () => {
   const { judge } = await judgeTool();
   const { rows, stats } = material();
   const got = judge(rows, stats).results;
   const want = docRows();
-  assert.deepEqual(want.map((r) => r.id), Array.from({ length: 10 }, (_, i) => `I${i + 1}`));
+  assert.deepEqual(want.map((r) => r.id), Array.from({ length: 12 }, (_, i) => `I${i + 1}`));
   assert.deepEqual(got.map((r) => r.id), want.map((r) => r.id));
   for (let i = 0; i < 9; i += 1) assert.equal(got[i].target, want[i].target, got[i].id);
   // I10 は、表の目標が「ちょうど」で、数は条件の文にある
   assert.equal(want[9].target, 'ちょうど');
   const [, a, b, c] = want[9].condition.match(/予選会ありで(\d+)回・なしで(\d+)回（予選落ちの年は(\d+)回）/);
   assert.equal(got[9].target, `${a}・${b}・${c} ちょうど`);
+  // I11・I12：表は「+2pt以上」「+1pt以上」、道具の目標の欄は「+」なし。数と言い方が同じことを見る
+  for (const i of [10, 11]) assert.equal(`+${got[i].target}`, want[i].target, got[i].id);
+});
+
+test('I11・I12：差がちょうど 2pt・1pt は合格、足りなければ不合格。差が足りても標準誤差が 0.3pt を超えたら不合格', async () => {
+  const { judge } = await judgeTool();
+  const winners = (n, size = 10000) => Array.from({ length: size }, (_, i) => person({ wins: i < n ? 1 : 0 }));
+  for (const [id, total, pace, type, size, ok] of [
+    ['I11', 1000, 1200, 1200, 10000, true], // ちょうど 2pt
+    ['I11', 1000, 1199, 1199, 10000, false],
+    ['I11', 10, 40, 40, 100, false], // 差は大きいが、人が少ない
+    ['I12', 1000, 1200, 1300, 10000, true], // ちょうど 1pt
+    ['I12', 1000, 1200, 1299, 10000, false],
+    ['I12', 1000, 1200, 1100, 10000, false], // 逆向き
+    ['I12', 10, 20, 40, 100, false],
+  ]) {
+    const { rows, stats } = material({ fit: winners(total, size), smart: winners(total, size), push: winners(total, size), pace: winners(pace, size), type: winners(type, size) });
+    assert.equal(judge(rows, stats).results.find((r) => r.id === id).ok, ok, `${id}：${total}・${pace}・${type} / ${size}`);
+  }
 });
 
 test('I1〜I4・I8：企画書の幅の両端は合格、外は不合格。I8 は名門度0 より高いことも要る', async () => {
@@ -298,7 +416,8 @@ test('I6 は毎年よくなるときだけ。I7 は差が2つとも 1pt以上で
     [30, 10, 10, 100, false], // 差は大きいが、人が少なくて標準誤差が足りない
     [112, 100, 100, 1000, false], // 差は 1.2pt でも、標準誤差が 0.34pt
   ]) {
-    const { rows, stats } = material({ smart: winners(smart, size), fit: winners(fit, size), push: winners(push, size) });
+    const same = winners(fit, size); // I11・I12 の組も、同じ人数でそろえる（差は0）
+    const { rows, stats } = material({ smart: winners(smart, size), fit: winners(fit, size), push: winners(push, size), pace: same, type: same });
     assert.equal(judge(rows, stats).results[6].ok, ok, `${smart}・${fit}・${push} / ${size}`);
   }
 });
@@ -322,7 +441,7 @@ test('I5・I9：差がちょうどでも、わずかに足りなくても、分�
     const n = fit.length * 5;
     const easyWins = Math.max(0, Math.min(n, wins * 5 + fit.length + Math.floor(rng.next() * 3) - 1));
     const easy = Array.from({ length: n }, (_, i) => person({ wins: i < easyWins ? 1 : 0 }));
-    const { rows, stats } = material({ fit, smart: fit, push: fit, random, easy });
+    const { rows, stats } = material({ fit, smart: fit, push: fit, pace: fit, type: fit, random, easy });
     const got = judge(rows, stats).results;
 
     const big = (list) => list.reduce((a, b) => a + BigInt(b), 0n);
@@ -340,7 +459,7 @@ test('I10：3種類の年がどれも1件以上で 12・11・4 ちょうど、�
   const { judge } = await judgeTool();
   const run = (random, stat = {}) => {
     const only = (ranks) => [person({ ranks })];
-    const rows = { fit: only([9, 9]), smart: only([9, 9]), push: only([9, 9]), random, prestige: only([9, 9]), easy: only([9, 9]) };
+    const rows = { fit: only([9, 9]), smart: only([9, 9]), push: only([9, 9]), pace: only([9, 9]), type: only([9, 9]), random, prestige: only([9, 9]), easy: only([9, 9]) };
     const { stats } = material();
     Object.assign(stats.easy, stat);
     return judge(rows, stats).results[9].ok;
@@ -367,7 +486,7 @@ test('H-012：姓と名の一覧を入れ替えても、Dopa.sim.careers の結�
     const E = load().D;
     change(E.names);
     const name = E.engine.create({ seed: 1, mode: 'normal' }).members[0].name;
-    const rows = [LOTTERY, { ...LOTTERY, recruit: 'rumor', lineup: 'fit', call: 'smart' }]
+    const rows = [LOTTERY, { ...LOTTERY, recruit: 'total', lineup: 'fit', call: 'smart' }, { ...LOTTERY, recruit: 'type' }]
       .flatMap((ai) => E.sim.careers({ n: 60, mode: 'normal', prestige: 0, ai, seedFrom: 500 }));
     return { name, rows };
   };
@@ -403,7 +522,7 @@ test('H-012：同じシードなら、勧誘の決め方・並べ方・声が違
   for (let seed = 1; seed <= 40; seed += 1) {
     const base = policies(seed, LOTTERY);
     Object.values(base).forEach((p) => kinds.add(p));
-    for (const over of [{ recruit: 'rumor' }, { recruit: 'rumor', lineup: 'fit', call: 'smart' }, { lineup: 'auto', call: 'push' }]) {
+    for (const over of [{ recruit: 'total' }, { recruit: 'pace', lineup: 'fit', call: 'smart' }, { recruit: 'type', lineup: 'auto', call: 'push' }]) {
       const other = policies(seed, { ...LOTTERY, ...over });
       for (const key of Object.keys(base).filter((k) => k in other)) {
         assert.equal(other[key], base[key], `seed ${seed} ${key}`);

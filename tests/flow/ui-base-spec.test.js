@@ -124,7 +124,7 @@ test('api 2節：race.seedRank は8で、view の seeded は「順位が seedRan
 test('api 8節：名鑑の同じ id は古いほうを残し、contracts は残った id の番号まで引き上げる（どちらも broken）', () => {
   const D = loadEngineFast();
   const one = (id, name) => ({
-    id, name, school: { name: '大学', color: 'white' }, mode: 'normal', specialty: { key: 'speed', label: 'スピード' },
+    id, name, school: { name: '大学', color: 'white' }, mode: 'normal', type: { key: 'sprint', label: '短距離型' },
     total: 50, rank: D.config.ranks[0].rank, prizes: [{ year: 1, section: 1, time: 3600, isRecord: false }],
   });
   const read = (patch) => {

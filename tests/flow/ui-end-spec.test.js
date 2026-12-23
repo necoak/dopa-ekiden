@@ -112,7 +112,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const mode = seed % 3 ? 'normal' : 'easy';
     const prestige = [0, 0, 50, 90, 100, 3][seed % 6];
-    const ai = { recruit: 'rumor', policy: 'random', lineup: ['fit', 'auto', 'total', 'random'][seed % 4], call: seed % 2 ? 'push' : 'smart' };
+    const ai = { recruit: 'total', policy: 'random', lineup: ['fit', 'auto', 'total', 'random'][seed % 4], call: seed % 2 ? 'push' : 'smart' };
     const carry = { ...D.save.carry(D.save.emptyProfile()), prestige };
     ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed), carry });
     const years = []; // { ran, rank, seeded, won, handoffs }
@@ -192,7 +192,8 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
           const m = four.find((x) => x.id === id);
           const value = Math.floor(sum(Object.values(m.abilities)) / 5);
           const n = (prizesOf.get(id) || []).length;
-          const label = { speed: 'スピード', stamina: 'スタミナ', mountain: '山', rough: '悪路', nerve: '本番力' }[m.specialty];
+          // 企画書3節の型の表の名前（いまの画面は「得意」の欄に型の名前を出す。T-606 で「型」になる）
+          const label = { sprint: '短距離型', distance: '長距離型', marathon: 'マラソン型', mountain: '山型', rough: '悪路型' }[m.type];
           return `${m.name}総合 ${letter(value)} ${value}得意 ${label}在学中の区間賞 ${n ? `${n}回` : 'なし'}`;
         });
 

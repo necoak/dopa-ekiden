@@ -182,7 +182,7 @@ test('MVP 名門度：契約の終わりに保存へ足され、次の契約の�
   assert.equal(profile.prestige, Math.max(0, delta));
   assert.equal(engine.view(create(6, { carry: save.carry(profile) })).prestige, profile.prestige);
   const plain = firstJoined();
-  assert.deepEqual(firstJoined({ carry: { prestige: 100 } }), plain.map((t) => t + 10));
+  assert.deepEqual(firstJoined({ carry: { prestige: 100 } }), plain.map((t) => t + 8)); // 企画書7節：名門度 ÷ 100 × 8
 });
 
 test('MVP 名鑑と記録：契約を重ねると、卒業生の名鑑（20人まで）と区間の記録が残り、読み戻せる', () => {

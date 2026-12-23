@@ -223,8 +223,12 @@ test('見せてはいけない値：候補の能力、これからの出来・�
   const poisoned = (s) => {
     const x = structuredClone(s);
     x.seed = 4123456789;
+    // 候補の5つの能力は見せないが、総合は札に出る（docs/api.md 11.1節）。総合を変えずに、能力だけを目立つ値にする
     (x.candidates || []).forEach((c, i) => {
-      for (const k of Object.keys(c.abilities)) c.abilities[k] = 9000000 + i;
+      const before = D.member.total(c);
+      const keys = Object.keys(c.abilities);
+      [9000000 + i, -(9000000 + i), 9100000 + i, -(9100000 + i)].forEach((shift, k) => (c.abilities[keys[k]] += shift));
+      assert.equal(Math.floor(D.member.total(c)), Math.floor(before), '総合が変わっていない');
     });
     if (x.day) {
       const n = x.day.calls.length;
@@ -244,6 +248,8 @@ test('見せてはいけない値：候補の能力、これからの出来・�
       const dirty = poisoned(state);
       phases.add(state.phase);
       scan(game.view(dirty), `seed ${seed} ${state.phase} の view`);
+      // T-604 の2：候補の能力だけを変えた（総合は同じ）state と seed 違いから、勧誘の view は1つも変わらない
+      if (state.phase === 'recruit') assert.deepStrictEqual(game.view(dirty), game.view(state), `seed ${seed} ${state.year}年目の勧誘の view`);
       scan(line.game.view(state), `seed ${seed} ${state.phase} の view（突破ライン）`);
       scan(game.apply(dirty, { type: 'x' }).events, '断ったイベント');
       const actions = game.actions(state);
@@ -258,8 +264,9 @@ test('見せてはいけない値：候補の能力、これからの出来・�
         const out = game.apply(dirty, action);
         scan(out.events, `seed ${seed} ${n + 1}区のイベント`);
         scan(game.view(out.state), `seed ${seed} ${n + 1}区のあとの view`);
-      } else if (action.type !== 'recruit') {
-        scan(game.apply(dirty, action).events, `seed ${seed} ${action.type} のイベント`);
+      } else {
+        const out = game.apply(dirty, action);
+        scan(out.events, `seed ${seed} ${action.type} のイベント`);
       }
       state = game.apply(state, action).state;
     }

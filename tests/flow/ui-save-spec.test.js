@@ -587,7 +587,7 @@ test('T-302 の1〜5：名鑑と記録の文字は profileView のとおりで�
 test('T-302 の2〜4：走らずに解任されただけなら、最高順位は「—」、区間はどれも前からの大会記録、名鑑は「なし」', () => {
   const storage = fakeStorage();
   const page = openPage(storage);
-  page.startNew(16);
+  page.startNew(35); // 弱い3人を選び続けると、1度も走らずに解任されるシード（強さの値を替えたら探し直す。下の2行が落ちて知らせる）
   page.weak = true;
   const book = ledger(page.D);
   page.until('contract');

@@ -14,7 +14,15 @@ const { D, game } = load();
 // ---- 企画書から写した表 ----
 const ABILITIES = [['speed', 'スピード'], ['stamina', 'スタミナ'], ['mountain', '山'], ['rough', '悪路'], ['nerve', '本番力']]; // 4節
 const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]]; // 4節
-const STARS = [32, 28, 24, 20, 0]; // 3節：★5〜★1 の下の境
+const TYPES = { // 3節の型の表（key は docs/api.md 11.1節）：名前と、高い能力
+  sprint: ['短距離型', ['speed']],
+  distance: ['長距離型', ['speed', 'stamina']],
+  marathon: ['マラソン型', ['stamina']],
+  mountain: ['山型', ['mountain']],
+  rough: ['悪路型', ['rough', 'nerve']],
+};
+const PACES = { early: '早熟', normal: 'ふつう', late: '晩成' }; // 3節の伸び方の表
+const typeView = (key) => ({ key, label: TYPES[key][0], abilities: TYPES[key][1].map((k) => ({ key: k, label: Object.fromEntries(ABILITIES)[k] })) });
 const GROWTH = { none: [0, 0], small: [1, 2], mid: [3, 4], big: [5, 6], huge: [8, 10], dopa: [14, 16] }; // 5節
 const POLICIES = [ // 5節
   ['speed', 'スピード', { speed: 2 }, 1],
@@ -40,7 +48,6 @@ const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const rankOf = (v) => RANKS.find(([, min]) => Math.floor(v) >= min)[0];
 const totalOf = (m) => avg(ABILITIES.map(([k]) => m.abilities[k]));
 const fitOf = (m, i) => Object.entries(SECTIONS[i][0]).reduce((s, [k, w]) => s + m.abilities[k] * w, 0);
-const starsOf = (total) => 5 - STARS.findIndex((min) => total >= min);
 // 標準正規の下側（数値積分）
 const cdf = (z) => {
   let sum = 0;
@@ -131,15 +138,28 @@ test('2・3節：1年目は2〜4年生が各3人の9人で、シード権はな�
         assert.equal(before.recruit.candidates.length, 6);
         assert.equal(before.recruit.pick, 3);
         for (const cand of before.recruit.candidates) {
-          // 見えるのは得意と噂の★だけ（能力・総合は入部するまで分からない）
-          assert.deepEqual(Object.keys(cand).sort(), ['id', 'index', 'name', 'specialty', 'stars', 'starsLabel', 'starsMax']);
-          assert.ok(cand.stars >= 1 && cand.stars <= 5 && cand.starsLabel === ['素材', 'まずまず', '有望', '逸材', '大物'][cand.stars - 1]);
+          // 見えるのは型・総合・伸び方。5つの能力は入部するまで分からない。
+          // specialty と stars* は、画面が使わなくなるまでの別名（docs/api.md 11.1節。T-621 で消す）
+          assert.deepEqual(Object.keys(cand).sort(), ['id', 'index', 'name', 'pace', 'rank', 'specialty', 'stars', 'starsLabel', 'starsMax', 'total', 'type']);
+          const raw = s.before.candidates.find((x) => x.index === cand.index);
+          assert.deepEqual([cand.id, cand.name, cand.total, cand.rank], [raw.id, raw.name, Math.floor(totalOf(raw)), rankOf(totalOf(raw))]);
+          assert.deepEqual(cand.type, typeView(raw.type));
+          assert.deepEqual(cand.specialty, cand.type);
+          assert.deepEqual([cand.pace.key, cand.pace.label], [raw.pace, PACES[raw.pace]]);
+          assert.ok(cand.pace.note.length > 0);
+          assert.ok(cand.stars >= 1 && cand.stars <= 5 && cand.starsMax === 5 && cand.starsLabel === ['素材', 'まずまず', '有望', '逸材', '大物'][cand.stars - 1]);
+        }
+        // 別名の★は総合から決まる（噂のずれはない）：総合が高い候補の★が、低い候補より少ないことはない
+        for (const a of before.recruit.candidates) {
+          for (const b of before.recruit.candidates) if (a.total >= b.total) assert.ok(a.stars >= b.stars, `総合 ${a.total} が★${a.stars}、${b.total} が★${b.stars}`);
         }
         assert.deepEqual([1, 2, 3, 4].map((g) => s.view.members.filter((m) => m.grade === g).length), [3, 3, 3, 3]);
         for (const j of s.out.events.find((e) => e.type === 'joined').members) {
           const person = s.out.state.members.find((m) => m.id === j.id);
+          const shown = before.recruit.candidates.find((c) => c.id === j.id);
+          assert.deepEqual(Object.keys(j).sort(), ['id', 'name', 'pace', 'rank', 'stars', 'starsLabel', 'starsMax', 'total', 'type']);
           assert.equal(j.total, Math.floor(totalOf(person)));
-          assert.ok(Math.abs(j.stars - starsOf(totalOf(person))) <= 1, `噂のずれは1つまで（★${j.stars} / 総合 ${totalOf(person)}）`);
+          assert.deepEqual([j.total, j.rank, j.type, j.pace, j.stars], [shown.total, shown.rank, shown.type, shown.pace, shown.stars], '札に見えた値のまま入る');
         }
       }
       if (s.view.phase === 'recruit' && s.view.year > before.year) {
@@ -175,7 +195,7 @@ test('docs/api.md 7節：季節、走れるか、故障中、新入生、増え�
       // 秋の練習が終わるまでの見込みは、故障中の部員も数える
       if (v.qualifyChance !== null && !trained && state.members.some((m) => m.rest > 0)) {
         const top = state.members.map(totalOf).sort((a, b) => b - a).slice(0, 8);
-        const z = (avg(top) - 51.5) / 3;
+        const z = (avg(top) - 54.8) / 3;
         if (Math.abs(z) < 1) {
           assert.ok(Math.abs(v.qualifyChance - cdf(z) * 100) <= 0.6, `seed ${c.seed}：見込み ${v.qualifyChance}`);
           early += 1;
@@ -341,13 +361,13 @@ test('6節：おまかせの並びは、1区から順に、残っている走れ
   assert.ok(held > 0, '秋の故障で走れない部員がいる例がある');
 });
 
-test('6節：予選会は、走れる部員の総合の上位8人の平均＋ぶれが51.5を超えたら突破。差は秒（0秒なし）、回す前は見込みの%', () => {
+test('6節：予選会は、走れる部員の総合の上位8人の平均＋ぶれが54.8を超えたら突破。差は秒（0秒なし）、回す前は見込みの%', () => {
   let n = 0;
   for (const c of CAREERS.slice(0, 40)) {
     for (const s of c.steps) {
       if (s.action.type !== 'qualify') continue;
       const top = s.before.members.filter((m) => m.rest === 0).map(totalOf).sort((a, b) => b - a).slice(0, 8);
-      const chance = Math.min(99, Math.max(1, cdf((avg(top) - 51.5) / 3) * 100));
+      const chance = Math.min(99, Math.max(1, cdf((avg(top) - 54.8) / 3) * 100));
       assert.ok(Math.abs(game.view(s.before).qualifyChance - chance) <= 0.6, `seed ${c.seed}`);
       const { passed, marginSec } = s.view.qualifier.result;
       assert.ok(passed ? marginSec >= 1 : marginSec <= -1);
@@ -443,11 +463,11 @@ test('7節：名将はクリアで名門度+20。優勝しても4年目まで続
   assert.deepEqual([dropped.contract.ending, dropped.contract.cleared, dropped.contract.wins], ['dismissed', false, 1]);
 });
 
-test('3・7節：名門度は新入生の初期能力に最大+10。接待でも終わり方の名門度は同じ。名鑑に入るのは区間賞のある卒業生', () => {
+test('3・7節：名門度は新入生の初期能力に最大+8。接待でも終わり方の名門度は同じ。名鑑に入るのは区間賞のある卒業生', () => {
   const carry = { prestige: 100, bestRank: null, records: Array(8).fill(null) };
   const mean = (s) => avg(s.candidates.map(totalOf));
   for (let seed = 1; seed <= 20; seed += 1) {
-    assert.ok(Math.abs(mean(start(seed, { carry })) - mean(start(seed)) - 10) < 1e-6);
+    assert.ok(Math.abs(mean(start(seed, { carry })) - mean(start(seed)) - 8) < 1e-6);
     assert.deepEqual(start(seed, { carry }).members, start(seed).members, '1年目に残っている部員には付かない');
   }
   let alumni = 0;
@@ -545,4 +565,72 @@ test('1・2節（乱数の約束3）：並び方と声かけを変えても、�
     }
   }
   assert.ok(compared > 300);
+});
+
+test('3節・docs/api.md 11.1節：卒業で空く区間は、去年の正月に卒業した4年生が走った区間（区間の順。0〜3つ）。1年目と、去年走らなかった年は null', () => {
+  const seen = { first: 0, notRan: 0, empty: 0, some: [0, 0, 0] };
+  for (const c of CAREERS) {
+    let lineup = null; // 今年の正月の並び
+    let last = null; // 去年の正月の並び（走らなかった年のあとは null）
+    let gone = []; // 去年卒業した4年生
+    for (const s of c.steps) {
+      if (s.action.type === 'recruit') {
+        const before = game.view(s.before);
+        const got = before.recruit.openings;
+        if (!last) {
+          assert.equal(got, null, `seed ${c.seed} ${before.year}年目`);
+          seen[before.year === 1 ? 'first' : 'notRan'] += 1;
+          continue;
+        }
+        const want = SECTIONS.map((x, i) => ({ section: i + 1, name: `${i + 1}区`, abilities: Object.keys(x[0]).map((k) => ({ key: k, label: Object.fromEntries(ABILITIES)[k] })) }))
+          .filter((x, i) => gone.includes(last[i]));
+        assert.deepEqual(got, want, `seed ${c.seed} ${before.year}年目`);
+        assert.ok(got.length <= 3);
+        if (got.length) seen.some[got.length - 1] += 1;
+        else seen.empty += 1;
+      }
+      if (s.action.type === 'enter') lineup = s.action.lineup;
+      if (s.out.events.some((e) => e.type === 'graduated')) {
+        gone = game.view(s.before).members.filter((m) => m.grade === 4).map((m) => m.id);
+        last = lineup;
+        lineup = null;
+      }
+    }
+  }
+  assert.ok(seen.first === CAREERS.length && seen.notRan > 5 && seen.empty > 0 && seen.some.every((n) => n > 5), JSON.stringify(seen));
+});
+
+test('3節・docs/api.md 11.1節：部員と名鑑の型は表のとおり。古い項目の別名は view と profileView だけで、state と保存には持たない', () => {
+  let alumni = 0;
+  let profile = D.save.emptyProfile();
+  for (const c of CAREERS) {
+    for (const s of c.steps) {
+      for (const m of s.view.members) {
+        const raw = s.out.state.members.find((x) => x.id === m.id);
+        assert.deepEqual(m.type, typeView(raw.type));
+        assert.deepEqual(m.specialty, m.type);
+        assert.deepEqual([m.pace.key, m.pace.label], [raw.pace, PACES[raw.pace]]);
+        assert.ok(m.pace.note.length > 0);
+      }
+      assert.ok(!/"(specialty|stars|starsMax|starsLabel)"/.test(JSON.stringify(s.out.state)), 'state に古い項目がある');
+    }
+    profile = D.save.settle(profile, c.end);
+    for (const a of c.view.contract.alumni) {
+      assert.deepEqual(a.type, typeView(a.type.key));
+      assert.deepEqual(a.specialty, a.type);
+      alumni += 1;
+    }
+  }
+  const disk = D.save.pack({ profile, run: null });
+  assert.ok(!/"(specialty|stars|starsMax|starsLabel)"/.test(disk), '保存に古い項目がある');
+  const read = D.save.unpack(disk);
+  assert.equal(read.broken, false);
+  const shown = D.save.profileView(read.profile).alumni;
+  assert.ok(alumni > 0 && shown.length > 0);
+  for (const a of shown) {
+    assert.ok(Object.hasOwn(TYPES, a.type.key), a.type.key);
+    assert.deepEqual(a.type, typeView(a.type.key));
+    assert.deepEqual(a.specialty, a.type);
+  }
+  assert.ok(read.profile.alumni.every((a) => Object.hasOwn(TYPES, a.type.key)), '保存の名鑑の1件に型がある');
 });

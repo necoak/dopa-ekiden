@@ -99,14 +99,24 @@ test('T-202 の2・api 7節：候補の隠し値（能力）を変えても、�
         return dump(ui.findScreen('recruit').render(local));
       };
       const before = render(state);
-      for (const value of [1, 100]) {
+      // 総合は見せてよい（docs/api.md 11.1節）。総合を変えずに、5つの能力の中身だけを替える：平らにする／大きくばらす
+      const shapes = {
+        平ら: (mean) => [mean, mean, mean, mean, mean],
+        ばらばら: (mean) => { const d = Math.min(mean - 1, 100 - mean); return [mean + d, mean - d, mean + d, mean - d, mean]; },
+      };
+      for (const [label, shape] of Object.entries(shapes)) {
         const other = structuredClone(state);
-        other.candidates.forEach((c) => Object.keys(c.abilities).forEach((k) => { c.abilities[k] = value; }));
-        assert.equal(render(other), before, `seed ${seed}：能力を ${value} にすると画面が変わった`);
+        other.candidates.forEach((c) => {
+          const mean = D.member.total(c);
+          shape(mean).forEach((v, i) => { c.abilities[Object.keys(c.abilities)[i]] = v; });
+          assert.equal(Math.floor(D.member.total(c)), Math.floor(mean), '総合が変わっていない');
+        });
+        assert.equal(render(other), before, `seed ${seed}：能力を${label}にすると画面が変わった`);
       }
       // このテストに検出する力があること：見える値を変えれば画面が変わる
       const visible = structuredClone(state);
-      visible.candidates[2].stars = (visible.candidates[2].stars % 5) + 1;
+      const types = D.config.member.types.map((t) => t.key);
+      visible.candidates[2].type = types[(types.indexOf(visible.candidates[2].type) + 1) % types.length];
       assert.notEqual(render(visible), before);
       checked += 1;
     });
