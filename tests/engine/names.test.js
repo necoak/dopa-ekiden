@@ -51,6 +51,32 @@ test('部員の姓は120。作品の登場人物や実在の学校を思わせ�
   assert.deepEqual(['有栖川', '来栖', '久我山'].filter((s) => names.surnames.includes(s)), []);
 });
 
+// 既存の作品のよく知られた登場人物や有名な実在の人と、同じ姓名（読みが同じものも）になる組み合わせ。
+// 担当の知識で挙げたもの。姓か名のどちらかを一覧に入れなければ、出ない（D-028）
+const KNOWN_PEOPLE = {
+  黛: '千尋', 氷室: '竜也', 朝霧: '竜也 海斗', 芹沢: '竜也', 柊: '司 一颯 伊吹', 伏見: '司',
+  瀬名: '新 新太', 加賀美: '新 新太 隼人', 天童: '新 新太', 風間: '仁 迅 千景', 東雲: '秋人 総一郎', 南雲: '慶一郎',
+  秋月: '凌 諒', 鳴沢: '凌 諒', 速水: '凌 諒 奏', 天宮: '凌 諒 空良', 雨宮: '空良', 真壁: '和樹 隼', 蓮見: '拓真 慧斗',
+  葛城: '巧 拓海 拓己', 西条: '巧 拓海 拓己', 茅野: '楓', 財前: '光流 碧 蒼', 雪村: '碧 蒼', 藤堂: '碧 蒼',
+  緑川: '光流 隼', 伊集院: '光流 隼人 怜', 鏑木: '虎鉄', 龍崎: '薫', 土門: '薫', 桜庭: '薫 和樹 晴人 陽翔 遥人',
+  綾瀬: '千早', 天城: '海斗 快斗 晴人 陽翔 遥人', 結城: '晴', 千歳: '千里 朔', 霜月: '隼', 冴島: '泰我',
+  草薙: '直哉 尚弥 匡', 葉山: '隼人 虎太郎', 近衛: '昴', 七瀬: '理久', 磯貝: '祐真', 榊: '亮介', 早乙女: '勇希',
+};
+
+test('既存の作品の登場人物や有名な実在の人と同じ姓名になる組み合わせが、一覧から出ない', () => {
+  const hits = Object.entries(KNOWN_PEOPLE).filter(([s]) => names.surnames.includes(s))
+    .flatMap(([s, list]) => list.split(' ').filter((g) => names.givenNames.includes(g)).map((g) => `${s} ${g}`));
+  assert.deepEqual(hits, []);
+});
+
+test('部員の名も120。T-505 で替えた姓と名が、戻っていない', () => {
+  assert.equal(names.givenNames.length, 120);
+  const surnames = '黛 桜庭 天城 朝霧 葉山 伏見 風間 東雲 速水 蓮見 葛城 西条 茅野 結城 千歳 冴島 草薙 七瀬 磯貝 柊 伊集院'.split(' ');
+  const givenNames = '新 隼 碧 蒼 薫 凌 諒 昴 竜也 新太 隼人 光流 和樹 空良 虎鉄 千早 亮介 勇希 慶一郎'.split(' ');
+  assert.deepEqual(surnames.filter((s) => names.surnames.includes(s)), []);
+  assert.deepEqual(givenNames.filter((s) => names.givenNames.includes(s)), []);
+});
+
 test('部員の名に「大」がない（○○大 が大学の略称に見えるため）', () => {
   assert.deepEqual(names.givenNames.filter((s) => s.includes('大')), []);
 });
