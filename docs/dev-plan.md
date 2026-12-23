@@ -35,7 +35,7 @@ flowchart TD
 
 | 役 | 実体 | 主な仕事 | 書けるもの |
 | --- | --- | --- | --- |
-| PO | メインセッション | ユーザーとの対話、全エージェントの起動、受け入れ判定、未決事項の決定、コミット、push | `docs/game-design.md`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs` |
+| PO | メインセッション | ユーザーとの対話、全エージェントの起動、受け入れ判定、未決事項の決定、コミット、push | `docs/game-design.md`、`docs/remodel.md`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs` |
 | PM | `.claude/agents/pm.md` | タスク分解、完了条件、割り当て表、エンジンとUIの約束、決定の記録、コミット | `docs/backlog.md`、`docs/decisions.md`、`docs/api.md` |
 | シニアPM | `.claude/agents/senior-pm.md` | PO（とPO経由のPM）が困ったときに、選択肢と推奨を返す | なし（読むだけ） |
 | PMO | `.claude/agents/pmo.md` | コマンドの出力とファイルから状況を集め、次のセッションが読める形にまとめる | `docs/status.md` |
