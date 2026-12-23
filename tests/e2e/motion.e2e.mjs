@@ -122,7 +122,7 @@ async function open({ app, browser }, path = RACE) {
     // 並べ方は適性のいちばん合うもの（fit）。部員どうしを入れ替える悔いは、それでは出ないので、「何も選ばない」並び（auto）で探す
     w.__findSpot = (name) => {
       const { engine, sim } = globalThis.Dopa;
-      const ai = { recruit: 'rumor', policy: 'random', lineup: name === 'regret' ? 'auto' : 'fit', call: 'none' };
+      const ai = { recruit: 'total', policy: 'random', lineup: name === 'regret' ? 'auto' : 'fit', call: 'none' };
       const toResult = (v, next) => v.phase === 'race' && next.phase === 'result'; // 8区を走り終えた所
       const want = {
         regret: (v, next) => toResult(v, next) && !next.result.isLastYear && next.result.regret?.kind === 'swap',

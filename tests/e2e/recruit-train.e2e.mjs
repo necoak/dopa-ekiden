@@ -1,16 +1,16 @@
-// 【動き】の完了条件のテスト：勧誘と練習の画面（docs/backlog.md の T-202 の3・4・6）と、上の帯の大学名（持ち主：e2e）
+// 【動き】の完了条件のテスト：勧誘と練習の画面（docs/backlog.md の T-202 の3・4・6、T-606 の1〜3・5）と、上の帯の大学名（持ち主：e2e）
 // タイトルから入り、本物の操作（tap）で進める
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, noTapGuard, waitReady } from './support.mjs';
+import { PAGE, guard, noTapGuard, readRoads, useSeed, waitReady } from './support.mjs';
 
 const FIXED_RANDOM = 0.5; // 画面が決めるシードを毎回同じにする（落ちたときに同じ道をたどれるように）
 const PRIMARY = '#app [data-primary]';
 const CANDIDATE = '#app button[aria-pressed]'; // 候補の札
 const MEMBER = '#app button[aria-expanded]'; // 部員の行
 
-// タイトルから勧誘の画面に入る。name：大学名（なければおまかせのまま）
-async function enter({ app, screen, browser }, { name } = {}) {
+// タイトルから勧誘の画面に入る。name：大学名（なければおまかせのまま）。road：この条件に合う道（support.mjs の readRoads）のシードで始める
+async function enter({ app, screen, browser }, { name, road } = {}) {
   const net = await guard(browser);
   await browser.addInitScript((v) => {
     Math.random = () => v;
@@ -20,6 +20,11 @@ async function enter({ app, screen, browser }, { name } = {}) {
   await app.open(PAGE);
   await waitReady(browser);
   await noTapGuard(browser);
+  if (road) {
+    const found = (await readRoads(browser)).find(road);
+    expect(found).toBeDefined();
+    await useSeed(browser, found.seed);
+  }
   await screen.getByRole('button', '通常ではじめる').tap();
   if (name !== undefined) await screen.getByLabel('大学名').fill(name);
   await browser.locator(PRIMARY).tap();
@@ -72,6 +77,109 @@ test('recruit pick', async ({ app, screen, browser }) => {
   expect.soft(await screenOf(browser)).toBe('train');
   // 見えていた3人が入部する
   expect.soft(await browser.evaluate(() => globalThis.Dopa.ui.view().members.filter((m) => m.isNew).map((m) => m.name).sort())).toEqual(want);
+  await noProblems(browser, net);
+});
+
+// 目に見えている、空く区間の行（なければ空の配列）
+const readOpenings = (browser) => browser.evaluate(() => [...document.querySelectorAll('#app .openings')].map((n) => n.innerText));
+// 「4区（山）」「マラソン型（スタミナ）」
+const withAbilities = (label, abilities) => `${label}（${abilities.map((a) => a.label).join('・')}）`;
+// なくした見せ方（★・噂・得意）の字が、いまの画面に残っている所（読み上げの文も見る）
+const oldWords = (browser) => browser.evaluate(() => {
+  const app = document.getElementById('app');
+  const texts = [app.textContent, ...[...app.querySelectorAll('[aria-label]')].map((n) => n.getAttribute('aria-label'))];
+  return texts.flatMap((t) => t.match(/.{0,8}(?:[★☆]|噂|得意).{0,8}/g) ?? []).map((t) => `${app.getAttribute('data-screen')}: ${t}`);
+});
+
+// T-606 の1・2：札に見えるのは、名前・伸び方・総合・型（高い能力）だけ。候補の順のまま。選んでも変わらず、入部した部員もその型と総合
+test('recruit cards', async ({ app, screen, browser }) => {
+  const net = await enter({ app, screen, browser });
+  const candidates = await browser.evaluate(() => globalThis.Dopa.ui.view().recruit.candidates);
+  const want = candidates.map((c) => [c.name, c.pace.label, `${c.rank} ${c.total}`, withAbilities(c.type.label, c.type.abilities)]);
+  expect(want.flat().join()).not.toContain('undefined');
+  // 札の中の、目に見えている文字（innerText は、隠した文字を含まない）
+  const cards = () => browser.evaluate((s) => [...document.querySelectorAll(s)].map((n) => [...n.children].map((x) => x.innerText).filter(Boolean)), CANDIDATE);
+  expect.soft(await cards()).toEqual(want);
+  // 伸び方の意味も、同じ画面で読める
+  const text = await browser.evaluate(() => document.getElementById('app').innerText);
+  for (const { pace } of candidates) expect.soft(text).toContain(pace.note);
+  expect.soft(await oldWords(browser)).toEqual([]);
+
+  const picks = [1, 3, 5];
+  await pickThree(browser, picks);
+  expect.soft(await readPicks(browser)).toBe('1,3,5 この3人を迎える 押せる');
+  expect.soft(await cards()).toEqual(want);
+  await browser.locator(PRIMARY).tap();
+  expect.soft(await screenOf(browser)).toBe('train');
+  const joined = await browser.evaluate(() => globalThis.Dopa.ui.view().members.filter((m) => m.isNew).map((m) => [m.name, m.pace.label, `${m.rank} ${m.total}`, m.type.label]));
+  expect.soft(joined.sort()).toEqual(picks.map((i) => [...want[i].slice(0, 3), candidates[i].type.label]).sort());
+  await noProblems(browser, net);
+});
+
+// T-606 の3：空く区間の行は、去年の正月に4年生が走った区間のとおり。1年目と、去年の正月を走らなかった年は出ない。
+// あわせて T-606 の1：1契約を遊んで通る画面と、名鑑と記録のどこにも、★・噂・得意の字がない
+test('recruit openings', async ({ app, screen, browser }) => {
+  const follows = (list, a, b) => list.some((p, i) => p === a && list[i + 1] === b);
+  // 走った年の翌春と、予選会で落ちた年の翌春の両方があり、名鑑に入る卒業生もいる道
+  const net = await enter({ app, screen, browser }, { road: (r) => follows(r.phases, 'result', 'recruit') && follows(r.phases, 'qualifier', 'recruit') && r.alumni > 0 });
+  let last = null; // 去年の正月に4年生が走った区間（走らなかった年と1年目は null）
+  const springs = [];
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) {
+    const at = await screenOf(browser);
+    seen.add(at);
+    expect.soft(await oldWords(browser)).toEqual([]);
+    if (at === 'contract') break;
+    if (at === 'recruit') {
+      expect.soft(await readOpenings(browser)).toEqual(last?.length ? [`空く区間：${last.join('・')}`] : []);
+      springs.push(last && last.length);
+      last = null;
+      await pickThree(browser);
+    }
+    if (at === 'entry') { // おまかせの並びのまま走る
+      const e = await browser.evaluate(() => {
+        const v = globalThis.Dopa.ui.view();
+        return { sections: v.entry.sections, grades: v.entry.auto.map((id) => v.members.find((m) => m.id === id).grade) };
+      });
+      last = e.sections.filter((_, k) => e.grades[k] === 4).map((s) => withAbilities(s.name, s.abilities));
+    }
+    await browser.locator(PRIMARY).tap();
+  }
+  // 見たかった春を、本当に通ったこと
+  expect(await screenOf(browser)).toBe('contract');
+  expect.soft(springs[0]).toBe(null);
+  expect.soft(springs.slice(1).includes(null)).toBe(true);
+  expect.soft(springs.some((n) => n > 0)).toBe(true);
+  expect.soft([...seen].sort()).toEqual(['contract', 'entry', 'qualifier', 'race', 'recruit', 'result', 'train']);
+
+  await browser.locator(PRIMARY).tap();
+  expect.soft(await oldWords(browser)).toEqual([]);
+  await browser.locator('#app [data-key="records"]').tap();
+  expect.soft(await screenOf(browser)).toBe('records');
+  expect.soft(await browser.evaluate(() => document.querySelectorAll('#app .alumnus-type').length)).toBeGreaterThan(0);
+  expect.soft(await oldWords(browser)).toEqual([]);
+  await noProblems(browser, net);
+});
+
+// T-606 の3：見本 recruit:openings では、3つの空く区間が候補の札より上に見える。1年目の春（見本なし）では出ない
+test('recruit openings preset', async ({ app, browser }) => {
+  const net = await guard(browser);
+  await app.open(`${PAGE}?screen=recruit&preset=openings`);
+  await waitReady(browser);
+  const r = await browser.evaluate((s) => ({
+    openings: globalThis.Dopa.ui.view().recruit.openings,
+    bottom: document.querySelector('#app .openings')?.getBoundingClientRect().bottom,
+    card: document.querySelector(s).getBoundingClientRect().top,
+  }), CANDIDATE);
+  expect(r.openings.length).toBe(3);
+  expect.soft(await readOpenings(browser)).toEqual([`空く区間：${r.openings.map((o) => withAbilities(o.name, o.abilities)).join('・')}`]);
+  expect.soft(r.bottom).toBeLessThanOrEqual(r.card);
+  await noProblems(browser, net);
+
+  await app.open(`${PAGE}?screen=recruit`);
+  await waitReady(browser);
+  expect.soft(await browser.evaluate(() => globalThis.Dopa.ui.view().year)).toBe(1);
+  expect.soft(await readOpenings(browser)).toEqual([]);
   await noProblems(browser, net);
 });
 

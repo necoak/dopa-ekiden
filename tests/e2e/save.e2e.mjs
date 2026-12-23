@@ -451,7 +451,7 @@ test('records alumni', async ({ app, browser }) => {
   const graduates = () => browser.evaluate(() => {
     const v = globalThis.Dopa.ui.view();
     return v.contract.alumni.map((m) => [
-      m.name, `得意 ${m.specialty.label}`, `総合 ${m.rank} ${m.total}`, v.school.color, v.school.name,
+      m.name, m.type.label, `総合 ${m.rank} ${m.total}`, v.school.color, v.school.name,
       ...m.prizes.map((p) => `${p.year}年目の${p.section}区${p.isRecord ? '区間新' : ''}`),
     ].join('｜'));
   });
