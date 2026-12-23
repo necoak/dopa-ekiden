@@ -15,6 +15,9 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'storage.js', 'samples.js', 'screen-title.js', 'screen-result.js', 'screen-contract.js'];
 const SEEDS = 700;
 
+// 企画書3節の型の表の名前（key は docs/api.md 11.1節）
+const TYPE_NAMES = { sprint: '短距離型', distance: '長距離型', marathon: 'マラソン型', mountain: '山型', rough: '悪路型' };
+
 // 企画書7節・D-007 から写した値
 const ENDINGS = { legend: ['名将', 20], renewal: ['続投の打診', 8], expired: ['任期満了', 3], dismissed: ['解任', -5] };
 const SEED_RANK = 8;
@@ -118,6 +121,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
     const years = []; // { ran, rank, seeded, won, handoffs }
     const prizesOf = new Map(); // 部員 id → [{ year, section, isRecord }]
     const graduated = []; // 卒業した部員 id
+    const typeOf = new Map(); // 卒業した部員の id → 型の key（中の値）
     let prizes = 0;
     let records = 0;
     let entryState = null;
@@ -192,9 +196,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
           const m = four.find((x) => x.id === id);
           const value = Math.floor(sum(Object.values(m.abilities)) / 5);
           const n = (prizesOf.get(id) || []).length;
-          // 企画書3節の型の表の名前（いまの画面は「得意」の欄に型の名前を出す。T-606 で「型」になる）
-          const label = { sprint: '短距離型', distance: '長距離型', marathon: 'マラソン型', mountain: '山型', rough: '悪路型' }[m.type];
-          return `${m.name}総合 ${letter(value)} ${value}得意 ${label}在学中の区間賞 ${n ? `${n}回` : 'なし'}`;
+          return `${m.name}総合 ${letter(value)} ${value}${TYPE_NAMES[m.type]}在学中の区間賞 ${n ? `${n}回` : 'なし'}`;
         });
 
         const leg = (label, from) => `${label}${legRank(from)}位${legRank(from) === 1 ? `${label}優勝` : ''}`;
@@ -218,6 +220,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
         years.push({ ran: true, rank, seeded, won, handoffs: view.race.handoffsLost.length });
         failStreak = 0;
         graduated.push(...four.map((m) => m.id));
+        four.forEach((m) => typeOf.set(m.id, m.type));
         primaryOf(tree).on.click(); // 画面の主ボタンで次へ
         assert.equal(ui.app.screen, view.year === 4 ? 'contract' : 'recruit', where);
         continue;
@@ -231,6 +234,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
           fails += 1;
           failStreak += 1;
           graduated.push(...state.members.filter((m) => m.grade === 4).map((m) => m.id));
+          state.members.forEach((m) => typeOf.set(m.id, m.type));
         }
       }
       ui.app.state = next;
@@ -254,7 +258,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
     assert.deepEqual(alumni.map((a) => a.id).sort(), entering.slice().sort(), `${where}：名鑑に入る部員`);
     const alumniText = alumni.map((a) => {
       assert.deepEqual(a.prizes.map((p) => [p.year, p.section, p.isRecord]), prizesOf.get(a.id).map((p) => [p.year, p.section, p.isRecord]), `${where}：${a.id}`);
-      return `${a.name}得意 ${a.specialty.label}総合 ${letter(a.total)} ${a.total}区間賞` +
+      return `${a.name}${TYPE_NAMES[typeOf.get(a.id)]}総合 ${letter(a.total)} ${a.total}区間賞` +
         prizesOf.get(a.id).map((p) => `${p.year}年目の${p.section}区${p.isRecord ? '区間新' : ''}`).join('');
     }).join('');
     const yearText = years.map((y, i) => `${i + 1}年目${y.ran ? `${y.rank}位` : '予選落ち'}${y.won ? '優勝' : ''}${y.seeded ? 'シード権' : ''}${y.handoffs ? `繰り上げ${y.handoffs}回` : ''}`).join('');

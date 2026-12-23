@@ -241,7 +241,7 @@ const copyAttrs = (node) => Object.assign({}, node.attrs);
 function eachSection(D, ui, env, seeds, fn) {
   for (const seed of seeds) {
     const pick = rngOf(seed + 77);
-    const ai = { recruit: 'rumor', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
+    const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
     const mode = seed % 3 ? 'normal' : 'easy';
     ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed) });
     for (let guard = 0; D.engine.actions(ui.app.state).length; guard += 1) {

@@ -18,6 +18,8 @@ const BROKEN = '前の記録の一部が読めませんでした。読めた分�
 const UNSAVED = 'この端末では保存できません。遊べますが、閉じると消えます';
 const SAVED = 'この年の春まで保存しました。';
 const MOVES = { legend: 20, renewal: 8, expired: 3, dismissed: -5 }; // 企画書7節
+// 企画書3節の型の表の名前（key は docs/api.md 11.1節）
+const TYPE_NAMES = { sprint: '短距離型', distance: '長距離型', marathon: 'マラソン型', mountain: '山型', rough: '悪路型' };
 
 const UI_DIR = path.join(ROOT, 'src', 'ui');
 const UI = JSON.parse(fs.readFileSync(path.join(UI_DIR, 'order.json'), 'utf8'))
@@ -116,14 +118,23 @@ function openPage(storage, { search = '' } = {}) {
     primary() { return page.all((n) => 'data-primary' in n.attrs)[0]; },
     view: () => (D.ui.app.state ? D.engine.view(D.ui.app.state) : null),
     at: () => (D.ui.app.state ? D.engine.view(D.ui.app.state).phase : page.screen()),
-    weak: false, // true なら、★の少ない噂から選ぶ（予選落ち・解任の道も通すため）
+    weak: false, // true なら、札の総合の低い順に選ぶ（予選落ち・解任の道も通すため）
     advance() {
       if (page.screen() === 'recruit') {
-        const stars = (n) => (n.textContent.match(/★/g) || []).length;
+        // 札の「C 58」の数。読めなければ、ここで落ちる（黙って上から選ばない）
+        const total = (card) => {
+          const shown = find(card, (n) => n.className === 'rank');
+          assert.equal(shown.length, 1, '札に総合がない');
+          const value = Number(shown[0].textContent.split(' ')[1]);
+          assert.ok(value >= 1 && value <= 100, shown[0].textContent);
+          return value;
+        };
+        const cards = (pressed) => page.all((n) => n.className === 'candidate' && n.attrs['aria-pressed'] === String(pressed));
         for (let i = 0; i < 3; i += 1) {
-          const free = page.all((n) => n.className === 'candidate' && n.attrs['aria-pressed'] === 'false');
-          page.click(page.weak ? free.sort((a, b) => stars(a) - stars(b))[0] : free[0]);
+          const free = cards(false);
+          page.click(page.weak ? free.sort((a, b) => total(a) - total(b))[0] : free[0]);
         }
+        if (page.weak) assert.ok(Math.max(...cards(true).map(total)) <= Math.min(...cards(false).map(total)), '総合の低い3人を選んでいない');
       }
       page.click(page.primary());
     },
@@ -167,6 +178,9 @@ test('T-301 の2・3：書くのは、はじめる・翌年の春・契約の判
   let contracts = 0;
   const seen = new Set();
   let reopened = 0;
+  // 予選に落ちた回数と、解任になった契約の数（総合の低い順に選んだ契約 weak と、上から選んだ契約 top で分ける）
+  const failed = { weak: 0, top: 0 };
+  const dismissed = { weak: 0, top: 0 };
   for (let seed = 1; seed <= 80; seed += 1) {
     if (seed % 4 === 0) {
       // 保存のない端末からやり直す（名門度が上がり続けると、予選に落ちる道を通らない）
@@ -189,6 +203,7 @@ test('T-301 の2・3：書くのは、はじめる・翌年の春・契約の判
       page.advance();
       presses += 1;
       const after = page.at();
+      if (before === 'qualifier' && (after === 'recruit' || after === 'contract')) failed[page.weak ? 'weak' : 'top'] += 1;
       const should = after !== before && PHASES_THAT_SAVE.includes(after) ? 1 : 0;
       assert.equal(storage.writes - writes, should, `seed ${seed}：${before} → ${after} で ${storage.writes - writes} 回書いた`);
       writes = storage.writes;
@@ -212,6 +227,7 @@ test('T-301 の2・3：書くのは、はじめる・翌年の春・契約の判
     }
     const view = page.view();
     seen.add(view.contract.ending);
+    if (view.contract.ending === 'dismissed') dismissed[page.weak ? 'weak' : 'top'] += 1;
     prestige = Math.max(0, Math.min(100, prestige + MOVES[view.contract.ending]));
     contracts += 1;
     assert.equal(page.D.save.profileView(page.ui.app.profile).prestige, prestige, `seed ${seed}：手元の名門度`);
@@ -230,6 +246,8 @@ test('T-301 の2・3：書くのは、はじめる・翌年の春・契約の判
     storage.keys.forEach((k) => keys.add(k));
   }
   assert.ok(reopened > 20, `開き直しが ${reopened} 回`);
+  // 総合の低い順に選ぶ道で、予選落ちと解任を本当に通っている（低い順は晩成が多く、上から選ぶより弱いとは限らないので、回数は比べない）
+  assert.ok(failed.weak > 0 && dismissed.weak > 0, JSON.stringify({ failed, dismissed }));
   assert.deepEqual([...seen].sort(), Object.keys(MOVES).sort());
   assert.deepEqual([...keys], [KEY]);
 });
@@ -458,7 +476,7 @@ const clock = (sec) => `${sec >= 3600 ? `${Math.floor(sec / 3600)}時間` : ''}$
 const squash = (text) => text.replace(/\s+/g, '');
 const byClass = (node, name) => find(node, (n) => String(n.className || '').split(' ').includes(name));
 const gradLine = (m, school, mode) => squash(
-  `${m.name}得意${m.specialty.label}総合${m.rank}${m.total}${school.name}${mode === 'easy' ? '接待' : ''}区間賞`
+  `${m.name}${TYPE_NAMES[m.type.key]}総合${m.rank}${m.total}${school.name}${mode === 'easy' ? '接待' : ''}区間賞`
   + m.prizes.map((p) => `${p.year}年目の${p.section}区${p.isRecord ? '区間新' : ''}`).join(''),
 ) + `/${school.color}`;
 

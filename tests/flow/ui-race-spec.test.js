@@ -207,7 +207,7 @@ test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から
   const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, none: 0, prize: 0, record: 0, outWin: 0, backWin: 0, used: 0, zero: 0, easy: 0, underHour: 0, overHour: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const pick = rngOf(seed);
-    const ai = { recruit: 'rumor', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
+    const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
     const mode = seed % 3 ? 'normal' : 'easy';
     ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed) });
     for (let guard = 0; D.engine.actions(ui.app.state).length; guard += 1) {
@@ -281,7 +281,7 @@ test('T-204 の3：走る前の画面は、当日の出来・ライバルのこ�
   for (let seed = 1; seed <= 80; seed += 1) {
     const pick = rngOf(seed + 9000);
     let state = D.engine.create({ seed, mode: 'normal', school: D.engine.suggestSchool(seed) });
-    const ai = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'smart' };
+    const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'smart' };
     while (D.engine.actions(state).length) {
       if (state.phase === 'race') {
         const n = state.day.calls.length;

@@ -13,6 +13,9 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-qualifier.js', 'screen-entry.js'];
 const SEEDS = 400;
 
+// 企画書3節の型の表の名前（key は docs/api.md 11.1節）
+const TYPE_NAMES = { sprint: '短距離型', distance: '長距離型', marathon: 'マラソン型', mountain: '山型', rough: '悪路型' };
+
 function fakeDocument() {
   return {
     activeElement: null,
@@ -79,7 +82,7 @@ const rngOf = (seed) => {
 
 function walk(D, seed, visit) {
   const pick = rngOf(seed);
-  const ai = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
+  const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
   let state = D.engine.create({ seed, mode: seed % 3 ? 'normal' : 'easy', school: D.engine.suggestSchool(seed) });
   for (let i = 0; i < 1000; i += 1) {
     visit(state, pick);
@@ -138,7 +141,7 @@ test('T-203 の1〜3・api 7節：予選会の画面の秒と見込みと卒業�
           const fourth = view.members.filter((m) => m.grade === 4);
           assert.equal(fourth.length, 3);
           const leavers = byClass(tree, 'leavers')[0].childNodes.map((n) => n.textContent);
-          assert.deepEqual(leavers, fourth.map((m) => `${m.name}得意 ${m.specialty.label}総合 ${m.rank} ${m.total}`));
+          assert.deepEqual(leavers, fourth.map((m) => `${m.name}${TYPE_NAMES[state.members.find((x) => x.id === m.id).type]}総合 ${m.rank} ${m.total}`));
           assert.equal(all.includes('2年続けて落ちたため、解任'), q.dismissed);
         }
       }
@@ -182,6 +185,8 @@ test('T-203 の4〜6・8・9：エントリーの秒・合計の差・適性は 
       assert.ok(all.includes('ふつうに走ったときの目安'));
       assert.deepEqual(names(tree), order.map((id) => by[id].name));
       assert.equal(text(tree, 'desk-total'), totalWant(0));
+      // T-606 の1：補欠の行は型（企画書3節の名前）
+      assert.deepEqual(rows(tree).slice(count).map((n) => text(n, 'slot-top')), order.slice(count).map((id) => TYPE_NAMES[state.members.find((m) => m.id === id).type]), `seed ${seed}`);
       const out = byClass(tree, 'slot').filter((n) => 'disabled' in n.attrs);
       assert.deepEqual(out.map((n) => text(n, 'slot-name')), unavailable.map((id) => by[id].name));
       out.forEach((n) => assert.ok(!n.on.click && text(n, 'badge') === '故障'));

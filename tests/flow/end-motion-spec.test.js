@@ -119,7 +119,7 @@ function watch(ui, env) {
 // 契約をエンジンで進め、大会の結果に着く押しと、契約の判定に着く押しの手前で fn を呼ぶ（画面は出して、連打よけの外にしてから）
 function eachEnd(D, ui, env, seeds, fn) {
   for (const seed of seeds) {
-    const ai = { recruit: seed % 2 ? 'rumor' : 'random', policy: 'random', lineup: ['fit', 'auto', 'total', 'random'][seed % 4], call: ['none', 'push', 'smart'][seed % 3] };
+    const ai = { recruit: seed % 2 ? 'total' : 'random', policy: 'random', lineup: ['fit', 'auto', 'total', 'random'][seed % 4], call: ['none', 'push', 'smart'][seed % 3] };
     const mode = seed % 3 ? 'normal' : 'easy';
     ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed) });
     for (let guard = 0; D.engine.actions(ui.app.state).length; guard += 1) {

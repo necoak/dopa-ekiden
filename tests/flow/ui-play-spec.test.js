@@ -13,6 +13,24 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-recruit.js', 'screen-train.js'];
 const SEEDS = 300;
 
+// ---- 企画書から写した表 ----
+// 3節の型の表：名前と、初期値に足す能力（札に添える「高い能力」）。key は docs/api.md 11.1節
+const TYPES = {
+  sprint: ['短距離型', ['スピード']],
+  distance: ['長距離型', ['スピード', 'スタミナ']],
+  marathon: ['マラソン型', ['スタミナ']],
+  mountain: ['山型', ['山']],
+  rough: ['悪路型', ['悪路', '本番力']],
+};
+const PACES = { early: '早熟', normal: 'ふつう', late: '晩成' }; // 3節の伸び方の表
+const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]]; // 4節
+// 6節の区間の表の「効く能力」（区間の順）
+const SECTION_ABILITIES = [['本番力', 'スピード'], ['スピード', 'スタミナ'], ['スピード', '悪路'], ['山'], ['山', '悪路'], ['スピード', '悪路'], ['スタミナ'], ['本番力', 'スタミナ']];
+
+// 4節：総合は5つの平均。見せるときだけ切り捨てる。中の値から、画面に出るはずの「C 58」を作る
+const totalValue = (m) => Math.floor(Object.values(m.abilities).reduce((a, b) => a + b, 0) / 5);
+const totalRank = (m) => `${RANKS.find(([, min]) => totalValue(m) >= min)[0]} ${totalValue(m)}`;
+
 function fakeDocument() {
   return {
     activeElement: null,
@@ -72,15 +90,16 @@ const rngOf = (seed) => {
 };
 
 // 契約を最後まで進めて、途中の state を順に渡す。偶数のシードは自動プレイ（シード権の年が出やすい）、奇数はでたらめ
-function walk(D, seed, mode, visit) {
+// choose(state)：操作を返せば、それを使う（ないときは、いつもの選び方）
+function walk(D, seed, mode, visit, choose) {
   const pick = rngOf(seed);
-  const ai = { recruit: 'rumor', policy: 'random', lineup: 'fit', call: 'none' };
+  const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
   let state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed) });
   for (let i = 0; i < 1000; i += 1) {
     visit(state);
     const actions = D.engine.actions(state);
     if (!actions.length) return;
-    const action = seed % 2 === 0 ? D.sim.choose(state, ai) : actions[pick(actions.length)];
+    const action = (choose && choose(state)) || (seed % 2 === 0 ? D.sim.choose(state, ai) : actions[pick(actions.length)]);
     state = D.engine.apply(state, action).state;
   }
   throw new Error('契約が終わらない');
@@ -118,25 +137,102 @@ test('T-202 の2・api 7節：候補の隠し値（能力）を変えても、�
       const types = D.config.member.types.map((t) => t.key);
       visible.candidates[2].type = types[(types.indexOf(visible.candidates[2].type) + 1) % types.length];
       assert.notEqual(render(visible), before);
+      const paces = D.config.member.paces.map((p) => p.key);
+      const paced = structuredClone(state);
+      paced.candidates[4].pace = paces[(paces.indexOf(paced.candidates[4].pace) + 1) % paces.length];
+      assert.notEqual(render(paced), before);
       checked += 1;
     });
   }
   assert.ok(checked > 500, `勧誘の場面が ${checked} 件しかない`);
 });
 
-test('T-202 の2・4：候補の札は view の名前・得意・★の数・言葉、いまの部員は学年・名前・得意・総合', () => {
+test('T-606 の1・2・6、T-202 の4：札は名前・伸び方・総合・型（高い能力）だけで候補の順のまま。伸び方の意味は1か所に1行。いまの部員は学年・名前・型・総合', () => {
   const { D, ui } = loadUi();
+  const seen = { springs: 0, notTotalOrder: 0, early: 0, normal: 0, late: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     walk(D, seed, seed % 3 ? 'normal' : 'easy', (state) => {
       if (state.phase !== 'recruit') return;
       ui.app.state = state;
       const view = D.engine.view(state);
       const tree = ui.findScreen('recruit').render({});
+      const where = `seed ${seed} ${view.year}年目`;
       assert.equal(view.members.length, 9);
-      assert.deepEqual(texts(tree, 'candidate'), view.recruit.candidates.map((c) =>
-        `${c.name}得意 ${c.specialty.label}${'★'.repeat(c.stars)}${'☆'.repeat(5 - c.stars)}噂は「${c.starsLabel}」`));
-      assert.deepEqual(texts(tree, 'member'), view.members.map((m) => `${m.grade}年${m.name}${m.specialty.label}${m.rank} ${m.total}`));
+      // 型・伸び方・総合は本当の値（中の値から作る）。並びは候補の順（index の順）のまま
+      assert.deepEqual(texts(tree, 'candidate'), state.candidates.map((c) =>
+        `${c.name}${PACES[c.pace]}${totalRank(c)}${TYPES[c.type][0]}（${TYPES[c.type][1].join('・')}）`), where);
+      assert.deepEqual(byClass(tree, 'candidate').map((n) => n.attrs['data-key']), state.candidates.map((c, i) => `candidate-${i}`), where);
+      // 伸び方の意味：候補にいる伸び方を1行ずつ。文は view の note のまま
+      const notes = {};
+      view.recruit.candidates.forEach((c) => { notes[c.pace.key] = c.pace.note; });
+      assert.deepEqual(texts(tree, 'pace-notes').length, 1, where);
+      assert.deepEqual(byClass(tree, 'pace-notes')[0].childNodes.map((n) => n.textContent).sort(),
+        Object.keys(notes).map((k) => `${PACES[k]}${notes[k]}`).sort(), where);
+      if (notes.late) assert.equal(notes.late, 'はじめは弱いが、よく伸びる'); // T-606 の2の例
+      for (const note of Object.values(notes)) assert.equal(tree.textContent.split(note).length, 2, `${where}：説明が2か所にある`);
+      // よしあしの判定は出さない。前の見せ方の字もない
+      assert.doesNotMatch(dump(tree), /おすすめ|最善|ベスト|有利|不利|お得|狙い目|★|☆|噂|得意/, where);
+      assert.deepEqual(texts(tree, 'member'), state.members.map((m) => `${m.grade}年${m.name}${TYPES[m.type][0]}${totalRank(m)}`), where);
+      const totals = state.candidates.map(totalValue);
+      if (totals.some((t, i) => i && t > totals[i - 1])) seen.notTotalOrder += 1; // 総合の順に並べ替えると、上の比較が落ちる場面
+      seen.springs += 1;
+      for (const k of Object.keys(notes)) seen[k] += 1;
     });
+  }
+  for (const [k, n] of Object.entries(seen)) assert.ok(n > 100, `${k} が ${n} 件しかない`);
+});
+
+test('T-606 の3・7：「空く区間」の行は、去年の正月に4年生が走った区間のとおり。1年目と、走らなかった年は出ない', () => {
+  const { D, ui } = loadUi();
+  const seen = { first: 0, notRan: 0, rows: [0, 0, 0, 0] };
+  // 走らせる4年生の人数をシードごとに 0〜3 にした並びを、区間に置く（おまかせのままだと、4年生はほぼ全員走る）
+  const fewSeniors = (seed) => (state) => {
+    if (state.phase !== 'entry') return null;
+    const view = D.engine.view(state);
+    const able = view.members.filter((m) => m.canRun);
+    const seniors = able.filter((m) => m.grade === 4);
+    const rest = able.filter((m) => m.grade !== 4);
+    const lineup = [...seniors.slice(0, seed % 4), ...rest, ...seniors.slice(seed % 4)].slice(0, 8).map((m) => m.id);
+    return { type: 'enter', lineup: seed % 8 < 4 ? lineup.reverse() : lineup };
+  };
+  for (let seed = 1; seed <= SEEDS; seed += 1) {
+    let last = null; // 今年の正月に4年生が走った区間（走っていなければ null）
+    walk(D, seed, seed % 3 ? 'normal' : 'easy', (state) => {
+      if (state.phase === 'race') {
+        const view = D.engine.view(state);
+        const grade = Object.fromEntries(view.members.map((m) => [m.id, m.grade]));
+        last = view.race.lineup.flatMap((x, i) => (grade[x.memberId] === 4 ? [`${i + 1}区（${SECTION_ABILITIES[i].join('・')}）`] : []));
+        return;
+      }
+      if (state.phase !== 'recruit') return;
+      ui.app.state = state;
+      const tree = ui.findScreen('recruit').render({});
+      const year = D.engine.view(state).year;
+      assert.deepEqual(texts(tree, 'openings'), last && last.length ? [`空く区間：${last.join('・')}`] : [], `seed ${seed} ${year}年目`);
+      if (year === 1) seen.first += 1;
+      else if (!last) seen.notRan += 1;
+      else seen.rows[last.length] += 1;
+      last = null;
+    }, fewSeniors(seed));
+  }
+  // 0つ（走ったが4年生はいない）から3つまで、全部の場面を通る
+  assert.ok(seen.first > 0 && seen.notRan > 0 && seen.rows.every((n) => n > 0), JSON.stringify(seen));
+
+  // null と []（api.md 11.1節）は、view の写しでも描く。行そのものがない
+  const state = D.engine.create({ seed: 1, mode: 'normal', school: D.engine.suggestSchool(1) });
+  ui.app.state = state;
+  const original = ui.view;
+  const view = structuredClone(original());
+  try {
+    ui.view = () => view;
+    for (const openings of [null, []]) {
+      view.recruit.openings = openings;
+      const tree = ui.findScreen('recruit').render({});
+      assert.equal(byClass(tree, 'openings').length, 0, JSON.stringify(openings));
+      assert.doesNotMatch(tree.textContent, /空く区間/);
+    }
+  } finally {
+    ui.view = original;
   }
 });
 
@@ -191,7 +287,10 @@ test('T-202 の1・5〜10：練習の画面と上の帯の数が view と合う�
         assert.equal(t.index, 1, where);
         assert.equal(rookies.length, 3, where);
         assert.deepEqual(items.map((n) => n.textContent),
-          ['新しく入った3人', ...rookies.map((m) => `${m.name}得意 ${m.specialty.label}総合 ${m.rank} ${m.total}`)], where);
+          ['新しく入った3人', ...rookies.map((m) => {
+            const inner = state.members.find((x) => x.id === m.id);
+            return `${inner.name}${TYPES[inner.type][0]}総合 ${totalRank(inner)}`;
+          })], where);
         seen.rookies += 1;
       } else {
         assert.ok(items.length <= 5, `${where}：知らせが ${items.length} 行`);
@@ -243,4 +342,9 @@ test('T-202 の1・5〜10：練習の画面と上の帯の数が view と合う�
   }
   for (const key of ['spins', 'camp', 'exempt', 'warned', 'out', 'done', 'rookies']) assert.ok(seen[key] > 0, `${key} の場面が出ていない`);
   console.log(`練習の画面：${JSON.stringify(seen)} ${overflowExamples.join('、')}`);
+});
+
+test('T-606 の1：本番の1枚に、なくした見せ方の字（★・☆・噂・得意）がない', () => {
+  const dist = fs.readFileSync(path.join(ROOT, 'dist', 'index.html'), 'utf8');
+  assert.doesNotMatch(dist, /[★☆]|噂|得意/);
 });
