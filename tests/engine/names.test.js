@@ -16,7 +16,7 @@ const length = (s) => Array.from(s).length;
 
 // 駅伝・長距離・マラソンの選手や指導者に多い姓。この姓を一覧に入れなければ、どの名と組んでも、その人の姓名にならない
 const RUNNER_SURNAMES = `
-苅部 為末 山縣 桐生 末續 朝原 塚原 高平 飯塚 多田 泉谷 村竹 橋岡 北口 室伏 江里口 藤光 小池 坂井 柳田 豊田 安部 黒川 戸邉 醍醐
+九鬼 鏑木 苅部 為末 山縣 桐生 末續 朝原 塚原 高平 飯塚 多田 泉谷 村竹 橋岡 北口 室伏 江里口 藤光 小池 坂井 柳田 豊田 安部 黒川 戸邉 醍醐
 柏原 今井 神野 大迫 設楽 服部 中村 鈴木 佐藤 竹澤 渡辺 渡邉 瀬古 相澤 田澤 吉居 三浦 黒田 若林 伊藤 川内 高岡 野口 高橋 有森 田中
 大八木 酒井 原 藤原 山本 井上 太田 近藤 岸本 湯浅 飯田 小野田 森田 吉田 一色 久保田 下田 秋山 田村 橋詰 梶谷 梶原 中山 窪田 村山
 大塚 其田 工藤 片西 山野 花尾 篠原 帰山 山川 桑田 円 鍵山 安原 唐澤 石原 塩澤 名取 松崎 長田 市村 小松 花岡 溝口 駒田 阿部 中野
@@ -63,16 +63,23 @@ const KNOWN_PEOPLE = {
   綾瀬: '千早', 天城: '海斗 快斗 晴人 陽翔 遥人', 結城: '晴', 千歳: '千里 朔', 霜月: '隼', 冴島: '泰我',
   草薙: '直哉 尚弥 匡', 葉山: '隼人 虎太郎', 近衛: '昴', 七瀬: '理久', 磯貝: '祐真', 榊: '亮介', 早乙女: '勇希',
 };
+// 2026-12-23 の一斉点検で挙がった組（D-029）。姓を替えて消した
+const AUDITED_PEOPLE = {
+  帆足: '万里', 鏑木: '楓', 諸星: '暖', 芹沢: '友也', 柚木: '司 周', 桐島: '陽翔 晴人 遥人 海斗 快斗', 霧島: '海斗 快斗 陽翔 晴人 遥人',
+  舟越: '英治', 鷹取: '迅', 榊: '夏樹', 神楽: '怜', 氷室: '伊月', 雨宮: '柾', 真壁: '仁', 郷田: '仁', 財前: '暁', 藤堂: '尚弥 直哉 志音',
+  浜名: '千尋', 鳴海: '昌平', 萩尾: '望', 九鬼: '巧', 沢渡: '朔', 二階堂: '進', 新堂: '冬樹', 犬飼: '武蔵 友也', 御子柴: '岳人',
+  桃井: '望 進', 加賀美: '泰我', 近衛: '奏多', 西園寺: '右京 奏多', 天童: '海里', 衣笠: '奨吾', 九条: '壮真 颯真', 霜月: '海里', 生駒: '仁', 早乙女: '怜',
+};
 
 test('既存の作品の登場人物や有名な実在の人と同じ姓名になる組み合わせが、一覧から出ない', () => {
-  const hits = Object.entries(KNOWN_PEOPLE).filter(([s]) => names.surnames.includes(s))
+  const hits = [...Object.entries(KNOWN_PEOPLE), ...Object.entries(AUDITED_PEOPLE)].filter(([s]) => names.surnames.includes(s))
     .flatMap(([s, list]) => list.split(' ').filter((g) => names.givenNames.includes(g)).map((g) => `${s} ${g}`));
   assert.deepEqual(hits, []);
 });
 
 test('部員の名も120。T-505 で替えた姓と名が、戻っていない', () => {
   assert.equal(names.givenNames.length, 120);
-  const surnames = '黛 桜庭 天城 朝霧 葉山 伏見 風間 東雲 速水 蓮見 葛城 西条 茅野 結城 千歳 冴島 草薙 七瀬 磯貝 柊 伊集院'.split(' ');
+  const surnames = '黛 桜庭 天城 朝霧 葉山 伏見 風間 東雲 速水 蓮見 葛城 西条 茅野 結城 千歳 冴島 草薙 七瀬 磯貝 柊 伊集院'.split(' ').concat(Object.keys(AUDITED_PEOPLE));
   const givenNames = '新 隼 碧 蒼 薫 凌 諒 昴 竜也 新太 隼人 光流 和樹 空良 虎鉄 千早 亮介 勇希 慶一郎'.split(' ');
   assert.deepEqual(surnames.filter((s) => names.surnames.includes(s)), []);
   assert.deepEqual(givenNames.filter((s) => names.givenNames.includes(s)), []);
