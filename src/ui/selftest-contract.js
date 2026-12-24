@@ -58,7 +58,7 @@
       '.imprint': 'ドパ襷 ver ' + v.version + v.mode.label + 'モード',
       '.card h2': '名鑑に入る卒業生' + (c.alumni.length ? '（' + c.alumni.length + '人）' : ''),
       '.grads li': c.alumni.map(function (m) {
-        return m.name + kit.suitsText(m.sections) + '向き総合 ' + m.rank + ' ' + m.total + '区間賞' +
+        return m.name + kit.suitsText(m.sections) + '向き総合 ' + m.rank + ' ' + m.total + kit.titlesText(m.titles) + '区間賞' +
           m.prizes.map(function (x) { return x.year + '年目の' + x.section + '区' + (x.isRecord ? '区間新' : ''); }).join('');
       }).join('｜'),
       '.no-alumni': c.alumni.length ? '' : 'なし区間賞を取った部員が、卒業すると入る',
@@ -182,6 +182,7 @@
         c.alumni.forEach(function (m) {
           Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits });
           m.prizes = kit.longPrizes();
+          m.titles = kit.longTitles;
         });
         ui.view = function () { return v; };
         ui.show('contract');

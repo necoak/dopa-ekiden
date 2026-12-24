@@ -152,6 +152,32 @@
 @keyframes slam { from { opacity: 0; transform: scale(1.9); } 55% { opacity: 1; transform: scale(.9); } 78% { transform: scale(1.05); } to { opacity: 1; transform: none; } }
 @keyframes thud { from { transform: none; } 35% { transform: translateY(6px); } to { transform: none; } }
 
+/* ---- 今年の称号：褒美の札。金の枠に、大きいリボン ---- */
+.honors-card {
+  border: 2px solid #b07a00;
+  background: linear-gradient(#ffe9a8, #fffaea 56px);
+  text-align: center;
+}
+.honors-card h2 { margin-bottom: 2px; color: #5c2600; font-size: var(--fs-head); font-weight: 800; }
+.honors-card ul { margin: 0; padding: 0; list-style: none; }
+.honors-card li { padding: 8px 0; }
+.honors-card li:last-child { padding-bottom: 2px; }
+.honors-card li + li { border-top: 1px dashed #b07a00; }
+.honors-who { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.honors-who .medal { font-size: var(--fs-label); line-height: 20px; }
+.honors-name { font-size: var(--fs-lead); font-weight: 700; }
+.honors-card .honors { justify-content: center; gap: 6px; margin-top: 6px; }
+.honors-card .honor {
+  padding: 0 20px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%, 10px 50%);
+  font-size: 22px;
+  line-height: 40px;
+}
+.honors-gain { display: block; margin-top: 6px; color: #0d5f33; font-size: var(--fs-body); font-weight: 700; line-height: 22px; }
+/* 動き：一呼吸おくあいだに、リボンが判を押すように1つずつ落ちる。点滅はしない */
+[data-live][data-beat="regret"] .waiting ~ .honors-card .honor { animation: slam 240ms 60ms ease-in both; }
+[data-live][data-beat="regret"] .waiting ~ .honors-card .honor + .honor { animation-delay: 140ms; }
+
 /* ---- 区間ごとの記録 ---- */
 .log,
 .grads {
@@ -196,6 +222,7 @@
   text-align: center;
 }
 .log-main { min-width: 0; }
+.log-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
 .log-name { font-weight: 700; }
 .log-time {
   display: flex;

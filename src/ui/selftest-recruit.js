@@ -17,7 +17,7 @@
     return !hit || '残っている: ' + hit[0];
   });
 
-  // 乗り換えのあいだだけ view に残る別名（docs/api.md 11.1節の表）を、読んだら例外になる写しにして、同じ見た目が描けるか
+  // 前の見せ方の項目（いまの docs/api.md 7節にはない）を、読んだら例外になる写しにして、同じ見た目が描けるか
   function strict(value) {
     function trap(o, key) {
       Object.defineProperty(o, key, { get: function () { throw new Error('古い項目 ' + key + ' を読んでいる'); } });
@@ -31,7 +31,7 @@
     })(copy);
     return copy;
   }
-  ui.registerSelfTest('古い項目（別名）を1つも読まずに、同じ見た目が描ける', kit.restoring(function (ctx) {
+  ui.registerSelfTest('古い項目を1つも読まずに、同じ見た目が描ける', kit.restoring(function (ctx) {
     var view = ui.view;
     var kept = ui.profileView;
     ui.redraw(); // 送る・フォーカスなど、描いたあとの細工を外してくらべる
@@ -266,19 +266,40 @@
     return ui.app.screen === 'train' || '画面が ' + ui.app.screen;
   }));
 
-  test('いまの部員は、学年・名前・向く区間・素質・総合だけ。押すと5つの能力が開き、もう一度で閉じる', fresh(function (ctx) {
+  test('いまの部員は、学年・名前・向く区間・称号（あれば1つ）・素質・総合だけ。押すと残りの称号と5つの能力が開き、もう一度で閉じる', fresh(function (ctx) {
     var members = ui.view().members;
     var rows = kit.texts(ctx, '.member');
-    var want = members.map(function (m) { return m.grade + '年' + m.name + kit.suitsText(m.sections) + (m.pace || m.read).label + m.rank + ' ' + m.total; });
+    var want = members.map(function (m) { return m.grade + '年' + m.name + kit.suitsText(m.sections) + kit.titlesText(m.titles.slice(0, 1)) + (m.pace || m.read).label + m.rank + ' ' + m.total; });
     if (rows.join('／') !== want.join('／')) return '一覧が違う: ' + rows.join('／');
     kit.all(ctx, '.member-row')[2].click();
     kit.all(ctx, '.member-row')[0].click();
     var opened = kit.texts(ctx, '.member .abilities').join('／');
     var abilities = [members[0], members[2]].map(function (m) { return m.abilities.map(function (a) { return a.label + a.rank + ' ' + a.value; }).join(''); }).join('／');
     if (opened !== abilities) return '開いた能力が違う: ' + opened;
+    var titles = [0, 2].map(function (i) { return kit.all(ctx, '.member')[i].querySelectorAll('.honor'); }).map(function (list) { return Array.prototype.map.call(list, function (n) { return n.textContent; }).join(''); });
+    if (titles.join('／') !== [members[0], members[2]].map(function (m) { return kit.titlesText(m.titles); }).join('／')) return '開いた称号が違う: ' + titles.join('／');
     kit.all(ctx, '.member-row')[2].click();
     kit.all(ctx, '.member-row')[0].click();
-    return kit.all(ctx, '.member .abilities').length === 0 || '閉じない';
+    return kit.texts(ctx, '.member').join('／') === want.join('／') || '閉じない';
+  }));
+
+  // 称号のない部員の行は、称号のある部員がいてもいなくても、同じ高さ
+  test('称号のない部員の行に、空きが出ない', kit.restoring(function (ctx) {
+    var original = ui.view;
+    var v = JSON.parse(JSON.stringify(original()));
+    ui.view = function () { return v; };
+    try {
+      var heights = [[], kit.longTitles].map(function (titles) {
+        v.members.forEach(function (m, i) { m.titles = i ? [] : titles; });
+        ui.show('recruit');
+        return kit.all(ctx, '.member-row').map(function (n) { return n.getBoundingClientRect().height; });
+      });
+      if (heights[1][0] <= heights[0][0]) return '称号の行が出ていない';
+      if (heights[0].some(function (h) { return Math.abs(h - heights[0][0]) > 0.5; })) return '称号がないのに、高さが違う: ' + heights[0].join();
+      return heights[0].slice(1).join() === heights[1].slice(1).join() || '高さが変わる: ' + heights[1].join();
+    } finally {
+      ui.view = original;
+    }
   }));
 
   // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
@@ -294,6 +315,7 @@
       // 一覧の素質の列には、開いた素質も、見立ても入る
       if (i % 2) Object.assign(m, { pace: null, read: kit.reads[i % kit.reads.length] });
       else Object.assign(m, { pace: Dopa.member.viewPace(Dopa.config.member.paces[i % Dopa.config.member.paces.length].key), read: null });
+      m.titles = i % 3 === 2 ? [] : kit.longTitles.slice(i % 3 ? 5 + i % 3 : 0); // なし、全部、6文字のもの
       open[m.id] = i < 2;
     });
     // どの2つの区間が弱点でも、どの型と見立ての組み合わせでも（回ごとにずらして、全部の組を通す）

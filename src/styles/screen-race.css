@@ -209,6 +209,7 @@
 .relay-runner { height: 34px; line-height: 34px; }
 .relay-name { font-size: var(--fs-body); font-weight: 700; }
 .relay-nerve { margin-left: auto; }
+.relay-runner .honor { line-height: 19px; }
 .relay-nerve .rank { font-size: var(--fs-body); font-weight: 700; }
 .relay-nerve .rank strong { font-size: var(--fs-head); }
 
@@ -231,6 +232,82 @@
 .odds-band[data-calm] .odds-calm { color: #ffd34d; font-size: var(--fs-lead); }
 .odds-band[data-calm] .odds-now { color: inherit; font-size: inherit; text-decoration: line-through; }
 .note-band { font-size: var(--fs-min); font-weight: 700; white-space: nowrap; }
+
+/* ---- 朝の入れ替え：札の右上の小さなボタン（押せる場所は44px）。入れ替えたあとは、同じ場所に、その日のあいだ残る印 ---- */
+.relay { position: relative; }
+.screen .swap-open {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  padding: 3px 7px 0 0;
+  border: 0;
+  background: none;
+  color: var(--accent-deep);
+}
+.swap-face {
+  padding: 0 6px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 1.5px 0 var(--line-strong);
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 15px;
+}
+.swap-face span { display: block; }
+.swap-open:active .swap-face { transform: translateY(1px); box-shadow: 0 1px 0 var(--accent-deep); }
+.screen .swap-open:focus-visible { outline: 0; }
+.swap-open:focus-visible .swap-face { outline: 3px solid var(--ink); }
+.swap-note { color: var(--accent-deep); font-size: var(--fs-min); font-weight: 700; line-height: 17px; }
+.relay > .swap-note { position: absolute; top: 5px; right: 8px; text-align: right; }
+.relay > .swap-note span { display: block; }
+.relay.banded > .swap-note { top: 3px; line-height: 16px; }
+
+/* 開いているあいだ：リールから次の走者までの場所に、左に走者、右に補欠 */
+.swap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 700px;
+  padding: 5px 7px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.swap-top { display: flex; align-items: center; justify-content: space-between; }
+.swap-day { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); line-height: 20px; }
+.swap-guide { color: var(--accent-deep); font-size: var(--fs-lead); font-weight: 800; line-height: 24px; }
+.screen .swap-top .btn { width: auto; min-height: var(--tap-min); padding: 0 12px; box-shadow: none; }
+.swap-cols { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.swap-col { display: grid; grid-template-rows: 20px repeat(4, 1fr); gap: 5px; min-width: 0; }
+.swap-col h2 { color: var(--ink-weak); font-size: var(--fs-label); line-height: 20px; text-align: center; }
+.screen .swap-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 6px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: var(--fs-label);
+  line-height: 20px;
+  text-align: left;
+}
+.swap-line { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.swap-no { padding: 0 6px; border-radius: 5px; background: #dbe9ff; color: var(--accent-deep); font-weight: 700; }
+.swap-head-text { font-weight: 700; }
+.swap-sec { font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
+.swap-sec[data-way="faster"] { color: #0d5f33; }
+.swap-sec[data-way="slower"] { color: var(--danger); }
+.swap-name { font-size: var(--fs-body); font-weight: 700; }
+.swap-slip { align-self: flex-start; padding: 0 5px; border-radius: 4px; background: #1c2f57; color: #ffffff; font-weight: 700; line-height: 18px; }
+.screen .swap-cell[aria-pressed="true"] { border-color: var(--accent); background: #dbe9ff; box-shadow: inset 0 0 0 2px var(--accent); }
+[aria-pressed="true"] .swap-no { background: var(--accent-deep); color: var(--on-accent); }
+.screen .swap-cell:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
 
 /* 残りの回数を、2つのボタンのあいだに置く。一言は半分ずつの幅を使う */
 .calls {
@@ -468,6 +545,16 @@
   line-height: 60px;
 }
 
+/* 幅の狭いスマホ：右上にボタンか印があるときの区間の性格と、名前と称号がどちらも長いときの1行は、字を詰める */
+@media (max-width: 359px) {
+  .cornered .relay-section { gap: 4px; font-size: var(--fs-min); }
+  .relay-runner[data-tight] { gap: 4px; margin: 0 -4px; font-size: var(--fs-min); }
+  .race [data-tight] .relay-name,
+  .race [data-tight] .rank { font-size: 14px; }
+  .race [data-tight] .honor { padding: 0 5px; font-size: var(--fs-min); }
+  .race [data-tight] .rank strong { font-size: var(--fs-body); }
+}
+
 @media (min-width: 360px) {
   .lane { grid-template-columns: 140px 1fr; gap: var(--gap); }
   .race .tier[data-length="4"] { font-size: 29px; }
@@ -526,6 +613,17 @@
   .sky-day { font-size: 20px; }
   .sky-note { font-size: 20px; line-height: 34px; }
   .relay-title { height: 26px; line-height: 26px; }
+  .screen .swap-open { padding: 7px 8px 0 0; }
+  .swap-face { padding: 2px 9px; line-height: 17px; }
+  .relay > .swap-note,
+  .relay.banded > .swap-note { top: 8px; line-height: 20px; }
+  .swap { gap: 8px; padding: 8px 10px 10px; }
+  .swap-day { font-size: var(--fs-body); line-height: 24px; }
+  .swap-guide { font-size: 20px; line-height: 30px; }
+  .swap-col { gap: 8px; }
+  .screen .swap-cell { padding: 0 9px; line-height: 25px; }
+  .swap-sec { font-size: var(--fs-lead); }
+  .swap-slip { line-height: 21px; }
   .relay-section { height: 30px; line-height: 30px; font-size: var(--fs-body); }
   .relay-runner { height: 40px; line-height: 40px; }
   .relay-name { font-size: var(--fs-lead); }
@@ -545,9 +643,17 @@
   .fell .run-place { height: 26px; line-height: 26px; }
   .morning-name { font-size: 44px; line-height: 56px; }
   .morning-note { font-size: 14px; line-height: 21px; }
+  .screen .swap-cell { line-height: 30px; }
+  .swap-slip { line-height: 24px; }
+}
+/* 幅も高さもあるスマホでは、入れ替えの名前と秒も大きくする */
+@media (min-height: 780px) and (min-width: 390px) {
+  .swap-name { font-size: var(--fs-lead); }
+  .swap-sec { font-size: 20px; }
 }
 /* 縦に長くて幅の狭いスマホ（360×800、375×812 など）：上で高さは広げるが、横に並ぶ字は幅に合わせて抑える */
 @media (min-height: 700px) and (max-width: 389px) {
+  [data-tight] .relay-name { font-size: var(--fs-body); }
   .standing { grid-template-columns: 122px 1fr; }
   .place-now strong { font-size: 52px; }
   .gap { font-size: 14px; }
@@ -556,6 +662,9 @@
   [data-move="same"] .gap-way { font-size: 16px; }
 }
 @media (min-height: 700px) and (max-width: 359px) {
+  .race .swap { padding: 8px 7px; }
+  .screen .swap-cell { padding: 0 6px; }
+  .swap-sec { font-size: var(--fs-body); }
   .odds-band { font-size: 14px; }
   .slips-mine { font-size: 34px; }
   .slips-mine[data-length="4"] { font-size: 27px; }

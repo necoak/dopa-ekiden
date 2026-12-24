@@ -66,6 +66,14 @@
   });
   kit.reads = Dopa.config.member.tiers.reduce(function (list, tier) { return list.concat(tier.reads); }, []).map(function (r) { return Dopa.member.viewRead(r.key); });
   kit.longRead = longest(kit.reads, function (r) { return r.odds.length * 100 + r.odds.map(function (o) { return o.label; }).join('').length; });
+  // 称号の札の字（view の順のまま、つなげたもの）
+  kit.titlesText = function (list) {
+    return list.map(function (t) { return t.label; }).join('');
+  };
+  // 4年で取れる称号が、数も文字もいちばん多いもの（いちばん長い名前の3つを含む。最後が「号砲の一番槍」）。形は本物の数え方で作る
+  kit.longTitles = Dopa.member.titles([[1, 'snow'], [5, 'rain'], [6, 'sunny'], [6, 'sunny']].map(function (x, i) {
+    return { year: i + 1, section: x[0], time: 1, isRecord: true, weather: x[1] };
+  }));
   // 4年続けて最後の区間で区間賞と区間新を取った部員の prizes（区間の名前がいちばん長い）
   kit.longPrizes = function () {
     var last = ui.profileView().sections.length;

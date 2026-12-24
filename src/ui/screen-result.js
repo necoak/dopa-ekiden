@@ -1,4 +1,4 @@
-// 大会の結果の画面（局面 result）。上から：総合順位と判定、悔いの1区間（ここまでが、開いてすぐ見える）、区間ごとの記録、卒業する4年生。
+// 大会の結果の画面（局面 result）。上から：総合順位と判定、悔いの1区間（ここまでが、開いてすぐ見える）、今年の称号（区間賞があるときだけ）、区間ごとの記録、卒業する4年生。
 // 順位・シード権・悔いの1区間は、どれも view.result と view.race の値をそのまま出す。
 // local は使わない
 // 演出（motion.js）の段：regret だけ。前の半分は、総合順位を見せて一呼吸おく（悔いの札には、まだ文も秒もない）。後の半分で、文 → 秒 → 順位の順に出る
@@ -112,9 +112,31 @@
     ]);
   }
 
+  // ---- 今年の称号：区間賞の部員ごとに、新しく付いた称号を大きく。名前・順・増える本番力は view.result.honors のまま ----
+
+  function honorsCard(view) {
+    var list = view.result.honors;
+    if (!list.length) return null;
+    var nerve = view.members[0].abilities.filter(function (a) { return a.key === 'nerve'; })[0].label;
+    return el('section', { class: 'card honors-card' }, [
+      el('h2', { text: '今年の称号' }),
+      el('ul', {}, list.map(function (h) {
+        return el('li', {}, [
+          el('p', { class: 'honors-who' }, [
+            text('medal', sectionName(view, h.section) + ' 区間賞'),
+            el('span', { class: 'honors-name', 'data-name': true, text: h.name }),
+          ]),
+          parts.titles(h.titles),
+          h.nerveGain ? text('honors-gain', '来年から' + nerve + ' +' + h.nerveGain) : null,
+        ]);
+      })),
+    ]);
+  }
+
   // ---- 区間ごとの記録 ----
 
   function runRow(view, run) {
+    var title = view.members.filter(function (m) { return m.id === run.memberId; })[0].titles[0];
     var call = run.call && view.race.calls.filter(function (c) { return c.key === run.call; })[0];
     var notes = [
       run.accident ? text('log-slip', run.accident.label + ' ' + ui.diff(run.accident.sec)) : null,
@@ -126,7 +148,7 @@
     return el('li', { class: 'log-row' }, [
       text('log-no', sectionName(view, run.section)),
       el('div', { class: 'log-main' }, [
-        el('span', { class: 'log-name', 'data-name': true, text: run.name }),
+        el('p', { class: 'log-who' }, [el('span', { class: 'log-name', 'data-name': true, text: run.name }), title ? parts.title(title) : null]),
         el('p', { class: 'log-time' }, [text('', ui.time(run.time)), text('', '区間' + run.sectionRank + '位')]),
         notes.length ? el('p', { class: 'log-notes' }, notes) : null,
       ]),
@@ -176,6 +198,7 @@
         body: [
           outcome(view),
           cue && cue.step === 0 ? waitingCard() : regretCard(view),
+          honorsCard(view),
           parts.card('区間ごとの記録', [el('ul', { class: 'log' }, dayRows(view, 'out', '1日目（往路）').concat(dayRows(view, 'back', '2日目（復路）')))]),
           graduates(view.result.graduates),
         ],
@@ -201,6 +224,18 @@
       {
         preset: 'perfect',
         sample: { what: '最後の年でなく、悔いなし', seed: 11, until: ended, want: function (v) { return goesOn(v) && v.result.regret === null; } },
+      },
+      {
+        // 今年の称号の札まで送った
+        preset: 'honors',
+        sample: {
+          what: '最後の年でなく、区間賞が2人以上で、来年から本番力が増える部員と、新しい称号が2つ以上の部員がいる', seed: 11, until: ended,
+          want: function (v) {
+            var h = v.result.honors;
+            return goesOn(v) && h.length >= 2 && h.some(function (x) { return x.nerveGain; }) && h.some(function (x) { return x.titles.length >= 2; });
+          },
+        },
+        after: function (root) { root.querySelector('.honors-card').scrollIntoView({ block: 'center' }); },
       },
       {
         // いちばん下まで送った

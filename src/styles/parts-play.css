@@ -121,6 +121,19 @@
 .talent[data-stake="mid"] { border: 1px solid var(--warn-line); background: #ffe9a8; }
 .talent[data-stake="big"] { border: 1px solid #ffc93a; background: #2a1452; color: #ffd34d; }
 
+/* ---- 称号の札：金のリボン（両端に切り込み）。区間賞の印（.medal）より濃い金で、形も違う ---- */
+.honor {
+  display: inline-block;
+  padding: 0 9px;
+  background: linear-gradient(#ffe486, #f7b92b);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 50%, 100% 100%, 0 100%, 5px 50%);
+  color: #4a1d00;
+  font-size: var(--fs-label);
+  font-weight: 800;
+  line-height: 20px;
+}
+.honors { display: flex; flex-wrap: wrap; gap: 4px; }
+
 /* ---- 部員の一覧 ----
    札（.card）の余白へ少し広げて置く（幅320 で、開いた能力の名前がくっつかないように） */
 .members { margin: 0 -8px; }
@@ -147,6 +160,8 @@
 }
 .member-who span { display: block; }
 .member-name { font-size: var(--fs-body); font-weight: 700; line-height: 21px; }
+.member-who.titled { padding: 4px 0 6px; }
+.member-who .honor { display: table; } /* 向く区間の下に1行。幅は文字のぶんだけ */
 .member-suits { color: var(--accent-deep); font-weight: 700; line-height: 18px; }
 .member-row .talent { text-align: center; }
 .member-row .rank { font-size: var(--fs-body); }
@@ -164,6 +179,7 @@
   outline: 3px solid var(--ink);
   outline-offset: 0;
 }
+.member .honors { padding: 0 8px 6px 41px; } /* 残りの称号。左端を名前の列にそろえる */
 .member .abilities {
   margin-bottom: var(--gap-s);
   padding: 6px 0;

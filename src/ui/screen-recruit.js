@@ -93,6 +93,11 @@
   var UNSAVED_TEXT = 'この端末では保存できません。遊べますが、閉じると消えます';
   var SAVED_TEXT = ['この年の春まで保存しました。', '途中で閉じても、ここから続けられます'];
 
+  // 称号がいちばん多い部員（同じなら一覧の先）
+  function mostTitled(members) {
+    return members.reduce(function (a, b) { return b.titles.length > a.titles.length ? b : a; });
+  }
+
   var FIRST_SPRING = {
     what: '1年目の春で、弱点の行があり、賭けの小・中・大が全部いる', seed: 1, until: function (v) { return v.phase === 'recruit' && v.year === 1; },
     want: function (v) {
@@ -174,12 +179,18 @@
         },
       },
       {
-        // 下まで送り、部員1人の能力を開いた
+        // 下まで送り、称号がいちばん多い部員の能力を開いた
         preset: 'members',
-        sample: FIRST_SPRING,
+        sample: {
+          what: '称号のある部員が2人以上いて、一覧の後ろのほうに称号が3つ以上の部員がいる', seed: 121, until: function (v) { return v.phase === 'recruit'; },
+          want: function (v) {
+            var list = v.members.filter(function (m) { return m.titles.length; });
+            return list.length >= 2 && v.members.indexOf(mostTitled(v.members)) > 3 && mostTitled(v.members).titles.length >= 3; // 低い画面で下まで送っても見える所
+          },
+        },
         open: function () {
           var open = {};
-          open[ui.view().members[4].id] = true;
+          open[mostTitled(ui.view().members).id] = true;
           return { open: open };
         },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },

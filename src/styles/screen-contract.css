@@ -134,6 +134,7 @@
 .contract .grad-name,
 .records .grad-name { flex: 1; }
 .alumnus-line { align-items: baseline; } /* 型と「総合」の字の下端をそろえる */
+.alumnus-line + .honors { margin: 2px 0 5px; }
 .alumnus-prizes {
   display: flex;
   flex-wrap: wrap;

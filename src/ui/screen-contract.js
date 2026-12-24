@@ -134,7 +134,13 @@
       {
         // いちばん下まで送った
         preset: 'end',
-        sample: { what: '名鑑に入る卒業生が5人以上', seed: 4, until: ended, want: function (v) { return v.contract.alumni.length >= 5; } },
+        sample: {
+          what: '名鑑に入る卒業生が5人以上で、最後の1人の称号が3つ以上', seed: 4, until: ended,
+          want: function (v) {
+            var list = v.contract.alumni;
+            return list.length >= 5 && list[list.length - 1].titles.length >= 3;
+          },
+        },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
       },
       {

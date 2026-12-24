@@ -145,6 +145,7 @@
       var m = v.members.filter(function (x) { return x.id === order[p]; })[0];
       var abilities = m.abilities.map(function (a) { return a.label + a.rank + ' ' + a.value; }).join('');
       if (kit.texts(ctx, '.desk .abilities').join() !== abilities || kit.texts(ctx, '.desk-name').join() !== m.name) return (p + 1) + '行目の能力が違う';
+      if (kit.texts(ctx, '.desk .honor').join('') !== kit.titlesText(m.titles)) return (p + 1) + '行目の称号が違う';
       var got = trials(ctx);
       for (var i = 0; i < order.length; i++) {
         var want = i === p || (p >= size && i >= size) ? '' : p < size ? shown(e.sections[p].name, e.fits[order[i]][p]) : shown(m.name.split(' ')[0], e.fits[m.id][i]);
@@ -298,7 +299,7 @@
     var original = ui.view;
     var v = JSON.parse(JSON.stringify(original()));
     v.members.forEach(function (m) {
-      Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits });
+      Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits, titles: kit.longTitles });
       m.abilities.forEach(function (a) { Object.assign(a, { value: 100, rank: 'S' }); });
       if (v.entry.fits[m.id]) v.entry.fits[m.id].forEach(function (f) { Object.assign(f, { value: 100, rank: 'S', sec: -200, slip: f.slip === null ? null : 60 }); });
     });

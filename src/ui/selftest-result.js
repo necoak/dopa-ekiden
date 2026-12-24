@@ -23,6 +23,14 @@
     return head + ui.span(g.gainSec) + '速くて' + g.rank + '位' + (g.reach === 'win' ? '＝総合優勝' : g.reach === 'seed' ? '＝シード権' : '');
   }
 
+  // 今年の称号の札。区間賞がなければ、札がない
+  function honorsText(v) {
+    var list = v.result.honors;
+    return !list.length ? '' : '今年の称号' + list.map(function (h) {
+      return v.race.sections[h.section - 1].name + ' 区間賞' + h.name + kit.titlesText(h.titles) + (h.nerveGain ? '来年から本番力 +' + h.nerveGain : '');
+    }).join('');
+  }
+
   // いま出ている画面が view のとおりか（演出の前の半分は、悔いの札にまだ何もない）。違えば理由、合っていれば ''
   function problem(ctx) {
     var v = ui.view();
@@ -43,9 +51,11 @@
       ].join('｜'),
       '.regret-text, .regret-none': waiting ? '' : regretText(v),
       '.regret-who li': waiting ? '\u00a0｜\u00a0' : !g ? '' : name(g.a.section) + g.a.name + '→' + g.b.name + (g.kind === 'swap' ? '｜' + name(g.b.section) + g.b.name + '→' + g.a.name : ''),
+      '.honors-card': honorsText(v),
       '.log-row': v.race.runs.map(function (x) {
+        var runner = v.members.filter(function (m) { return m.id === x.memberId; })[0];
         var call = v.race.calls.filter(function (c) { return c.key === x.call; })[0];
-        return name(x.section) + x.name + ui.time(x.time) + '区間' + x.sectionRank + '位' +
+        return name(x.section) + x.name + kit.titlesText(runner.titles.slice(0, 1)) + ui.time(x.time) + '区間' + x.sectionRank + '位' +
           (x.accident ? x.accident.label + ' ' + ui.diff(x.accident.sec) : '') + (call ? '声かけ「' + call.label + '」' : '') + (v.race.handoffsLost.indexOf(x.section) >= 0 ? '繰り上げスタート' : '') + (x.isPrize ? '区間賞' : '') + (x.isRecord ? '区間新' : '') +
           x.tierLabel;
       }).join('｜'),
@@ -80,6 +90,10 @@
   test('見本の条件', function (ctx) {
     if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
     if (ctx.params.preset === 'regret') return (ui.app.cue.name === 'regret' && ui.app.cue.step === 0) || '悔いを見せる前の所でない';
+    if (ctx.params.preset === 'honors') {
+      var card = ctx.root.querySelector('.honors-card').getBoundingClientRect();
+      return card.top >= 0 && card.bottom <= ctx.root.querySelector('.foot').getBoundingClientRect().top || '今年の称号の札が、全部は見えない';
+    }
     return ctx.params.preset !== 'end' || kit.scrolledToEnd() || '下まで送っていない';
   });
 
@@ -117,6 +131,45 @@
       if (problem(ctx)) return where + problem(ctx);
       kit.primary(ctx).click();
       if (ui.app.screen !== PATHS[i].next) return where + '次の画面が ' + ui.app.screen;
+    }
+    return true;
+  }));
+
+  // 【動き】区間賞のある大会のあと、翌年の春の一覧で、称号（全部）と本番力が合う
+  var PRIZED = [
+    {
+      what: '最後の年でなく、区間賞が2人以上で、来年から本番力が増える部員がいる', seed: 2, until: function (v) { return v.phase === 'result'; },
+      want: function (v) { return !v.result.isLastYear && v.result.honors.length >= 2 && v.result.honors.some(function (h) { return h.nerveGain; }); },
+    },
+    { what: '区間賞がない大会', seed: 1, until: function (v) { return v.phase === 'result'; }, want: function (v) { return !v.result.isLastYear && !v.result.honors.length; } },
+  ];
+  function nerveOf(m) {
+    return m.abilities.filter(function (a) { return a.key === 'nerve'; })[0].value;
+  }
+  test('今年の称号：区間賞があるときだけ札が出て、翌年の一覧で、称号と本番力が合う', kit.restoring(function (ctx) {
+    for (var i = 0; i < PRIZED.length; i++) {
+      ui.sample.find(PRIZED[i]);
+      ui.show('result');
+      if (problem(ctx)) return PRIZED[i].what + '：' + problem(ctx);
+      if (kit.all(ctx, '.honors-card').length !== (i ? 0 : 1)) return PRIZED[i].what + '：札が ' + kit.all(ctx, '.honors-card').length + ' 枚';
+      if (i) continue;
+      var before = ui.view();
+      var shown = before.result.honors.map(function (h, n) { return kit.texts(ctx, '.honors-card li:nth-child(' + (n + 1) + ') .honor'); });
+      kit.primary(ctx).click();
+      var left = 0;
+      for (var n = 0; n < shown.length; n++) {
+        var h = before.result.honors[n];
+        var at = ui.view().members.findIndex(function (m) { return m.id === h.memberId; });
+        if (at < 0) continue; // 卒業した
+        left += 1;
+        kit.all(ctx, '.member-row')[at].click();
+        var row = kit.all(ctx, '.member')[at];
+        var got = Array.prototype.map.call(row.querySelectorAll('.honor'), function (x) { return x.textContent; });
+        if (shown[n].some(function (t) { return got.indexOf(t) < 0; })) return h.name + 'の称号が、結果 ' + shown[n].join() + ' → 一覧 ' + got.join();
+        var nerve = nerveOf(before.members.filter(function (m) { return m.id === h.memberId; })[0]) + h.nerveGain;
+        if (row.querySelector('.ability:last-child .rank').textContent.split(' ')[1] !== String(Math.min(100, nerve))) return h.name + 'の本番力が ' + row.querySelector('.ability:last-child').textContent + '（' + nerve + ' のはず）';
+      }
+      if (!left) return '来年も残る部員がいない';
     }
     return true;
   }));
@@ -253,6 +306,8 @@
         v.race.runs.forEach(function (x, n) {
           Object.assign(x, { call: v.race.calls[n % v.race.calls.length].key, tier: 'brake', tierLabel: 'ブレーキ', time: 4559, sectionRank: 16, isPrize: true, isRecord: true, accident: { key: 'stuck', label: '立ち往生', sec: 359 } });
         });
+        v.members.forEach(function (m) { m.titles = kit.longTitles.slice(-1 - i % 3); });
+        v.result.honors = v.race.runs.map(function (x, n) { return { memberId: x.memberId, name: x.name, section: x.section, titles: n % 3 ? kit.longTitles.slice(n) : kit.longTitles, nerveGain: n % 2 ? 0 : 3 }; });
         v.result.graduates.forEach(function (m) { Object.assign(m, { total: 100, rank: 'S', prizes: 4, sections: kit.longSuits }); });
         ui.view = function () { return v; };
         ui.show('result');

@@ -21,6 +21,19 @@
     var id = v.race.lineup[v.race.next - 1].memberId;
     return v.members.filter(function (m) { return m.id === id; })[0];
   }
+  function memberOf(v, id) {
+    return v.members.filter(function (m) { return m.id === id; })[0];
+  }
+  // 次の走者（走っている部員）の行：称号は、あれば先頭の1つだけ
+  function runnerText(m) {
+    var nerve = m.abilities.filter(function (a) { return a.key === 'nerve'; })[0];
+    return m.name + m.grade + '年' + kit.titlesText(m.titles.slice(0, 1)) + '本番力 ' + nerve.rank + ' ' + nerve.value;
+  }
+  // section の日にした、朝の入れ替えの印（していなければ ''）
+  function noteText(r, section) {
+    var done = r.swaps.filter(function (s) { return s.leg === section.leg; })[0];
+    return done ? '入れ替えた：' + done.out.name.split(' ')[0] + '→' + done.in.name.split(' ')[0] : '';
+  }
   // どの見本からでも同じ大会の、1区の前から始める
   var START = { what: '1区の前', seed: 1, until: function (v) { return v.phase === 'race'; } };
   function fromStart(fn) {
@@ -94,8 +107,7 @@
       return ['前', '後ろ'][i] + (placed[k] ? placed[k].name + ui.span(placed[k].gapSec) : none);
     });
     var who = r.sections[run.section - 1].name + run.name;
-    var m = v.members.filter(function (x) { return x.id === run.memberId; })[0];
-    var nerve = m.abilities.filter(function (a) { return a.key === 'nerve'; })[0];
+    var m = memberOf(cue.before, run.memberId); // 称号は、走る前のもの（新しい称号で、区間賞が先に分からないように）
     var second = r.sections[run.section - 1].leg === 'back';
     var newDay = !r.done && r.sections[r.next - 1].leg !== r.sections[run.section - 1].leg;
     var want = {
@@ -123,7 +135,9 @@
       '.cell': beat === 'slip' ? '' : r.sections.map(function (s, i) { return s.name + (i < placed.rankHistory.length ? placed.rankHistory[i] + '位' : '—'); }).join('｜'),
       '.relay-title': beat !== 'sash' ? (hidden || beat === 'slip' ? 'いま走っている' : '走り終えた') : r.nextHandoffLost ? '襷がつながらない（繰り上げスタート）' : '襷をつなぐ' + (newDay ? '（ここから2日目の復路）' : ''),
       '.relay-section': beat === 'sash' ? '' : r.sections[run.section - 1].name + r.sections[run.section - 1].trait,
-      '.relay-runner': beat === 'sash' ? '' : m.name + m.grade + '年本番力 ' + nerve.rank + ' ' + nerve.value,
+      '.relay-runner': beat === 'sash' ? '' : runnerText(m),
+      '.swap-open, .swap': '',
+      '.swap-note': beat === 'sash' ? '' : noteText(r, r.sections[run.section - 1]),
       '.baton-side': beat === 'sash' ? who + '｜' + r.sections[r.next - 1].name + r.lineup[r.next - 1].name : '',
       '.calls button': r.calls.map(function (c) { return c.label; }).join('｜'),
       '.calls-left': '残り' + r.callsLeft + '回',
@@ -145,6 +159,7 @@
     if (ui.app.cue) return beatProblem(ctx, ui.app.cue);
     if (ctx.root.hasAttribute('data-beat') || ctx.root.hasAttribute('data-live') || ctx.root.hasAttribute('aria-busy')) return '演出の印が残っている';
     if (one(ctx, '.baton, .gap-move, .place-move, .spin, .slips, .sky, [data-hit], [aria-disabled]')) return '演出の要素が残っている';
+    if (ui.app.local.swap) return swapProblem(ctx, ui.app.local.swap);
     var v = ui.view();
     var r = v.race;
     var last = r.runs[r.runs.length - 1];
@@ -178,11 +193,11 @@
     if (r.done) {
       if (kit.all(ctx, '.calls, .relay-runner, .relay-section').length) return '走り終えたのに、声かけか次の区間が出ている';
     } else {
-      var m = runnerOf(v);
-      var nerve = m.abilities.filter(function (a) { return a.key === 'nerve'; })[0];
       want['.relay-title'] = r.nextHandoffLost ? '襷がつながらない（繰り上げスタート）' : newDay ? '次の走者（2日目）' + today.label : '次の走者';
-      want['.relay-section'] = section.name + section.trait;
-      want['.relay-runner'] = m.name + m.grade + '年本番力 ' + nerve.rank + ' ' + nerve.value;
+      want['.relay-section'] = section.name + (r.nextHandoffLost && noteText(r, section) || section.trait);
+      want['.relay-runner'] = runnerText(runnerOf(v));
+      want['.swap-open'] = r.swap ? '補欠と入れ替える' : '';
+      want['.swap-note'] = r.swap ? '' : noteText(r, section);
       want['.calls .note'] = r.calls.map(function (c) { return c.note; }).join('｜');
       want['.calls button'] = r.calls.map(function (c) { return c.label; }).join('｜');
       want['.calls-left'] = '残り' + r.callsLeft + '回';
@@ -199,18 +214,65 @@
     return tintProblem(ctx, today.key, r.weather[shown.leg].key) || kit.hudProblem(ctx) || kit.primaryProblem(ctx, next) || layoutProblem(ctx);
   }
 
+  // 朝の入れ替えを開いた画面が、view.race.swap のとおりか。picks：選んでいる { out: 区間の番号, in: 補欠の id }（まだなら null）
+  function swapProblem(ctx, picks) {
+    var v = ui.view();
+    var r = v.race;
+    var s = r.swap;
+    function fitOf(id, no) { return s.fits[id].filter(function (f) { return f.section === no; })[0]; }
+    function runnerAt(no) { return r.lineup[no - 1].memberId; }
+    function cell(head, id, fit) {
+      var m = memberOf(v, id);
+      return head + (fit ? ui.diff(fit.sec) : '') + m.name + m.grade + '年' + (fit && fit.slip !== null ? '転倒 ' + fit.slip + '%' : '');
+    }
+    var diff = picks.out && picks.in && fitOf(picks.in, picks.out).sec - fitOf(runnerAt(picks.out), picks.out).sec;
+    var want = {
+      '.swap-day': (s.leg === 'out' ? '1日目（往路）' : '2日目（復路）') + r.weather[s.leg].label,
+      '.swap-guide': !picks.out ? '走者を選ぶ' : !picks.in ? '補欠を選ぶ' : diff ? 'いまより ' + ui.span(diff) + (diff < 0 ? '速い' : '遅い') : 'いまと同じ速さ',
+      '.swap-col h2': '走者｜補欠',
+      '.swap-col:first-child button': s.sections.map(function (no) { return cell(r.sections[no - 1].name, runnerAt(no), fitOf(runnerAt(no), no)); }).join('｜'),
+      '.swap-col:last-child button': s.bench.map(function (id) {
+        return picks.out ? cell(r.sections[picks.out - 1].name + 'なら', id, fitOf(id, picks.out)) : cell(kit.suitsText(memberOf(v, id).sections) + '向き', id, null);
+      }).join('｜'),
+      '.machine, .score, .relay': '',
+      '[data-key="swap-close"]': 'やめる',
+    };
+    for (var selector in want) {
+      if (one(ctx, selector) !== want[selector]) return selector + ' が「' + one(ctx, selector) + '」（「' + want[selector] + '」のはず）';
+    }
+    var on = kit.all(ctx, '.swap [aria-pressed="true"]').map(function (b) { return b.getAttribute('data-key'); }).join();
+    var keys = [picks.out && 'swap-out-' + picks.out, picks.in && 'swap-in-' + picks.in].filter(Boolean).join();
+    if (on !== keys) return '選んでいる札が ' + on + '（' + keys + ' のはず）';
+    if (kit.primary(ctx).disabled !== !(picks.out && picks.in)) return '「入れ替える」が押せるかどうかが違う';
+    return tintProblem(ctx, r.weather[s.leg].key, '') || kit.hudProblem(ctx) || kit.primaryProblem(ctx, '入れ替える') || layoutProblem(ctx);
+  }
+
+  // 次の走者の札の右上（入れ替えのボタンの見える所か、入れ替えた印）が、札のほかの字に重ならず、押せる所が、ほかの押せるものに重ならないか
+  function cornerProblem(ctx) {
+    var corner = ctx.root.querySelector('.swap-face, .relay > .swap-note');
+    if (!corner) return '';
+    function hits(a, b) { return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }
+    var texts = kit.all(ctx, '.relay-title > *, .relay-section > *, .relay-runner > *, .odds-band, .note-band');
+    var hit = texts.filter(function (n) { return hits(kit.inkRect(n), corner.getBoundingClientRect()); })[0];
+    if (hit) return '札の右上が「' + hit.textContent + '」に重なる';
+    var button = ctx.root.querySelector('.swap-open');
+    if (button && kit.all(ctx, '.calls button').some(function (b) { return hits(b.getBoundingClientRect(), button.getBoundingClientRect()); })) return '入れ替えのボタンが、声のボタンに重なる';
+    return '';
+  }
+
   function layoutProblem(ctx) {
     var bad = ui.fitProblems(ctx.root).concat(ui.nowrapProblems(ctx.root), ui.nameFitProblems(ctx.root));
     kit.all(ctx, '*').forEach(function (n) {
       if (n.clientWidth && n.scrollWidth > n.clientWidth + 1) bad.push(n.className + ' の中身が横にはみ出す: ' + n.textContent);
     });
-    kit.all(ctx, '.machine, .lane, .run, .score, .standing, .gaps, .relay, .baton, .calls .note, .slips, .sky').forEach(function (n) {
+    kit.all(ctx, '.machine, .lane, .run, .score, .standing, .gaps, .relay, .baton, .calls .note, .slips, .sky, .swap, .swap-cell').forEach(function (n) {
       if (n.scrollHeight > n.clientHeight + 1) bad.push(n.className + ' の中身が縦にはみ出す');
     });
-    // 次の走者の札の中は、上から順に、重ならずに並ぶ
-    kit.all(ctx, '.relay:not(.finish) > *').forEach(function (n) {
+    if (cornerProblem(ctx)) bad.push(cornerProblem(ctx));
+    // 次の走者の札の中は、上から順に、重ならずに並ぶ（右上に重ねて置くものは、上の cornerProblem）
+    kit.all(ctx, '.relay:not(.finish) > :not(.swap-open):not(.swap-note)').forEach(function (n) {
       var next = n.nextElementSibling;
-      if (next && next.getBoundingClientRect().top < n.getBoundingClientRect().bottom - 0.5) bad.push(n.className + ' と ' + next.className + ' が重なる');
+      if (next && !next.matches('.swap-open, .swap-note') && next.getBoundingClientRect().top < n.getBoundingClientRect().bottom - 0.5) bad.push(n.className + ' と ' + next.className + ' が重なる');
     });
     // 一言は、自分のボタンの真下にあること
     kit.all(ctx, '.calls .action').forEach(function (n) {
@@ -252,6 +314,8 @@
         return cue.name === 'sky' || '天候を発表している所でない';
       case 'snow':
         return pressed(ctx) === '' || '声を選んでいる';
+      case 'swap':
+        return !kit.primary(ctx).disabled || '走者と補欠を選んでいない';
       case 'mid':
         return pressed(ctx) === 'push' || '「行け！」を選んでいない';
       case 'top':
@@ -436,6 +500,7 @@
     function fake(v, beat, spin, veiled) {
       var r = v.race;
       var run = r.runs[r.runs.length - 1];
+      v.members.forEach(function (m) { m.titles = [{ key: 'x', label: '別の称号' }]; });
       if (spin) Object.assign(run, { tier: 'x', tierLabel: '別の役', tierSec: 7 });
       // 転倒が起きうる区間：起きた・起きないも、秒も、タイムも、まだ分からない
       if (veiled) {
@@ -592,6 +657,96 @@
     return near.every(function (d) { return d >= 0 && d < 16; }) || '帯が声かけのそばにない: ' + near.join();
   }));
 
+  // ---- 朝の入れ替え ----
+
+  function click(ctx, key) {
+    ctx.root.querySelector('[data-key="' + key + '"]').click();
+  }
+  function lineupIds() {
+    return ui.view().race.lineup.map(function (x) { return x.memberId; }).join();
+  }
+  // 【動き】1日目と2日目に1回ずつ、開く → 走者 → 補欠 → 決める（4タップ）
+  test('朝の入れ替え：開いて選んで決めると、その区間の走者だけが替わる。やめると何も変わらない。1日に1回で、次の日にもう一度出る', kit.restoring(function (ctx) {
+    reach(SNOWY, 1);
+    ui.show('race');
+    for (var day = 0; day < 2; day++) {
+      var where = (day + 1) + '日目：';
+      var r = ui.view().race;
+      var no = r.swap.sections[day ? 0 : 3];
+      var at = places(ctx);
+      var state = ui.app.state;
+      var plain = ctx.root.cloneNode(true);
+      var out = r.lineup[no - 1].memberId;
+      var steps = [['swap-open', null, null], ['swap-out-' + no, no, null], ['swap-in-' + r.swap.bench[0], no, r.swap.bench[0]]];
+      for (var round = 0; round < 2; round++) { // 1回目は、選んでから「やめる」
+        for (var i = 0; i < steps.length; i++) {
+          click(ctx, steps[i][0]);
+          if (swapProblem(ctx, { out: steps[i][1], in: steps[i][2] })) return where + (i + 1) + '回目に押したあと：' + swapProblem(ctx, { out: steps[i][1], in: steps[i][2] });
+        }
+        if (ui.app.state !== state) return where + '決める前に、もう替わった';
+        if (round) break;
+        click(ctx, 'swap-close');
+        if (ui.app.state !== state || !ctx.root.isEqualNode(plain)) return where + '「やめる」で、開く前と同じにならない';
+      }
+      var before = lineupIds().split(',');
+      kit.primary(ctx).click();
+      before[no - 1] = r.swap.bench[0];
+      if (lineupIds() !== before.join() || ui.view().race.runs.length !== r.runs.length) return where + '走者の並びが ' + lineupIds();
+      if (ui.view().race.swaps[day].out.id !== out || kit.all(ctx, '.swap-open').length || !noteText(ui.view().race, r.sections[no - 1])) return where + '入れ替えたあとに、印がないか、ボタンが残っている';
+      if (problem(ctx, null) || places(ctx) !== at) return where + '入れ替えたあと：' + (problem(ctx, null) || 'ボタンが動いた');
+      for (var n = 0; n < 4; n++) {
+        kit.primary(ctx).click();
+        if (problem(ctx, null)) return where + (n + 1) + '回走ったあと：' + problem(ctx, null);
+      }
+    }
+    return true;
+  }));
+
+  test('朝の入れ替え：もう一度押すと外れ、別の札を押すと選び直す。補欠から先に選んでもよい。使わなければ1区を走ったあとは出ない', kit.restoring(function (ctx) {
+    reach(SNOWY, 1);
+    ui.show('race');
+    var s = ui.view().race.swap;
+    click(ctx, 'swap-open');
+    var steps = [['in-' + s.bench[0], null, 0], ['out-2', 2, 0], ['out-2', null, 0], ['out-3', 3, 0], ['out-4', 4, 0], ['in-' + s.bench[1], 4, 1], ['in-' + s.bench[1], 4, null]];
+    for (var i = 0; i < steps.length; i++) {
+      click(ctx, 'swap-' + steps[i][0]);
+      var bad = swapProblem(ctx, { out: steps[i][1], in: steps[i][2] === null ? null : s.bench[steps[i][2]] });
+      if (bad) return (i + 1) + '回目に押したあと：' + bad;
+    }
+    click(ctx, 'swap-close');
+    kit.primary(ctx).click();
+    return ui.view().race.runs.length === 1 && !kit.all(ctx, '.swap-open, .swap-note').length || '1区のあとに、入れ替えのボタンか印がある';
+  }));
+
+  test('朝の入れ替え：補欠が4人で、文字がいちばん長くても、1画面に収まる', kit.restoring(function (ctx) {
+    var original = ui.view;
+    reach(SNOWY, 1);
+    var v = original();
+    if (!ui.longName.on()) v = ui.longName.apply(v);
+    var r = v.race;
+    var runners = r.lineup.map(function (x) { return x.memberId; });
+    r.swap.bench = v.members.map(function (m) { return m.id; }).filter(function (id) { return runners.indexOf(id) < 0; });
+    if (r.swap.bench.length !== 4) return '補欠が ' + r.swap.bench.length + ' 人';
+    v.members.forEach(function (m, i) {
+      m.sections = kit.longSuits;
+      r.swap.fits[m.id] = r.swap.sections.map(function (no) { return { section: no, value: 100, rank: 'S', sec: i % 2 ? -239 : 239, slip: 60 }; });
+    });
+    ui.view = function () { return v; };
+    try {
+      for (var i = 0; i < Dopa.config.race.weathers.length; i++) {
+        r.weather.out = Dopa.config.race.weathers[i];
+        var list = [{ out: null, in: null }, { out: 4, in: null }, { out: null, in: r.swap.bench[1] }].concat(r.swap.bench.map(function (id) { return { out: 1 + i % 4, in: id }; }));
+        for (var n = 0; n < list.length; n++) {
+          ui.show('race', { swap: list[n] });
+          if (problem(ctx, null)) return r.weather.out.label + 'の' + (n + 1) + '：' + problem(ctx, null);
+        }
+      }
+      return true;
+    } finally {
+      ui.view = original;
+    }
+  }));
+
   // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
   test('文字がいちばん長くても崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
@@ -620,10 +775,17 @@
         });
         r.accidents = i % 3 === 2 ? falls.slice(1) : falls;
         r.runs[at].accident = i % 3 === 2 ? null : { key: 'stuck', label: '立ち往生', sec: 359 };
-        v.members.forEach(function (m) { m.abilities.forEach(function (a) { Object.assign(a, { value: 100, rank: 'S' }); }); });
+        v.members.forEach(function (m) {
+          m.abilities.forEach(function (a) { Object.assign(a, { value: 100, rank: 'S' }); });
+          m.titles = kit.longTitles.slice(-1 - i % 3); // どれも、いちばん長い6文字
+        });
         Object.assign(r.runs[at], { tier: t[0], tierLabel: t[1], tierSec: t[2], time: 4559, sectionRank: 1, isPrize: true, isRecord: true });
         r.next = 1 + (i * 2) % size; // 奇数の区間を順に
-        r.nextHandoffLost = i % 2 === 0;
+        // 1区と5区の前は、入れ替えのボタンか、入れ替えた印。ほかの区間の前は、いつも印（襷がつながらない知らせが、あるときとないとき）
+        var morning = r.next % 4 === 1;
+        r.swap = morning && i % 8 < 4 ? {} : null;
+        r.swaps = r.swap ? [] : [{ leg: 'out', section: 1, in: r.lineup[1], out: r.lineup[2] }, { leg: 'back', section: 5, in: r.lineup[3], out: r.lineup[4] }];
+        r.nextHandoffLost = r.next === size - 1 && i % 8 < 4;
         r.callsLeft = i % 4;
         r.rank = 16;
         r.leaderGap = 1259;
@@ -631,7 +793,7 @@
         r.behind = { name: '朧月文化大学', gapSec: 599 };
         r.rankHistory = ranks.slice(0, size - 1);
         r.legs = { out: { rank: 1, time: 1, won: true }, back: { rank: 1, time: 1, won: true } };
-        if (done) Object.assign(r, { done: true, next: null, nextHandoffLost: false, rankHistory: r.rankHistory.concat(16) });
+        if (done) Object.assign(r, { done: true, next: null, swap: null, nextHandoffLost: false, rankHistory: r.rankHistory.concat(16) });
         r.standings.forEach(function (s, k) { Object.assign(s, { isMine: k === 15, total: 35999 }); });
         ui.view = function () { return v; };
         ui.show('race');

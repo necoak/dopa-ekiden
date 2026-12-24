@@ -1,4 +1,4 @@
-// プレイ中の共通の部品（上の帯、天候の印、ランクと値、秒の見せ方、リールの窓、5つの能力、向く区間、素質の印、部員の一覧、卒業生の行）。見た目は src/styles/parts-play.css。
+// プレイ中の共通の部品（上の帯、天候の印、ランクと値、秒の見せ方、リールの窓、5つの能力、向く区間、素質の印、称号の札、部員の一覧、卒業生の行）。見た目は src/styles/parts-play.css。
 // parts.js と同じく、要素を返すだけで状態を持たない。渡すのは ui.view() の中の形のまま（docs/api.md 7節）。
 (function () {
   'use strict';
@@ -105,7 +105,16 @@
     return el('span', { class: 'talent', 'data-stake': m.pace ? null : m.read.stake.key, 'data-nowrap': true, text: (m.pace || m.read).label });
   };
 
-  // 部員の一覧：学年・名前と向く区間・素質・総合。押すと5つの能力が開き、もう一度押すと閉じる（開くのは何人でも）
+  // 称号の札（金のリボン）。t は view の Title（名前も順も view のまま）
+  parts.title = function (t) {
+    return el('span', { class: 'honor', 'data-nowrap': true, text: t.label });
+  };
+  // 称号を順に並べる（多いときは折り返す）。1つもなければ null（空きも出ない）
+  parts.titles = function (list) {
+    return list.length ? el('p', { class: 'honors' }, list.map(parts.title)) : null;
+  };
+
+  // 部員の一覧：学年・名前と向く区間（と、いちばん先の称号）・素質・総合。押すと、残りの称号と5つの能力が開き、もう一度押すと閉じる（開くのは何人でも）
   // { members, open: { 部員の id: true }, ontoggle(id) }
   parts.members = function (o) {
     return el('div', { class: 'members' }, [
@@ -115,13 +124,15 @@
       return el('div', { class: 'member' }, [
         el('button', { type: 'button', class: 'member-row', 'data-key': 'member-' + m.id, 'aria-expanded': String(open), onclick: function () { o.ontoggle(m.id); } }, [
           el('span', { 'data-nowrap': true, text: m.grade + '年' }),
-          el('span', { class: 'member-who' }, [
+          el('span', { class: m.titles.length ? 'member-who titled' : 'member-who' }, [
             el('span', { class: 'member-name', 'data-name': true, text: m.name }),
             el('span', { class: 'member-suits', 'data-nowrap': true, text: parts.suits(m.sections) }),
+            m.titles.length ? parts.title(m.titles[0]) : null,
           ]),
           parts.talent(m),
           parts.rank(m.rank, m.total),
         ]),
+        open ? parts.titles(m.titles.slice(1)) : null,
         open ? parts.abilities(m.abilities) : null,
       ]);
     })));
@@ -136,6 +147,7 @@
         el('span', { class: 'alumnus-suits', 'data-nowrap': true, text: parts.suits(m.sections) + '向き' }),
         el('span', { 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),
       ]),
+      parts.titles(m.titles),
       from || null,
       el('p', { class: 'alumnus-prizes' }, [el('span', { class: 'medal', 'data-nowrap': true, text: '区間賞' })].concat(m.prizes.map(function (p) {
         return el('span', { class: 'alumnus-prize', 'data-nowrap': true }, [p.year + '年目の' + p.section + '区', p.isRecord ? el('span', { class: 'medal record', text: '区間新' }) : null]);
