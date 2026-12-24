@@ -12,13 +12,15 @@
 
   // --- 練習のスピン（企画書5節「練習のスピン」、8節のモード） ---
 
-  // 役ごとの確率。モードの倍率を掛けたあと、合計が1になるように割り戻す。ctx: { mode }（config.modes の1つ）
+  // 役ごとの確率。特大以上にモードの倍率と行き先の倍率を掛けたあと、合計が1になるように割り戻す。
+  // ctx: { mode（config.modes の1つ）, hugeTimes（行き先の倍率。省いたら1倍） }。
+  // 役は悪い順に並び、抽選（tierAt）は先頭から当てはめるので、同じ乱数なら、倍率が大きいほど同じかよい役になる
   slot.tierProbabilities = function (ctx) {
     const reel = Dopa.config.reel;
     const hugeFrom = slot.tierIndex(reel.hugeTierFrom);
     const raw = reel.tiers.map((tier, i) => {
       let p = tier.prob;
-      if (i >= hugeFrom) p *= ctx.mode.hugeMultiplier;
+      if (i >= hugeFrom) p *= ctx.mode.hugeMultiplier * (ctx.hugeTimes === undefined ? 1 : ctx.hugeTimes);
       return { tier, prob: p };
     });
     let sum = 0;
@@ -27,13 +29,44 @@
     return raw.map((row) => ({ tier: row.tier, prob: row.prob / sum }));
   };
 
-  slot.drawTier = function (rng, ctx) {
-    return rng.weighted(slot.tierProbabilities(ctx), (r) => r.prob).tier;
+  // リール1本に、特大以上が出る確率
+  slot.hugeProb = function (ctx) {
+    const hugeFrom = slot.tierIndex(Dopa.config.reel.hugeTierFrom);
+    return slot.tierProbabilities(ctx).reduce((sum, row, i) => sum + (i >= hugeFrom ? row.prob : 0), 0);
   };
 
-  // 役の伸び（growth の幅から1つ）
-  slot.drawGrowth = function (rng, tier) {
-    return rng.between(tier.growth[0], tier.growth[1]);
+  // 0以上1未満の数 roll → 当てはまる役と、その役になる roll の範囲 { tier, from, to }
+  function tierAt(roll, ctx) {
+    const rows = slot.tierProbabilities(ctx);
+    let left = roll * rows.reduce((sum, row) => sum + row.prob, 0);
+    let from = 0;
+    for (const { tier, prob } of rows) {
+      left -= prob;
+      if (left < 0) return { tier, from, to: from + prob };
+      from += prob;
+    }
+    const last = rows[rows.length - 1];
+    return { tier: last.tier, from: from - last.prob, to: 1 };
+  }
+
+  const hasRange = (tier) => tier.growth[1] > tier.growth[0];
+
+  // リール1本 → { tier, base（役の伸び。growth の幅から1つ） }。
+  // 引く数は、行き先の倍率にかかわらず自校と同じ：役に1つと、自校の役の伸びに幅があればもう1つ。だから、次のリールの役がずれない。
+  // 自校なら伸びなし（幅がない）でも、この行き先では伸びる役になるときは、役を決めた数が「両方の役の範囲が重なる所」の
+  // どこにあるかを、伸びの数の代わりに使う（引いた数と同じく、かたよりがない）
+  slot.drawReel = function (rng, ctx) {
+    const roll = rng.next();
+    const usual = tierAt(roll, { mode: ctx.mode });
+    const got = tierAt(roll, ctx);
+    const [min, max] = got.tier.growth;
+    let part = 0;
+    if (hasRange(usual.tier)) part = rng.next();
+    else if (hasRange(got.tier)) {
+      const from = Math.max(usual.from, got.from);
+      part = (roll - from) / (Math.min(usual.to, got.to) - from);
+    }
+    return { tier: got.tier, base: Dopa.util.clamp(min + Math.floor(part * (max - min + 1)), min, max) };
   };
 
   // --- 本番のスピン（企画書5節「本番のスピン」「声かけ」「当日の出来」） ---

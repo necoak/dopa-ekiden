@@ -1,6 +1,6 @@
-// 練習の画面（局面 train）。上から：リール5本とチームの平均、直前の結果の知らせ、次の回の方針、主ボタン。
-// 高さ560に収める。知らせと方針の場所は行の数が決まっていて、何が起きても主ボタンもリールも動かない。
-// local：{ policy: 選んでいる方針（なければ前回の方針） }
+// 練習の画面（局面 train）。上から：リール5本とチームの平均、直前の結果の知らせ、次の回の行き先、主ボタン。
+// 高さ560に収める。知らせと行き先の場所は行の数が決まっていて、何が起きても主ボタンもリールも動かない。
+// local：{ place: 選んでいる行き先の key, index: それを選んだのが何回目か }。次の回になるか、選べなくなったら、自校（先頭）に戻る
 // 演出（motion.js）の段：reel（5本が左から順に、同じ間で止まる）→ huge か dopa（大当たり）→ open（新入生の素質が1人ずつ開く。その年の1回目だけ）→ awake（覚醒）。
 // 止まった窓の役と伸びのほかは、まだ来ていない段の値を描かない。平均・見込み・故障と回復の知らせは、最後の見た目で変わる。
 // 大当たり・素質・覚醒は、知らせの場所に大きく出す（.stage。高さは同じなので、下は動かない）。
@@ -64,7 +64,7 @@
   function machine(view, shown, cue) {
     var train = view.train;
     var last = train.last;
-    var caption = last ? (last.camp ? '夏合宿' : last.index + '回目の練習') + (during(cue, 'reel') ? '' : 'の結果') : view.year + '年目の練習';
+    var caption = last ? last.index + '回目の練習' + (during(cue, 'reel') ? '' : 'の結果') : view.year + '年目の練習';
     return el('section', { class: 'machine' }, [
       el('div', { class: 'strip' }, [text('', caption), last ? text('', '平均の伸び（覚醒は別）') : null]), // gain に覚醒の分は入っていない
       el('div', { class: 'reels' }, train.reels.map(function (r, i) { return reel(r, i, last, cue); })),
@@ -188,48 +188,46 @@
     ]);
   }
 
-  // ---- 方針 ----
+  // ---- 行き先（仮の見た目。作り込みは T-634） ----
 
-  function times(n) {
-    return n + '倍';
-  }
-  // 「スピードの伸び 2倍、故障はふつう」。倍率は policies の effects・injuryTimes をそのまま言葉にするだけ
-  function policyNote(train, policy) {
+  // 「スタミナ 2.2倍・スピード 1.6倍、故障 2倍」。倍率は places の effects・injuryTimes をそのまま言葉にするだけ
+  function placeNote(train, place) {
     var groups = []; // 同じ倍率の能力をまとめる
-    policy.effects.forEach(function (e) {
+    place.effects.forEach(function (e) {
       var g = groups.filter(function (x) { return x.times === e.times; })[0];
       if (!g) groups.push((g = { times: e.times, labels: [] }));
       g.labels.push(abilityLabel(train, e.ability));
     });
-    var growth = groups.map(function (g) {
-      return (g.labels.length === train.reels.length ? '全部' : g.labels.join('・')) + 'の伸び ' + times(g.times);
-    }).join('、');
-    var part = 1 / policy.injuryTimes;
-    var injury = part === 1 ? 'ふつう' : part > 1 && Number.isInteger(part) ? part + '分の1' : times(policy.injuryTimes);
-    return growth + '、故障は' + injury;
+    var growth = groups.map(function (g) { return (g.labels.length === train.reels.length ? '全部' : g.labels.join('・')) + ' ' + g.times + '倍'; });
+    var notes = [growth.join('、')].concat(place.injuryTimes === 1 ? [] : '故障 ' + place.injuryTimes + '倍', place.sponsors ? 'スポンサー ＋' + place.sponsors + '社' : []);
+    return notes.filter(Boolean).join('、') || 'いつもの練習';
   }
 
-  // running：演出のあいだ。view は押す前のもので、いま回している回の方針を、選べない見た目で出す
-  function planning(view, key, onchange, running) {
+  // いま選んでいる行き先
+  function chosenPlace(train, local) {
+    var place = train.places.filter(function (p) { return p.key === local.place && local.index === train.index && !p.blocked; })[0];
+    return place || train.places[0];
+  }
+
+  // running：演出のあいだ。view は押す前のもので、いま回している回の行き先を、選べない見た目で出す
+  function planning(view, place, onchange, running) {
     var train = view.train;
-    var policy = train.policies.filter(function (p) { return p.key === key; })[0];
+    var tabs = parts.choices({
+      group: 'place',
+      look: 'tabs',
+      label: '練習の行き先',
+      value: place.key,
+      options: train.places.map(function (p) { return { key: p.key, label: p.label }; }),
+      onchange: onchange,
+      resting: running,
+    });
+    // 部費が足りない所と、今年もう行った営業は、選べない札にする
+    if (!running) tabs.childNodes.forEach(function (label, i) { label.childNodes[0].disabled = train.places[i].blocked !== null; });
     return el('section', { class: 'plan' }, [
-      running ? el('p', { class: train.camp ? 'plan-next camp' : 'plan-next' }, [
-        train.camp ? text('camp-tag', '夏合宿') : null,
-        text('', train.index + '回目（全' + train.count + '回）の練習中'),
-      ]) : train.camp
-        ? el('p', { class: 'plan-next camp' }, [text('camp-tag', '次は夏合宿'), text('', 'よく伸びるが、故障も増える')])
-        : el('p', { class: 'plan-next', 'data-nowrap': true, text: '次は' + train.index + '回目（全' + train.count + '回）。方針を選ぶ' }),
-      parts.choices({
-        group: 'policy',
-        look: 'tabs',
-        label: '練習の方針',
-        value: key,
-        options: train.policies.map(function (p) { return { key: p.key, label: p.label }; }),
-        onchange: onchange,
-        resting: running,
-      }),
-      el('p', { class: 'plan-note', 'data-nowrap': true, text: policyNote(train, policy) }),
+      running ? el('p', { class: 'plan-next' }, [text('', train.index + '回目（全' + train.count + '回）の練習中')])
+        : el('p', { class: 'plan-next', 'data-nowrap': true, text: '部費 ' + view.money.amount + (place.cost || place.income ? ' → ' + (view.money.amount - place.cost + place.income) : '') + '万円。' + train.index + '回目（全' + train.count + '回）の行き先' }),
+      tabs,
+      el('p', { class: 'plan-note', 'data-nowrap': true, text: placeNote(train, place) }),
     ]);
   }
 
@@ -257,9 +255,9 @@
   ui.registerScreen('train', {
     render: function (local, cue) {
       var view = ui.view();
-      var shown = cue ? cue.before : view; // まだ変わっていない所（帯・平均・見込み・知らせ・方針）
+      var shown = cue ? cue.before : view; // まだ変わっていない所（帯・平均・見込み・知らせ・部費と行き先）
       var train = view.train;
-      var policy = local.policy || train.policy;
+      var place = cue ? shown.train.places.filter(function (p) { return p.key === train.last.place; })[0] : train.done ? null : chosenPlace(train, local);
       return parts.screen({
         name: 'train',
         head: parts.hud(shown),
@@ -269,8 +267,9 @@
             : during(cue, 'open') ? opening(train, cue.step)
               : during(cue, 'huge') || during(cue, 'dopa') ? jackpot(train, cue.name)
                 : news(shown, !!cue),
-          train.done && !cue ? finished(view) : planning(shown, policy, function (key) {
-            local.policy = key;
+          train.done && !cue ? finished(view) : planning(shown, place, function (key) {
+            local.place = key;
+            local.index = train.index;
             ui.redraw();
           }, !!cue),
         ],
@@ -279,7 +278,7 @@
             label: cue ? ui.motion.skipLabel : !train.done ? 'スピン' : view.exempt ? '区間エントリーへ' : '予選会へ',
             key: 'go',
             primary: true,
-            onclick: function (event) { ui.act(train.done ? { type: 'next' } : { type: 'train', policy: policy }, event); },
+            onclick: function (event) { ui.act(train.done ? { type: 'next' } : { type: 'train', place: place.key }, event); },
           }),
         ],
       });
@@ -297,7 +296,7 @@
         preset: 'result',
         sample: {
           // 1回目の結果は、素質の3行が入って、故障と回復まで出ない（1回目の結果は reform で見る）
-          what: '2回目（夏合宿）の結果で、覚醒・故障・治った部員の行が全部出ている', seed: 1, until: function (v) { return ready(v) && v.train.last !== null && !v.train.last.opened.length; },
+          what: '2回目の結果で、覚醒・故障・治った部員の行が全部出ている', seed: 1, until: function (v) { return ready(v) && v.train.last !== null && !v.train.last.opened.length; },
           want: function (v) {
             var last = v.train.last;
             var kinds = [last.awakened.length, last.injured.length, last.recovered.length];

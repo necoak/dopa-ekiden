@@ -11,7 +11,7 @@
   function news(ctx, kind) {
     return kit.texts(ctx, '[data-news="' + kind + '"]');
   }
-  function policy(ctx) {
+  function chosen(ctx) {
     var on = kit.all(ctx, 'input[type="radio"]:checked');
     return on.length === 1 ? on[0].value : on.length + '個';
   }
@@ -84,7 +84,7 @@
     var hits = last.reels.filter(function (r) { return r.tier === beat; });
     var people = last.awakened.length > 4 ? last.awakened.slice(0, 3) : last.awakened;
     var want = {
-      '.strip': (last.camp ? '夏合宿' : last.index + '回目の練習') + (beat === 'reel' ? '' : 'の結果') + '平均の伸び（覚醒は別）｜チームの平均　総合 ' +
+      '.strip': last.index + '回目の練習' + (beat === 'reel' ? '' : 'の結果') + '平均の伸び（覚醒は別）｜チームの平均　総合 ' +
         old.team.rank + ' ' + old.team.total + (old.qualifyChance === null ? '' : '突破の見込み ' + old.qualifyChance + '%'),
       '.reel': v.train.reels.map(function (r, i) { return r.label + (i < stopped ? last.reels[i].tierLabel + '+' + last.reels[i].gain.toFixed(1) : ''); }).join('｜'),
       '.average': old.team.abilities.map(function (a) { return a.rank + ' ' + a.value + '−'; }).join('｜'),
@@ -93,7 +93,7 @@
         ? last.opened.map(function (m, i) { return m.name + (i <= cue.step ? m.pace.label : '？') + m.read.label; }).join('｜') : beat === 'awake'
         ? people.map(function (m) { return m.name + m.abilities.map(label).join('・') + '+' + m.gain; }).concat(people.length < last.awakened.length ? 'ほか' + (last.awakened.length - people.length) + '人' : []).join('｜')
         : hits.map(function (r) { return label(r.ability) + ' +' + r.gain.toFixed(1); }).join('｜'),
-      '.plan-next': (old.train.camp ? '夏合宿' : '') + old.train.index + '回目（全' + old.train.count + '回）の練習中',
+      '.plan-next': old.train.index + '回目（全' + old.train.count + '回）の練習中',
       '.finished': '',
     };
     for (var selector in want) {
@@ -114,8 +114,8 @@
     if (beat === 'open' && cardsProblem(ctx, last.opened, cue.step)) return cardsProblem(ctx, last.opened, cue.step);
     // disabled の札は、押しても演出を飛ばせない
     var inputs = kit.all(ctx, 'input');
-    if (inputs.length !== 4 || inputs.some(function (n) { return n.disabled || n.getAttribute('aria-disabled') !== 'true'; })) return '方針が選べるように見える';
-    if (policy(ctx) !== last.policy) return '回している方針が違う';
+    if (inputs.length !== 5 || inputs.some(function (n) { return n.disabled || n.getAttribute('aria-disabled') !== 'true'; })) return '行き先が選べるように見える';
+    if (chosen(ctx) !== last.place) return '回している行き先が違う';
     return kit.hudProblem(ctx, old) || kit.primaryProblem(ctx, ui.motion.skipLabel) || layoutProblem(ctx);
   }
 
@@ -182,7 +182,7 @@
         return kit.primaryProblem(ctx, '予選会へ') || true;
     }
     if (t.last || t.index !== 1) return '1回目を回す前でない';
-    if (policy(ctx) !== 'speed') return '選ばれている方針: ' + policy(ctx);
+    if (chosen(ctx) !== 'home') return '選ばれている行き先: ' + chosen(ctx);
     return news(ctx, 'rookie').length === 3 || '新しく入った部員が ' + news(ctx, 'rookie').length + ' 人';
   });
 
@@ -212,36 +212,44 @@
     return strip === want ? '' : '総合と見込みが違う: ' + strip;
   }
 
-  test('方針を選ぶと、説明が替わり、その方針で回る。選ばなければ前回の方針で、1タップで1回進む', first(function (ctx) {
+  test('行き先を選ぶと、説明が替わり、その行き先で回る。次の回は自校に戻り、払えない所は選べない', first(function (ctx) {
+    var list = ui.view().train.places;
+    if (list.length !== 5 || kit.all(ctx, 'input').length !== 5) return '札が5つでない';
     var notes = {};
-    var list = ui.view().train.policies;
     for (var i = 0; i < list.length; i++) {
-      ctx.root.querySelector('input[value="' + list[i].key + '"]').click();
-      if (policy(ctx) !== list[i].key) return list[i].key + ' が選ばれない';
+      ctx.root.querySelector('[data-key="place-' + list[i].key + '"]').click();
+      if (chosen(ctx) !== list[i].key) return list[i].key + ' が選ばれない';
       var fit = ui.fitProblems(ctx.root).concat(ui.nowrapProblems(ctx.root));
       if (fit.length) return list[i].key + '：' + fit[0];
       notes[ctx.root.querySelector('.plan-note').textContent] = true;
     }
-    if (Object.keys(notes).join('／') !== 'スピードの伸び 2倍、故障はふつう／スタミナの伸び 2倍、故障はふつう／山・悪路の伸び 1.5倍、故障はふつう／全部の伸び 0.7倍、故障は4分の1') return '説明が違う: ' + Object.keys(notes).join('／');
-    var key = list[list.length - 1].key;
-    for (var n = 1; n <= 2; n++) {
+    if (Object.keys(notes).length !== 5) return '説明が同じ行き先がある: ' + Object.keys(notes).join('／');
+    // 営業 → 海外（部費が足りるようになる）→ 自校のまま
+    ctx.root.querySelector('[data-key="place-home"]').click();
+    var went = ['sales', list.filter(function (p) { return p.cost === 100; })[0].key, 'home'];
+    for (var n = 1; n <= 3; n++) {
+      var v = ui.view();
+      var blocked = v.train.places.filter(function (p) { return p.blocked; }).map(function (p) { return p.key; }).join();
+      var off = kit.all(ctx, 'input:disabled').map(function (x) { return x.value; }).join();
+      if (off !== blocked) return n + '回目の前に、選べない札が ' + off + '（' + blocked + ' のはず）';
+      if (chosen(ctx) !== 'home') return n + '回目の前に選ばれているのが ' + chosen(ctx);
+      if (ctx.root.querySelector('.plan-next').textContent.indexOf('部費 ' + v.money.amount + '万円') !== 0) return n + '回目の前の部費が違う';
+      if (went[n - 1] !== 'home') ctx.root.querySelector('[data-key="place-' + went[n - 1] + '"]').click();
       kit.primary(ctx).click();
       var t = ui.view().train;
-      if (!t.last || t.last.index !== n || t.last.policy !== key || policy(ctx) !== key) return n + '回目のあとの方針が違う';
+      if (!t.last || t.last.index !== n || t.last.place !== went[n - 1]) return n + '回目に回した行き先が違う';
     }
     return true;
   }));
 
-  test('回しても、主ボタンとリールの場所は動かない。3回で方針が消え、次へ進める', first(function (ctx) {
+  test('回しても、主ボタンとリールの場所は動かない。3回で行き先が消え、次へ進める', first(function (ctx) {
     var at = places(ctx);
     for (var n = 1; n <= 3; n++) {
       if (kit.primary(ctx).textContent !== 'スピン') return n + '回目の前の主ボタンが違う';
-      var camp = ctx.root.querySelector('.plan').textContent.indexOf('次は夏合宿よく伸びるが、故障も増える') === 0;
-      if (camp !== ui.view().train.camp) return n + '回目の前の夏合宿の知らせが違う';
       kit.primary(ctx).click();
       if (places(ctx) !== at) return n + '回目で動いた: ' + at + ' → ' + places(ctx);
     }
-    if (kit.all(ctx, 'input').length) return '3回終わっても方針が出ている';
+    if (kit.all(ctx, 'input').length) return '3回終わっても行き先が出ている';
     kit.primary(ctx).click();
     return ui.view().phase === 'qualifier' || '次の局面: ' + ui.view().phase;
   }));
@@ -288,6 +296,9 @@
     var original = ui.view;
     var base = original();
     var people = base.members;
+    // 3回終わった見本には行き先がないので、回す前のものを借りる
+    ui.sample.phase('train', ui.previewSeed());
+    var open = original().train.places;
     function one(i, more) {
       return Object.assign({ memberId: people[i].id, name: people[i].name }, more);
     }
@@ -319,9 +330,9 @@
         v.exempt = c.done;
         v.qualifyChance = c.done ? null : 99;
         v.team.abilities.forEach(function (a) { Object.assign(a, { value: 100, rank: 'S', delta: 38 }); });
-        Object.assign(v.train, { done: c.done, index: c.done ? 3 : 2, camp: !c.done });
+        Object.assign(v.train, { done: c.done, index: c.done ? 3 : 2, places: c.done ? [] : open });
         v.train.last = {
-          index: 3, camp: true, policy: 'tune',
+          index: 3, place: 'home', sponsor: null,
           reels: v.train.reels.map(function (r, k) { return Object.assign({ ability: r.key }, k % 2 ? reel : none); }),
           injured: some(c.n[0], 0, { outForRace: true }).concat(some(c.n[2], 4, { outForRace: false })),
           awakened: some(c.n[1], 6, { abilities: ['speed', 'stamina'], gain: 8 }),
@@ -351,13 +362,13 @@
 
   // ---- 演出（motion.js）。人の押しは作れないので、始める所からあとを確かめる。押したときの効き方は e2e が見る ----
 
-  var AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+  var AI = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
   var STEPS = { reel: 7, open: 3 };
   function ready(v) {
     return v.phase === 'train' && !v.train.done;
   }
-  function camping(v) {
-    return ready(v) && v.train.camp;
+  function second(v) {
+    return ready(v) && v.train.index === 2;
   }
   function count(last, tier) {
     return last.reels.filter(function (r) { return r.tier === tier; }).length;
@@ -400,7 +411,7 @@
     real('覚醒だけ', 'reel,awake', 28),
     rare('特大3本と覚醒', 'reel,huge,open,awake', ready, ['huge', 'none', 'huge', 'small', 'huge'], 1),
     rare('ドパ級2本と覚醒', 'reel,dopa,open,awake', ready, ['none', 'dopa', 'mid', 'dopa', 'none'], 1),
-    rare('夏合宿でドパ級と、3人の覚醒', 'reel,dopa,awake', camping, ['small', 'mid', 'none', 'big', 'dopa'], 3),
+    rare('2回目にドパ級と、3人の覚醒', 'reel,dopa,awake', second, ['small', 'mid', 'none', 'big', 'dopa'], 3),
     rare('5人の覚醒', 'reel,open,awake', ready, ['none', 'small', 'mid', 'big', 'none'], 5),
   ];
   // s の回を回す前まで進めて fn を呼ぶ。rare の回は、回したあとの view（state が替わったあと）を書き換えて見せる
@@ -425,7 +436,7 @@
     return (ms.reel <= 1000 && ms.reel + ms.huge <= 1500 && ms.open <= 1200 && ms.reel + Math.max(ms.huge, ms.dopa) + ms.awake <= 2400) || '長すぎる: ' + JSON.stringify(ms);
   });
 
-  test('演出：どの段も、その段までの値だけで描かれ、主ボタンとリールと方針が動かない', kit.restoring(function (ctx) {
+  test('演出：どの段も、その段までの値だけで描かれ、主ボタンとリールと行き先が動かない', kit.restoring(function (ctx) {
     function look(s) {
       ui.show('train');
       var at = places(ctx);
@@ -435,7 +446,7 @@
       var bad = kit.eachBeat('train', AI, STEPS, function (cue) {
         beats = cue.beats.join();
         if (cue.name === 'reel' && kit.texts(ctx, '.news').join() !== old) return '前の知らせが変わった';
-        if (kit.all(ctx, 'input').map(function (n) { return n.getBoundingClientRect().top; }).join() !== tabs) return cue.name + 'で方針が動いた';
+        if (kit.all(ctx, 'input').map(function (n) { return n.getBoundingClientRect().top; }).join() !== tabs) return cue.name + 'で行き先が動いた';
         return beatProblem(ctx, cue) || (places(ctx) === at ? '' : cue.name + 'で動いた: ' + at + ' → ' + places(ctx));
       });
       if (bad) return bad;
@@ -502,7 +513,7 @@
     }, Promise.resolve(true));
   }));
 
-  test('演出：途中の click() は、終わらせてからボタンと方針に効く', kit.withMs('train', 60, function (ctx) {
+  test('演出：途中の click() は、終わらせてからボタンと行き先に効く', kit.withMs('train', 60, function (ctx) {
     function start(s) {
       ui.sample.find(s);
       var before = ui.view();
@@ -513,9 +524,9 @@
     kit.primary(ctx).click();
     if (ui.app.cue || ui.view().train.last.index !== index + 1 || restProblem(ctx)) return Promise.resolve('主ボタンの click() が次の回に効かない ' + restProblem(ctx));
     start(MISS);
-    var other = kit.all(ctx, 'input:not(:checked)')[0].value;
+    var other = ui.view().train.places.filter(function (p) { return !p.blocked && p.key !== chosen(ctx); })[0].key;
     ctx.root.querySelector('input[value="' + other + '"]').click();
-    if (ui.app.cue || ui.view().train.last.index !== index || policy(ctx) !== other || restProblem(ctx)) return Promise.resolve('方針の click() が効かない ' + restProblem(ctx));
+    if (ui.app.cue || ui.view().train.last.index !== index || chosen(ctx) !== other || restProblem(ctx)) return Promise.resolve('行き先の click() が効かない ' + restProblem(ctx));
     start(LAST_DOPA);
     kit.all(ctx, 'input')[0].click();
     if (ui.app.cue || !ui.view().train.done || restProblem(ctx)) return Promise.resolve('3回目の途中の click() で崩れる ' + restProblem(ctx));

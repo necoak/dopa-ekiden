@@ -27,7 +27,7 @@
 .recruit{--weak:#b33c00}.recruit .body{gap:7px;padding:6px var(--gap) 8px}.recruit .lead h2{color:var(--accent-deep);font-size:var(--fs-lead);line-height:24px}.weak{display:flex;align-items:baseline;margin-top:2px;padding:1px 8px 2px;border-left:6px solid var(--weak);border-radius:6px;background:#ffe6d6;font-size:var(--fs-label);font-weight:700;line-height:24px}.weak-list{flex:1;font-size:var(--fs-min);font-weight:400}.weak-list > span{display:inline-block}.weak-list .weak-none{display:block;line-height:18px}.weak-list strong{color:var(--weak);font-size:var(--fs-lead);font-weight:800}.candidates{display:flex;flex-direction:column;gap:6px}.screen .candidate{display:block;width:100%;padding:2px 0 0;overflow:hidden;border:1.5px solid var(--line-strong);border-radius:10px;background:var(--card);color:var(--ink);text-align:left}.candidate-top{display:flex;align-items:center;gap:6px;padding:0 8px 0 6px;line-height:23px}.candidate-name{flex:1;font-weight:700}.candidate-total{font-size:var(--fs-label)}.candidate-total .rank{font-size:var(--fs-body)}.suits{display:flex;align-items:center;gap:4px;padding:0 6px 3px}.suits-label{flex:none;color:var(--ink-weak);font-size:var(--fs-min);line-height:15px}.suits-label span{display:block}.plate{flex:none;min-width:60px;padding:0 4px 1px;border-radius:6px;background:#dbe9ff;color:var(--accent-deep);text-align:center}.plate-no{display:block;line-height:24px}.plate-no strong{font-size:22px;font-weight:800}.plate-no small{font-size:var(--fs-min);font-weight:700}.plate-short{display:block;color:var(--ink);font-size:var(--fs-min);line-height:15px}.plate[data-mark]{background:var(--weak);color:#ffffff}.plate[data-mark] .plate-short{color:#ffffff}.ticket{--wheel:26px;--hub:17px;--arc-1:#6a86ad;--arc-2:#b9c8dc;display:flex;align-items:center;gap:6px;height:35px;padding:0 6px;border-top:1px dashed var(--line-strong);background:#eef2f7}.ticket-stake{flex:none;font-size:var(--fs-label);font-weight:700}.wheel{flex:none;display:flex;align-items:center;justify-content:center;width:var(--wheel);height:var(--wheel);border-radius:50%}.wheel-hub{width:var(--hub);height:var(--hub);border-radius:50%;background:var(--card);color:var(--ink);font-size:var(--fs-min);font-weight:800;line-height:var(--hub);text-align:center}.ticket-main{flex:1;min-width:0}.ticket-read{display:block;font-weight:700;line-height:17px}.odds{display:flex;gap:6px;font-size:var(--fs-label);line-height:15px}.odd{border-bottom:3px solid var(--arc-1)}.odd:nth-child(2){border-color:var(--arc-2)}.odd:nth-child(3){border-color:var(--arc-3)}.odd strong{font-weight:800}.ticket[data-stake="mid"]{--wheel:32px;--hub:20px;--arc-1:#7a93b5;--arc-2:#e08a00;--arc-3:#54606f;height:39px;border-top:1px solid var(--warn-line);background:#ffe9a8}[data-stake="mid"] .wheel-hub{font-size:14px}.ticket[data-stake="big"]{--wheel:42px;--hub:26px;--arc-1:#ffc93a;--arc-2:#e8344c;height:48px;border-top:2px solid #ffc93a;background:repeating-conic-gradient(from 3deg at 57px 50%,rgba(255,201,58,.3) 0 9deg,transparent 9deg 18deg),#2a1452;color:#ffffff}[data-stake="big"] .ticket-stake{color:#ffd34d}[data-stake="big"] .wheel{box-shadow:0 0 0 2px #fff3cf}[data-stake="big"] .wheel-hub{background:#2a1452;color:#ffd34d;font-size:19px}[data-stake="big"] .ticket-main{padding-left:4px}[data-stake="big"] .ticket-read{color:#ffd34d;font-size:19px;font-weight:800;line-height:21px}[data-stake="big"] .odds{gap:10px;font-size:var(--fs-label);line-height:19px}[data-stake="big"] .odd strong{font-size:18px}.talent-notes{margin:0;padding:0;list-style:none;font-size:var(--fs-label)}.talent-notes strong{display:inline-block;width:4.8em}.candidate .mark{flex:none;position:relative;width:22px;height:22px;border:2px solid var(--line-strong);border-radius:50%}.screen .candidate[aria-pressed="true"]{border-color:var(--accent);background:#dbe9ff;box-shadow:inset 0 0 0 2px var(--accent)}.candidate[aria-pressed="true"] .plate:not([data-mark]){background:var(--card)}.candidate[aria-pressed="true"] .mark{border-color:var(--accent);background:var(--accent)}.candidate[aria-pressed="true"] .mark::after{content:"";position:absolute;top:0;left:5px;width:7px;height:12px;border:solid var(--on-accent);border-width:0 3px 3px 0;transform:rotate(45deg)}.screen .full .candidate[aria-pressed="false"]{border-color:var(--line);background:none}.full .candidate[aria-pressed="false"] .mark{border-color:var(--line)}.screen .candidate:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 
 /* ---- src/styles/screen-train.css ---- */
-.train .body{gap:var(--gap-s);padding:var(--gap-s) var(--gap) 0}.train .machine{flex:1 0 172px}.reels,.averages{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}.reels{flex:1}.average{display:flex;flex-direction:column;align-items:center;border-radius:6px;background:var(--canvas);color:var(--ink);line-height:18px}.average .rank{height:18px;font-weight:700}.delta{color:var(--ink-weak);height:16px;font-size:var(--fs-min);line-height:16px}.delta.up{color:#0d5f33;font-weight:700}.news,.stage{flex:1 0 110px;max-height:176px}.news{display:grid;grid-template-rows:repeat(5,minmax(20px,1fr));margin:0;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);list-style:none}.news-line{display:flex;align-items:center;gap:6px;font-size:var(--fs-label);line-height:18px}.news-line.title{color:var(--accent-deep);font-weight:700}.news-line.quiet{color:var(--ink-weak)}.news-tag{flex:none;padding:0 4px;border-radius:4px;font-size:var(--fs-min);font-weight:700;line-height:17px}.news-name{flex:none;min-width:6.4em;font-weight:700}.news-suits{flex:none;width:66px}.news-line .talent{flex:none;min-width:60px;text-align:center}.news-total{margin-left:auto}[data-news="opened"] .news-tag{background:#2a1452;color:#ffd34d}.news-detail .talent{min-width:0;padding:0 5px;line-height:17px}.talent[data-mood="hit"]{border-color:#b07a00;background:#ffc93a;color:#7d0a1c;font-size:var(--fs-body);font-weight:800}.talent[data-mood="miss"]{background:#4b5362;color:#e3e8f0}[data-news="reformed"] .news-tag{background:var(--accent);color:var(--on-accent)}[data-news="reformed"] .news-detail{color:var(--accent-deep);font-weight:700}[data-news="awakened"] .news-tag{background:#ffd34d;color:var(--ink)}[data-news="injured"] .news-tag,[data-news="out"] .news-tag{background:var(--danger);color:#ffffff}[data-news="out"] .news-detail{color:var(--danger);font-weight:700}[data-news="recovered"] .news-tag{background:#1c6b3c;color:#ffffff}.news.old *{color:var(--ink-weak)}.news.old .news-tag{background:#d5e0ee}.news.old .talent{border-color:var(--line);background:none;font-weight:700}[data-beat] .plan-note{background:var(--ink-weak)}.stage{display:flex;flex-wrap:wrap;align-items:center;align-content:center;justify-content:center;column-gap:8px;padding:3px 6px;border:2px solid #b07a00;border-radius:8px;background:#fff3cf;color:#8a3b00}.stage-title{font-size:28px;font-weight:800;line-height:34px}.stage-sub{font-size:var(--fs-label);font-weight:700}.stage-list{flex:0 0 100%;display:flex;flex-wrap:wrap;justify-content:center;gap:0 12px;margin:0;padding:0;list-style:none;font-size:var(--fs-label);font-weight:700;line-height:20px}.stage-list strong{font-size:var(--fs-lead);font-weight:800;font-variant-numeric:tabular-nums}.stage[data-count="1"] .stage-list{font-size:20px;line-height:36px}.stage[data-count="1"] .stage-list strong{font-size:28px}.stage[data-count="2"] .stage-list{font-size:var(--fs-body);line-height:28px}.stage[data-count="2"] .stage-list strong{font-size:20px}#app[data-beat="dopa"] .train .body{position:relative;isolation:isolate}#app[data-beat="dopa"] .train .body::before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-conic-gradient(from 5deg at 50% 45%,#ffe08a 0 10deg,#fff7dd 10deg 20deg)}#app[data-beat="dopa"] .train .foot{background:#fff7dd}#app[data-beat="dopa"] .train .machine{--accent:#a50f26}[data-stage="dopa"]{border-color:#ffd34d;background:#7d0a1c;color:#ffffff}[data-stage="dopa"] strong{color:#ffd34d}[data-stage="dopa"][data-count="1"] .stage-title,[data-stage="dopa"][data-count="2"] .stage-title{font-size:44px;line-height:50px}[data-beat="huge"] [data-hit] .window,[data-beat="dopa"] [data-hit] .window{z-index:1;outline:3px solid #ffd34d;outline-offset:-1px}[data-beat="dopa"] [data-hit="dopa"] .window{outline-color:#ffffff;outline-offset:0;box-shadow:inset 0 0 0 3px #ffd34d}[data-beat="dopa"] [data-hit="dopa"] .reel-name{border-radius:4px 4px 0 0;background:#ffd34d;color:var(--ink)}[data-stage="awake"]{border-color:var(--accent-deep);background:var(--accent-deep);color:#ffd34d}[data-stage="awake"] .stage-title{font-size:20px;line-height:26px}[data-stage="awake"] .stage-list{flex-direction:column;gap:2px;font-size:var(--fs-label);line-height:17px}[data-stage="awake"] li{display:flex;align-items:center;justify-content:space-between;padding:0 8px;border-radius:4px;background:var(--card);color:var(--ink)}[data-stage="awake"] .stage-list strong{color:#8a3b00;font-size:var(--fs-body)}[data-stage="awake"] .stage-more{justify-content:center}[data-stage="awake"][data-count="3"] .stage-list{line-height:22px}[data-stage="awake"][data-count="1"] .stage-list,[data-stage="awake"][data-count="2"] .stage-list{flex-flow:row;gap:6px;font-size:var(--fs-label);line-height:20px}[data-stage="awake"][data-count="1"] li,[data-stage="awake"][data-count="2"] li{flex:0 1 50%;flex-direction:column;min-width:0;padding:2px 0}[data-stage="awake"][data-count="1"] .stage-name,[data-stage="awake"][data-count="2"] .stage-name{font-size:var(--fs-body)}[data-stage="awake"][data-count="1"] .stage-list strong,[data-stage="awake"][data-count="2"] .stage-list strong{font-size:24px;line-height:26px}[data-stage="open"]{position:relative;isolation:isolate;flex-flow:row wrap;gap:0 6px;padding:2px 6px 5px;border-color:#ffc93a;background:#2a1452;color:#ffffff}[data-stage="open"] .stage-title{width:132px;font-size:20px;line-height:25px}[data-stage="open"] .stage-title[data-mood="hit"]{color:#ffd34d;font-size:24px}[data-stage="open"] .stage-title[data-mood="miss"]{color:#c9d2e0}[data-stage="open"] .stage-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:3px;padding:0 4px;line-height:16px}[data-stage="open"] li{--back:#dfe6ef;--back-ink:var(--ink-weak);position:relative;display:flex;flex-direction:column;align-items:center;border-radius:6px;background:var(--back);color:var(--back-ink)}[data-stage="open"] li[data-stake="mid"]{--back:#ffe9a8;--back-ink:#6b4a00}[data-stage="open"] li[data-stake="big"]{--back:#5a2fa0;--back-ink:#ffd34d}[data-stage="open"] .stage-name{font-size:var(--fs-min)}[data-stage="open"] .stage-read{font-size:var(--fs-min)}[data-stage="open"] .stage-list strong{height:38px;font-size:26px;line-height:38px}[data-stage="open"] .stage-list [data-length="4"]{font-size:20px}[data-stage="open"] li[data-mood="even"]{background:var(--card);color:var(--ink)}[data-stage="open"] li[data-mood="hit"]{background:radial-gradient(circle at 50% 46%,#fff7dd 0 18%,transparent 62%),repeating-conic-gradient(from 6deg at 50% 46%,#ffc93a 0 12deg,#ffe08a 12deg 24deg);box-shadow:0 0 0 3px #ffffff,0 0 14px 5px #ffc93a;color:#7d0a1c}[data-stage="open"] li[data-mood="hit"] strong{font-size:36px}[data-stage="open"] li[data-mood="miss"]{background:linear-gradient(#3b4250,#6b7382);color:#e3e8f0;transform:translateY(2px) rotate(-3deg)}[data-lucky]::before,#app[data-beat="open"] .train .body:has([data-lucky])::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:6px;background:linear-gradient(#2a1452 26px,transparent 74px),repeating-conic-gradient(from 5deg at 50% 60%,#8a5a12 0 10deg,#2a1452 10deg 20deg)}#app[data-beat="open"] .train .body{position:relative;isolation:isolate}#app[data-beat="open"] .train .body:has([data-lucky])::before{border-radius:0;background:repeating-conic-gradient(from 5deg at 50% 45%,#ffe08a 0 10deg,#fff7dd 10deg 20deg)}[data-live][data-beat="huge"] [data-hit] .window{animation:jump 260ms ease-out both}[data-live][data-beat="huge"] .stage-title{animation:pop 220ms ease-out both}[data-live][data-beat="huge"] .stage-list{animation:pop 220ms 100ms ease-out both}[data-live][data-beat="dopa"] [data-hit="dopa"] .window{animation:jump-high 320ms ease-out both}[data-live][data-beat="dopa"] .train .body::before{animation:burst 300ms ease-out both}[data-live][data-beat="dopa"] .stage{animation:pop 200ms ease-out both}[data-live][data-beat="dopa"] .stage-title{animation:pop-big 340ms 60ms ease-out both}[data-live][data-beat="dopa"] .stage-list{animation:pop 260ms 340ms ease-out both}[data-live][data-beat="awake"] .stage-title{animation:pop 180ms ease-out both}[data-live][data-beat="awake"] .stage-list li{animation:flip-up 180ms 60ms ease-out both}[data-live] [data-new]::after{content:"？";position:absolute;inset:-4px;border-radius:8px;background:var(--back);color:var(--back-ink);font-size:34px;font-weight:800;line-height:78px;text-align:center;animation:lid 400ms linear both}[data-live] [data-new]{z-index:1;animation:turn 400ms ease-out both}[data-live] [data-new][data-mood="hit"]{animation-name:turn-hit}[data-live] [data-new][data-mood="miss"]{animation-name:turn-miss}[data-live] [data-next]{animation:rise 400ms ease-in both}[data-live][data-beat="open"] .stage-title{animation:pop 180ms 200ms ease-out both}[data-live][data-beat="open"] .stage-title[data-mood="hit"]{animation:slam 200ms 200ms ease-out both}[data-live] [data-lucky="new"]::before,[data-live][data-beat="open"] .train .body:has([data-lucky="new"])::before{animation:burst 200ms 200ms ease-out both}@keyframes lid{from{opacity:1}45%{opacity:1}45.1%{opacity:0}to{opacity:0}}@keyframes turn{from{transform:scale(1.06)}9%{transform:scale(1.06) rotate(-4deg)}18%{transform:scale(1.06) rotate(4deg)}27%{transform:scale(1.06) rotate(-4deg)}34%{transform:scale(1.06)}45%{transform:scale(0,1.06)}58%{transform:scale(1.04)}}@keyframes turn-hit{from,45%{box-shadow:0 0 0 0 transparent,0 0 0 0 transparent}from{transform:scale(1.06)}9%{transform:scale(1.06) rotate(-4deg)}18%{transform:scale(1.06) rotate(4deg)}27%{transform:scale(1.06) rotate(-4deg)}34%{transform:scale(1.06)}45%{transform:scale(0,1.06)}64%{transform:scale(1.28)}82%{transform:scale(.97)}}@keyframes turn-miss{from{transform:scale(1.06)}9%{transform:scale(1.06) rotate(-4deg)}18%{transform:scale(1.06) rotate(4deg)}27%{transform:scale(1.06) rotate(-4deg)}34%{transform:scale(1.06)}45%{transform:scale(0,1.06)}60%{transform:translateY(-8px)}82%{transform:translateY(7px) rotate(-6deg) scale(.94)}}@keyframes rise{from{transform:none}to{transform:scale(1.06)}}@keyframes burst{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:none}}.plan{flex:none;height:94px}.plan-next{display:flex;align-items:center;gap:6px;height:22px;color:var(--accent-deep);font-size:var(--fs-label);font-weight:700}.plan-next.camp{color:#8a3b00}.camp-tag{padding:0 6px;border-radius:4px;background:#ffd34d;color:var(--ink);line-height:20px}.plan-note{height:24px;border-radius:6px;background:var(--accent-deep);color:var(--on-accent);font-size:var(--fs-label);line-height:24px;text-align:center}.finished{display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:var(--fs-label)}.finished-title{color:var(--accent-deep);font-size:var(--fs-body);font-weight:700}@media (min-height:620px){[data-stage="open"] .stage-list strong{height:58px;font-size:28px;line-height:58px}[data-stage="open"] .stage-list [data-length="4"]{font-size:20px}[data-stage="open"] li[data-mood="hit"] strong{font-size:40px}[data-live] [data-new]::after{line-height:98px}}@media (min-height:700px){.train .body{gap:var(--gap);padding-top:var(--gap)}.train .tier[data-length="1"]{font-size:48px}.train .tier[data-length="2"]{font-size:27px;line-height:58px}.train .tier[data-length="3"]{font-size:18px;line-height:58px}.train .tier.split{padding:5px 0;font-size:18px;line-height:24px}.train .gain{font-size:var(--fs-body)}.average{padding:4px 0}.plan{height:112px}.plan-next{height:24px}.plan-note{height:30px;line-height:30px}.train .tabs .choice .face{min-height:54px}.stage-title{font-size:40px;line-height:48px}.stage[data-count="1"] .stage-list{font-size:24px;line-height:48px}.stage[data-count="1"] .stage-list strong{font-size:38px}.stage[data-count="2"] .stage-list{line-height:40px}.stage-list{line-height:26px}[data-stage="dopa"][data-count="1"] .stage-title,[data-stage="dopa"][data-count="2"] .stage-title{font-size:52px;line-height:64px}[data-stage="open"]{padding:4px 8px 10px}[data-stage="open"] .stage-title{width:162px;font-size:24px;line-height:36px}[data-stage="open"] .stage-title[data-mood="hit"]{font-size:30px}[data-stage="open"] .stage-list{line-height:22px}[data-stage="open"] .stage-list strong{height:60px;line-height:60px}[data-live] [data-new]::after{font-size:44px;line-height:112px}[data-stage="awake"] .stage-title{font-size:24px;line-height:34px}[data-stage="awake"] .stage-list{line-height:26px}[data-stage="awake"][data-count="3"] .stage-list{line-height:34px}[data-stage="awake"][data-count="1"] .stage-list,[data-stage="awake"][data-count="2"] .stage-list{font-size:var(--fs-label);line-height:30px}[data-stage="awake"][data-count="1"] .stage-list strong,[data-stage="awake"][data-count="2"] .stage-list strong{font-size:32px;line-height:40px}}@media (min-height:700px) and (min-width:390px){[data-stage="open"] .stage-name{font-size:var(--fs-label)}[data-stage="open"] .stage-list [data-length="4"]{font-size:25px}[data-stage="open"] .stage-list strong{font-size:30px}[data-stage="open"] li[data-mood="hit"] strong{font-size:48px}[data-stage="dopa"][data-count="1"] .stage-title,[data-stage="dopa"][data-count="2"] .stage-title{font-size:62px;line-height:74px}[data-stage="awake"][data-count="1"] .stage-list,[data-stage="awake"][data-count="2"] .stage-list{font-size:var(--fs-body)}[data-stage="awake"][data-count="1"] .stage-name,[data-stage="awake"][data-count="2"] .stage-name{font-size:var(--fs-lead)}}@media (min-height:700px) and (max-width:389px){.train .tier[data-length="2"]{font-size:26px}.train .tier[data-length="3"]{font-size:17px}}@media (max-width:359px){.train .tier[data-length="2"]{font-size:22px}.train .tier[data-length="3"]{font-size:15px}}@media (min-height:700px) and (max-width:359px){.train .tier[data-length="1"]{font-size:44px}[data-stage="dopa"][data-count="1"] .stage-title,[data-stage="dopa"][data-count="2"] .stage-title{font-size:48px}}
+.train .body{gap:var(--gap-s);padding:var(--gap-s) var(--gap) 0}.train .machine{flex:1 0 172px}.reels,.averages{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}.reels{flex:1}.average{display:flex;flex-direction:column;align-items:center;border-radius:6px;background:var(--canvas);color:var(--ink);line-height:18px}.average .rank{height:18px;font-weight:700}.delta{color:var(--ink-weak);height:16px;font-size:var(--fs-min);line-height:16px}.delta.up{color:#0d5f33;font-weight:700}.news,.stage{flex:1 0 110px;max-height:176px}.news{display:grid;grid-template-rows:repeat(5,minmax(20px,1fr));margin:0;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);list-style:none}.news-line{display:flex;align-items:center;gap:6px;font-size:var(--fs-label);line-height:18px}.news-line.title{color:var(--accent-deep);font-weight:700}.news-line.quiet{color:var(--ink-weak)}.news-tag{flex:none;padding:0 4px;border-radius:4px;font-size:var(--fs-min);font-weight:700;line-height:17px}.news-name{flex:none;min-width:6.4em;font-weight:700}.news-suits{flex:none;width:66px}.news-line .talent{flex:none;min-width:60px;text-align:center}.news-total{margin-left:auto}[data-news="opened"] .news-tag{background:#2a1452;color:#ffd34d}.news-detail .talent{min-width:0;padding:0 5px;line-height:17px}.talent[data-mood="hit"]{border-color:#b07a00;background:#ffc93a;color:#7d0a1c;font-size:var(--fs-body);font-weight:800}.talent[data-mood="miss"]{background:#4b5362;color:#e3e8f0}[data-news="reformed"] .news-tag{background:var(--accent);color:var(--on-accent)}[data-news="reformed"] .news-detail{color:var(--accent-deep);font-weight:700}[data-news="awakened"] .news-tag{background:#ffd34d;color:var(--ink)}[data-news="injured"] .news-tag,[data-news="out"] .news-tag{background:var(--danger);color:#ffffff}[data-news="out"] .news-detail{color:var(--danger);font-weight:700}[data-news="recovered"] .news-tag{background:#1c6b3c;color:#ffffff}.news.old *{color:var(--ink-weak)}.news.old .news-tag{background:#d5e0ee}.news.old .talent{border-color:var(--line);background:none;font-weight:700}[data-beat] .plan-note{background:var(--ink-weak)}.stage{display:flex;flex-wrap:wrap;align-items:center;align-content:center;justify-content:center;column-gap:8px;padding:3px 6px;border:2px solid #b07a00;border-radius:8px;background:#fff3cf;color:#8a3b00}.stage-title{font-size:28px;font-weight:800;line-height:34px}.stage-sub{font-size:var(--fs-label);font-weight:700}.stage-list{flex:0 0 100%;display:flex;flex-wrap:wrap;justify-content:center;gap:0 12px;margin:0;padding:0;list-style:none;font-size:var(--fs-label);font-weight:700;line-height:20px}.stage-list strong{font-size:var(--fs-lead);font-weight:800;font-variant-numeric:tabular-nums}.stage[data-count="1"] .stage-list{font-size:20px;line-height:36px}.stage[data-count="1"] .stage-list strong{font-size:28px}.stage[data-count="2"] .stage-list{font-size:var(--fs-body);line-height:28px}.stage[data-count="2"] .stage-list strong{font-size:20px}#app[data-beat="dopa"] .train .body{position:relative;isolation:isolate}#app[data-beat="dopa"] .train .body::before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-conic-gradient(from 5deg at 50% 45%,#ffe08a 0 10deg,#fff7dd 10deg 20deg)}#app[data-beat="dopa"] .train .foot{background:#fff7dd}#app[data-beat="dopa"] .train .machine{--accent:#a50f26}[data-stage="dopa"]{border-color:#ffd34d;background:#7d0a1c;color:#ffffff}[data-stage="dopa"] strong{color:#ffd34d}[data-stage="dopa"][data-count="1"] .stage-title,[data-stage="dopa"][data-count="2"] .stage-title{font-size:44px;line-height:50px}[data-beat="huge"] [data-hit] .window,[data-beat="dopa"] [data-hit] .window{z-index:1;outline:3px solid #ffd34d;outline-offset:-1px}[data-beat="dopa"] [data-hit="dopa"] .window{outline-color:#ffffff;outline-offset:0;box-shadow:inset 0 0 0 3px #ffd34d}[data-beat="dopa"] [data-hit="dopa"] .reel-name{border-radius:4px 4px 0 0;background:#ffd34d;color:var(--ink)}[data-stage="awake"]{border-color:var(--accent-deep);background:var(--accent-deep);color:#ffd34d}[data-stage="awake"] .stage-title{font-size:20px;line-height:26px}[data-stage="awake"] .stage-list{flex-direction:column;gap:2px;font-size:var(--fs-label);line-height:17px}[data-stage="awake"] li{display:flex;align-items:center;justify-content:space-between;padding:0 8px;border-radius:4px;background:var(--card);color:var(--ink)}[data-stage="awake"] .stage-list strong{color:#8a3b00;font-size:var(--fs-body)}[data-stage="awake"] .stage-more{justify-content:center}[data-stage="awake"][data-count="3"] .stage-list{line-height:22px}[data-stage="awake"][data-count="1"] .stage-list,[data-stage="awake"][data-count="2"] .stage-list{flex-flow:row;gap:6px;font-size:var(--fs-label);line-height:20px}[data-stage="awake"][data-count="1"] li,[data-stage="awake"][data-count="2"] li{flex:0 1 50%;flex-direction:column;min-width:0;padding:2px 0}[data-stage="awake"][data-count="1"] .stage-name,[data-stage="awake"][data-count="2"] .stage-name{font-size:var(--fs-body)}[data-stage="awake"][data-count="1"] .stage-list strong,[data-stage="awake"][data-count="2"] .stage-list strong{font-size:24px;line-height:26px}[data-stage="open"]{position:relative;isolation:isolate;flex-flow:row wrap;gap:0 6px;padding:2px 6px 5px;border-color:#ffc93a;background:#2a1452;color:#ffffff}[data-stage="open"] .stage-title{width:132px;font-size:20px;line-height:25px}[data-stage="open"] .stage-title[data-mood="hit"]{color:#ffd34d;font-size:24px}[data-stage="open"] .stage-title[data-mood="miss"]{color:#c9d2e0}[data-stage="open"] .stage-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:3px;padding:0 4px;line-height:16px}[data-stage="open"] li{--back:#dfe6ef;--back-ink:var(--ink-weak);position:relative;display:flex;flex-direction:column;align-items:center;border-radius:6px;background:var(--back);color:var(--back-ink)}[data-stage="open"] li[data-stake="mid"]{--back:#ffe9a8;--back-ink:#6b4a00}[data-stage="open"] li[data-stake="big"]{--back:#5a2fa0;--back-ink:#ffd34d}[data-stage="open"] .stage-name{font-size:var(--fs-min)}[data-stage="open"] .stage-read{font-size:var(--fs-min)}[data-stage="open"] .stage-list strong{height:38px;font-size:26px;line-height:38px}[data-stage="open"] .stage-list [data-length="4"]{font-size:20px}[data-stage="open"] li[data-mood="even"]{background:var(--card);color:var(--ink)}[data-stage="open"] li[data-mood="hit"]{background:radial-gradient(circle at 50% 46%,#fff7dd 0 18%,transparent 62%),repeating-conic-gradient(from 6deg at 50% 46%,#ffc93a 0 12deg,#ffe08a 12deg 24deg);box-shadow:0 0 0 3px #ffffff,0 0 14px 5px #ffc93a;color:#7d0a1c}[data-stage="open"] li[data-mood="hit"] strong{font-size:36px}[data-stage="open"] li[data-mood="miss"]{background:linear-gradient(#3b4250,#6b7382);color:#e3e8f0;transform:translateY(2px) rotate(-3deg)}[data-lucky]::before,#app[data-beat="open"] .train .body:has([data-lucky])::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:6px;background:linear-gradient(#2a1452 26px,transparent 74px),repeating-conic-gradient(from 5deg at 50% 60%,#8a5a12 0 10deg,#2a1452 10deg 20deg)}#app[data-beat="open"] .train .body{position:relative;isolation:isolate}#app[data-beat="open"] .train .body:has([data-lucky])::before{border-radius:0;background:repeating-conic-gradient(from 5deg at 50% 45%,#ffe08a 0 10deg,#fff7dd 10deg 20deg)}[data-live][data-beat="huge"] [data-hit] .window{animation:jump 260ms ease-out both}[data-live][data-beat="huge"] .stage-title{animation:pop 220ms ease-out both}[data-live][data-beat="huge"] .stage-list{animation:pop 220ms 100ms ease-out both}[data-live][data-beat="dopa"] [data-hit="dopa"] .window{animation:jump-high 320ms ease-out both}[data-live][data-beat="dopa"] .train .body::before{animation:burst 300ms ease-out both}[data-live][data-beat="dopa"] .stage{animation:pop 200ms ease-out both}[data-live][data-beat="dopa"] .stage-title{animation:pop-big 340ms 60ms ease-out both}[data-live][data-beat="dopa"] .stage-list{animation:pop 260ms 340ms ease-out both}[data-live][data-beat="awake"] .stage-title{animation:pop 180ms ease-out both}[data-live][data-beat="awake"] .stage-list li{animation:flip-up 180ms 60ms ease-out both}[data-live] [data-new]::after{content:"？";position:absolute;inset:-4px;border-radius:8px;background:var(--back);color:var(--back-ink);font-size:34px;font-weight:800;line-height:78px;text-align:center;animation:lid 400ms linear both}[data-live] [data-new]{z-index:1;animation:turn 400ms ease-out both}[data-live] [data-new][data-mood="hit"]{animation-name:turn-hit}[data-live] [data-new][data-mood="miss"]{animation-name:turn-miss}[data-live] [data-next]{animation:rise 400ms ease-in both}[data-live][data-beat="open"] .stage-title{animation:pop 180ms 200ms ease-out both}[data-live][data-beat="open"] .stage-title[data-mood="hit"]{animation:slam 200ms 200ms ease-out both}[data-live] [data-lucky="new"]::before,[data-live][data-beat="open"] .train .body:has([data-lucky="new"])::before{animation:burst 200ms 200ms ease-out both}@keyframes lid{from{opacity:1}45%{opacity:1}45.1%{opacity:0}to{opacity:0}}@keyframes turn{from{transform:scale(1.06)}9%{transform:scale(1.06) rotate(-4deg)}18%{transform:scale(1.06) rotate(4deg)}27%{transform:scale(1.06) rotate(-4deg)}34%{transform:scale(1.06)}45%{transform:scale(0,1.06)}58%{transform:scale(1.04)}}@keyframes turn-hit{from,45%{box-shadow:0 0 0 0 transparent,0 0 0 0 transparent}from{transform:scale(1.06)}9%{transform:scale(1.06) rotate(-4deg)}18%{transform:scale(1.06) rotate(4deg)}27%{transform:scale(1.06) rotate(-4deg)}34%{transform:scale(1.06)}45%{transform:scale(0,1.06)}64%{transform:scale(1.28)}82%{transform:scale(.97)}}@keyframes turn-miss{from{transform:scale(1.06)}9%{transform:scale(1.06) rotate(-4deg)}18%{transform:scale(1.06) rotate(4deg)}27%{transform:scale(1.06) rotate(-4deg)}34%{transform:scale(1.06)}45%{transform:scale(0,1.06)}60%{transform:translateY(-8px)}82%{transform:translateY(7px) rotate(-6deg) scale(.94)}}@keyframes rise{from{transform:none}to{transform:scale(1.06)}}@keyframes burst{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:none}}.plan{flex:none;height:94px}.plan-next{display:flex;align-items:center;gap:6px;height:22px;color:var(--accent-deep);font-size:var(--fs-label);font-weight:700}.plan .tabs{gap:4px}.plan .tabs .face{font-size:var(--fs-label)}.plan input:disabled + .face{opacity:.45}.plan-note{height:24px;border-radius:6px;background:var(--accent-deep);color:var(--on-accent);font-size:var(--fs-label);line-height:24px;text-align:center}.finished{display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:var(--fs-label)}.finished-title{color:var(--accent-deep);font-size:var(--fs-body);font-weight:700}@media (min-height:620px){[data-stage="open"] .stage-list strong{height:58px;font-size:28px;line-height:58px}[data-stage="open"] .stage-list [data-length="4"]{font-size:20px}[data-stage="open"] li[data-mood="hit"] strong{font-size:40px}[data-live] [data-new]::after{line-height:98px}}@media (min-height:700px){.train .body{gap:var(--gap);padding-top:var(--gap)}.train .tier[data-length="1"]{font-size:48px}.train .tier[data-length="2"]{font-size:27px;line-height:58px}.train .tier[data-length="3"]{font-size:18px;line-height:58px}.train .tier.split{padding:5px 0;font-size:18px;line-height:24px}.train .gain{font-size:var(--fs-body)}.average{padding:4px 0}.plan{height:112px}.plan-next{height:24px}.plan-note{height:30px;line-height:30px}.train .tabs .choice .face{min-height:54px}.stage-title{font-size:40px;line-height:48px}.stage[data-count="1"] .stage-list{font-size:24px;line-height:48px}.stage[data-count="1"] .stage-list strong{font-size:38px}.stage[data-count="2"] .stage-list{line-height:40px}.stage-list{line-height:26px}[data-stage="dopa"][data-count="1"] .stage-title,[data-stage="dopa"][data-count="2"] .stage-title{font-size:52px;line-height:64px}[data-stage="open"]{padding:4px 8px 10px}[data-stage="open"] .stage-title{width:162px;font-size:24px;line-height:36px}[data-stage="open"] .stage-title[data-mood="hit"]{font-size:30px}[data-stage="open"] .stage-list{line-height:22px}[data-stage="open"] .stage-list strong{height:60px;line-height:60px}[data-live] [data-new]::after{font-size:44px;line-height:112px}[data-stage="awake"] .stage-title{font-size:24px;line-height:34px}[data-stage="awake"] .stage-list{line-height:26px}[data-stage="awake"][data-count="3"] .stage-list{line-height:34px}[data-stage="awake"][data-count="1"] .stage-list,[data-stage="awake"][data-count="2"] .stage-list{font-size:var(--fs-label);line-height:30px}[data-stage="awake"][data-count="1"] .stage-list strong,[data-stage="awake"][data-count="2"] .stage-list strong{font-size:32px;line-height:40px}}@media (min-height:700px) and (min-width:390px){[data-stage="open"] .stage-name{font-size:var(--fs-label)}[data-stage="open"] .stage-list [data-length="4"]{font-size:25px}[data-stage="open"] .stage-list strong{font-size:30px}[data-stage="open"] li[data-mood="hit"] strong{font-size:48px}[data-stage="dopa"][data-count="1"] .stage-title,[data-stage="dopa"][data-count="2"] .stage-title{font-size:62px;line-height:74px}[data-stage="awake"][data-count="1"] .stage-list,[data-stage="awake"][data-count="2"] .stage-list{font-size:var(--fs-body)}[data-stage="awake"][data-count="1"] .stage-name,[data-stage="awake"][data-count="2"] .stage-name{font-size:var(--fs-lead)}}@media (min-height:700px) and (max-width:389px){.train .tier[data-length="2"]{font-size:26px}.train .tier[data-length="3"]{font-size:17px}}@media (max-width:359px){.train .tier[data-length="2"]{font-size:22px}.train .tier[data-length="3"]{font-size:15px}}@media (min-height:700px) and (max-width:359px){.train .tier[data-length="1"]{font-size:44px}[data-stage="dopa"][data-count="1"] .stage-title,[data-stage="dopa"][data-count="2"] .stage-title{font-size:48px}}
 
 /* ---- src/styles/screen-qualifier.css ---- */
 .board{flex:1 0 158px;display:flex;flex-direction:column;gap:4px;max-height:340px;padding:6px;border-radius:var(--radius);background:var(--accent);color:var(--on-accent);text-align:center}.board-title{font-weight:700;line-height:22px}.board-rule{font-size:var(--fs-label);line-height:22px}.board-window{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;background:linear-gradient(#cfdbea,#ffffff 22%,#ffffff 78%,#cfdbea);color:var(--ink)}.board-label{font-size:var(--fs-lead);font-weight:700;line-height:26px}.board-main{color:var(--accent-deep);font-size:46px;font-weight:800;font-variant-numeric:tabular-nums;line-height:56px}[data-result="passed"] .board-window{background:linear-gradient(#f3c26b,#fff3cf 22%,#fff3cf 78%,#f3c26b)}[data-result="passed"] .board-main{color:#8a3b00}[data-result="failed"] .board-window{background:linear-gradient(#bfcbda,#e4eaf2 22%,#e4eaf2 78%,#bfcbda)}[data-result="failed"] .board-main{color:var(--ink)}[data-live][data-beat="wait"] .board-main{animation:pop 240ms ease-out both}[data-live][data-beat="wait"] .board-label{animation:flip-up 240ms 240ms ease-out both}.squad,.leavers{margin:0;padding:0;list-style:none}.squad{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--gap-s)}.squad li,.leavers li{display:flex;align-items:center;justify-content:space-between;gap:4px;border-top:1px solid var(--line);line-height:25px}.squad li{font-size:var(--fs-label)}.squad-name,.leaver-name{font-weight:700}.squad .out .squad-name{color:var(--ink-weak);font-weight:400}.squad-out{color:var(--danger);font-size:var(--fs-label);font-weight:700}.leavers li{font-size:var(--fs-label);line-height:34px}.leaver-name{flex:1}.leaver-name,.leavers .rank{font-size:var(--fs-body)}.outcome{font-weight:700;text-align:center}.outcome span{display:block}.qualifier .notice{border-color:var(--danger);color:var(--danger);font-size:var(--fs-body);font-weight:700}@media (min-width:360px){.squad{column-gap:var(--gap)}.squad li{font-size:14px}}@media (min-height:700px){.board-main{font-size:68px;line-height:84px}[data-result="wait"] .board-main{font-size:56px}.board-label{font-size:20px;line-height:32px}.squad li{line-height:34px}}
@@ -208,32 +208,50 @@ weak: { max: 2, secondFrom: 0.5 },
 
 
 const trainSeasons = ['spring', 'summer', 'autumn'];
+const everyAbility = (times) => member.abilities.map((a) => ({ ability: a.key, times }));
 const train = {
 seasons: trainSeasons,
 count: trainSeasons.length,
 memberSpread: [0.8, 1.44],
 
-policies: [
-{ key: 'speed', label: 'スピード', effects: [{ ability: 'speed', times: 2 }], injuryTimes: 1 },
-{ key: 'distance', label: '距離', effects: [{ ability: 'stamina', times: 2 }], injuryTimes: 1 },
+
+
+
+places: [
+{ key: 'home', label: '自校', name: '自校グラウンド', cost: 0, income: 0, effects: [], hugeTimes: 1, injuryTimes: 1, sponsors: 0, perYear: null },
 {
-key: 'hill',
-label: '山',
+key: 'cross',
+label: 'クロカン',
+name: 'クロカン合宿',
+cost: 50,
+income: 0,
 effects: [
-{ ability: 'mountain', times: 1.5 },
-{ ability: 'rough', times: 1.5 },
+{ ability: 'mountain', times: 1.8 },
+{ ability: 'rough', times: 1.8 },
 ],
+hugeTimes: 1,
 injuryTimes: 1,
+sponsors: 0,
+perYear: null,
 },
 {
-key: 'tune',
-label: '調整',
-effects: member.abilities.map((a) => ({ ability: a.key, times: 0.7 })),
-injuryTimes: 0.25,
-},
+key: 'altitude',
+label: '高所',
+name: '高所トレ',
+cost: 50,
+income: 0,
+effects: [
+{ ability: 'stamina', times: 2.2 },
+{ ability: 'speed', times: 1.6 },
 ],
-defaultPolicy: 'speed',
-camp: { season: 'summer', growthTimes: 1.4, injuryTimes: 2 },
+hugeTimes: 1,
+injuryTimes: 2,
+sponsors: 0,
+perYear: null,
+},
+{ key: 'abroad', label: '海外', name: '海外トレ', cost: 100, income: 0, effects: everyAbility(1.3), hugeTimes: 3, injuryTimes: 1, sponsors: 0, perYear: null },
+{ key: 'sales', label: '営業', name: '営業', cost: 0, income: 60, effects: everyAbility(0.5), hugeTimes: 1, injuryTimes: 1, sponsors: 1, perYear: 1 },
+],
 awakening: { prob: 0.04, abilities: 2, gain: 8 },
 injury: {
 prob: 0.03,
@@ -241,6 +259,17 @@ restTurns: 1,
 outSeason: 'autumn',
 outMax: 4,
 },
+};
+
+
+
+
+const money = {
+base: 100,
+results: { failed: 0, ran: 20, seeded: 40, top3: 60, won: 80 },
+topRank: 3,
+
+sponsor: { income: 20, start: 1, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
 };
 
 
@@ -443,6 +472,7 @@ modes,
 member,
 recruit,
 train,
+money,
 school,
 contract,
 prestige,
@@ -559,6 +589,21 @@ put[to] = s;
 }
 }
 return { best: next, put };
+};
+
+
+util.addCosts = function (best, costs) {
+const next = best.slice();
+
+for (let filled = best.length - 1; filled > 0; filled -= 1) {
+for (let s = 0; s < costs.length; s += 1) {
+if (filled & (1 << s)) {
+const sum = next[filled ^ (1 << s)] + costs[s];
+if (sum < next[filled]) next[filled] = sum;
+}
+}
+}
+return next;
 };
 
 
@@ -700,12 +745,14 @@ return Dopa.config.reel.tiers.findIndex((t) => t.key === key);
 
 
 
+
+
 slot.tierProbabilities = function (ctx) {
 const reel = Dopa.config.reel;
 const hugeFrom = slot.tierIndex(reel.hugeTierFrom);
 const raw = reel.tiers.map((tier, i) => {
 let p = tier.prob;
-if (i >= hugeFrom) p *= ctx.mode.hugeMultiplier;
+if (i >= hugeFrom) p *= ctx.mode.hugeMultiplier * (ctx.hugeTimes === undefined ? 1 : ctx.hugeTimes);
 return { tier, prob: p };
 });
 let sum = 0;
@@ -714,13 +761,44 @@ if (sum <= 0) return reel.tiers.map((tier) => ({ tier, prob: 1 / reel.tiers.leng
 return raw.map((row) => ({ tier: row.tier, prob: row.prob / sum }));
 };
 
-slot.drawTier = function (rng, ctx) {
-return rng.weighted(slot.tierProbabilities(ctx), (r) => r.prob).tier;
+
+slot.hugeProb = function (ctx) {
+const hugeFrom = slot.tierIndex(Dopa.config.reel.hugeTierFrom);
+return slot.tierProbabilities(ctx).reduce((sum, row, i) => sum + (i >= hugeFrom ? row.prob : 0), 0);
 };
 
 
-slot.drawGrowth = function (rng, tier) {
-return rng.between(tier.growth[0], tier.growth[1]);
+function tierAt(roll, ctx) {
+const rows = slot.tierProbabilities(ctx);
+let left = roll * rows.reduce((sum, row) => sum + row.prob, 0);
+let from = 0;
+for (const { tier, prob } of rows) {
+left -= prob;
+if (left < 0) return { tier, from, to: from + prob };
+from += prob;
+}
+const last = rows[rows.length - 1];
+return { tier: last.tier, from: from - last.prob, to: 1 };
+}
+
+const hasRange = (tier) => tier.growth[1] > tier.growth[0];
+
+
+
+
+
+slot.drawReel = function (rng, ctx) {
+const roll = rng.next();
+const usual = tierAt(roll, { mode: ctx.mode });
+const got = tierAt(roll, ctx);
+const [min, max] = got.tier.growth;
+let part = 0;
+if (hasRange(usual.tier)) part = rng.next();
+else if (hasRange(got.tier)) {
+const from = Math.max(usual.from, got.from);
+part = (roll - from) / (Math.min(usual.to, got.to) - from);
+}
+return { tier: got.tier, base: Dopa.util.clamp(min + Math.floor(part * (max - min + 1)), min, max) };
 };
 
 
@@ -1070,6 +1148,7 @@ section: (kind, prizes) => sectionsOf(prizes).map((no) => ({ key: kind.key + no,
 
 
 member.titles = function (prizes) {
+if (!prizes.length) return [];
 const latest = prizes.slice().sort((a, b) => b.year - a.year);
 return Dopa.config.title.kinds.flatMap((kind) => titleFinders[kind.key](kind, latest));
 };
@@ -1117,6 +1196,59 @@ Dopa.member = member;
 //# sourceURL=src/engine/member.js
 </script>
 <script>
+/* ---- src/engine/money.js ---- */
+'use strict';
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const money = {};
+
+const ITEMS = { base: '大学から', result: '今年の成績', sponsor: 'スポンサー' };
+
+
+money.addSponsors = function (sponsors, n) {
+const { range } = Dopa.config.money.sponsor;
+return Dopa.util.clamp(sponsors + n, range[0], range[1]);
+};
+
+
+function resultOf(row) {
+if (!row.ran) return 'failed';
+if (row.won) return 'won';
+if (row.rank <= Dopa.config.money.topRank) return 'top3';
+return row.seeded ? 'seeded' : 'ran';
+}
+
+
+function sponsorChange(row) {
+const { change } = Dopa.config.money.sponsor;
+if (!row.ran) return change.failed;
+return (row.seeded ? change.seeded : 0) + (row.won ? change.won : 0);
+}
+
+
+
+money.budget = function (sponsors, row) {
+const { base, results, sponsor } = Dopa.config.money;
+const after = row ? money.addSponsors(sponsors, sponsorChange(row)) : sponsors;
+const amounts = { base, result: row ? results[resultOf(row)] : 0, sponsor: sponsor.income * after };
+const items = Object.keys(ITEMS).map((key) => ({ key, label: ITEMS[key], amount: amounts[key] }));
+return {
+income: items.reduce((sum, item) => sum + item.amount, 0),
+items,
+sponsors: { before: sponsors, after, max: sponsor.range[1] },
+};
+};
+
+Dopa.money = money;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/money.js
+</script>
+<script>
 /* ---- src/engine/train.js ---- */
 'use strict';
 
@@ -1128,25 +1260,29 @@ const Dopa = (global.Dopa = global.Dopa || {});
 const train = {};
 
 
-train.growthTimes = function (policy, camp) {
+train.growthTimes = function (place) {
 return Dopa.member.perAbility((key) => {
-const effect = policy.effects.find((e) => e.ability === key);
-return (effect ? effect.times : 1) * (camp ? Dopa.config.train.camp.growthTimes : 1);
+const effect = place.effects.find((e) => e.ability === key);
+return effect ? effect.times : 1;
 });
 };
 
 
-train.injuryProb = function (policy, camp, mode) {
-const cfg = Dopa.config.train;
-return cfg.injury.prob * policy.injuryTimes * (camp ? cfg.camp.injuryTimes : 1) * mode.injuryTimes;
+train.injuryProb = function (place, mode) {
+return Dopa.config.train.injury.prob * place.injuryTimes * mode.injuryTimes;
 };
 
 
-function drawReels(seed, year, index, mode) {
+train.jackpotProb = function (place, mode) {
+return 1 - Math.pow(1 - Dopa.slot.hugeProb({ mode, hugeTimes: place.hugeTimes }), Dopa.config.member.abilities.length);
+};
+
+
+function drawReels(seed, year, index, mode, place) {
 const rng = Dopa.rng.stream(seed, 'reel', year, index);
 return Dopa.config.member.abilities.map((a) => {
-const tier = Dopa.slot.drawTier(rng, { mode });
-return { ability: a.key, tier: tier.key, tierLabel: tier.label, base: Dopa.slot.drawGrowth(rng, tier) };
+const { tier, base } = Dopa.slot.drawReel(rng, { mode, hugeTimes: place.hugeTimes });
+return { ability: a.key, tier: tier.key, tierLabel: tier.label, base };
 });
 }
 
@@ -1166,17 +1302,16 @@ return { spread, awakenRoll, awakenAbilities, injuryRoll };
 
 
 
+
 train.spin = function (options) {
-const { seed, year, index, mode } = options;
+const { seed, year, index, mode, sponsored = null } = options;
 const util = Dopa.util;
 const cfg = Dopa.config.train;
-const policy = util.find(cfg.policies, options.policy);
-const season = cfg.seasons[index - 1];
-const camp = season === cfg.camp.season;
-const isOutSeason = season === cfg.injury.outSeason;
-const times = train.growthTimes(policy, camp);
-const injuryProb = train.injuryProb(policy, camp, mode);
-const reels = drawReels(seed, year, index, mode);
+const place = util.find(cfg.places, options.place);
+const isOutSeason = cfg.seasons[index - 1] === cfg.injury.outSeason;
+const times = train.growthTimes(place);
+const injuryProb = train.injuryProb(place, mode);
+const reels = drawReels(seed, year, index, mode, place);
 
 const before = options.members;
 const members = util.clone(before);
@@ -1238,10 +1373,12 @@ if (util.rankScore(rank) > util.rankScore(util.rankOf(Dopa.member.total(before[i
 
 for (const reel of reels) reel.gain = util.round(gained[reel.ability] / members.length, 1);
 
-const result = { index, camp, policy: policy.key, reels, opened, awakened, reformed, injured, recovered };
+const sponsor = sponsored && { before: sponsored.before, after: sponsored.after };
+const result = { index, place: place.key, sponsor, reels, opened, awakened, reformed, injured, recovered };
 const as = (type) => (row) => Object.assign({ type }, util.clone(row));
 const events = [
 ...reels.map(as('reelStopped')),
+...(sponsored ? [sponsored] : []).map(as('sponsored')),
 ...opened.map(as('opened')),
 ...awakened.map(as('awakened')),
 ...reformed.map(as('reformed')),
@@ -1292,9 +1429,8 @@ const compareId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 
 
-
-race.qualifierScore = function (members, everyone) {
-const totals = members.filter((m) => everyone || Dopa.member.canRun(m)).map(Dopa.member.total);
+race.qualifierScore = function (members) {
+const totals = members.filter(Dopa.member.canRun).map(Dopa.member.total);
 totals.sort((a, b) => b - a);
 return Dopa.util.average(totals.slice(0, Dopa.config.qualifier.runners));
 };
@@ -1311,10 +1447,15 @@ return { passed, marginSec: passed ? sec : -sec };
 };
 
 
-race.qualifyChance = function (members, everyone) {
+race.showChance = function (prob) {
+const { chanceRange } = Dopa.config.qualifier;
+return Dopa.util.clamp(Math.round(prob * 100), chanceRange[0], chanceRange[1]);
+};
+
+
+race.qualifyChance = function (members) {
 const cfg = Dopa.config.qualifier;
-const chance = Dopa.util.normalCdf((race.qualifierScore(members, everyone) - cfg.line) / cfg.spread);
-return Dopa.util.clamp(Math.round(chance * 100), cfg.chanceRange[0], cfg.chanceRange[1]);
+return race.showChance(Dopa.util.normalCdf((race.qualifierScore(members) - cfg.line) / cfg.spread));
 };
 
 
@@ -1420,13 +1561,24 @@ return { forecast: forecast.key, weather: rng.weighted(forecast.odds).key };
 };
 
 
+function drawStrength(seed, year, i) {
+const { rivals, sections } = Dopa.config.race;
+const rng = Dopa.rng.stream(seed, 'rival', year, i);
+const power = rivals.weakest + rivals.step * i + rng.normal(0, rivals.yearSpread);
+return { rng, power, fits: sections.map(() => power + rng.normal(0, rivals.sectionSpread)) };
+}
+
+
+race.drawRivalFits = function (seed, year) {
+return Dopa.names.rivals.slice(0, Dopa.config.race.rivals.count).map((name, i) => drawStrength(seed, year, i).fits);
+};
+
+
 
 race.drawRivals = function (seed, year, weather = perLeg(fine)) {
 const cfg = Dopa.config.race;
 return Dopa.names.rivals.slice(0, cfg.rivals.count).map((name, i) => {
-const rng = Dopa.rng.stream(seed, 'rival', year, i);
-const power = cfg.rivals.weakest + cfg.rivals.step * i + rng.normal(0, cfg.rivals.yearSpread);
-const fits = cfg.sections.map(() => power + rng.normal(0, cfg.rivals.sectionSpread));
+const { rng, power, fits } = drawStrength(seed, year, i);
 const forms = cfg.sections.map(() => rng.next());
 
 const sky = Dopa.rng.stream(seed, 'rival-weather', year, i);
@@ -1496,7 +1648,11 @@ return rank <= Dopa.config.race.seedRank;
 
 
 function rivalTotals(day, from, to) {
-return day.rivals.map((r) => sum(r.times.slice(from, to)));
+return day.rivals.map(({ times }) => {
+let total = 0;
+for (let i = from; i < to; i += 1) total += times[i];
+return total;
+});
 }
 
 
@@ -1675,7 +1831,7 @@ const { max, secondFrom } = config.recruit.weak;
 const sections = sectionsOf();
 
 const secOf = (abilities, section) => -section.secPerPoint * member.fit({ abilities }, section);
-const best = members.reduce((table, m) => util.addPerson(table, sections.map((s) => secOf(m.abilities, s))).best, util.emptyBest(sections.length));
+const best = members.reduce((table, m) => util.addCosts(table, sections.map((s) => secOf(m.abilities, s))), util.emptyBest(sections.length));
 const all = best.length - 1;
 
 const total = util.average(members.map(member.total));
@@ -1920,8 +2076,225 @@ Dopa.race = race;
 //# sourceURL=src/engine/race.js
 </script>
 <script>
+/* ---- src/engine/outlook.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const outlook = {};
+
+
+const NODES = 6;
+const CELL = 0.1;
+const STEP = { max: 1.5, min: 0.1, sds: 2.4 };
+const FAR = 4;
+
+const sum = (values) => values.reduce((a, b) => a + b, 0);
+
+
+
+
+
+function convolve(a, b) {
+const out = new Array(a.length + b.length - 1).fill(0);
+for (let i = 0; i < a.length; i += 1) {
+if (a[i] > 0) for (let j = 0; j < b.length; j += 1) out[i + j] += a[i] * b[j];
+}
+return out;
+}
+
+
+function spinCells(place, mode) {
+const { abilities } = Dopa.config.member;
+const times = Dopa.train.growthTimes(place);
+const tiers = Dopa.slot.tierProbabilities({ mode, hugeTimes: place.hugeTimes });
+return abilities.reduce((cells, { key }) => {
+const scale = times[key] / abilities.length / CELL;
+const reel = new Array(Math.ceil(scale * Math.max(...tiers.map((t) => t.tier.growth[1]))) + 2).fill(0);
+for (const { tier, prob } of tiers) {
+const [min, max] = tier.growth;
+for (let base = min; base <= max; base += 1) {
+const at = Math.floor(base * scale);
+const over = base * scale - at;
+const share = prob / (max - min + 1);
+reel[at] += share * (1 - over);
+reel[at + 1] += share * over;
+}
+}
+return convolve(cells, reel);
+}, [1]);
+}
+
+
+
+function buildNodes(place, home, mode, left) {
+const first = spinCells(place, mode);
+const homeCells = left > 1 ? spinCells(home, mode) : null;
+let rest = [1];
+for (let i = 1; i < left; i += 1) rest = convolve(rest, homeCells);
+const all = convolve(first, rest);
+const firstPart = convolve(first.map((p, i) => p * i * CELL), rest);
+const nodes = [];
+let node = { share: 0, total: 0, square: 0, first: 0 };
+for (let i = 0; i < all.length; i += 1) {
+let open = all[i];
+while (open > 0) {
+const room = nodes.length === NODES - 1 ? Infinity : 1 / NODES - node.share;
+const take = Math.min(open, room);
+const value = i * CELL;
+node.share += take;
+node.total += take * value;
+node.square += take * value * value;
+node.first += (take / all[i]) * firstPart[i];
+open -= take;
+if (take === room) {
+nodes.push(node);
+node = { share: 0, total: 0, square: 0, first: 0 };
+}
+}
+}
+nodes.push(node);
+return nodes.filter((n) => n.share > 0).map((n) => {
+const total = n.total / n.share;
+const own = n.first / n.share;
+return { share: n.share, first: own, rest: total - own, spread: Math.max(0, n.square / n.share - total * total) };
+});
+}
+
+
+const known = new Map();
+const MAX_KNOWN = 200;
+function nodesFor(place, home, mode, left) {
+const { reel, member } = Dopa.config;
+const shape = ({ effects, hugeTimes }) => [effects, hugeTimes];
+const key = JSON.stringify([left, mode.hugeMultiplier, shape(place), shape(home), reel, member.abilities.length]);
+if (!known.has(key)) {
+if (known.size >= MAX_KNOWN) known.clear();
+known.set(key, buildNodes(place, home, mode, left));
+}
+return known.get(key);
+}
+
+
+
+
+
+
+function personOf(m, done) {
+const talents = Dopa.member.isPaceHidden(m, done)
+? Dopa.member.viewRead(m.read).odds.map((o) => ({ share: o.percent / 100, times: Dopa.member.paceOf({ pace: o.key }).growthTimes }))
+: [{ share: 1, times: Dopa.member.paceOf(m).growthTimes }];
+return { total: Dopa.member.total(m), resting: Dopa.member.isInjured(m), talents };
+}
+
+
+function autumnOf(person, node, left, injury) {
+const { memberSpread, awakening } = Dopa.config.train;
+const [low, high] = memberSpread;
+const spread = { mean: (low + high) / 2, square: ((high - low) * (high - low)) / 12 };
+const wake = (awakening.abilities * awakening.gain) / Dopa.config.member.abilities.length;
+const later = left - 1;
+const own = person.resting ? 0 : node.first;
+const each = later ? node.rest / later : 0;
+const active = left - (person.resting ? 1 : 0);
+
+const missed = (later && !person.resting ? injury.first : 0) + Math.max(0, later - 1) * injury.home;
+const out = later ? injury.home : person.resting ? 0 : injury.first;
+const parts = person.talents.map(({ share, times }) => {
+const lost = spread.mean * times * each + awakening.prob * wake;
+const mean = person.total + spread.mean * times * (own + node.rest) + active * awakening.prob * wake - missed * lost;
+const square =
+spread.square * times * times * (own * own + later * each * each) +
+active * awakening.prob * (1 - awakening.prob) * wake * wake +
+missed * lost * lost;
+return { share, mean, sd: Math.max(Math.sqrt(square), Number.EPSILON) };
+});
+return { out, parts };
+}
+
+
+
+
+
+
+function above({ out, parts }, x) {
+let prob = 0;
+for (const { share, mean, sd } of parts) {
+const z = (mean - x) / sd;
+prob += share * (z > FAR ? 1 : z < -FAR ? 0 : Dopa.util.normalCdf(z));
+}
+return prob * (1 - out);
+}
+
+
+function expectedAbove(people, x, runners) {
+const counts = new Array(runners + 1).fill(0);
+counts[0] = 1;
+let seen = 0;
+for (const person of people) {
+const prob = above(person, x);
+if (prob === 0) continue;
+seen = Math.min(runners, seen + 1);
+for (let n = seen; n > 0; n -= 1) counts[n] += (counts[n - 1] - (n === runners ? 0 : counts[n])) * prob;
+counts[0] *= 1 - prob;
+}
+return counts.reduce((total, p, n) => total + p * n, 0);
+}
+
+
+
+function topMean(people, runners) {
+const all = people.flatMap((p) => p.parts);
+const from = Math.floor(Math.min(...all.map((p) => p.mean - FAR * p.sd)));
+const to = Math.max(...all.map((p) => p.mean + FAR * p.sd));
+const step = Dopa.util.clamp(STEP.sds * Math.max(...all.map((p) => p.sd)), STEP.min, STEP.max);
+let total = from * runners;
+for (let x = from + step / 2; x < to; x += step) total += step * expectedAbove(people, x, runners);
+const spreads = people.map(({ parts }) => {
+const mean = sum(parts.map((p) => p.share * p.mean));
+return { mean, square: sum(parts.map((p) => p.share * (p.sd * p.sd + (p.mean - mean) * (p.mean - mean)))) };
+});
+spreads.sort((a, b) => b.mean - a.mean);
+return { mean: total / runners, square: sum(spreads.slice(0, runners).map((s) => s.square)) / (runners * runners) };
+}
+
+
+outlook.chance = function ({ members, done, mode, place }) {
+const { train, qualifier } = Dopa.config;
+const [home] = train.places;
+const left = train.count - done;
+const injury = { first: Dopa.train.injuryProb(place, mode), home: Dopa.train.injuryProb(home, mode) };
+const people = members.map((m) => personOf(m, done));
+const growth = (train.memberSpread[0] + train.memberSpread[1]) / 2;
+const passing = nodesFor(place, home, mode, left).map((node) => {
+const { mean, square } = topMean(people.map((p) => autumnOf(p, node, left, injury)), qualifier.runners);
+const spread = Math.sqrt(qualifier.spread * qualifier.spread + square + growth * growth * node.spread);
+return node.share * Dopa.util.normalCdf((mean - qualifier.line) / spread);
+});
+return Dopa.race.showChance(sum(passing));
+};
+
+Dopa.outlook = outlook;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/outlook.js
+</script>
+<script>
 /* ---- src/engine/season.js ---- */
 'use strict';
+
 
 
 
@@ -1951,9 +2324,20 @@ const Dopa = (global.Dopa = global.Dopa || {});
 
 const season = {};
 
-season.FORMAT = 4;
+season.FORMAT = 5;
 
 const copy = (value) => Dopa.util.clone(value);
+
+
+function put(object, key, make, lazy) {
+if (!lazy) {
+object[key] = make();
+return;
+}
+let made = null;
+Object.defineProperty(object, key, { enumerable: true, get: () => (made || (made = { value: make() })).value });
+}
+
 const modeOf = (state) => Dopa.util.find(Dopa.config.modes, state.mode);
 const labelOf = (list, key) => ({ key, label: Dopa.util.find(list, key).label });
 const count = (list, test) => list.filter(test).length;
@@ -1997,7 +2381,9 @@ exempt: false,
 failStreak: 0,
 members: Dopa.member.createVeterans(seed),
 candidates: null,
-train: { done: 0, policy: config.train.defaultPolicy, last: null, teamDelta: null },
+money: 0,
+sponsors: config.money.sponsor.start,
+train: null,
 qualifier: null,
 lastLineup: null,
 sky: null,
@@ -2006,7 +2392,7 @@ history: [],
 alumni: [],
 ending: null,
 };
-startYear(state, false);
+startYear(state, false, Dopa.money.budget(state.sponsors, null));
 return state;
 };
 
@@ -2016,11 +2402,14 @@ return state;
 
 
 
-function startYear(state, exempt) {
+
+function startYear(state, exempt, budget) {
 state.year += 1;
 state.phase = 'recruit';
 state.exempt = exempt;
-state.train = { done: 0, policy: state.train.policy, last: null, teamDelta: Dopa.member.perAbility(() => 0) };
+state.money += budget.income;
+state.sponsors = budget.sponsors.after;
+state.train = { done: 0, sold: false, last: null, teamDelta: Dopa.member.perAbility(() => 0) };
 state.qualifier = null;
 state.sky = null;
 state.day = null;
@@ -2067,6 +2456,12 @@ row.handoffsLost = Dopa.race.viewHandoffsLost(runs).length;
 return row;
 }
 
+
+
+function nextBudget(state, row) {
+return isLastYear(state) || isDismissed(state) ? null : Dopa.money.budget(state.sponsors, row);
+}
+
 function toAlumnus(state, m) {
 const total = Dopa.member.total(m);
 return {
@@ -2111,13 +2506,14 @@ return { ...m, grade: m.grade + 1, delta: Dopa.member.perAbility(() => 0), abili
 
 function finishYear(state, events) {
 const row = yearRow(state);
+const budget = nextBudget(state, row);
 const graduates = state.members.filter(isLastGrade);
 state.history = [...state.history, row];
 state.lastLineup = state.day ? state.day.lineup : null;
 state.alumni = [...state.alumni, ...graduates.filter((m) => m.prizes.length > 0).map((m) => toAlumnus(state, m))];
 events.push({ type: 'graduated', members: graduates.map((m) => ({ id: m.id, name: m.name, prizes: m.prizes.length })) });
 
-if (isDismissed(state) || isLastYear(state)) {
+if (!budget) {
 state.phase = 'contract';
 state.sky = null;
 state.day = null;
@@ -2127,8 +2523,8 @@ return;
 }
 
 state.members = state.members.filter((m) => !isLastGrade(m)).map((m) => toNextGrade(state, m));
-startYear(state, row.seeded);
-events.push({ type: 'yearStarted', year: state.year, exempt: state.exempt });
+startYear(state, row.seeded, budget);
+events.push({ type: 'yearStarted', year: state.year, exempt: state.exempt, income: budget.income, money: state.money });
 }
 
 
@@ -2136,6 +2532,13 @@ events.push({ type: 'yearStarted', year: state.year, exempt: state.exempt });
 
 
 const isTrained = (state) => state.train.done >= Dopa.config.train.count;
+
+
+function blockedBy(state, place) {
+if (place.perYear !== null && Number(state.train.sold) >= place.perYear) return 'used';
+return place.cost > state.money ? 'money' : null;
+}
+const BLOCKED = { used: '今年はもう行った', money: '部費が足りない' };
 
 
 function typesNow(state) {
@@ -2185,23 +2588,32 @@ state.phase = 'train';
 
 train: {
 refuse(state, action) {
-return Dopa.util.find(Dopa.config.train.policies, action.policy) ? null : '知らない方針';
+const place = Dopa.util.find(Dopa.config.train.places, action.place);
+if (!place) return '知らない行き先';
+const blocked = blockedBy(state, place);
+return blocked && BLOCKED[blocked];
 },
+
 act(state, action, events) {
 const before = teamAbilities(state.members);
+const place = Dopa.util.find(Dopa.config.train.places, action.place);
+const sponsors = Dopa.money.addSponsors(state.sponsors, place.sponsors);
 const spun = Dopa.train.spin({
 seed: state.seed,
 year: state.year,
 index: state.train.done + 1,
 mode: modeOf(state),
-policy: action.policy,
+place: place.key,
+sponsored: place.sponsors ? { before: state.sponsors, after: sponsors, income: place.income } : null,
 members: state.members,
 });
 const after = teamAbilities(spun.members);
 state.members = spun.members;
+state.money += place.income - place.cost;
+state.sponsors = sponsors;
 state.train = {
 done: state.train.done + 1,
-policy: action.policy,
+sold: state.train.sold || place.perYear !== null,
 last: spun.result,
 teamDelta: Dopa.member.perAbility((key) => Dopa.util.show(after[key]) - Dopa.util.show(before[key])),
 };
@@ -2323,10 +2735,8 @@ const config = Dopa.config;
 switch (type) {
 case 'recruit':
 return combinations(state.candidates.map((c) => c.index), config.recruit.pick).map((picks) => ({ type, picks }));
-case 'train': {
-const rest = config.train.policies.map((p) => p.key).filter((key) => key !== state.train.policy);
-return [state.train.policy, ...rest].map((policy) => ({ type, policy }));
-}
+case 'train':
+return config.train.places.filter((p) => !blockedBy(state, p)).map((p) => ({ type, place: p.key }));
 case 'enter':
 return [{ type, lineup: Dopa.race.autoLineup(state.members) }];
 case 'run': {
@@ -2428,9 +2838,30 @@ return { abilities: viewAbilities(abilities, state.train.teamDelta), total: Dopa
 }
 
 
-function viewChance(state) {
-const ahead = ['recruit', 'train', 'qualifier'].includes(state.phase) && !state.qualifier;
-return ahead && !state.exempt ? Dopa.race.qualifyChance(state.members, !isTrained(state)) : null;
+
+function viewChance(state, place) {
+if (!['train', 'qualifier'].includes(state.phase) || state.qualifier || state.exempt) return null;
+if (isTrained(state)) return Dopa.race.qualifyChance(state.members);
+return Dopa.outlook.chance({ members: state.members, done: state.train.done, mode: modeOf(state), place });
+}
+
+function viewPlace(state, place, lazy) {
+const { key, label, name, cost, income, effects, injuryTimes, sponsors } = place;
+const blocked = blockedBy(state, place);
+const shown = {
+key,
+label,
+name,
+cost,
+income,
+effects: copy(effects),
+injuryTimes,
+jackpot: Math.round(Dopa.train.jackpotProb(place, modeOf(state)) * 100),
+sponsors: Dopa.money.addSponsors(state.sponsors, sponsors) - state.sponsors,
+blocked,
+};
+put(shown, 'chance', () => (blocked ? null : viewChance(state, place)), lazy);
+return shown;
 }
 
 function viewSeason(state) {
@@ -2460,16 +2891,14 @@ candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, wea
 };
 },
 
-train(state) {
+train(state, lazy) {
 const cfg = Dopa.config.train;
 const at = Math.min(state.train.done, cfg.count - 1);
 return {
 done: isTrained(state),
 index: at + 1,
 count: cfg.count,
-camp: !isTrained(state) && cfg.seasons[at] === cfg.camp.season,
-policy: state.train.policy,
-policies: copy(cfg.policies),
+places: isTrained(state) ? [] : cfg.places.map((p) => viewPlace(state, p, lazy)),
 reels: copy(Dopa.config.member.abilities),
 last: copy(state.train.last),
 };
@@ -2484,6 +2913,7 @@ result: copy(state.qualifier),
 dismissed: failed && isDismissed(state),
 isLastYear: isLastYear(state),
 graduates: failed ? viewGraduates(state) : null,
+budget: failed ? nextBudget(state, yearRow(state)) : null,
 };
 },
 
@@ -2511,6 +2941,7 @@ isLastYear: isLastYear(state),
 newBestRank: before.every((r) => result.rank < r),
 honors: viewHonors(state),
 graduates: viewGraduates(state),
+budget: nextBudget(state, yearRow(state)),
 });
 },
 
@@ -2541,7 +2972,8 @@ const ranks = state.history.filter((y) => y.ran).map((y) => y.rank);
 return ranks.length ? Math.min(...ranks) : null;
 }
 
-season.view = function (state) {
+
+season.view = function (state, { lazy = false } = {}) {
 const view = {
 phase: state.phase,
 version: Dopa.config.version,
@@ -2554,15 +2986,17 @@ season: viewSeason(state),
 prestige: state.prestige,
 exempt: state.exempt,
 failStreak: state.failStreak,
-members: state.members.map((m) => viewMember(state, m)),
-team: viewTeam(state),
-qualifyChance: viewChance(state),
-history: copy(state.history),
+money: { amount: state.money, sponsors: state.sponsors, sponsorsMax: Dopa.config.money.sponsor.range[1] },
 };
+put(view, 'members', () => state.members.map((m) => viewMember(state, m)), lazy);
+put(view, 'team', () => viewTeam(state), lazy);
+put(view, 'history', () => copy(state.history), lazy);
 for (const key of Object.keys(parts)) {
-const shown = key === state.phase || (key === 'race' && state.phase === 'result');
-view[key] = shown ? parts[key](state) : null;
+if (key === state.phase || (key === 'race' && state.phase === 'result')) put(view, key, () => parts[key](state, lazy), lazy);
+else view[key] = null;
 }
+
+put(view, 'qualifyChance', () => (view.train && !view.train.done ? view.train.places[0].chance : viewChance(state)), lazy);
 return view;
 };
 
@@ -2588,6 +3022,7 @@ Dopa.engine = { create, apply, view, actions, suggestSchool };
 <script>
 /* ---- src/engine/save.js ---- */
 'use strict';
+
 
 
 
@@ -2650,7 +3085,7 @@ prizes: (v) => listOf(prize)(v) && v.length > 0,
 
 
 function isRun(run) {
-const { contract, member, recruit, train, prestige, modes, race } = Dopa.config;
+const { contract, member, recruit, train, money, prestige, modes, race } = Dopa.config;
 const form = commonForms();
 const perAbility = (test) => shape(Dopa.member.perAbility(() => test));
 const person = {
@@ -2692,7 +3127,9 @@ exempt: flag,
 failStreak: whole(0, contract.dismissFails - 1),
 members: listOf(shape(Object.assign({ grade: whole(2, member.grades) }, person)), (member.grades - 1) * member.perGrade),
 candidates: listOf(shape(Object.assign({ grade: same(1), index: whole(0) }, person)), recruit.candidates),
-train: shape({ done: same(0), policy: keyIn(train.policies), last: same(null), teamDelta: perAbility(Number.isInteger) }),
+money: whole(0),
+sponsors: whole(money.sponsor.range[0], money.sponsor.range[1]),
+train: shape({ done: same(0), sold: same(false), last: same(null), teamDelta: perAbility(Number.isInteger) }),
 qualifier: same(null),
 lastLineup: orNull(listOf(text, race.sections.length)),
 day: same(null),
@@ -2724,6 +3161,23 @@ function isLastLineup(lineup, members, candidates) {
 const has = (list, id) => list.some((m) => m.id === id);
 const gone = lineup.filter((id) => !has(members, id));
 return unique(lineup) && gone.length <= Dopa.config.member.perGrade && !gone.some((id) => has(candidates, id));
+}
+
+
+function readRun(raw) {
+if (isRun(raw)) return raw;
+return isObject(raw) && raw.v === OLD_RUN && isObject(raw.train) ? upgraded(raw) : null;
+}
+
+
+
+const OLD_RUN = 4;
+function upgraded(raw) {
+const { policy, ...train } = raw.train;
+const run = { ...raw, v: Dopa.season.FORMAT, money: 0, sponsors: Dopa.config.money.sponsor.start, train: { ...train, sold: false } };
+if (!isRun(run)) return null;
+const budget = run.history.reduce((before, row) => Dopa.money.budget(before.sponsors.after, row), Dopa.money.budget(run.sponsors, null));
+return { ...run, money: budget.income, sponsors: budget.sponsors.after };
 }
 
 
@@ -2852,8 +3306,8 @@ data = JSON.parse(packed);
 }
 if (!isObject(data) || data.format !== FORMAT) return { profile: save.emptyProfile(), run: null, broken: true };
 const { profile, broken } = cleanProfile(data.profile);
-const run = isRun(data.run) ? data.run : null;
-return { profile, run, broken: broken || run !== data.run };
+const run = readRun(data.run);
+return { profile, run, broken: broken || (run === null && data.run !== null) };
 };
 
 
@@ -3008,7 +3462,7 @@ const { pick, candidates } = view.recruit;
 const { contract, member, race } = Dopa.config;
 const stays = view.members.filter((m) => m.grade + contract.years - view.year <= member.grades);
 const shares = weatherShares();
-const settled = stays.reduce((best, m) => Dopa.util.addPerson(best, lastYearCosts(view, m, valuesOf(m), shares)).best, Dopa.util.emptyBest(race.sections.length));
+const settled = stays.reduce((best, m) => Dopa.util.addCosts(best, lastYearCosts(view, m, valuesOf(m), shares)), Dopa.util.emptyBest(race.sections.length));
 const costs = candidates.map((c) => lastYearCosts(view, c, Dopa.member.typical(Dopa.member.typeOfSections(c.sections), c.total), shares));
 let top = { sum: Infinity, picks: null };
 const choose = (best, from, picks) => {
@@ -3017,7 +3471,7 @@ const sum = Math.min(...best);
 if (sum < top.sum) top = { sum, picks: picks.map((i) => candidates[i].index) };
 return;
 }
-for (let i = from; i < candidates.length; i += 1) choose(Dopa.util.addPerson(best, costs[i]).best, i + 1, [...picks, i]);
+for (let i = from; i < candidates.length; i += 1) choose(Dopa.util.addCosts(best, costs[i]), i + 1, [...picks, i]);
 };
 choose(settled, 0, []);
 return top.picks;
@@ -3046,10 +3500,43 @@ return draw('recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick)
 };
 
 
-const policies = {
-random: (view, draw) => draw('policy', view.train.index).pick(view.train.policies).key,
+
+const isSales = (place) => place.income > 0;
+const placers = {
+
+random: (view, draw) => draw('place', view.train.index).shuffle(view.train.places.filter((p) => !isSales(p))).find((p) => !p.blocked),
+
+
+use(view) {
+const places = view.train.places.filter((p) => !isSales(p));
+const left = view.train.count - view.train.index + 1;
+const been = view.train.last ? [places.findIndex((p) => p.key === view.train.last.place)] : [];
+const costOf = (plan) => plan.reduce((sum, i) => sum + places[i].cost, 0);
+let best = null;
+
+const search = (plan, from) => {
+if (plan.length === left) {
+const cost = costOf(plan);
+const kinds = new Set([...been, ...plan]).size;
+if (cost <= view.money.amount && (!best || cost > best.cost || (cost === best.cost && kinds > best.kinds))) best = { cost, kinds, plan };
+return;
+}
+for (let i = from; i < places.length; i += 1) search([...plan, i], i);
 };
-const policyOf = (kind, view, draw) => (policies[kind] ? policies[kind](view, draw) : Dopa.util.find(view.train.policies, kind).key);
+search([], 0);
+return best.plan.map((i) => places[i]).reduce((a, b) => (b.cost > a.cost ? b : a));
+},
+
+sell: (view) => (view.year === 1 ? placers.sellAlways(view) : placers.use(view)),
+
+sellAlways: (view) => (view.train.index === 1 && view.train.places.find((p) => isSales(p) && !p.blocked)) || placers.use(view),
+};
+
+function placeOf(kind, view, draw) {
+if (placers[kind]) return placers[kind](view, draw).key;
+const place = Dopa.util.find(view.train.places, kind);
+return (place.blocked ? view.train.places[0] : place).key;
+}
 
 const lineups = {
 fit: (view) => bestLineup(view.entry.fits, view.entry.sections.length),
@@ -3138,7 +3625,11 @@ return best && { section: best.section, memberId: best.memberId };
 
 
 
-sim.choose = (state, ai) => decide(Dopa.season.view(state), state, ai);
+
+sim.choose = (state, ai) => decide(viewOf(state), state, ai);
+
+
+const viewOf = (state) => Dopa.season.view(state, { lazy: true });
 
 
 function decide(view, state, ai) {
@@ -3147,7 +3638,7 @@ switch (view.phase) {
 case 'recruit':
 return { type: 'recruit', picks: recruiters[ai.recruit](view, draw) };
 case 'train':
-return view.train.done ? { type: 'next' } : { type: 'train', policy: policyOf(ai.policy, view, draw) };
+return view.train.done ? { type: 'next' } : { type: 'train', place: placeOf(ai.place, view, draw) };
 case 'qualifier':
 return { type: view.qualifier.done ? 'next' : 'qualify' };
 case 'entry':
@@ -3176,7 +3667,7 @@ const RIVALS_ON_TOP = 3;
 function powerRank({ seed, year, members, day }) {
 const calm = (fits) => Dopa.config.race.sections.reduce((sum, section, i) => sum + Dopa.race.sectionTime(section, fits[i], 0), 0);
 const mine = day.lineup.map((id, i) => Dopa.member.fit(members.find((m) => m.id === id), Dopa.config.race.sections[i]));
-return Dopa.race.rankAmong(calm(mine), Dopa.race.drawRivals(seed, year).map((r) => calm(r.fits)));
+return Dopa.race.rankAmong(calm(mine), Dopa.race.drawRivalFits(seed, year).map(calm));
 }
 
 
@@ -3201,6 +3692,8 @@ if (e.type === 'raceFinished') Object.assign(count, { weather: { ...state.day.we
 
 
 
+
+
 sim.career = function (options) {
 const { seed, mode, prestige, ai } = options;
 let state = Dopa.season.create({ seed, mode, carry: { prestige } });
@@ -3208,9 +3701,10 @@ const spins = {};
 const springs = {};
 const fitSec = {};
 const races = {};
+const funds = { [state.year]: { places: [], huge: [], income: state.money, money: state.money, sponsors: state.sponsors } };
 
 for (let guard = 0; guard < 10000; guard += 1) {
-const view = Dopa.season.view(state);
+const view = viewOf(state);
 const action = decide(view, state, ai);
 if (!action) break;
 const { year } = state;
@@ -3232,12 +3726,19 @@ if (action.type === 'enter') {
 const { fits } = view.entry;
 fitSec[year] = action.lineup.reduce((sum, id, i) => sum + fits[id][i].sec, 0);
 }
+if (action.type === 'train') {
+funds[year].places.push(action.place);
+funds[year].huge.push(out.state.train.last.reels.some((r) => Dopa.slot.tierIndex(r.tier) >= Dopa.slot.tierIndex(Dopa.config.reel.hugeTierFrom)));
+Object.assign(funds[year], { money: out.state.money, sponsors: out.state.sponsors });
+}
+const started = out.events.find((e) => e.type === 'yearStarted');
+if (started) funds[started.year] = { places: [], huge: [], income: started.income, money: started.money, sponsors: out.state.sponsors };
 if (SPINS.includes(action.type)) spins[year] = (spins[year] || 0) + 1;
 races[year] = races[year] || emptyRace();
 countRace(races[year], out.events, out.state);
 state = out.state;
 }
-const { phase, history, contract } = Dopa.season.view(state);
+const { phase, history, contract } = viewOf(state);
 const ranks = history.filter((y) => y.ran).map((y) => y.rank);
 return {
 seed,
@@ -3259,7 +3760,9 @@ weak: springs[y.year].weak,
 marked: springs[y.year].marked,
 ...races[y.year],
 handoffsLost: y.handoffsLost,
+...funds[y.year],
 })),
+moneyLeft: state.money,
 spins: Object.values(spins).reduce((a, b) => a + b, 0),
 ended: phase === 'contract',
 };
@@ -4171,7 +4674,7 @@ var Dopa = globalThis.Dopa;
 var ui = Dopa.ui;
 
 
-var AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+var AI = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
 
 var STEPS = 45000;
 
@@ -4876,7 +5379,7 @@ spin ? parts.spinWindow(cue) : parts.reelWindow(result && { tier: result.tier, l
 function machine(view, shown, cue) {
 var train = view.train;
 var last = train.last;
-var caption = last ? (last.camp ? '夏合宿' : last.index + '回目の練習') + (during(cue, 'reel') ? '' : 'の結果') : view.year + '年目の練習';
+var caption = last ? last.index + '回目の練習' + (during(cue, 'reel') ? '' : 'の結果') : view.year + '年目の練習';
 return el('section', { class: 'machine' }, [
 el('div', { class: 'strip' }, [text('', caption), last ? text('', '平均の伸び（覚醒は別）') : null]),
 el('div', { class: 'reels' }, train.reels.map(function (r, i) { return reel(r, i, last, cue); })),
@@ -5002,46 +5505,44 @@ el('strong', { 'data-nowrap': true, text: '+' + m.gain }),
 
 
 
-function times(n) {
-return n + '倍';
-}
 
-function policyNote(train, policy) {
+function placeNote(train, place) {
 var groups = [];
-policy.effects.forEach(function (e) {
+place.effects.forEach(function (e) {
 var g = groups.filter(function (x) { return x.times === e.times; })[0];
 if (!g) groups.push((g = { times: e.times, labels: [] }));
 g.labels.push(abilityLabel(train, e.ability));
 });
-var growth = groups.map(function (g) {
-return (g.labels.length === train.reels.length ? '全部' : g.labels.join('・')) + 'の伸び ' + times(g.times);
-}).join('、');
-var part = 1 / policy.injuryTimes;
-var injury = part === 1 ? 'ふつう' : part > 1 && Number.isInteger(part) ? part + '分の1' : times(policy.injuryTimes);
-return growth + '、故障は' + injury;
+var growth = groups.map(function (g) { return (g.labels.length === train.reels.length ? '全部' : g.labels.join('・')) + ' ' + g.times + '倍'; });
+var notes = [growth.join('、')].concat(place.injuryTimes === 1 ? [] : '故障 ' + place.injuryTimes + '倍', place.sponsors ? 'スポンサー ＋' + place.sponsors + '社' : []);
+return notes.filter(Boolean).join('、') || 'いつもの練習';
 }
 
 
-function planning(view, key, onchange, running) {
+function chosenPlace(train, local) {
+var place = train.places.filter(function (p) { return p.key === local.place && local.index === train.index && !p.blocked; })[0];
+return place || train.places[0];
+}
+
+
+function planning(view, place, onchange, running) {
 var train = view.train;
-var policy = train.policies.filter(function (p) { return p.key === key; })[0];
-return el('section', { class: 'plan' }, [
-running ? el('p', { class: train.camp ? 'plan-next camp' : 'plan-next' }, [
-train.camp ? text('camp-tag', '夏合宿') : null,
-text('', train.index + '回目（全' + train.count + '回）の練習中'),
-]) : train.camp
-? el('p', { class: 'plan-next camp' }, [text('camp-tag', '次は夏合宿'), text('', 'よく伸びるが、故障も増える')])
-: el('p', { class: 'plan-next', 'data-nowrap': true, text: '次は' + train.index + '回目（全' + train.count + '回）。方針を選ぶ' }),
-parts.choices({
-group: 'policy',
+var tabs = parts.choices({
+group: 'place',
 look: 'tabs',
-label: '練習の方針',
-value: key,
-options: train.policies.map(function (p) { return { key: p.key, label: p.label }; }),
+label: '練習の行き先',
+value: place.key,
+options: train.places.map(function (p) { return { key: p.key, label: p.label }; }),
 onchange: onchange,
 resting: running,
-}),
-el('p', { class: 'plan-note', 'data-nowrap': true, text: policyNote(train, policy) }),
+});
+
+if (!running) tabs.childNodes.forEach(function (label, i) { label.childNodes[0].disabled = train.places[i].blocked !== null; });
+return el('section', { class: 'plan' }, [
+running ? el('p', { class: 'plan-next' }, [text('', train.index + '回目（全' + train.count + '回）の練習中')])
+: el('p', { class: 'plan-next', 'data-nowrap': true, text: '部費 ' + view.money.amount + (place.cost || place.income ? ' → ' + (view.money.amount - place.cost + place.income) : '') + '万円。' + train.index + '回目（全' + train.count + '回）の行き先' }),
+tabs,
+el('p', { class: 'plan-note', 'data-nowrap': true, text: placeNote(train, place) }),
 ]);
 }
 
@@ -5071,7 +5572,7 @@ render: function (local, cue) {
 var view = ui.view();
 var shown = cue ? cue.before : view;
 var train = view.train;
-var policy = local.policy || train.policy;
+var place = cue ? shown.train.places.filter(function (p) { return p.key === train.last.place; })[0] : train.done ? null : chosenPlace(train, local);
 return parts.screen({
 name: 'train',
 head: parts.hud(shown),
@@ -5081,8 +5582,9 @@ during(cue, 'awake') ? awakening(train)
 : during(cue, 'open') ? opening(train, cue.step)
 : during(cue, 'huge') || during(cue, 'dopa') ? jackpot(train, cue.name)
 : news(shown, !!cue),
-train.done && !cue ? finished(view) : planning(shown, policy, function (key) {
-local.policy = key;
+train.done && !cue ? finished(view) : planning(shown, place, function (key) {
+local.place = key;
+local.index = train.index;
 ui.redraw();
 }, !!cue),
 ],
@@ -5091,7 +5593,7 @@ parts.button({
 label: cue ? ui.motion.skipLabel : !train.done ? 'スピン' : view.exempt ? '区間エントリーへ' : '予選会へ',
 key: 'go',
 primary: true,
-onclick: function (event) { ui.act(train.done ? { type: 'next' } : { type: 'train', policy: policy }, event); },
+onclick: function (event) { ui.act(train.done ? { type: 'next' } : { type: 'train', place: place.key }, event); },
 }),
 ],
 });
@@ -5109,7 +5611,7 @@ presets: [
 preset: 'result',
 sample: {
 
-what: '2回目（夏合宿）の結果で、覚醒・故障・治った部員の行が全部出ている', seed: 1, until: function (v) { return ready(v) && v.train.last !== null && !v.train.last.opened.length; },
+what: '2回目の結果で、覚醒・故障・治った部員の行が全部出ている', seed: 1, until: function (v) { return ready(v) && v.train.last !== null && !v.train.last.opened.length; },
 want: function (v) {
 var last = v.train.last;
 var kinds = [last.awakened.length, last.injured.length, last.recovered.length];

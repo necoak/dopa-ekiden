@@ -13,7 +13,8 @@
 //     phase, year, exempt, failStreak,
 //     members,              部員（形は member.js。学年の高い順、同じ学年は id の順）。★ 開く前の1年生の素質（pace）
 //     candidates,           ★ 勧誘の候補（recruit のあいだだけ。ほかは null）
-//     train,                { done：今年の練習を終えた回数, policy：前回の方針, last：view.train.last, teamDelta：チームの平均の delta }
+//     money, sponsors,      部費（万円の整数）と、スポンサーの社数
+//     train,                { done：今年の練習を終えた回数, sold：今年、営業に行った, last：view.train.last, teamDelta：チームの平均の delta }
 //     qualifier,            今年の予選会 { passed, marginSec }（まだなら null）
 //     lastLineup,           直前に終わった年の、正月の並び（1区から順に部員の id）。走らなかった年のあとと、1年目は null
 //     sky,                  ★ 今年の予報と天候（形は race.js の drawSky。entry に着いてから年が終わるまで。ほかは null）
@@ -28,9 +29,20 @@
 
   const season = {};
 
-  season.FORMAT = 4; // state の形の版（v）。形を変えたら上げる。save.js が、途中の契約を読めるかどうかを見る
+  season.FORMAT = 5; // state の形の版（v）。形を変えたら上げる。save.js が、途中の契約を読めるかどうかを見る
 
   const copy = (value) => Dopa.util.clone(value);
+
+  // object に key を足す。lazy なら、読まれたときに1度だけ make で作る
+  function put(object, key, make, lazy) {
+    if (!lazy) {
+      object[key] = make();
+      return;
+    }
+    let made = null;
+    Object.defineProperty(object, key, { enumerable: true, get: () => (made || (made = { value: make() })).value });
+  }
+
   const modeOf = (state) => Dopa.util.find(Dopa.config.modes, state.mode);
   const labelOf = (list, key) => ({ key, label: Dopa.util.find(list, key).label });
   const count = (list, test) => list.filter(test).length;
@@ -74,7 +86,9 @@
       failStreak: 0,
       members: Dopa.member.createVeterans(seed),
       candidates: null,
-      train: { done: 0, policy: config.train.defaultPolicy, last: null, teamDelta: null },
+      money: 0,
+      sponsors: config.money.sponsor.start,
+      train: null,
       qualifier: null,
       lastLineup: null,
       sky: null,
@@ -83,7 +97,7 @@
       alumni: [],
       ending: null,
     };
-    startYear(state, false);
+    startYear(state, false, Dopa.money.budget(state.sponsors, null));
     return state;
   };
 
@@ -93,11 +107,14 @@
   // 中の配列やオブジェクトは書き換えない（渡された state と共有しているため）
   // =========================================================================
 
-  function startYear(state, exempt) {
+  // budget：この春の部費（money.js の Budget）
+  function startYear(state, exempt, budget) {
     state.year += 1;
     state.phase = 'recruit';
     state.exempt = exempt;
-    state.train = { done: 0, policy: state.train.policy, last: null, teamDelta: Dopa.member.perAbility(() => 0) };
+    state.money += budget.income;
+    state.sponsors = budget.sponsors.after;
+    state.train = { done: 0, sold: false, last: null, teamDelta: Dopa.member.perAbility(() => 0) };
     state.qualifier = null;
     state.sky = null;
     state.day = null;
@@ -144,6 +161,12 @@
     return row;
   }
 
+  // 来年の部費（docs/api.md 11.3節の Budget）。来年がなければ null。row は終わる年の記録（yearRow）。
+  // 画面に出す額も、次の春に実際に入る額も、ここから取る
+  function nextBudget(state, row) {
+    return isLastYear(state) || isDismissed(state) ? null : Dopa.money.budget(state.sponsors, row);
+  }
+
   function toAlumnus(state, m) {
     const total = Dopa.member.total(m);
     return {
@@ -188,13 +211,14 @@
   // 年を終える：4年生の卒業 → 契約の判定か、翌年の春。契約が終わる年は、部員を12人のまま残す
   function finishYear(state, events) {
     const row = yearRow(state);
+    const budget = nextBudget(state, row);
     const graduates = state.members.filter(isLastGrade);
     state.history = [...state.history, row];
     state.lastLineup = state.day ? state.day.lineup : null;
     state.alumni = [...state.alumni, ...graduates.filter((m) => m.prizes.length > 0).map((m) => toAlumnus(state, m))];
     events.push({ type: 'graduated', members: graduates.map((m) => ({ id: m.id, name: m.name, prizes: m.prizes.length })) });
 
-    if (isDismissed(state) || isLastYear(state)) {
+    if (!budget) {
       state.phase = 'contract';
       state.sky = null;
       state.day = null;
@@ -204,8 +228,8 @@
     }
     // 故障（rest）は持ち越す：秋に故障した部員は、翌年の春の1回が伸びない
     state.members = state.members.filter((m) => !isLastGrade(m)).map((m) => toNextGrade(state, m));
-    startYear(state, row.seeded);
-    events.push({ type: 'yearStarted', year: state.year, exempt: state.exempt });
+    startYear(state, row.seeded, budget);
+    events.push({ type: 'yearStarted', year: state.year, exempt: state.exempt, income: budget.income, money: state.money });
   }
 
   // =========================================================================
@@ -213,6 +237,13 @@
   // =========================================================================
 
   const isTrained = (state) => state.train.done >= Dopa.config.train.count;
+
+  // 行き先（config.train.places の1つ）を、いま選べない理由。選べるなら null
+  function blockedBy(state, place) {
+    if (place.perYear !== null && Number(state.train.sold) >= place.perYear) return 'used';
+    return place.cost > state.money ? 'money' : null;
+  }
+  const BLOCKED = { used: '今年はもう行った', money: '部費が足りない' };
 
   // いまの局面で出せる操作の種類。先頭は、いつも局面か区間が進むもの（終わっていれば []）
   function typesNow(state) {
@@ -262,23 +293,32 @@
 
     train: {
       refuse(state, action) {
-        return Dopa.util.find(Dopa.config.train.policies, action.policy) ? null : '知らない方針';
+        const place = Dopa.util.find(Dopa.config.train.places, action.place);
+        if (!place) return '知らない行き先';
+        const blocked = blockedBy(state, place);
+        return blocked && BLOCKED[blocked];
       },
+      // 部費を引く → スピン → 営業なら、部費とスポンサーを足す
       act(state, action, events) {
         const before = teamAbilities(state.members);
+        const place = Dopa.util.find(Dopa.config.train.places, action.place);
+        const sponsors = Dopa.money.addSponsors(state.sponsors, place.sponsors);
         const spun = Dopa.train.spin({
           seed: state.seed,
           year: state.year,
           index: state.train.done + 1,
           mode: modeOf(state),
-          policy: action.policy,
+          place: place.key,
+          sponsored: place.sponsors ? { before: state.sponsors, after: sponsors, income: place.income } : null,
           members: state.members,
         });
         const after = teamAbilities(spun.members);
         state.members = spun.members;
+        state.money += place.income - place.cost;
+        state.sponsors = sponsors;
         state.train = {
           done: state.train.done + 1,
-          policy: action.policy,
+          sold: state.train.sold || place.perYear !== null,
           last: spun.result,
           teamDelta: Dopa.member.perAbility((key) => Dopa.util.show(after[key]) - Dopa.util.show(before[key])),
         };
@@ -400,10 +440,8 @@
     switch (type) {
       case 'recruit':
         return combinations(state.candidates.map((c) => c.index), config.recruit.pick).map((picks) => ({ type, picks }));
-      case 'train': {
-        const rest = config.train.policies.map((p) => p.key).filter((key) => key !== state.train.policy);
-        return [state.train.policy, ...rest].map((policy) => ({ type, policy }));
-      }
+      case 'train':
+        return config.train.places.filter((p) => !blockedBy(state, p)).map((p) => ({ type, place: p.key })); // 自校は、いつも選べる
       case 'enter':
         return [{ type, lineup: Dopa.race.autoLineup(state.members) }];
       case 'run': {
@@ -504,10 +542,31 @@
     return { abilities: viewAbilities(abilities, state.train.teamDelta), total: Dopa.util.show(total), rank: Dopa.util.rankOf(total) };
   }
 
-  // 突破の見込み。免除の年と、予選会のあとは null
-  function viewChance(state) {
-    const ahead = ['recruit', 'train', 'qualifier'].includes(state.phase) && !state.qualifier;
-    return ahead && !state.exempt ? Dopa.race.qualifyChance(state.members, !isTrained(state)) : null;
+  // 秋に突破する見込み（1〜99 の整数、%）。秋の練習が終わるまでは、次の回を place（config.train.places の1つ）、残りの回を自校で回したとき。
+  // 終わったら、いまの走れる部員で（place は使わない）。勧誘・免除の年・予選会のあとは null
+  function viewChance(state, place) {
+    if (!['train', 'qualifier'].includes(state.phase) || state.qualifier || state.exempt) return null;
+    if (isTrained(state)) return Dopa.race.qualifyChance(state.members);
+    return Dopa.outlook.chance({ members: state.members, done: state.train.done, mode: modeOf(state), place });
+  }
+
+  function viewPlace(state, place, lazy) {
+    const { key, label, name, cost, income, effects, injuryTimes, sponsors } = place;
+    const blocked = blockedBy(state, place);
+    const shown = {
+      key,
+      label,
+      name,
+      cost,
+      income,
+      effects: copy(effects),
+      injuryTimes,
+      jackpot: Math.round(Dopa.train.jackpotProb(place, modeOf(state)) * 100),
+      sponsors: Dopa.money.addSponsors(state.sponsors, sponsors) - state.sponsors,
+      blocked,
+    };
+    put(shown, 'chance', () => (blocked ? null : viewChance(state, place)), lazy);
+    return shown;
   }
 
   function viewSeason(state) {
@@ -537,16 +596,14 @@
       };
     },
 
-    train(state) {
+    train(state, lazy) {
       const cfg = Dopa.config.train;
       const at = Math.min(state.train.done, cfg.count - 1);
       return {
         done: isTrained(state),
         index: at + 1,
         count: cfg.count,
-        camp: !isTrained(state) && cfg.seasons[at] === cfg.camp.season,
-        policy: state.train.policy,
-        policies: copy(cfg.policies),
+        places: isTrained(state) ? [] : cfg.places.map((p) => viewPlace(state, p, lazy)),
         reels: copy(Dopa.config.member.abilities),
         last: copy(state.train.last),
       };
@@ -561,6 +618,7 @@
         dismissed: failed && isDismissed(state),
         isLastYear: isLastYear(state),
         graduates: failed ? viewGraduates(state) : null,
+        budget: failed ? nextBudget(state, yearRow(state)) : null, // 落ちて、来年があるときだけ
       };
     },
 
@@ -588,6 +646,7 @@
         newBestRank: before.every((r) => result.rank < r), // 初めて走った年も true
         honors: viewHonors(state),
         graduates: viewGraduates(state),
+        budget: nextBudget(state, yearRow(state)),
       });
     },
 
@@ -618,7 +677,8 @@
     return ranks.length ? Math.min(...ranks) : null;
   }
 
-  season.view = function (state) {
+  // lazy：重い項目を、読まれたときに作る（中身は同じ）。一部しか読まない自動プレイ（sim.js）を速くするためのもので、画面は渡さない
+  season.view = function (state, { lazy = false } = {}) {
     const view = {
       phase: state.phase,
       version: Dopa.config.version,
@@ -631,15 +691,17 @@
       prestige: state.prestige,
       exempt: state.exempt,
       failStreak: state.failStreak,
-      members: state.members.map((m) => viewMember(state, m)),
-      team: viewTeam(state),
-      qualifyChance: viewChance(state),
-      history: copy(state.history),
+      money: { amount: state.money, sponsors: state.sponsors, sponsorsMax: Dopa.config.money.sponsor.range[1] },
     };
+    put(view, 'members', () => state.members.map((m) => viewMember(state, m)), lazy);
+    put(view, 'team', () => viewTeam(state), lazy);
+    put(view, 'history', () => copy(state.history), lazy);
     for (const key of Object.keys(parts)) {
-      const shown = key === state.phase || (key === 'race' && state.phase === 'result');
-      view[key] = shown ? parts[key](state) : null;
+      if (key === state.phase || (key === 'race' && state.phase === 'result')) put(view, key, () => parts[key](state, lazy), lazy);
+      else view[key] = null;
     }
+    // 練習のあいだは、先頭（自校）の行き先の見込みと同じもの
+    put(view, 'qualifyChance', () => (view.train && !view.train.done ? view.train.places[0].chance : viewChance(state)), lazy);
     return view;
   };
 

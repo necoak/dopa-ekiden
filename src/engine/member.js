@@ -208,6 +208,7 @@
 
   // 区間賞（部員の prizes）→ 称号 [{ key, label }]。見せる順（区間ごとのものは、新しく取った区間が先）。なければ []
   member.titles = function (prizes) {
+    if (!prizes.length) return [];
     const latest = prizes.slice().sort((a, b) => b.year - a.year);
     return Dopa.config.title.kinds.flatMap((kind) => titleFinders[kind.key](kind, latest));
   };

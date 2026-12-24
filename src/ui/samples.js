@@ -19,7 +19,7 @@
   var ui = Dopa.ui;
 
   // docs/backlog.md「見本の決まり」の決め方（Dopa.sim.choose に渡す）
-  var AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+  var AI = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
   // 探すのをあきらめるまでに、エンジンを進める回数（1契約は約60回。およそ700契約ぶん）
   var STEPS = 45000;
 

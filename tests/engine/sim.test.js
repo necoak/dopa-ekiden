@@ -10,7 +10,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { play, at, deepFreeze } = require('../helpers/season.js');
 const { mixOf } = require('../helpers/naive-race.js');
 
-const BASE = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+const BASE = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
 const create = (D, seed, mode = 'normal') => D.season.create({ seed, mode });
 const walk = (D, seed, ai, visit, until) => play(D, create(D, seed), { choose: (_, s) => D.sim.choose(s, ai), visit, until });
 
@@ -35,7 +35,7 @@ function chooseFrom(view, ai) {
 
 test('choose が読むのは view だけ。state から読むのは、抽選で決めるときの種（state.seed）だけで、同じ操作を選ぶ', () => {
   const D = loadEngineFast();
-  const ais = [BASE, { recruit: 'random', policy: 'random', lineup: 'random', call: 'push' }, { ...BASE, lineup: 'total', call: 'smart' }, { ...BASE, lineup: 'auto' }, { ...BASE, recruit: 'pace', policy: 'hill' }, { ...BASE, recruit: 'type' }, { ...BASE, recruit: 'mark' }, { ...BASE, recruit: 'gamble' }, { ...BASE, recruit: 'safe' }, { ...BASE, recruit: 'rough', lineup: 'forecast', call: 'snow', swap: 'morning' }];
+  const ais = [BASE, { recruit: 'random', place: 'random', lineup: 'random', call: 'push' }, { ...BASE, lineup: 'total', call: 'smart' }, { ...BASE, lineup: 'auto' }, { ...BASE, recruit: 'pace', place: 'cross' }, { ...BASE, recruit: 'type', place: 'use' }, { ...BASE, recruit: 'mark', place: 'sell' }, { ...BASE, recruit: 'gamble', place: 'sellAlways' }, { ...BASE, recruit: 'safe' }, { ...BASE, recruit: 'rough', lineup: 'forecast', call: 'snow', swap: 'morning' }];
   const phases = new Set();
   for (const ai of ais) {
     const E = loadEngineFast();
@@ -44,8 +44,8 @@ test('choose が読むのは view だけ。state から読むのは、抽選で�
     walk(D, 3, ai, (state, action) => {
       view = deepFreeze(D.season.view(state));
       phases.add(state.phase);
-      // 抽選で決めるのは、方針と、勧誘・並べ方が random のとき。ほかは seed も読まない
-      const draws = (action.type === 'train' && ai.policy === 'random') || (action.type === 'recruit' && ai.recruit === 'random') || (action.type === 'enter' && ai.lineup === 'random');
+      // 抽選で決めるのは、行き先と、勧誘・並べ方が random のとき。ほかは seed も読まない
+      const draws = (action.type === 'train' && ai.place === 'random') || (action.type === 'recruit' && ai.recruit === 'random') || (action.type === 'enter' && ai.lineup === 'random');
       assert.deepEqual(E.sim.choose(draws ? guarded(state.seed) : untouchable, ai), action);
       assert.deepEqual(D.sim.choose(state, ai), action, '2回聞いても同じ');
     });
@@ -73,24 +73,33 @@ test('勧誘 total：見えている総合の高い順に3人。同じなら番�
   for (const c of counts) assert.ok(Math.abs(c / n - 0.5) < 0.04, counts.join());
 });
 
-test('方針 random：4つから毎回抽選。年と時期が変われば引きなおす', () => {
+test('行き先 random：選べるもの（営業を除く）から毎回、同じ確率で抽選。年と時期が変われば引きなおす', () => {
   const D = loadEngineFast();
-  const counts = {};
-  let total = 0;
+  const counts = {}; // 選べたもの → 選んだもの → 回数
   let same = 0;
-  for (let seed = 1; seed <= 1000; seed += 1) {
+  const n = 2000;
+  for (let seed = 1; seed <= n; seed += 1) {
     const list = [];
     walk(D, seed, BASE, (state, action) => {
-      if (action.type === 'train') list.push(action.policy);
+      if (action.type !== 'train') return;
+      const open = D.season.actions(state).map((a) => a.place).filter((key) => key !== 'sales');
+      assert.ok(open.includes(action.place));
+      const row = (counts[open.join()] ||= {});
+      row[action.place] = (row[action.place] || 0) + 1;
+      list.push([open.length, action.place]);
     }, at('train', 2));
     assert.equal(list.length, 3);
-    for (const p of list) counts[p] = (counts[p] || 0) + 1;
-    total += 3;
-    if (list[0] === list[1]) same += 1;
+    if (list[0][1] === list[1][1]) same += 1;
   }
-  assert.deepEqual(Object.keys(counts).sort(), ['distance', 'hill', 'speed', 'tune']);
-  for (const c of Object.values(counts)) assert.ok(Math.abs(c / total - 0.25) < 0.03, JSON.stringify(counts));
-  assert.ok(Math.abs(same / 1000 - 0.25) < 0.05, '春と夏は別の抽選');
+  // 1年目は 120万円：全部（はじめ）・海外が高い・自校だけ、の3通り
+  assert.deepEqual(Object.keys(counts).sort(), ['home', 'home,cross,altitude', 'home,cross,altitude,abroad']);
+  for (const [open, row] of Object.entries(counts)) {
+    const total = Object.values(row).reduce((a, b) => a + b, 0);
+    const kinds = open.split(',');
+    for (const key of kinds) assert.ok(Math.abs(row[key] / total - 1 / kinds.length) < 0.04, `${open} ${JSON.stringify(row)}`);
+  }
+  // 春が自校（1/4）なら夏も4つから、クロカンか高所（1/2）なら夏は3つから、海外なら自校だけ：1/16 ＋ 1/6 ＋ 0
+  assert.ok(Math.abs(same / n - (1 / 16 + 1 / 6)) < 0.04, '春と夏は別の抽選');
 });
 
 // 勧誘の場面の view。list：候補の [総合, 見立て, 型]。weak：弱点の区間の番号
@@ -237,12 +246,75 @@ test('勧誘 type：総合と見立てが同じなら、型で足りない所を
   assert.ok(others.has('sprint') && others.has('marathon'), '山は足りているので、スピードとスタミナを入れる');
 });
 
-test('方針：key を渡すと、いつもその方針を選ぶ', () => {
+test('行き先：key を渡すと、いつもそこ。選べない回は自校', () => {
   const D = loadEngineFast();
-  for (const { key } of D.config.train.policies) {
-    const used = new Set();
-    walk(D, 5, { ...BASE, policy: key }, (state, action) => action.type === 'train' && used.add(action.policy));
-    assert.deepEqual([...used], [key]);
+  for (const { key } of D.config.train.places) {
+    let went = 0;
+    for (let seed = 1; seed <= 5; seed += 1) {
+      walk(D, seed, { ...BASE, place: key }, (state, action) => {
+        if (action.type !== 'train') return;
+        const open = D.season.actions(state).some((a) => a.place === key);
+        assert.equal(action.place, open ? key : 'home');
+        if (open) went += 1;
+      });
+    }
+    assert.ok(went >= 10, key);
+  }
+});
+
+// 練習の場面の view。index：次が何回目か
+const trainView = (amount, index = 1, { year = 1, sold = false, last = null } = {}) => {
+  const D = loadEngineFast();
+  const places = D.config.train.places.map(({ key, cost, income }) => ({ key, cost, income, blocked: key === 'sales' && sold ? 'used' : cost > amount ? 'money' : null }));
+  return { phase: 'train', year, members: [], money: { amount, sponsors: 1, sponsorsMax: 5 }, train: { done: false, index, count: 3, places, last: last && { place: last } } };
+};
+
+test('行き先 use：残りの回の組のうち、部費に収まって費用がいちばん多いもの。同じなら違う行き先が多い組、表の先のもの。高いものから回る', () => {
+  // [部費, 次の回, その年の残りの行き先]（組を手で並べて選んだ）
+  const cases = [
+    [40, 1, 'home home home'],
+    [50, 1, 'cross home home'], // クロカン1回と高所1回は同じ 50万円。表の先のクロカン
+    [120, 1, 'cross altitude home'], // 海外1回、クロカン2回、高所2回も 100万円。違う行き先が3つなのはこれだけ
+    [150, 1, 'abroad cross home'], // 150万円の組のうち、3つとも違い、表の先のもの
+    [200, 1, 'abroad cross altitude'],
+    [250, 1, 'abroad abroad cross'],
+    [299, 1, 'abroad abroad cross'],
+    [300, 1, 'abroad abroad abroad'],
+    [900, 1, 'abroad abroad abroad'],
+    [100, 2, 'abroad home'], // 残り2回。クロカン＋高所も 100万円で2種類だが、表の先頭の自校が入る組
+    [120, 2, 'abroad home'],
+    [150, 2, 'abroad cross'],
+    [100, 3, 'abroad'], // 残り1回
+    [99, 3, 'cross'],
+  ];
+  const D = loadEngineFast();
+  const costOf = (key) => D.config.train.places.find((p) => p.key === key).cost;
+  for (const [amount, from, want] of cases) {
+    const went = [];
+    let left = amount;
+    for (let index = from; index <= 3; index += 1) {
+      const { place } = chooseFrom(trainView(left, index, { last: went[went.length - 1] }), { place: 'use' });
+      went.push(place);
+      left -= costOf(place);
+    }
+    assert.equal(went.join(' '), want, `${amount}万円 残り${4 - from}回`);
+  }
+});
+
+test('行き先 sell は1年目の春の1回目だけ、sellAlways は毎年の春の1回目に営業。ほかの回は使い切り', () => {
+  const pick = (view, place) => chooseFrom(view, { place }).place;
+  for (const year of [1, 2, 3, 4]) {
+    assert.equal(pick(trainView(120, 1, { year }), 'sell'), year === 1 ? 'sales' : 'cross', `${year}年目`);
+    assert.equal(pick(trainView(120, 1, { year }), 'sellAlways'), 'sales');
+    for (const kind of ['sell', 'sellAlways']) for (const index of [2, 3]) assert.equal(pick(trainView(180, index, { year, sold: true }), kind), 'abroad');
+  }
+  const D = loadEngineFast();
+  for (const [place, years] of [['sell', [1]], ['sellAlways', [1, 2, 3, 4]], ['use', []], ['random', []]]) {
+    for (const row of D.sim.careers({ n: 20, mode: 'normal', prestige: 0, ai: { ...BASE, place } })) {
+      const sold = row.years.filter((y) => y.places.includes('sales'));
+      assert.deepEqual(sold.map((y) => y.year), years.filter((no) => no <= row.years.length), place);
+      assert.ok(sold.every((y) => y.places[0] === 'sales' && y.places.filter((key) => key === 'sales').length === 1));
+    }
   }
 });
 
@@ -382,18 +454,19 @@ test('同じ seed なら、どの AI でもライバル・リール・当日の�
     }
     assert.ok(compared >= 5);
   };
+  const HOME = { ...BASE, place: 'home' };
   for (let seed = 1; seed <= 25; seed += 1) {
-    const base = record(seed, BASE);
-    // 声と並べ方だけが違うなら、部員の育ち方まで同じ
-    for (const change of [{ call: 'push' }, { call: 'smart' }, { lineup: 'random' }, { lineup: 'total' }]) same(base, record(seed, { ...BASE, ...change }), []);
-    same(base, record(seed, { ...BASE, recruit: 'random' }), ['部員', '出来']);
+    const base = record(seed, HOME);
+    // 声と並べ方だけが違うなら、部員の育ち方まで同じ（行き先は自校にそろえる。抽選だと、成績で部費が変わり、翌年の選べる所が違ってくる）
+    for (const change of [{ call: 'push' }, { call: 'smart' }, { lineup: 'random' }, { lineup: 'total' }]) same(base, record(seed, { ...HOME, ...change }), []);
+    same(base, record(seed, { ...HOME, recruit: 'random' }), ['部員', '出来']);
   }
 });
 
 // ---- AI の抽選の種（H-012） ----
 
 test('部員の名前は結果に関係しない：姓と名の一覧を入れ替えても、careers の結果が1つも変わらない', () => {
-  const ais = [BASE, { recruit: 'random', policy: 'random', lineup: 'random', call: 'smart' }];
+  const ais = [BASE, { recruit: 'random', place: 'random', lineup: 'random', call: 'smart' }];
   const D = loadEngineFast();
   const nameOf = (E) => create(E, 1).members.map((m) => m.name).join();
   const rows = (E) => ais.map((ai) => E.sim.careers({ n: 120, mode: 'normal', prestige: 0, ai }));
@@ -411,12 +484,12 @@ test('部員の名前は結果に関係しない：姓と名の一覧を入れ�
   }
 });
 
-test('同じ seed なら、勧誘・並べ方・声の決め方が違っても、方針の抽選は同じ。seed が違えば変わる', () => {
+test('同じ seed で、選べる行き先が同じなら、勧誘・並べ方・声の決め方が違っても、行き先の抽選は同じ。seed が違えば変わる', () => {
   const D = loadEngineFast();
   const drawn = (seed, change) => {
     const out = {};
     walk(D, seed, { ...BASE, ...change }, (state, action) => {
-      if (action.type === 'train') out[`${state.year}年目 ${state.train.done + 1}回目`] = action.policy;
+      if (action.type === 'train') out[`${state.year}年目 ${state.train.done + 1}回目 ${D.season.actions(state).map((a) => a.place)}`] = action.place;
     });
     return out;
   };
@@ -427,7 +500,7 @@ test('同じ seed なら、勧誘・並べ方・声の決め方が違っても�
     all.add(Object.values(base).slice(0, 6).join());
     for (const change of [{ recruit: 'random' }, { lineup: 'random' }, { call: 'push' }, { recruit: 'random', lineup: 'total', call: 'smart' }]) {
       const other = drawn(seed, change);
-      // 解任で早く終わる年は、片方にしかないことがある
+      // 解任で早く終わる年と、部費が違って選べる行き先が違う回は、片方にしかない
       for (const key of Object.keys(base).filter((k) => k in other)) {
         assert.equal(other[key], base[key], `seed ${seed} ${key}`);
         compared += 1;
@@ -448,7 +521,7 @@ test('career：api.md の形で、数え方が合う。同じ seed なら同じ�
   hard.config.race.rivals.weakest = 64;
   for (const [E, mode] of [[D, 'normal'], [D, 'easy'], [hard, 'normal']]) {
     for (const row of E.sim.careers({ n: 100, mode, prestige: 0, ai: BASE, seedFrom: 1000 })) {
-      assert.deepEqual(Object.keys(row), ['seed', 'mode', 'ending', 'wins', 'seeds', 'bestRank', 'years', 'spins', 'ended']);
+      assert.deepEqual(Object.keys(row), ['seed', 'mode', 'ending', 'wins', 'seeds', 'bestRank', 'years', 'moneyLeft', 'spins', 'ended']);
       assert.deepEqual([row.mode, row.ended], [mode, true]);
       endings.add(row.ending);
       const ran = row.years.filter((y) => y.ran);
@@ -457,7 +530,7 @@ test('career：api.md の形で、数え方が合う。同じ seed なら同じ�
       assert.equal(row.bestRank, ran.length ? Math.min(...ran.map((y) => y.rank)) : null);
       assert.equal(row.spins, row.years.reduce((sum, y) => sum + y.spins, 0));
       row.years.forEach((y, i) => {
-        assert.deepEqual(Object.keys(y), ['year', 'exempt', 'passed', 'ran', 'rank', 'spins', 'picked', 'fitSec', 'weak', 'marked', 'weather', 'power', 'slips', 'swaps', 'rivalSlips', 'topSlip', 'handoffsLost']);
+        assert.deepEqual(Object.keys(y), ['year', 'exempt', 'passed', 'ran', 'rank', 'spins', 'picked', 'fitSec', 'weak', 'marked', 'weather', 'power', 'slips', 'swaps', 'rivalSlips', 'topSlip', 'handoffsLost', 'places', 'huge', 'income', 'money', 'sponsors']);
         assert.equal(y.picked.length, 3);
         assert.equal(Number.isInteger(y.fitSec), y.ran, '走らなかった年は null');
         if (!y.ran) assert.equal(y.fitSec, null);
@@ -509,6 +582,31 @@ test('career：picked は春に選んだ3人の型・見立て・本当の素質
   assert.equal(paces.size, 5);
 });
 
+test('career：部費の数え（places・huge・income・money・sponsors・moneyLeft）が、契約をたどって数えたものと同じ', () => {
+  const D = loadEngineFast();
+  let abroad = 0;
+  for (let seed = 1; seed <= 30; seed += 1) {
+    const ai = { ...BASE, place: ['random', 'use', 'sell', 'sellAlways', 'home'][seed % 5] };
+    const want = [];
+    const end = walk(D, seed, ai, (state, action, out) => {
+      // money・sponsors は、年を終える直前のもの。income は、その春に増えた部費
+      if (state.phase === 'recruit') want.push({ places: [], huge: [], income: state.money - (want.length ? want[want.length - 1].money : 0) });
+      const year = want[want.length - 1];
+      if (action.type === 'train') {
+        year.places.push(action.place);
+        year.huge.push(out.state.train.last.reels.some((r) => ['huge', 'dopa'].includes(r.tier)));
+        if (action.place === 'abroad') abroad += 1;
+      }
+      Object.assign(year, { money: state.money, sponsors: state.sponsors });
+    });
+    const row = D.sim.career({ seed, mode: 'normal', prestige: 0, ai });
+    assert.deepEqual(row.years.map(({ places, huge, income, money, sponsors }) => ({ places, huge, income, money, sponsors })), want, `seed ${seed}`);
+    assert.equal(row.moneyLeft, end.money);
+    assert.equal(row.years[0].income, 120);
+  }
+  assert.ok(abroad > 20);
+});
+
 test('career：名門度が候補の能力に効く', () => {
   const D = loadEngineFast();
   const rate = (prestige) => D.sim.summary(D.sim.careers({ n: 80, mode: 'normal', prestige, ai: BASE })).meanRank;
@@ -545,18 +643,38 @@ const run = (...args) => {
   return { code: r.status, out: r.stdout, err: r.stderr };
 };
 
-test('tools/sim.mjs：I1〜I17 を1行ずつ出し、最後の行は「結果: 合格数/17 合格」。結果は分担の数で変わらない', () => {
+test('tools/sim.mjs：I1〜I20 を1行ずつ出し、最後の行は「結果: 合格数/20 合格」。結果は分担の数で変わらない', () => {
   const small = run('--n', '260', '--workers', '1');
   const rows = small.out.split('\n').filter((l) => /^\| I\d/.test(l)).map((l) => l.split('|').map((c) => c.trim()));
-  assert.deepEqual(rows.map((r) => r[1]), ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I9', 'I10', 'I11', 'I12', 'I13', 'I14', 'I15', 'I16', 'I17']);
-  assert.deepEqual(rows.map((r) => r[3]), ['10〜20%', '5〜20%', '3〜10%', '15〜35%', '3位以上', '毎年よくなる', 'どちらも 1pt以上', '35〜55%', '20pt以上', '12・11・4 ちょうど', '2pt以上', '1pt以上', '見立てに +1pt未満、総合に 0pt以上', '0pt以上', '1.4倍以上', '0.5位以上', '1.0位以内']);
+  assert.deepEqual(rows.map((r) => r[1]), ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I9', 'I10', 'I11', 'I12', 'I13', 'I14', 'I15', 'I16', 'I17', 'I18', 'I19', 'I20']);
+  assert.deepEqual(rows.map((r) => r[3]), ['10〜20%', '5〜20%', '3〜10%', '15〜35%', '3位以上', '毎年よくなる', 'どちらも 1pt以上', '35〜55%', '20pt以上', '12・11・4 ちょうど', '2pt以上', '1pt以上', '見立てに +1pt未満、総合に 0pt以上', '0pt以上', '1.4倍以上', '0.5位以上', '1.0位以内', 'どれも 1pt以上', '0pt以上 / 0pt未満', '半分以下']);
   const passed = rows.filter((r) => r[5] === '合格').length;
   assert.ok(rows.every((r) => ['合格', '不合格'].includes(r[5])));
-  assert.equal(small.out.trimEnd().split('\n').pop(), `結果: ${passed}/17 合格`);
-  assert.equal(small.code, passed === 17 ? 0 : 1);
+  assert.equal(small.out.trimEnd().split('\n').pop(), `結果: ${passed}/20 合格`);
+  assert.equal(small.code, passed === 20 ? 0 : 1);
   assert.equal(rows[9][5], '合格');
   const strip = (text) => text.replace(/[\d.]+秒/, '');
   assert.equal(strip(run('--n', '260', '--workers', '3').out), strip(small.out));
+});
+
+test('tools/sim.mjs --skill-place use：腕を比べる7つだけを「使い切り」の組で測り、参考と出す。合格に数えず、終了コードは 1', () => {
+  const lines = (out) => Object.fromEntries(out.split('\n').filter((l) => /^\| I\d/.test(l)).map((l) => l.split('|').map((c) => c.trim())).filter((c) => c.length === 7).map((c) => [c[1], c]));
+  const usual = run('--n', '60');
+  const swapped = run('--n', '60', '--skill-place', 'use');
+  const [a, b] = [lines(usual.out), lines(swapped.out)];
+  const skills = ['I5', 'I7', 'I11', 'I12', 'I13', 'I14', 'I16'];
+  assert.match(swapped.out, /参考。合否に数えない/);
+  assert.ok(!/参考。合否に数えない/.test(usual.out));
+  for (const id of Object.keys(a)) {
+    if (skills.includes(id)) {
+      assert.match(b[id][5], /^参考（足り(ている|ない)）$/, id);
+      assert.notEqual(b[id][4], a[id][4], id);
+    } else if (id !== 'I10') assert.deepEqual(b[id], a[id], `${id} は変わらない`);
+  }
+  const passed = Object.values(b).filter((c) => c[5] === '合格').length;
+  assert.equal(swapped.out.trimEnd().split('\n').pop(), `結果: ${passed}/20 合格`);
+  assert.equal(swapped.code, 1);
+  assert.equal(run('--n', '40', '--skill-place', 'home').code, 2);
 });
 
 test('tools/sim.mjs：--set で値を替え、--seed-from で別の人たちを測る。知らない道・種類の違う値は断る（終了コード2）', () => {
@@ -585,23 +703,26 @@ test('tools/sim.mjs：--set で値を替え、--seed-from で別の人たちを�
 });
 
 // 手で作った行：wins は優勝した人数、ranks は年ごとの順位（全員同じ。null は予選落ちの年）
-const people = (n, { wins = 0, ranks = [7, 6, 5, 4] } = {}) =>
+// income は年ごとの収入、left は契約の終わりの残り
+const people = (n, { wins = 0, ranks = [7, 6, 5, 4], income = 100, left = 50 } = {}) =>
   Array.from({ length: n }, (_, i) => ({
-    ending: 'expired', wins: i < wins ? 1 : 0, seeds: 1, ended: true,
+    ending: 'expired', wins: i < wins ? 1 : 0, seeds: 1, ended: true, moneyLeft: left,
     years: ranks.map((rank, y) => {
       const exempt = y > 0 && rank !== null;
-      return { year: y + 1, exempt, passed: exempt ? null : rank !== null, ran: rank !== null, rank, spins: rank === null ? 4 : exempt ? 11 : 12 };
+      return { year: y + 1, exempt, passed: exempt ? null : rank !== null, ran: rank !== null, rank, spins: rank === null ? 4 : exempt ? 11 : 12, income };
     }),
   }));
-async function judgeWith(groups) {
+const PLACE_GROUPS = ['home', 'cross', 'altitude', 'abroad', 'use', 'sell', 'sellAlways']; // I18〜I20
+async function judgeWith(groups, skillPlace) {
   const D = loadEngineFast();
   const { judge } = await import(pathToFileURL(path.join(ROOT, 'tools', 'sim.mjs')).href);
   const rows = { fit: people(40), smart: people(40), push: people(40), random: people(10), prestige: people(10), easy: people(10), ...groups() };
   rows.pace = rows.pace || rows.fit;
   for (const key of ['type', 'gamble', 'safe', 'mark']) rows[key] = rows[key] || rows.pace;
+  for (const key of PLACE_GROUPS) rows[key] = rows[key] || rows.fit;
   rows.ready = rows.fit; // I15〜I17 は sim-weather.test.js
   const stats = Object.fromEntries(Object.entries(rows).map(([key, list]) => [key, D.sim.summary(list)]));
-  return Object.fromEntries(judge(rows, stats).results.map((r) => [r.id, r]));
+  return Object.fromEntries(judge(rows, stats, skillPlace).results.map((r) => [r.id, r]));
 }
 
 test('I9：差がちょうど 20pt なら合格、1人ぶんでも足りなければ不合格（小数の誤差で動かない）', async () => {
@@ -674,4 +795,41 @@ test('I13・I14：賭けの大きい順・小さい順は pace に +1pt 未満�
   // 差が足りていても、標準誤差が 0.3pt を超えたら合格にしない
   const few = await judgeWith(() => ({ fit: people(500), smart: people(500), push: people(500), pace: people(500, { wins: 50 }), type: people(500), gamble: people(500, { wins: 50 }), safe: people(500, { wins: 50 }), mark: people(500, { wins: 53 }) }));
   assert.deepEqual([few.I13.ok, few.I14.ok], [false, false]);
+});
+
+test('I18：使い切る AI が、4つの「いつも同じ行き先」のどれにも +1pt 以上で合格。1つでも1人ぶん足りないか、標準誤差が 0.3pt を超えたら不合格', async () => {
+  const n = 8000;
+  const at = async (wins, size = n) => {
+    const rows = Object.fromEntries(Object.entries({ use: 1000, home: 100, cross: 920, altitude: 700, abroad: 920, ...wins }).map(([key, w]) => [key, people(size, { wins: Math.round((w * size) / n) })]));
+    return (await judgeWith(() => ({ fit: people(size), ...rows }))).I18;
+  };
+  assert.equal((await at({ home: 800, altitude: 800 })).ok, true, 'ちょうど +1pt が2つ');
+  for (const key of ['home', 'cross', 'altitude', 'abroad']) assert.equal((await at({ home: 800, altitude: 800, [key]: 921 })).ok, false, key);
+  assert.equal((await at({ home: 100 })).ok, false, '自校との差 11pt は、8千人では標準誤差が 0.35pt');
+  assert.equal((await at({ home: 100 }, 20000)).ok, true);
+});
+
+test('I19：1年目だけの営業は 0pt 以上、毎年の営業は 0pt 未満。I20：残りの平均が、最後の年の収入の平均の半分以下', async () => {
+  const n = 8000;
+  const at = async (sell, sellAlways) => (await judgeWith(() => ({ fit: people(n), use: people(n, { wins: 1000 }), sell: people(n, { wins: sell }), sellAlways: people(n, { wins: sellAlways }) }))).I19.ok;
+  assert.deepEqual([await at(1000, 999), await at(999, 999), await at(1000, 1000), await at(1040, 700)], [true, false, false, true]);
+  const money = async (use) => (await judgeWith(() => ({ use }))).I20;
+  const half = await money(people(40, { income: 200, left: 100 }));
+  assert.deepEqual([half.ok, half.actual], [true, '0.50（100.0万円 ÷ 200.0万円）']);
+  assert.equal((await money([...people(39, { income: 200, left: 100 }), ...people(1, { income: 200, left: 101 })])).ok, false);
+  // 最後の年の収入で割る（早く終わった契約は、その最後の年）
+  const early = people(40, { income: 200, left: 60, ranks: [null, null] }).map((row) => ({ ...row, years: row.years.map((y, i) => ({ ...y, income: i ? 120 : 999 })) }));
+  assert.equal((await money(early)).actual, '0.50（60.0万円 ÷ 120.0万円）');
+});
+
+test('skillPlace use：I11・I13 の「総合の高い順」、I5・I7・I16 の「合う区間」は use の組とくらべる。ほかの条件は fit のまま', async () => {
+  const n = 8000;
+  const rows = () => ({ fit: people(n, { wins: 1200 }), use: people(n, { wins: 1600 }), pace: people(n, { wins: 1760 }), gamble: people(n, { wins: 1599 }), smart: people(n, { wins: 1680 }), push: people(n, { wins: 1600 }) });
+  const [usual, swapped] = [await judgeWith(rows), await judgeWith(rows, 'use')];
+  assert.match(usual.I11.actual, /^\+7\.0pt/);
+  assert.match(swapped.I11.actual, /^\+2\.0pt.*（22\.0% と 20\.0%）$/);
+  assert.match(swapped.I7.actual, /^声なしに \+1\.0pt/);
+  assert.deepEqual([swapped.I13.ok, swapped.I1.actual, usual.I1.actual], [false, '15.0%', '15.0%']);
+  assert.deepEqual(Object.values(swapped).filter((r) => r.reference).map((r) => r.id), ['I5', 'I7', 'I11', 'I12', 'I13', 'I14', 'I16']);
+  assert.ok(Object.values(usual).every((r) => !r.reference));
 });

@@ -7,30 +7,34 @@
 
   const train = {};
 
-  // 能力ごとの伸びの倍率（方針 × 合宿）
-  train.growthTimes = function (policy, camp) {
+  // 能力ごとの伸びの倍率。place は config.train.places の1つ
+  train.growthTimes = function (place) {
     return Dopa.member.perAbility((key) => {
-      const effect = policy.effects.find((e) => e.ability === key);
-      return (effect ? effect.times : 1) * (camp ? Dopa.config.train.camp.growthTimes : 1);
+      const effect = place.effects.find((e) => e.ability === key);
+      return effect ? effect.times : 1;
     });
   };
 
-  // 部員1人が1回の練習で故障する確率（方針 × 合宿 × モード）
-  train.injuryProb = function (policy, camp, mode) {
-    const cfg = Dopa.config.train;
-    return cfg.injury.prob * policy.injuryTimes * (camp ? cfg.camp.injuryTimes : 1) * mode.injuryTimes;
+  // 部員1人が1回の練習で故障する確率（行き先 × モード）
+  train.injuryProb = function (place, mode) {
+    return Dopa.config.train.injury.prob * place.injuryTimes * mode.injuryTimes;
   };
 
-  // リール5本。流れは年と時期だけで決まる（方針や部員に影響されない）
-  function drawReels(seed, year, index, mode) {
+  // 5本のうち1本でも特大以上が出る確率（行き先 × モード）
+  train.jackpotProb = function (place, mode) {
+    return 1 - Math.pow(1 - Dopa.slot.hugeProb({ mode, hugeTimes: place.hugeTimes }), Dopa.config.member.abilities.length);
+  };
+
+  // リール5本。流れは年と時期だけで決まり、引く数と順も変わらない（行き先は、特大以上の重みだけを変える）
+  function drawReels(seed, year, index, mode, place) {
     const rng = Dopa.rng.stream(seed, 'reel', year, index);
     return Dopa.config.member.abilities.map((a) => {
-      const tier = Dopa.slot.drawTier(rng, { mode });
-      return { ability: a.key, tier: tier.key, tierLabel: tier.label, base: Dopa.slot.drawGrowth(rng, tier) };
+      const { tier, base } = Dopa.slot.drawReel(rng, { mode, hugeTimes: place.hugeTimes });
+      return { ability: a.key, tier: tier.key, tierLabel: tier.label, base };
     });
   }
 
-  // 部員1人の運。方針・故障中かどうかにかかわらず、いつも同じ数を同じ順に引く（docs/api.md 1節）。
+  // 部員1人の運。行き先・故障中かどうかにかかわらず、いつも同じ数を同じ順に引く（docs/api.md 1節）。
   // 覚醒と故障は、出た数をそのまま返して、あとで確率と比べる
   function drawLuck(seed, year, index, id) {
     const cfg = Dopa.config.train;
@@ -43,20 +47,19 @@
   }
 
   // 練習1回。渡された members は書き換えない。
-  // options：{ seed, year（1から）, index（その年の何回目か。1から）, mode（config.modes の1つ）, policy（方針の key）, members }
+  // options：{ seed, year（1から）, index（その年の何回目か。1から）, mode（config.modes の1つ）, place（行き先の key）, members,
+  //   sponsored（営業なら { before, after, income }。結果とイベントに載せるだけ。省いたら null） }
   // 戻り値：{ members, result, events }
-  //   result：docs/api.md 7節 view.train.last の形。events：6節の順（リール → 素質が開く → 覚醒 → 改心 → 故障 → 復帰 → ランク）
+  //   result：docs/api.md 7節 view.train.last の形。events：6節の順（リール → スポンサー → 素質が開く → 覚醒 → 改心 → 故障 → 復帰 → ランク）
   train.spin = function (options) {
-    const { seed, year, index, mode } = options;
+    const { seed, year, index, mode, sponsored = null } = options;
     const util = Dopa.util;
     const cfg = Dopa.config.train;
-    const policy = util.find(cfg.policies, options.policy);
-    const season = cfg.seasons[index - 1];
-    const camp = season === cfg.camp.season;
-    const isOutSeason = season === cfg.injury.outSeason;
-    const times = train.growthTimes(policy, camp);
-    const injuryProb = train.injuryProb(policy, camp, mode);
-    const reels = drawReels(seed, year, index, mode);
+    const place = util.find(cfg.places, options.place);
+    const isOutSeason = cfg.seasons[index - 1] === cfg.injury.outSeason;
+    const times = train.growthTimes(place);
+    const injuryProb = train.injuryProb(place, mode);
+    const reels = drawReels(seed, year, index, mode, place);
 
     const before = options.members;
     const members = util.clone(before);
@@ -84,7 +87,7 @@
         if (!Dopa.member.isInjured(m)) recovered.push({ memberId: m.id, name: m.name });
         continue;
       }
-      // 伸び＝役 × 方針 × 合宿 × 部員のぶれ × 素質
+      // 伸び＝役 × 行き先 × 部員のぶれ × 素質
       for (const reel of reels) {
         const from = m.abilities[reel.ability];
         const to = Dopa.member.clampAbility(from + reel.base * times[reel.ability] * luck.spread * pace.growthTimes);
@@ -118,10 +121,12 @@
 
     for (const reel of reels) reel.gain = util.round(gained[reel.ability] / members.length, 1);
 
-    const result = { index, camp, policy: policy.key, reels, opened, awakened, reformed, injured, recovered };
+    const sponsor = sponsored && { before: sponsored.before, after: sponsored.after };
+    const result = { index, place: place.key, sponsor, reels, opened, awakened, reformed, injured, recovered };
     const as = (type) => (row) => Object.assign({ type }, util.clone(row));
     const events = [
       ...reels.map(as('reelStopped')),
+      ...(sponsored ? [sponsored] : []).map(as('sponsored')),
       ...opened.map(as('opened')),
       ...awakened.map(as('awakened')),
       ...reformed.map(as('reformed')),

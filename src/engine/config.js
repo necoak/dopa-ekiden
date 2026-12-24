@@ -153,32 +153,50 @@
   // 練習（企画書5節「練習のスピン」）。役の表は上の reel
   // =========================================================================
   const trainSeasons = ['spring', 'summer', 'autumn']; // 企画書2節の表：春・夏・秋に1回ずつ
+  const everyAbility = (times) => member.abilities.map((a) => ({ ability: a.key, times })); // 全部の能力に同じ倍率
   const train = {
     seasons: trainSeasons,
     count: trainSeasons.length, // 1年の練習の回数（3回）
     memberSpread: [0.8, 1.44], // 部員ごとの伸びのぶれ（倍率の幅。1回に1つ、5能力共通）
-    // 企画書5節の方針の表。effects は伸びの倍率（書いていない能力は1倍）、injuryTimes は故障の倍率
-    policies: [
-      { key: 'speed', label: 'スピード', effects: [{ ability: 'speed', times: 2 }], injuryTimes: 1 },
-      { key: 'distance', label: '距離', effects: [{ ability: 'stamina', times: 2 }], injuryTimes: 1 },
+    // 企画書5節「練習の行き先」の表。先頭は自校（いつでも選べて、いつもはじめに選ばれている）。
+    //   label：札の短い名前。cost・income：使う部費と、入る部費（万円）。effects：伸びの倍率（書いていない能力は1倍）
+    //   hugeTimes：特大以上の重みの倍率（モードの倍率と掛け合わせる）。injuryTimes：故障の倍率
+    //   sponsors：行くと増えるスポンサーの社数。perYear：1年に行ける回数（決まりがなければ null）
+    places: [
+      { key: 'home', label: '自校', name: '自校グラウンド', cost: 0, income: 0, effects: [], hugeTimes: 1, injuryTimes: 1, sponsors: 0, perYear: null },
       {
-        key: 'hill',
-        label: '山',
+        key: 'cross',
+        label: 'クロカン',
+        name: 'クロカン合宿',
+        cost: 50,
+        income: 0,
         effects: [
-          { ability: 'mountain', times: 1.5 },
-          { ability: 'rough', times: 1.5 },
+          { ability: 'mountain', times: 1.8 },
+          { ability: 'rough', times: 1.8 },
         ],
+        hugeTimes: 1,
         injuryTimes: 1,
+        sponsors: 0,
+        perYear: null,
       },
       {
-        key: 'tune',
-        label: '調整',
-        effects: member.abilities.map((a) => ({ ability: a.key, times: 0.7 })), // 全部 0.7倍
-        injuryTimes: 0.25, // 4分の1
+        key: 'altitude',
+        label: '高所',
+        name: '高所トレ',
+        cost: 50,
+        income: 0,
+        effects: [
+          { ability: 'stamina', times: 2.2 },
+          { ability: 'speed', times: 1.6 },
+        ],
+        hugeTimes: 1,
+        injuryTimes: 2,
+        sponsors: 0,
+        perYear: null,
       },
+      { key: 'abroad', label: '海外', name: '海外トレ', cost: 100, income: 0, effects: everyAbility(1.3), hugeTimes: 3, injuryTimes: 1, sponsors: 0, perYear: null },
+      { key: 'sales', label: '営業', name: '営業', cost: 0, income: 60, effects: everyAbility(0.5), hugeTimes: 1, injuryTimes: 1, sponsors: 1, perYear: 1 },
     ],
-    defaultPolicy: 'speed', // 1年目の春に選ばれている方針（企画書に決まりがないので、表の先頭）
-    camp: { season: 'summer', growthTimes: 1.4, injuryTimes: 2 }, // 夏は合宿
     awakening: { prob: 0.04, abilities: 2, gain: 8 }, // 覚醒：部員ごとに1回のスピンで。違う能力2つが +8（倍率は掛けない）
     injury: {
       prob: 0.03, // 故障：部員ごとに1回のスピンで
@@ -186,6 +204,17 @@
       outSeason: 'autumn', // この時期に故障すると、その年の予選会と正月は走れない
       outMax: 4, // その人数の上限（走れる部員が8人を割らないように）
     },
+  };
+
+  // =========================================================================
+  // 部費とスポンサー（企画書7節「部費とスポンサー」。万円の整数）
+  // =========================================================================
+  const money = {
+    base: 100, // 毎年の春、大学から
+    results: { failed: 0, ran: 20, seeded: 40, top3: 60, won: 80 }, // 前の年の成績（いちばんよい1つ）：予選落ち・出場・シード権・3位以内・優勝
+    topRank: 3, // 「3位以内」の順位
+    // スポンサー：1社あたりの収入、はじめの社数、社数の範囲、成績での増減（優勝した年は seeded と won の両方が付く）
+    sponsor: { income: 20, start: 1, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
   };
 
   // =========================================================================
@@ -388,6 +417,7 @@
     member,
     recruit,
     train,
+    money,
     school,
     contract,
     prestige,

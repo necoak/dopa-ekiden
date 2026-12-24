@@ -76,16 +76,24 @@ const Alumnus = {
 };
 const Leg4 = oneOf('out', 'back');
 const Person = { id: text, name: text };
+const ChancePercent = (v) => int(v) && v >= 1 && v <= 99;
+const Budget = {
+  income: int, items: [{ key: oneOf('base', 'result', 'sponsor'), label: oneOf('大学から', '今年の成績', 'スポンサー'), amount: int }],
+  sponsors: { before: int, after: int, max: oneOf(5) },
+};
 const PARTS = {
   recruit: {
     pick: int, weak: [SectionRef], candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], read: Read, total: int, rank: Rank }],
   },
   train: {
-    done: bool, index: int, count: int, camp: bool, policy: text,
-    policies: [{ key: text, label: text, effects: [{ ability: oneOf(...KEYS), times: num }], injuryTimes: num }],
+    done: bool, index: int, count: int,
+    places: [{
+      key: text, label: text, name: text, cost: int, income: int, effects: [{ ability: oneOf(...KEYS), times: num }], injuryTimes: num,
+      jackpot: ChancePercent, chance: orNull(ChancePercent), sponsors: oneOf(0, 1), blocked: oneOf(null, 'money', 'used'),
+    }],
     reels: [Named],
     last: orNull({
-      index: int, camp: bool, policy: text,
+      index: int, place: text, sponsor: orNull({ before: int, after: int }),
       reels: [{ ability: text, tier: text, tierLabel: text, base: int, gain: num }],
       opened: [{ memberId: text, name: text, pace: Pace, mood: oneOf('hit', 'even', 'miss'), read: ReadName, stake: Stake }],
       awakened: [{ memberId: text, name: text, abilities: [text], gain: int }],
@@ -94,7 +102,7 @@ const PARTS = {
       recovered: [{ memberId: text, name: text }],
     }),
   },
-  qualifier: { done: bool, runners: int, result: orNull(Margin), dismissed: bool, isLastYear: bool, graduates: orNull([Member]) },
+  qualifier: { done: bool, runners: int, result: orNull(Margin), dismissed: bool, isLastYear: bool, graduates: orNull([Member]), budget: orNull(Budget) },
   entry: { sections: [Section], forecast: { out: Forecast, back: Forecast }, fits: mapOf([{ value: int, rank: Rank, sec: int, slip: orNull(Percent) }]), auto: [text], unavailable: [text] },
   race: {
     done: bool, sections: [Section], lineup: [{ section: int, memberId: text, name: text, grade: int }], next: orNull(int), nextHandoffLost: bool,
@@ -113,6 +121,7 @@ const PARTS = {
     }),
     honors: [{ memberId: text, name: text, section: int, titles: [Title], nerveGain: oneOf(0, 3) }],
     graduates: [Member],
+    budget: orNull(Budget),
   },
   contract: {
     ending: oneOf('legend', 'renewal', 'expired', 'dismissed'), endingLabel: text, cleared: bool, years: [Year], bestRank: orNull(int),
@@ -122,7 +131,7 @@ const PARTS = {
 const COMMON = {
   phase: oneOf('recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract'), version: text, raceName: oneOf('初日峠駅伝'), mode: Named, school: School,
   year: oneOf(1, 2, 3, 4), years: oneOf(4), season: oneOf('spring', 'summer', 'autumn', 'winter', 'newyear'), prestige: num, exempt: bool,
-  failStreak: oneOf(0, 1, 2), members: [Member], team: { abilities: [Ability], total: int, rank: Rank }, qualifyChance: orNull((v) => int(v) && v >= 1 && v <= 99), history: [Year],
+  failStreak: oneOf(0, 1, 2), members: [Member], team: { abilities: [Ability], total: int, rank: Rank }, money: { amount: int, sponsors: int, sponsorsMax: oneOf(5) }, qualifyChance: orNull(ChancePercent), history: [Year],
 };
 
 test('view：いつも入っているものと、局面ごとの部分の項目が api.md 7節のとおり。ほかの局面の部分は null', () => {
@@ -165,6 +174,22 @@ test('view の値を書き換えても、state と config は変わらない', (
   assert.equal(JSON.stringify(Dopa.config), config);
 });
 
+test('lazy（自動プレイ用。読まれた項目だけを作る）でも、読んだ中身は画面の view と全部同じ', () => {
+  const seen = new Set();
+  for (let seed = 0; seed < 8; seed += 1) {
+    play(Dopa, newGame({ seed }), {
+      choose: randomChooser(Dopa, seed),
+      visit: (s, a, { state }) => {
+        seen.add(state.phase);
+        const lazy = season.view(state, { lazy: true });
+        assert.deepEqual(JSON.parse(JSON.stringify(lazy)), season.view(state));
+        assert.equal(lazy.members, lazy.members, '2回読んでも、作るのは1度だけ');
+      },
+    });
+  }
+  assert.equal(seen.size, 7);
+});
+
 test('season：局面と、次に回す練習の時期', () => {
   const D = loadEngineFast();
   force.pass(D);
@@ -182,7 +207,7 @@ test('部員：値は切り捨て、delta は直前の練習で見える数が�
   const before = season.view(s);
   assert.ok(before.members.every((m) => m.abilities.every((a) => a.delta === 0)));
   assert.ok(before.team.abilities.every((a) => a.delta === 0));
-  s = step(Dopa, s, { type: 'train', policy: 'distance' }).state;
+  s = step(Dopa, s, { type: 'train', place: 'altitude' }).state;
   const after = season.view(s);
   after.members.forEach((m, i) => {
     const raw = s.members[i];
@@ -287,31 +312,48 @@ test('候補：総合とランクは本当の値で、番号の順のまま', ()
   assert.ok(unsorted > 100, '総合の順に並べ替えない');
 });
 
-test('練習：次の回・合宿・前回の方針・倍率・直前の結果', () => {
+test('練習：次の回・行き先の値段と倍率・部費・直前の結果。3回終わったら、行き先は出さない', () => {
   let s = play(Dopa, newGame(), { until: at('train') });
   const rows = [];
-  for (const policy of ['hill', 'tune', 'distance']) {
-    const { done, index, camp, policy: shown, last } = season.view(s).train;
-    rows.push([done, index, camp, shown, last && last.policy]);
-    s = step(Dopa, s, { type: 'train', policy }).state;
+  const look = () => {
+    const { money, train } = season.view(s);
+    const { done, index, places, last } = train;
+    rows.push([done, index, money.amount, money.sponsors, places.map((p) => p.blocked), last && last.place, last && last.sponsor]);
+  };
+  for (const place of ['cross', 'sales', 'abroad']) {
+    look();
+    // 5つの行き先の中身。はじめに選ばれているもの（先頭）は、いつも自校
+    const { places } = season.view(s).train;
+    assert.deepEqual(places.map((p) => [p.key, p.label, p.name, p.cost, p.income, p.injuryTimes, p.jackpot]), [
+      ['home', '自校', '自校グラウンド', 0, 0, 1, 18],
+      ['cross', 'クロカン', 'クロカン合宿', 50, 0, 1, 18],
+      ['altitude', '高所', '高所トレ', 50, 0, 2, 18],
+      ['abroad', '海外', '海外トレ', 100, 0, 1, 45],
+      ['sales', '営業', '営業', 0, 60, 1, 18],
+    ]);
+    assert.deepEqual(places.map((p) => p.effects), [
+      [],
+      [{ ability: 'mountain', times: 1.8 }, { ability: 'rough', times: 1.8 }],
+      [{ ability: 'stamina', times: 2.2 }, { ability: 'speed', times: 1.6 }],
+      KEYS.map((ability) => ({ ability, times: 1.3 })),
+      KEYS.map((ability) => ({ ability, times: 0.5 })),
+    ]);
+    s = step(Dopa, s, { type: 'train', place }).state;
   }
-  const { done, index, count, camp, policy, last, policies, reels } = season.view(s).train;
-  rows.push([done, index, camp, policy, last.policy]);
+  look();
   assert.deepEqual(rows, [
-    [false, 1, false, 'speed', null],
-    [false, 2, true, 'hill', 'hill'],
-    [false, 3, false, 'tune', 'tune'],
-    [true, 3, false, 'distance', 'distance'],
+    [false, 1, 120, 1, [null, null, null, null, null], null, null],
+    [false, 2, 70, 1, [null, null, null, 'money', null], 'cross', null],
+    [false, 3, 130, 2, [null, null, null, null, 'used'], 'sales', { before: 1, after: 2 }],
+    [true, 3, 30, 2, [], 'abroad', null],
   ]);
+  const { count, last, reels } = season.view(s).train;
   assert.equal(count, 3);
   assert.equal(last.index, 3);
   assert.deepEqual(reels, KEYS.map((key, i) => ({ key, label: LABELS[i] })));
-  assert.deepEqual(policies.map((p) => [p.key, p.label, p.effects, p.injuryTimes]), [
-    ['speed', 'スピード', [{ ability: 'speed', times: 2 }], 1],
-    ['distance', '距離', [{ ability: 'stamina', times: 2 }], 1],
-    ['hill', '山', [{ ability: 'mountain', times: 1.5 }, { ability: 'rough', times: 1.5 }], 1],
-    ['tune', '調整', KEYS.map((ability) => ({ ability, times: 0.7 })), 0.25],
-  ]);
+  // 接待の「大当たり」は、海外だけ 80%。ほかは 45%
+  const easy = play(Dopa, newGame({ mode: 'easy' }), { until: at('train') });
+  assert.deepEqual(season.view(easy).train.places.map((p) => p.jackpot), [45, 45, 45, 80, 45]);
 });
 
 // ---------------------------------------------------------------------------
@@ -358,8 +400,16 @@ test('突破の見込み：秋の練習が終わるまでは故障中の部員�
     members: s.members.map((m, i) => ({ ...m, rest: i < 4 ? 1 : 0, abilities: Object.fromEntries(KEYS.map((k) => [k, i < 4 ? 63.7 : 53.7])) })),
   });
   // (58.7 − 55.2) ÷ 3 ＝ +1.17σ → 88%、(53.7 − 55.2) ÷ 3 ＝ −0.5σ → 31%
-  assert.equal(season.view(withStars(base, 1)).qualifyChance, 88);
-  assert.equal(season.view(withStars(base, 2)).qualifyChance, 88);
+  // 残りの練習で伸びも覚醒も故障もないエンジンなら、いまの力のままの見込みになる
+  const still = loadEngineFast();
+  for (const t of still.config.reel.tiers) t.growth = [0, 0];
+  still.config.train.awakening.prob = 0;
+  still.config.train.injury.prob = 0;
+  assert.equal(still.season.view(withStars(base, 1)).qualifyChance, 88);
+  assert.equal(still.season.view(withStars(base, 2)).qualifyChance, 88);
+  // 練習で伸びるぶんだけ高くなる（当たり具合は outlook.test.js）
+  assert.ok(season.view(withStars(base, 1)).qualifyChance > season.view(withStars(base, 2)).qualifyChance);
+  assert.ok(season.view(withStars(base, 2)).qualifyChance > 88);
   assert.equal(season.view(withStars(base, 3)).qualifyChance, 31);
   assert.equal(season.view({ ...withStars(base, 3), phase: 'qualifier' }).qualifyChance, 31);
   assert.equal(season.view({ ...withStars(base, 1), exempt: true }).qualifyChance, null);
@@ -371,7 +421,7 @@ test('突破の見込み：秋の練習が終わるまでは故障中の部員�
     visit: (s, a, { state }) => {
       const chance = D.season.view(state).qualifyChance;
       if (state.year > 1) return;
-      const before = ['recruit', 'train'].includes(state.phase) || (state.phase === 'qualifier' && !state.qualifier);
+      const before = state.phase === 'train' || (state.phase === 'qualifier' && !state.qualifier);
       assert.equal(chance === null, !before, state.phase);
     },
   });
@@ -388,11 +438,15 @@ test('予選会：回す前と後。落ちた年だけ、走らずに卒業す�
     const v = D.season.view(s);
     return { ...v.qualifier, graduates: v.qualifier.graduates && v.qualifier.graduates.map((m) => m.grade), failStreak: v.failStreak };
   };
-  const before = { done: false, runners: 8, result: null, dismissed: false, isLastYear: false, graduates: null };
+  const before = { done: false, runners: 8, result: null, dismissed: false, isLastYear: false, graduates: null, budget: null };
   let s = play(D, newGame({}, D), { until: at('qualifier') });
   assert.deepEqual(look(s), { ...before, failStreak: 0 });
   s = step(D, s, { type: 'qualify' }).state;
-  assert.deepEqual(look(s), { ...before, done: true, result: s.qualifier, graduates: [4, 4, 4], failStreak: 1 });
+  const budget = {
+    income: 100, sponsors: { before: 1, after: 0, max: 5 },
+    items: [{ key: 'base', label: '大学から', amount: 100 }, { key: 'result', label: '今年の成績', amount: 0 }, { key: 'sponsor', label: 'スポンサー', amount: 0 }],
+  };
+  assert.deepEqual(look(s), { ...before, done: true, result: s.qualifier, graduates: [4, 4, 4], budget, failStreak: 1 });
   s = play(D, s, { until: at('qualifier', 2) });
   assert.deepEqual(look(s), { ...before, failStreak: 1 });
   const fell = step(D, s, { type: 'qualify' }).state;

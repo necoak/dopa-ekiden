@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
 const { play, at, deepFreeze, force } = require('../helpers/season.js');
 
-const AI = { recruit: 'random', policy: 'random', lineup: 'fit', call: 'smart' };
+const AI = { recruit: 'random', place: 'random', lineup: 'fit', call: 'smart' };
 const chooser = (D, ai = AI) => (actions, state) => D.sim.choose(state, ai);
 const create = (D, seed, over = {}) => D.season.create({ seed, mode: 'normal', school: { name: '青空大学', color: 'gold' }, ...over });
 const toEnd = (D, state) => play(D, state, { choose: chooser(D) });
@@ -223,10 +223,10 @@ function oldSave({ profile, run }) {
   return text.replaceAll('"mountain"', '"climb"').replaceAll('"rough"', '"descent"');
 }
 
-test('形の版は、保存データが 2、state が 4。版1（改造の前）のデータは、例外なく空になり broken: true', () => {
+test('形の版は、保存データが 2、state が 5。版1（改造の前）のデータは、例外なく空になり broken: true', () => {
   const { D, profile, run } = richSave();
   const data = JSON.parse(D.save.pack({ profile, run }));
-  assert.deepEqual([data.format, data.run.v, create(D, 1).v], [2, 4, 4]);
+  assert.deepEqual([data.format, data.run.v, create(D, 1).v], [2, 5, 5]);
   const empty = { profile: D.save.emptyProfile(), run: null, broken: true };
   const old = oldSave({ profile, run });
   assert.ok(old.includes('"climb"') && !old.includes('"mountain"'));
@@ -244,7 +244,7 @@ test('形の版は、保存データが 2、state が 4。版1（改造の前）
   // 伸び方のころの途中の契約（state の版3。見立てがない）は捨て、名門度・名鑑・記録は残す。版の数だけを直しても読まない
   const strip = (list) => list.map(({ read, ...m }) => ({ ...m, pace: ['early', 'normal', 'late'].includes(m.pace) ? m.pace : 'normal' }));
   const version3 = { ...run, v: 3, members: strip(run.members), candidates: strip(run.candidates) };
-  for (const v of [3, 4]) assert.deepEqual(D.save.unpack(D.save.pack({ profile, run: { ...version3, v } })), { profile, run: null, broken: true });
+  for (const v of [3, 4, 5]) assert.deepEqual(D.save.unpack(D.save.pack({ profile, run: { ...version3, v } })), { profile, run: null, broken: true });
   assert.deepEqual(D.save.unpack(D.save.pack({ profile, run: { ...run, v: 3 } })), { profile, run: null, broken: true });
   assert.equal(D.save.profileView(D.save.unpack(old).profile).contracts, 0, '空から遊べる');
 });
@@ -273,6 +273,15 @@ test('unpack：run だけが壊れていたら、profile を生かして run は
     去年の並びの重なり: { lastLineup: [run.lastLineup[1], ...run.lastLineup.slice(1)] },
     去年の並びに今年の候補: { lastLineup: [run.candidates[0].id, ...run.lastLineup.slice(1)] },
     去年の並びに知らない部員が多い: { lastLineup: run.lastLineup.map((id, i) => (i < 4 ? `m90${i}` : id)) },
+    部費が負: { money: -1 },
+    部費が小数: { money: 120.5 },
+    部費が文字列: { money: '120' },
+    部費がない: { money: undefined },
+    スポンサーが上限より多い: { sponsors: 6 },
+    スポンサーが負: { sponsors: -1 },
+    スポンサーが小数: { sponsors: 1.5 },
+    今年もう営業に行っている: { train: { ...run.train, sold: true } },
+    営業に行ったかがない: { train: { ...run.train, sold: undefined } },
     能力が範囲の外: { members: run.members.map((m) => ({ ...m, abilities: { ...m.abilities, nerve: 101 } })) },
   };
   for (const [name, change] of Object.entries(cases)) {

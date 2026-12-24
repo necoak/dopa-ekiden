@@ -17,7 +17,7 @@ test('Dopa.save・Dopa.sim・Dopa.config に、docs/api.md と企画書にない
   assert.deepEqual(Object.keys(D.sim).sort(), ['career', 'careers', 'choose', 'summary']);
   assert.deepEqual(
     Object.keys(D.config).sort(),
-    ['call', 'contract', 'member', 'modes', 'prestige', 'qualifier', 'race', 'ranks', 'recruit', 'reel', 'school', 'sim', 'storage', 'title', 'train', 'version'],
+    ['call', 'contract', 'member', 'modes', 'money', 'prestige', 'qualifier', 'race', 'ranks', 'recruit', 'reel', 'school', 'sim', 'storage', 'title', 'train', 'version'],
   );
   assert.deepEqual(Object.keys(D.config.storage).sort(), ['key', 'maxAlumni']);
 });

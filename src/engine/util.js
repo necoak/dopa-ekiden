@@ -102,6 +102,21 @@
     return { best: next, put };
   };
 
+  // addPerson の best だけがほしいとき（だれをどこに置いたかは要らないとき）の、速いもの。値は addPerson と同じ
+  util.addCosts = function (best, costs) {
+    const next = best.slice();
+    // 大きい組から見るので、まだ直していない（この部員を足す前の）小さい組だけを読む
+    for (let filled = best.length - 1; filled > 0; filled -= 1) {
+      for (let s = 0; s < costs.length; s += 1) {
+        if (filled & (1 << s)) {
+          const sum = next[filled ^ (1 << s)] + costs[s];
+          if (sum < next[filled]) next[filled] = sum;
+        }
+      }
+    }
+    return next;
+  };
+
   // まだだれも置いていない表。size は区間の数
   util.emptyBest = (size) => [0, ...new Array((1 << size) - 1).fill(Infinity)];
 

@@ -145,30 +145,39 @@ test('企画書5節：練習の役の伸びと確率', () => {
   assert.equal(config.reel.tiers.find((t) => t.key === config.reel.hugeTierFrom).label, '特大');
 });
 
-test('企画書5節：練習の回数・ぶれ・方針・合宿・覚醒・故障', () => {
+test('企画書5節：練習の回数・ぶれ・行き先・覚醒・故障', () => {
   const t = config.train;
   assert.deepEqual(t.seasons, ['spring', 'summer', 'autumn']);
   assert.equal(t.count, 3);
   assert.deepEqual(t.memberSpread, [0.8, 1.44]);
 
-  // 方針の表を、5能力ぶんの倍率（スピード・スタミナ・山・悪路・本番力）に直して比べる
-  const table = t.policies.map((p) => {
+  // 行き先の表を、5能力ぶんの倍率（スピード・スタミナ・山・悪路・本番力）に直して比べる。名前・部費・倍率・故障・特大以上・スポンサー・年に何回
+  const table = t.places.map((p) => {
     for (const e of p.effects) assert.ok(ABILITIES.some(([key]) => key === e.ability), `${p.key}：${e.ability}`);
     assert.equal(new Set(p.effects.map((e) => e.ability)).size, p.effects.length, p.key);
     const times = ABILITIES.map(([key]) => (p.effects.find((e) => e.ability === key) || { times: 1 }).times);
-    return [p.key, p.label, times, p.injuryTimes];
+    return [p.key, p.name, p.income - p.cost, times, p.injuryTimes, p.hugeTimes, p.sponsors, p.perYear];
   });
   assert.deepEqual(table, [
-    ['speed', 'スピード', [2, 1, 1, 1, 1], 1],
-    ['distance', '距離', [1, 2, 1, 1, 1], 1],
-    ['hill', '山', [1, 1, 1.5, 1.5, 1], 1],
-    ['tune', '調整', [0.7, 0.7, 0.7, 0.7, 0.7], 0.25],
+    ['home', '自校グラウンド', 0, [1, 1, 1, 1, 1], 1, 1, 0, null],
+    ['cross', 'クロカン合宿', -50, [1, 1, 1.8, 1.8, 1], 1, 1, 0, null],
+    ['altitude', '高所トレ', -50, [1.6, 2.2, 1, 1, 1], 2, 1, 0, null],
+    ['abroad', '海外トレ', -100, [1.3, 1.3, 1.3, 1.3, 1.3], 1, 3, 0, null],
+    ['sales', '営業', 60, [0.5, 0.5, 0.5, 0.5, 0.5], 1, 1, 1, 1],
   ]);
-  assert.ok(t.policies.some((p) => p.key === t.defaultPolicy));
-
-  assert.deepEqual(t.camp, { season: 'summer', growthTimes: 1.4, injuryTimes: 2 });
+  assert.deepEqual(t.places.map((p) => p.label), ['自校', 'クロカン', '高所', '海外', '営業']);
+  assert.ok(t.places.every((p) => Math.min(p.cost, p.income) === 0), '使うか入るかの、どちらか');
   assert.deepEqual(t.awakening, { prob: 0.04, abilities: 2, gain: 8 });
   assert.deepEqual(t.injury, { prob: 0.03, restTurns: 1, outSeason: 'autumn', outMax: 4 });
+});
+
+test('企画書7節：部費とスポンサー（万円）', () => {
+  assert.deepEqual(config.money, {
+    base: 100,
+    results: { failed: 0, ran: 20, seeded: 40, top3: 60, won: 80 },
+    topRank: 3,
+    sponsor: { income: 20, start: 1, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
+  });
 });
 
 test('秋の故障が上限まで出ても、走れる部員が区間の数を割らない', () => {

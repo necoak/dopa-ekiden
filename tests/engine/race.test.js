@@ -239,10 +239,11 @@ test('予選会：ぶれの標準偏差は3点（30秒）。突破の割合が�
   }
 });
 
-test('突破の見込み：everyone を付けると、故障中の部員も数える（秋の練習が終わるまで）', () => {
+test('突破の見込み（秋の練習のあと）：故障の部員は数えない', () => {
   const members = [...Array.from({ length: 4 }, (_, i) => person(i + 1, 63.7, {}, 1)), ...Array.from({ length: 8 }, (_, i) => person(i + 5, 53.7))];
   assert.equal(race.qualifyChance(members), 31); // (53.7 − 55.2) ÷ 3
-  assert.equal(race.qualifyChance(members, true), 88); // (58.7 − 55.2) ÷ 3
+  // 4人が治れば (58.7 − 55.2) ÷ 3
+  assert.equal(race.qualifyChance(members.map((m) => ({ ...m, rest: 0 }))), 88);
 });
 
 test('突破の見込みは 1〜99%', () => {

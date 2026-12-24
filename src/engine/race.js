@@ -31,10 +31,9 @@
   // 予選会（企画書6節「予選会・シード権・繰り上げ」）
   // =========================================================================
 
-  // 走れる部員のうち、総合の上位8人の平均。中の値。
-  // everyone：故障中の部員も数える（秋の練習が終わるまで。いまの故障は、秋までに治る）
-  race.qualifierScore = function (members, everyone) {
-    const totals = members.filter((m) => everyone || Dopa.member.canRun(m)).map(Dopa.member.total);
+  // 走れる部員のうち、総合の上位8人の平均。中の値
+  race.qualifierScore = function (members) {
+    const totals = members.filter(Dopa.member.canRun).map(Dopa.member.total);
     totals.sort((a, b) => b - a);
     return Dopa.util.average(totals.slice(0, Dopa.config.qualifier.runners));
   };
@@ -50,11 +49,16 @@
     return { passed, marginSec: passed ? sec : -sec };
   };
 
-  // いまの部員のままなら突破できる見込み（1〜99 の整数、%）。everyone は qualifierScore と同じ
-  race.qualifyChance = function (members, everyone) {
+  // 確率 → 見せる形（1〜99 の整数、%）
+  race.showChance = function (prob) {
+    const { chanceRange } = Dopa.config.qualifier;
+    return Dopa.util.clamp(Math.round(prob * 100), chanceRange[0], chanceRange[1]);
+  };
+
+  // 秋の練習が終わったあとの、突破の見込み（1〜99 の整数、%）。終わるまでは Dopa.outlook.chance
+  race.qualifyChance = function (members) {
     const cfg = Dopa.config.qualifier;
-    const chance = Dopa.util.normalCdf((race.qualifierScore(members, everyone) - cfg.line) / cfg.spread);
-    return Dopa.util.clamp(Math.round(chance * 100), cfg.chanceRange[0], cfg.chanceRange[1]);
+    return race.showChance(Dopa.util.normalCdf((race.qualifierScore(members) - cfg.line) / cfg.spread));
   };
 
   // =========================================================================
@@ -159,14 +163,25 @@
     });
   };
 
+  // ライバル1校（一覧の i 番目）の、その年の力と、8区間の適性。このあとの当日の出来も、同じ流れ rng から引く
+  function drawStrength(seed, year, i) {
+    const { rivals, sections } = Dopa.config.race;
+    const rng = Dopa.rng.stream(seed, 'rival', year, i);
+    const power = rivals.weakest + rivals.step * i + rng.normal(0, rivals.yearSpread);
+    return { rng, power, fits: sections.map(() => power + rng.normal(0, rivals.sectionSpread)) };
+  }
+
+  // ライバル15校の、8区間の適性だけ（実力順位を測る sim.js のため）
+  race.drawRivalFits = function (seed, year) {
+    return Dopa.names.rivals.slice(0, Dopa.config.race.rivals.count).map((name, i) => drawStrength(seed, year, i).fits);
+  };
+
   // ライバル15校。中の値：{ name, power, fits, tiers, rough, stamina, times, accidents }。校ごとに別の流れから、いつも同じ数を同じ順に引く
   //（天候にだけ使う数は、また別の流れから。晴れでも引く）。weather：{ out, back }（天候の key）。省いたら2日とも晴れ
   race.drawRivals = function (seed, year, weather = perLeg(fine)) {
     const cfg = Dopa.config.race;
     return Dopa.names.rivals.slice(0, cfg.rivals.count).map((name, i) => {
-      const rng = Dopa.rng.stream(seed, 'rival', year, i);
-      const power = cfg.rivals.weakest + cfg.rivals.step * i + rng.normal(0, cfg.rivals.yearSpread);
-      const fits = cfg.sections.map(() => power + rng.normal(0, cfg.rivals.sectionSpread));
+      const { rng, power, fits } = drawStrength(seed, year, i);
       const forms = cfg.sections.map(() => rng.next());
 
       const sky = Dopa.rng.stream(seed, 'rival-weather', year, i);
@@ -236,7 +251,11 @@
 
   // from 番目から to 番目の手前までの区間（0から数える）の、ライバルの合計
   function rivalTotals(day, from, to) {
-    return day.rivals.map((r) => sum(r.times.slice(from, to)));
+    return day.rivals.map(({ times }) => {
+      let total = 0;
+      for (let i = from; i < to; i += 1) total += times[i];
+      return total;
+    });
   }
 
   // 走り終えた区間の合計での、順位と先頭との秒差
@@ -415,7 +434,7 @@
     const sections = sectionsOf();
     // 適性50・好走との差の秒（50 の分はどの並びでも同じなので、引かない）
     const secOf = (abilities, section) => -section.secPerPoint * member.fit({ abilities }, section);
-    const best = members.reduce((table, m) => util.addPerson(table, sections.map((s) => secOf(m.abilities, s))).best, util.emptyBest(sections.length));
+    const best = members.reduce((table, m) => util.addCosts(table, sections.map((s) => secOf(m.abilities, s))), util.emptyBest(sections.length));
     const all = best.length - 1;
 
     const total = util.average(members.map(member.total));

@@ -178,7 +178,7 @@
 
   var STEPS = { regret: 2 };
   function ai(path) {
-    return Object.assign({ recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' }, path.ai);
+    return Object.assign({ recruit: 'total', place: 'random', lineup: 'fit', call: 'none' }, path.ai);
   }
   function box(ctx, selector) {
     var b = ctx.root.querySelector(selector).getBoundingClientRect();

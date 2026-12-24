@@ -6,6 +6,7 @@
 //   profile：周回で残るもの（名門度、記録、名鑑）。run：途中の契約（毎年の春の state）か null
 // 読むときは「確かめてから使う」。profile は壊れた項目だけを直すか捨て、run は1か所でもおかしければ全部捨てる
 // （run は途中から直すと、契約の途中で止まるおそれがあるため）。
+// ただし、1つ前の版の run（改造の段2まで）は、読み替えて続けられる（下の upgraded）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -61,7 +62,7 @@
 
   // 続きから遊べる run か（毎年の春の state。形は season.js の先頭）
   function isRun(run) {
-    const { contract, member, recruit, train, prestige, modes, race } = Dopa.config;
+    const { contract, member, recruit, train, money, prestige, modes, race } = Dopa.config;
     const form = commonForms();
     const perAbility = (test) => shape(Dopa.member.perAbility(() => test));
     const person = {
@@ -103,7 +104,9 @@
       failStreak: whole(0, contract.dismissFails - 1),
       members: listOf(shape(Object.assign({ grade: whole(2, member.grades) }, person)), (member.grades - 1) * member.perGrade),
       candidates: listOf(shape(Object.assign({ grade: same(1), index: whole(0) }, person)), recruit.candidates),
-      train: shape({ done: same(0), policy: keyIn(train.policies), last: same(null), teamDelta: perAbility(Number.isInteger) }),
+      money: whole(0),
+      sponsors: whole(money.sponsor.range[0], money.sponsor.range[1]),
+      train: shape({ done: same(0), sold: same(false), last: same(null), teamDelta: perAbility(Number.isInteger) }),
       qualifier: same(null),
       lastLineup: orNull(listOf(text, race.sections.length)),
       day: same(null),
@@ -135,6 +138,23 @@
     const has = (list, id) => list.some((m) => m.id === id);
     const gone = lineup.filter((id) => !has(members, id));
     return unique(lineup) && gone.length <= Dopa.config.member.perGrade && !gone.some((id) => has(candidates, id));
+  }
+
+  // 続きから遊べる run か、読み替えればそうなる1つ前の版の run → 続きから遊べる run。どちらでもなければ null
+  function readRun(raw) {
+    if (isRun(raw)) return raw;
+    return isObject(raw) && raw.v === OLD_RUN && isObject(raw.train) ? upgraded(raw) : null;
+  }
+
+  // 版4（部費と行き先が入る前。改造の段2まで）→ 版5。ほかにおかしな所があれば null。
+  // スポンサーは、はじめの社数から、終わった年の成績を順に当てて数え直す。部費は、その春の収入だけ。前回の方針（train.policy）は捨てる
+  const OLD_RUN = 4;
+  function upgraded(raw) {
+    const { policy, ...train } = raw.train;
+    const run = { ...raw, v: Dopa.season.FORMAT, money: 0, sponsors: Dopa.config.money.sponsor.start, train: { ...train, sold: false } };
+    if (!isRun(run)) return null; // 成績を数える前に、history の形を確かめる
+    const budget = run.history.reduce((before, row) => Dopa.money.budget(before.sponsors.after, row), Dopa.money.budget(run.sponsors, null));
+    return { ...run, money: budget.income, sponsors: budget.sponsors.after };
   }
 
   // =========================================================================
@@ -252,7 +272,7 @@
     return JSON.stringify({ format: FORMAT, profile: data.profile, run: data.run || null });
   };
 
-  // → { profile, run, broken }。例外を投げない。broken は、捨てたか直したものが1つでもあれば true
+  // → { profile, run, broken }。例外を投げない。broken は、捨てたか直したものが1つでもあれば true（1つ前の版の run を読み替えただけなら false）
   save.unpack = function (packed) {
     if (packed === null || packed === undefined || packed === '') return { profile: save.emptyProfile(), run: null, broken: false };
     let data = null;
@@ -263,8 +283,8 @@
     }
     if (!isObject(data) || data.format !== FORMAT) return { profile: save.emptyProfile(), run: null, broken: true };
     const { profile, broken } = cleanProfile(data.profile);
-    const run = isRun(data.run) ? data.run : null;
-    return { profile, run, broken: broken || run !== data.run };
+    const run = readRun(data.run);
+    return { profile, run, broken: broken || (run === null && data.run !== null) };
   };
 
   // =========================================================================

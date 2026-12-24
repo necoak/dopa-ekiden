@@ -63,7 +63,7 @@ test('素質：候補のあいだも、入部してから最初の練習まで�
     if (s.phase !== 'recruit') return;
     springs += 1;
     const all = (x) => JSON.stringify([season.view(x), season.actions(x), Dopa.save.runView(x)]);
-    const refused = [{ type: 'next' }, { type: 'train', policy: 'speed' }, { type: 'recruit', picks: [0, 0, 1] }, { type: 'recruit', picks: [9, 1, 2] }, null];
+    const refused = [{ type: 'next' }, { type: 'train', place: 'home' }, { type: 'recruit', picks: [0, 0, 1] }, { type: 'recruit', picks: [9, 1, 2] }, null];
     for (const shift of [1, 2, 3, 4]) {
       const other = otherPaces(s, shift);
       assert.ok(other.candidates.every((c, i) => c.pace !== s.candidates[i].pace));
@@ -73,9 +73,9 @@ test('素質：候補のあいだも、入部してから最初の練習まで�
         const [a, b] = [s, other].map((x) => step(Dopa, x, { type: 'recruit', picks }));
         assert.equal(JSON.stringify(b.events), JSON.stringify(a.events), 'joined');
         assert.equal(all(b.state), all(a.state), '入部したあと');
-        for (const x of refused) assert.equal(JSON.stringify(season.apply(b.state, x && x.type === 'train' ? { type: 'train', policy: 'x' } : x).events), JSON.stringify(season.apply(a.state, x && x.type === 'train' ? { type: 'train', policy: 'x' } : x).events));
+        for (const x of refused) assert.equal(JSON.stringify(season.apply(b.state, x && x.type === 'train' ? { type: 'train', place: 'x' } : x).events), JSON.stringify(season.apply(a.state, x && x.type === 'train' ? { type: 'train', place: 'x' } : x).events));
         // 1回練習すると開く
-        const [c, d] = [a, b].map((x) => step(Dopa, x.state, { type: 'train', policy: 'speed' }));
+        const [c, d] = [a, b].map((x) => step(Dopa, x.state, { type: 'train', place: 'home' }));
         const opened = (out) => out.events.filter((e) => e.type === 'opened').map((e) => e.pace.key);
         assert.deepEqual(opened(c), picks.map((i) => s.candidates[i].pace));
         assert.deepEqual(opened(d), picks.map((i) => other.candidates[i].pace));
@@ -115,7 +115,7 @@ test('素質：自動プレイ（choose）は、候補の素質を替えても�
     if (s.phase !== 'recruit') return;
     springs += 1;
     for (const recruit of RECRUITERS) {
-      const choose = (x) => Dopa.sim.choose(x, { recruit, policy: 'random', lineup: 'fit', call: 'none' });
+      const choose = (x) => Dopa.sim.choose(x, { recruit, place: 'random', lineup: 'fit', call: 'none' });
       const want = choose(s);
       for (const shift of [1, 2, 3, 4]) {
         const other = otherPaces(s, shift);
@@ -295,7 +295,8 @@ test('予選会の点数・ぶれ・突破ライン：秒と見込みの % だ�
   walk(6, (s) => {
     const [a, b] = [season.view(s), D.season.view(s)];
     if (a.qualifyChance !== b.qualifyChance) moved += 1;
-    assert.deepEqual({ ...b, qualifyChance: null }, { ...a, qualifyChance: null }, s.phase);
+    const hide = (v) => ({ ...v, qualifyChance: null, train: v.train && { ...v.train, places: v.train.places.map((p) => ({ ...p, chance: null })) } });
+    assert.deepEqual(hide(b), hide(a), s.phase);
   });
   assert.ok(moved > 0);
   // state にも、出たあとの秒だけ

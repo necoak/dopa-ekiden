@@ -10,7 +10,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { play, deepFreeze } = require('../helpers/season.js');
 const { PER_POINT, mixOf, weightsOf, runIn, BASE } = require('../helpers/naive-race.js');
 
-const BASIC = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+const BASIC = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
 const READY = { ...BASIC, lineup: 'forecast', call: 'snow', swap: 'morning' };
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const TIER_SEC = [90, 20, 0, -30, -60];
@@ -285,12 +285,13 @@ test('row：weather・power（実力順位）・slips・swaps などが、契約
 // 手で作った契約。races：[天候（out、back）, 順位, 実力順位] の一覧
 const career = (races) => ({
   ending: 'renewal', wins: 0, seeds: 1, ended: true,
-  years: races.map(([out, back, rank, power], i) => ({ year: i + 1, exempt: true, passed: null, ran: true, rank, power, weather: { out, back }, spins: 11 })),
+  years: races.map(([out, back, rank, power], i) => ({ year: i + 1, exempt: true, passed: null, ran: true, rank, power, weather: { out, back }, spins: 11, income: 100 })),
+  moneyLeft: 0,
 });
 async function snowOf(fit, ready = fit) {
   const D = loadEngineFast();
   const { judge } = await import(pathToFileURL(path.join(ROOT, 'tools', 'sim.mjs')).href);
-  const rows = Object.fromEntries(['fit', 'smart', 'push', 'pace', 'type', 'gamble', 'safe', 'mark', 'random', 'prestige', 'easy'].map((key) => [key, fit]));
+  const rows = Object.fromEntries(['fit', 'smart', 'push', 'pace', 'type', 'gamble', 'safe', 'mark', 'random', 'prestige', 'easy', 'home', 'cross', 'altitude', 'abroad', 'use', 'sell', 'sellAlways'].map((key) => [key, fit]));
   rows.ready = ready;
   const { results } = judge(rows, Object.fromEntries(Object.entries(rows).map(([key, list]) => [key, D.sim.summary(list)])));
   return Object.fromEntries(results.map((r) => [r.id, r]));

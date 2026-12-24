@@ -119,7 +119,7 @@
       const { contract, member, race } = Dopa.config;
       const stays = view.members.filter((m) => m.grade + contract.years - view.year <= member.grades);
       const shares = weatherShares();
-      const settled = stays.reduce((best, m) => Dopa.util.addPerson(best, lastYearCosts(view, m, valuesOf(m), shares)).best, Dopa.util.emptyBest(race.sections.length));
+      const settled = stays.reduce((best, m) => Dopa.util.addCosts(best, lastYearCosts(view, m, valuesOf(m), shares)), Dopa.util.emptyBest(race.sections.length));
       const costs = candidates.map((c) => lastYearCosts(view, c, Dopa.member.typical(Dopa.member.typeOfSections(c.sections), c.total), shares));
       let top = { sum: Infinity, picks: null };
       const choose = (best, from, picks) => {
@@ -128,7 +128,7 @@
           if (sum < top.sum) top = { sum, picks: picks.map((i) => candidates[i].index) };
           return;
         }
-        for (let i = from; i < candidates.length; i += 1) choose(Dopa.util.addPerson(best, costs[i]).best, i + 1, [...picks, i]);
+        for (let i = from; i < candidates.length; i += 1) choose(Dopa.util.addCosts(best, costs[i]), i + 1, [...picks, i]);
       };
       choose(settled, 0, []);
       return top.picks;
@@ -156,11 +156,44 @@
     },
   };
 
-  // 方針の抽選。ほかに方針の key も受け取り、いつもその方針を選ぶ
-  const policies = {
-    random: (view, draw) => draw('policy', view.train.index).pick(view.train.policies).key,
+  // 練習の行き先（docs/backlog.md「段3の不変条件と、自動プレイ」）→ 行き先（view.train.places の1つ）。
+  // 部費が入る行き先（営業）は、sell・sellAlways のときだけ選ぶ
+  const isSales = (place) => place.income > 0;
+  const placers = {
+    // 選べる行き先から、同じ確率で。全部を混ぜて、選べる先頭を取る（部費が違って選べるものが違っても、なるべく同じ所になる。同じシードどうしの差を測るため）
+    random: (view, draw) => draw('place', view.train.index).shuffle(view.train.places.filter((p) => !isSales(p))).find((p) => !p.blocked),
+    // 使い切り：残りの回の行き先の組のうち、部費に収まり、費用の合計がいちばん多いもの（同じなら、違う行き先が多い組、表の先のものが多い組）。
+    // その組の中では、費用の高いものから回る。前の回に行った所も「違う行き先」に数えるので、春に選んだ組のとおりに回る
+    use(view) {
+      const places = view.train.places.filter((p) => !isSales(p));
+      const left = view.train.count - view.train.index + 1;
+      const been = view.train.last ? [places.findIndex((p) => p.key === view.train.last.place)] : [];
+      const costOf = (plan) => plan.reduce((sum, i) => sum + places[i].cost, 0);
+      let best = null;
+      // plan：行き先の番号の、小さい順の組。番号の小さいものが多い組から順に作るので、同点なら先に見つけたものを残す
+      const search = (plan, from) => {
+        if (plan.length === left) {
+          const cost = costOf(plan);
+          const kinds = new Set([...been, ...plan]).size;
+          if (cost <= view.money.amount && (!best || cost > best.cost || (cost === best.cost && kinds > best.kinds))) best = { cost, kinds, plan };
+          return;
+        }
+        for (let i = from; i < places.length; i += 1) search([...plan, i], i);
+      };
+      search([], 0);
+      return best.plan.map((i) => places[i]).reduce((a, b) => (b.cost > a.cost ? b : a));
+    },
+    // 1年目の春の1回目だけ営業。ほかは使い切り
+    sell: (view) => (view.year === 1 ? placers.sellAlways(view) : placers.use(view)),
+    // 毎年の春の1回目に営業。ほかは使い切り
+    sellAlways: (view) => (view.train.index === 1 && view.train.places.find((p) => isSales(p) && !p.blocked)) || placers.use(view),
   };
-  const policyOf = (kind, view, draw) => (policies[kind] ? policies[kind](view, draw) : Dopa.util.find(view.train.policies, kind).key);
+  // kind：上のどれかか、行き先の key（いつもそこ。選べない回は、先頭の自校）
+  function placeOf(kind, view, draw) {
+    if (placers[kind]) return placers[kind](view, draw).key;
+    const place = Dopa.util.find(view.train.places, kind);
+    return (place.blocked ? view.train.places[0] : place).key;
+  }
 
   const lineups = {
     fit: (view) => bestLineup(view.entry.fits, view.entry.sections.length),
@@ -247,9 +280,13 @@
   };
 
   // 次の操作を1つ。終わっていれば null。
-  // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random', policy: 'random' | 方針の key,
+  // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random',
+  //       place: 'random' | 'use' | 'sell' | 'sellAlways' | 行き先の key,
   //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow', swap: 'none' | 'morning'（省いたら 'none'） }
-  sim.choose = (state, ai) => decide(Dopa.season.view(state), state, ai);
+  sim.choose = (state, ai) => decide(viewOf(state), state, ai);
+
+  // 中身は画面が読む view と同じ。どの決め方も一部しか読まないので、読んだ所だけを作らせる
+  const viewOf = (state) => Dopa.season.view(state, { lazy: true });
 
   // view だけから決める。state は、抽選の種にだけ使う
   function decide(view, state, ai) {
@@ -258,7 +295,7 @@
       case 'recruit':
         return { type: 'recruit', picks: recruiters[ai.recruit](view, draw) };
       case 'train':
-        return view.train.done ? { type: 'next' } : { type: 'train', policy: policyOf(ai.policy, view, draw) };
+        return view.train.done ? { type: 'next' } : { type: 'train', place: placeOf(ai.place, view, draw) };
       case 'qualifier':
         return { type: view.qualifier.done ? 'next' : 'qualify' };
       case 'entry':
@@ -287,7 +324,7 @@
   function powerRank({ seed, year, members, day }) {
     const calm = (fits) => Dopa.config.race.sections.reduce((sum, section, i) => sum + Dopa.race.sectionTime(section, fits[i], 0), 0);
     const mine = day.lineup.map((id, i) => Dopa.member.fit(members.find((m) => m.id === id), Dopa.config.race.sections[i]));
-    return Dopa.race.rankAmong(calm(mine), Dopa.race.drawRivals(seed, year).map((r) => calm(r.fits)));
+    return Dopa.race.rankAmong(calm(mine), Dopa.race.drawRivalFits(seed, year).map(calm));
   }
 
   // 正月の数え。イベントから足していく
@@ -311,7 +348,9 @@
   // picked は、その春に選んだ3人（pace は本当の素質。測るために state から取る。choose には渡さない）。
   // weak はその春の弱点の区間の番号、marked は印の付いた候補の数。fitSec は、enter で渡した並びの entry.fits の sec の合計（走らなかった年は null）。
   // weather は2日の天候（{ out, back }）、power は実力順位（どちらも、走らなかった年は null）。slips・rivalSlips は自校・ライバルのアクシデントの数、
-  // topSlip は力の上位3校のどれかに起きたか、swaps は朝の入れ替えの数、handoffsLost は繰り上げの数
+  // topSlip は力の上位3校のどれかに起きたか、swaps は朝の入れ替えの数、handoffsLost は繰り上げの数。
+  // places は3回の行き先の key、huge は特大以上が1本でも出たか（回ごと）、income はその春の収入。
+  // money・sponsors は、その年を終える直前（成績で動く前）の部費と社数。moneyLeft は契約の終わりの部費の残り
   sim.career = function (options) {
     const { seed, mode, prestige, ai } = options;
     let state = Dopa.season.create({ seed, mode, carry: { prestige } });
@@ -319,9 +358,10 @@
     const springs = {}; // 年 → { picked, weak, marked }
     const fitSec = {}; // 年 → 並びの秒の合計
     const races = {}; // 年 → 正月の数え
+    const funds = { [state.year]: { places: [], huge: [], income: state.money, money: state.money, sponsors: state.sponsors } }; // 年 → 部費と行き先
     // 上限は無限ループの歯止め（ゲームの数値ではない）
     for (let guard = 0; guard < 10000; guard += 1) {
-      const view = Dopa.season.view(state);
+      const view = viewOf(state);
       const action = decide(view, state, ai);
       if (!action) break;
       const { year } = state;
@@ -343,12 +383,19 @@
         const { fits } = view.entry;
         fitSec[year] = action.lineup.reduce((sum, id, i) => sum + fits[id][i].sec, 0);
       }
+      if (action.type === 'train') {
+        funds[year].places.push(action.place);
+        funds[year].huge.push(out.state.train.last.reels.some((r) => Dopa.slot.tierIndex(r.tier) >= Dopa.slot.tierIndex(Dopa.config.reel.hugeTierFrom)));
+        Object.assign(funds[year], { money: out.state.money, sponsors: out.state.sponsors });
+      }
+      const started = out.events.find((e) => e.type === 'yearStarted');
+      if (started) funds[started.year] = { places: [], huge: [], income: started.income, money: started.money, sponsors: out.state.sponsors };
       if (SPINS.includes(action.type)) spins[year] = (spins[year] || 0) + 1;
       races[year] = races[year] || emptyRace();
       countRace(races[year], out.events, out.state);
       state = out.state;
     }
-    const { phase, history, contract } = Dopa.season.view(state);
+    const { phase, history, contract } = viewOf(state);
     const ranks = history.filter((y) => y.ran).map((y) => y.rank);
     return {
       seed,
@@ -370,7 +417,9 @@
         marked: springs[y.year].marked,
         ...races[y.year],
         handoffsLost: y.handoffsLost,
+        ...funds[y.year],
       })),
+      moneyLeft: state.money,
       spins: Object.values(spins).reduce((a, b) => a + b, 0),
       ended: phase === 'contract',
     };
