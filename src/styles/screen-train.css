@@ -65,6 +65,12 @@
 .news-suits { flex: none; width: 66px; }
 .news-line .talent { flex: none; min-width: 60px; text-align: center; }
 .news-total { margin-left: auto; }
+[data-news="opened"] .news-tag { background: #2a1452; color: #ffd34d; }
+.news-detail .talent { min-width: 0; padding: 0 5px; line-height: 17px; }
+.talent[data-mood="hit"] { border-color: #b07a00; background: #ffc93a; color: #7d0a1c; font-size: var(--fs-body); font-weight: 800; }
+.talent[data-mood="miss"] { background: #4b5362; color: #e3e8f0; }
+[data-news="reformed"] .news-tag { background: var(--accent); color: var(--on-accent); }
+[data-news="reformed"] .news-detail { color: var(--accent-deep); font-weight: 700; }
 [data-news="awakened"] .news-tag { background: #ffd34d; color: var(--ink); }
 [data-news="injured"] .news-tag,
 [data-news="out"] .news-tag { background: var(--danger); color: #ffffff; }
@@ -74,7 +80,7 @@
 /* 演出で、まだ変わっていない前の知らせ：色を落とす */
 .news.old * { color: var(--ink-weak); }
 .news.old .news-tag { background: #d5e0ee; }
-.news.old .talent { border-color: var(--line); background: none; }
+.news.old .talent { border-color: var(--line); background: none; font-weight: 700; }
 [data-beat] .plan-note { background: var(--ink-weak); }
 
 /* ---- 大当たりと覚醒の見せ場（演出の途中だけ） ---- */
@@ -159,6 +165,67 @@
 [data-stage="awake"][data-count="1"] .stage-list strong,
 [data-stage="awake"][data-count="2"] .stage-list strong { font-size: 24px; line-height: 26px; }
 
+/* 素質：夜の色の台に、3枚の札。まだの札は、見立ての券（勧誘の画面）と同じ色の裏面で「？」。
+   大当たりは金の札と光の筋、ふつうは白い札、はずれは色が抜けて傾く。色が分からなくても、大きさ・傾き・光の筋で分かる */
+[data-stage="open"] {
+  position: relative;
+  isolation: isolate;
+  flex-flow: row wrap;
+  gap: 0 6px;
+  padding: 2px 6px 5px;
+  border-color: #ffc93a;
+  background: #2a1452;
+  color: #ffffff;
+}
+[data-stage="open"] .stage-title { width: 132px; font-size: 20px; line-height: 25px; } /* 幅はどの掛け声でも同じ（「素質は…」の場所で、先に分からないように） */
+[data-stage="open"] .stage-title[data-mood="hit"] { color: #ffd34d; font-size: 24px; }
+[data-stage="open"] .stage-title[data-mood="miss"] { color: #c9d2e0; }
+[data-stage="open"] .stage-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 3px;
+  padding: 0 4px; /* 傾いた札の角のぶん */
+  line-height: 16px;
+}
+[data-stage="open"] li {
+  --back: #dfe6ef;
+  --back-ink: var(--ink-weak);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--back);
+  color: var(--back-ink);
+}
+[data-stage="open"] li[data-stake="mid"] { --back: #ffe9a8; --back-ink: #6b4a00; }
+[data-stage="open"] li[data-stake="big"] { --back: #5a2fa0; --back-ink: #ffd34d; }
+[data-stage="open"] .stage-name { font-size: var(--fs-min); }
+[data-stage="open"] .stage-read { font-size: var(--fs-min); }
+[data-stage="open"] .stage-list strong { height: 38px; font-size: 26px; line-height: 38px; }
+[data-stage="open"] .stage-list [data-length="4"] { font-size: 20px; }
+[data-stage="open"] li[data-mood="even"] { background: var(--card); color: var(--ink); }
+[data-stage="open"] li[data-mood="hit"] {
+  background: radial-gradient(circle at 50% 46%, #fff7dd 0 18%, transparent 62%), repeating-conic-gradient(from 6deg at 50% 46%, #ffc93a 0 12deg, #ffe08a 12deg 24deg);
+  box-shadow: 0 0 0 3px #ffffff, 0 0 14px 5px #ffc93a;
+  color: #7d0a1c;
+}
+[data-stage="open"] li[data-mood="hit"] strong { font-size: 36px; }
+[data-stage="open"] li[data-mood="miss"] { background: linear-gradient(#3b4250, #6b7382); color: #e3e8f0; transform: translateY(2px) rotate(-3deg); }
+/* 大当たりが出たら、台と画面の地に金の光の筋が広がったまま（はずれが続いても消さない。ついたり消えたりさせない） */
+[data-lucky]::before,
+#app[data-beat="open"] .train .body:has([data-lucky])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 6px;
+  background: linear-gradient(#2a1452 26px, transparent 74px), repeating-conic-gradient(from 5deg at 50% 60%, #8a5a12 0 10deg, #2a1452 10deg 20deg); /* 掛け声のうしろは暗いまま */
+}
+#app[data-beat="open"] .train .body { position: relative; isolation: isolate; }
+#app[data-beat="open"] .train .body:has([data-lucky])::before { border-radius: 0; background: repeating-conic-gradient(from 5deg at 50% 45%, #ffe08a 0 10deg, #fff7dd 10deg 20deg); }
+
 /* 動き：どれも1回だけ（点滅させない） */
 [data-live][data-beat="huge"] [data-hit] .window { animation: jump 260ms ease-out both; }
 [data-live][data-beat="huge"] .stage-title { animation: pop 220ms ease-out both; }
@@ -170,6 +237,44 @@
 [data-live][data-beat="dopa"] .stage-list { animation: pop 260ms 340ms ease-out both; }
 [data-live][data-beat="awake"] .stage-title { animation: pop 180ms ease-out both; }
 [data-live][data-beat="awake"] .stage-list li { animation: flip-up 180ms 60ms ease-out both; }
+/* 素質が開く1枚（1区切り400ミリ秒）：裏のまま震える（〜45%）→ 細くなって、くるりと表へ → 大当たりは跳ね、はずれは落ちる。
+   裏の色のふた（::after）で、震えているあいだは表の色も光も見せない。次に開く札は、その間じっと浮き上がってくる */
+[data-live] [data-new]::after {
+  content: "？";
+  position: absolute;
+  inset: -4px;
+  border-radius: 8px;
+  background: var(--back);
+  color: var(--back-ink);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 78px;
+  text-align: center;
+  animation: lid 400ms linear both;
+}
+[data-live] [data-new] { z-index: 1; animation: turn 400ms ease-out both; }
+[data-live] [data-new][data-mood="hit"] { animation-name: turn-hit; }
+[data-live] [data-new][data-mood="miss"] { animation-name: turn-miss; }
+[data-live] [data-next] { animation: rise 400ms ease-in both; }
+[data-live][data-beat="open"] .stage-title { animation: pop 180ms 200ms ease-out both; }
+[data-live][data-beat="open"] .stage-title[data-mood="hit"] { animation: slam 200ms 200ms ease-out both; }
+[data-live] [data-lucky="new"]::before,
+[data-live][data-beat="open"] .train .body:has([data-lucky="new"])::before { animation: burst 200ms 200ms ease-out both; }
+@keyframes lid { from { opacity: 1; } 45% { opacity: 1; } 45.1% { opacity: 0; } to { opacity: 0; } }
+@keyframes turn {
+  from { transform: scale(1.06); } 9% { transform: scale(1.06) rotate(-4deg); } 18% { transform: scale(1.06) rotate(4deg); } 27% { transform: scale(1.06) rotate(-4deg); } 34% { transform: scale(1.06); }
+  45% { transform: scale(0, 1.06); } 58% { transform: scale(1.04); }
+}
+@keyframes turn-hit {
+  from, 45% { box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent; } /* 光も、表に返ってから */
+  from { transform: scale(1.06); } 9% { transform: scale(1.06) rotate(-4deg); } 18% { transform: scale(1.06) rotate(4deg); } 27% { transform: scale(1.06) rotate(-4deg); } 34% { transform: scale(1.06); }
+  45% { transform: scale(0, 1.06); } 64% { transform: scale(1.28); } 82% { transform: scale(.97); }
+}
+@keyframes turn-miss {
+  from { transform: scale(1.06); } 9% { transform: scale(1.06) rotate(-4deg); } 18% { transform: scale(1.06) rotate(4deg); } 27% { transform: scale(1.06) rotate(-4deg); } 34% { transform: scale(1.06); }
+  45% { transform: scale(0, 1.06); } 60% { transform: translateY(-8px); } 82% { transform: translateY(7px) rotate(-6deg) scale(.94); }
+}
+@keyframes rise { from { transform: none; } to { transform: scale(1.06); } }
 @keyframes burst { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
 
 /* ---- 次の回の方針：言葉1行、4つの札、選んだ方針の中身1行 ---- */
@@ -215,6 +320,12 @@
 }
 .finished-title { color: var(--accent-deep); font-size: var(--fs-body); font-weight: 700; }
 
+@media (min-height: 620px) {
+  [data-stage="open"] .stage-list strong { height: 58px; font-size: 28px; line-height: 58px; }
+  [data-stage="open"] .stage-list [data-length="4"] { font-size: 20px; }
+  [data-stage="open"] li[data-mood="hit"] strong { font-size: 40px; }
+  [data-live] [data-new]::after { line-height: 98px; }
+}
 /* 縦に余裕があるスマホでは、役と方針を大きくする */
 @media (min-height: 700px) {
   .train .body { gap: var(--gap); padding-top: var(--gap); }
@@ -235,6 +346,12 @@
   .stage-list { line-height: 26px; }
   [data-stage="dopa"][data-count="1"] .stage-title,
   [data-stage="dopa"][data-count="2"] .stage-title { font-size: 52px; line-height: 64px; }
+  [data-stage="open"] { padding: 4px 8px 10px; }
+  [data-stage="open"] .stage-title { width: 162px; font-size: 24px; line-height: 36px; }
+  [data-stage="open"] .stage-title[data-mood="hit"] { font-size: 30px; }
+  [data-stage="open"] .stage-list { line-height: 22px; }
+  [data-stage="open"] .stage-list strong { height: 60px; line-height: 60px; }
+  [data-live] [data-new]::after { font-size: 44px; line-height: 112px; }
   [data-stage="awake"] .stage-title { font-size: 24px; line-height: 34px; }
   [data-stage="awake"] .stage-list { line-height: 26px; }
   [data-stage="awake"][data-count="3"] .stage-list { line-height: 34px; }
@@ -244,6 +361,10 @@
   [data-stage="awake"][data-count="2"] .stage-list strong { font-size: 32px; line-height: 40px; }
 }
 @media (min-height: 700px) and (min-width: 390px) {
+  [data-stage="open"] .stage-name { font-size: var(--fs-label); }
+  [data-stage="open"] .stage-list [data-length="4"] { font-size: 25px; }
+  [data-stage="open"] .stage-list strong { font-size: 30px; }
+  [data-stage="open"] li[data-mood="hit"] strong { font-size: 48px; }
   [data-stage="dopa"][data-count="1"] .stage-title,
   [data-stage="dopa"][data-count="2"] .stage-title { font-size: 62px; line-height: 74px; }
   [data-stage="awake"][data-count="1"] .stage-list,

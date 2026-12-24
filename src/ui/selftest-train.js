@@ -57,6 +57,22 @@
     return bad[0] || true;
   }));
 
+  // 開いたときの掛け声。当たり外れ（mood）だけで決まる
+  var SHOUTS = { hit: '大当たり！', even: 'まずまず', miss: 'がっくり…' };
+  // 素質の3枚の札が、step 番目の人まで開いているか。まだの札には、「？」と見立てのほか、何も（属性も）ない
+  function cardsProblem(ctx, opened, step) {
+    var bad = opened.filter(function (m, i) {
+      var card = kit.all(ctx, '.stage-list li')[i];
+      var attrs = Array.prototype.map.call(card.attributes, function (a) { return a.name + (a.value ? '=' + a.value : ''); }).sort().join();
+      var want = i > step ? (i === step + 1 ? 'data-next,' : '') : 'data-mood=' + m.mood + (i === step ? ',data-new' : '') + ',';
+      return attrs !== want + 'data-stake=' + m.stake.key || card.querySelector('.stage-read').textContent !== m.read.label;
+    });
+    if (bad.length) return bad[0].name + ' の札の印が違う';
+    var lucky = ctx.root.querySelector('.stage').getAttribute('data-lucky');
+    var first = opened.slice(0, step + 1).map(function (m) { return m.mood; }).indexOf('hit');
+    return lucky === (first < 0 ? null : first === step ? 'new' : 'on') ? '' : '大当たりの光が ' + lucky;
+  }
+
   // 演出の途中では、平均・見込み・帯・知らせが、押す前のまま。平均の下の伸びだけは、前の回の数を残さない（「−」）
   function beatProblem(ctx, cue) {
     var v = ui.view();
@@ -72,8 +88,9 @@
         old.team.rank + ' ' + old.team.total + (old.qualifyChance === null ? '' : '突破の見込み ' + old.qualifyChance + '%'),
       '.reel': v.train.reels.map(function (r, i) { return r.label + (i < stopped ? last.reels[i].tierLabel + '+' + last.reels[i].gain.toFixed(1) : ''); }).join('｜'),
       '.average': old.team.abilities.map(function (a) { return a.rank + ' ' + a.value + '−'; }).join('｜'),
-      '.stage-title': beat === 'reel' ? '' : beat === 'awake' ? (last.awakened.length > 1 ? last.awakened.length + '人が' : '') + '覚醒！' : { huge: '特大！', dopa: 'ドパ級！' }[beat],
-      '.stage-list li': beat === 'reel' ? '' : beat === 'awake'
+      '.stage-title': beat === 'reel' ? '' : beat === 'open' ? SHOUTS[last.opened[cue.step].mood] : beat === 'awake' ? (last.awakened.length > 1 ? last.awakened.length + '人が' : '') + '覚醒！' : { huge: '特大！', dopa: 'ドパ級！' }[beat],
+      '.stage-list li': beat === 'reel' ? '' : beat === 'open'
+        ? last.opened.map(function (m, i) { return m.name + (i <= cue.step ? m.pace.label : '？') + m.read.label; }).join('｜') : beat === 'awake'
         ? people.map(function (m) { return m.name + m.abilities.map(label).join('・') + '+' + m.gain; }).concat(people.length < last.awakened.length ? 'ほか' + (last.awakened.length - people.length) + '人' : []).join('｜')
         : hits.map(function (r) { return label(r.ability) + ' +' + r.gain.toFixed(1); }).join('｜'),
       '.plan-next': (old.train.camp ? '夏合宿' : '') + old.train.index + '回目（全' + old.train.count + '回）の練習中',
@@ -89,11 +106,12 @@
     var lit = kit.all(ctx, '.reel').map(function (n) { return n.getAttribute('data-hit') || '-'; }).join();
     var wantLit = last.reels.map(function (r, i) {
       if (beat === 'reel') return i === stopped - 1 ? r.tier : '-';
-      return beat !== 'awake' && (r.tier === 'huge' || r.tier === 'dopa') ? r.tier : '-';
+      return (beat === 'huge' || beat === 'dopa') && (r.tier === 'huge' || r.tier === 'dopa') ? r.tier : '-';
     }).join();
     if (lit !== wantLit) return beat + '：当たりの印が ' + lit;
     if (kit.all(ctx, '.news').length !== (beat === 'reel' ? 1 : 0)) return beat + '：前の知らせの出方が違う';
     if (ctx.root.getAttribute('data-beat') !== beat) return 'data-beat が ' + ctx.root.getAttribute('data-beat');
+    if (beat === 'open' && cardsProblem(ctx, last.opened, cue.step)) return cardsProblem(ctx, last.opened, cue.step);
     // disabled の札は、押しても演出を飛ばせない
     var inputs = kit.all(ctx, 'input');
     if (inputs.length !== 4 || inputs.some(function (n) { return n.disabled || n.getAttribute('aria-disabled') !== 'true'; })) return '方針が選べるように見える';
@@ -154,6 +172,10 @@
         return (cue.name === ctx.params.preset && kit.all(ctx, '.stage-list li').length > 0) || '大当たりを見せている所でない';
       case 'awake':
         return (cue.name === 'awake' && kit.all(ctx, '.stage-list li').length === 2) || '2人の覚醒を見せている所でない';
+      case 'talent':
+        return (cue.name === 'open' && cue.step === 2 && kit.all(ctx, '.stage-list [data-mood]').length === 3) || '3人目まで開いた所でない';
+      case 'reform':
+        return news(ctx, 'reformed').length > 0 || '改心の知らせがない';
       case 'result':
         return true;
       case 'done':
@@ -251,6 +273,16 @@
     }
   }));
 
+  // m の素質が開いた知らせ：i と n をずらすと、見立てと、素質と、当たり外れの組が変わる（ありえない組も。mood だけで見え方が決まるのを見る）
+  function openedAs(m, i, n) {
+    var read = i ? kit.reads[(i + n) % kit.reads.length] : kit.longRead;
+    var paces = Dopa.config.member.paces;
+    return {
+      memberId: m.id, name: m.name, pace: Dopa.member.viewPace(paces[(paces.length - 1 + i + n) % paces.length].key), mood: ['miss', 'even', 'hit'][(i + Math.floor(n / 2)) % 3],
+      read: { key: read.key, label: read.label }, stake: read.stake,
+    };
+  }
+
   // ふつうのシードではまず出ない、文字のいちばん多い状態を、view の写しで作って描く（state には触らない）
   test('知らせが入りきらなくても崩れず、「今年は走れない」は全員出る。免除の年は見込みを出さない', kit.restoring(function (ctx) {
     var original = ui.view;
@@ -264,13 +296,20 @@
     }
     var reel = { tier: 'dopa', tierLabel: 'ドパ級', base: 16, gain: 38.4 };
     var none = { tier: 'none', tierLabel: '伸びなし', base: 0, gain: 0 };
-    // [走れない, 覚醒, 故障, 回復] の人数と、知らせの行に出るはずの [走れない, 覚醒, 故障, 回復, 「ほか○人」]
+    // [走れない, 覚醒, 故障, 回復, 素質, 改心] の人数と、知らせの行に出るはずの [走れない, 覚醒, 故障, 回復, 素質, 改心, 「ほか○人」]
+    // 改心した人は、覚醒した人の先頭から。「ほか○人」は、行でなく人を数える
     var cases = [
-      { n: [4, 3, 0, 1], want: '4,0,0,0,ほか4人', done: true },
-      { n: [4, 1, 0, 0], want: '4,1,0,0,', done: true },
-      { n: [0, 2, 2, 1], want: '0,2,2,1,', done: false },
-      { n: [0, 3, 3, 2], want: '0,3,1,0,ほか4人', done: false },
-      { n: [0, 0, 0, 0], want: '0,0,0,0,', done: false },
+      { n: [0, 0, 0, 0, 3, 0], want: '0,0,0,0,3,0,', done: false },
+      { n: [0, 1, 0, 0, 3, 1], want: '0,1,0,0,3,1,', done: false },
+      { n: [0, 1, 1, 0, 3, 1], want: '0,0,0,0,3,1,ほか2人', done: false },
+      { n: [0, 3, 2, 1, 3, 1], want: '0,0,0,0,3,1,ほか6人', done: false },
+      { n: [0, 2, 0, 0, 3, 0], want: '0,2,0,0,3,0,', done: false },
+      { n: [0, 3, 0, 0, 0, 3], want: '0,1,0,0,0,3,ほか2人', done: false },
+      { n: [4, 3, 0, 1, 0, 0], want: '4,0,0,0,0,0,ほか4人', done: true },
+      { n: [4, 1, 0, 0, 0, 0], want: '4,1,0,0,0,0,', done: true },
+      { n: [0, 2, 2, 1, 0, 0], want: '0,2,2,1,0,0,', done: false },
+      { n: [0, 3, 3, 2, 0, 0], want: '0,3,1,0,0,0,ほか4人', done: false },
+      { n: [0, 0, 0, 0, 0, 0], want: '0,0,0,0,0,0,', done: false },
     ];
     try {
       for (var i = 0; i < cases.length; i++) {
@@ -286,11 +325,14 @@
           injured: some(c.n[0], 0, { outForRace: true }).concat(some(c.n[2], 4, { outForRace: false })),
           awakened: some(c.n[1], 6, { abilities: ['speed', 'stamina'], gain: 8 }),
           recovered: some(c.n[3], 9, {}),
+          opened: people.slice(0, c.n[4]).map(function (m, i) { return openedAs(m, i, 0); }),
+          reformed: some(c.n[5], 6, { pace: Dopa.member.viewPace('normal') }),
         };
         ui.view = function () { return v; };
         ui.show('train');
-        var got = ['out', 'awakened', 'injured', 'recovered'].map(function (k) { return news(ctx, k).length; }).concat(news(ctx, 'more').join()).join();
+        var got = ['out', 'awakened', 'injured', 'recovered', 'opened', 'reformed'].map(function (k) { return news(ctx, k).length; }).concat(news(ctx, 'more').join()).join();
         if (got !== c.want) return (i + 1) + '：知らせが ' + got + '（' + c.want + ' のはず）';
+        if (kit.texts(ctx, '.news .quiet:not([data-news])').join() !== (c.n[0] + c.n[1] + c.n[2] + c.n[3] ? '' : '覚醒も故障もなかった')) return (i + 1) + '：静かな回の言葉の出方が違う';
         if (c.done !== (ctx.root.textContent.indexOf('突破の見込み') < 0)) return (i + 1) + '：突破の見込みの出方が違う';
         var problem = kit.primaryProblem(ctx, c.done ? '区間エントリーへ' : 'スピン') || kit.hudProblem(ctx);
         problem = problem || windowProblem(ctx);
@@ -309,7 +351,7 @@
   // ---- 演出（motion.js）。人の押しは作れないので、始める所からあとを確かめる。押したときの効き方は e2e が見る ----
 
   var AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
-  var STEPS = { reel: 7 };
+  var STEPS = { reel: 7, open: 3 };
   function ready(v) {
     return v.phase === 'train' && !v.train.done;
   }
@@ -321,7 +363,7 @@
   }
   // 出た役と覚醒から、通るはずの段
   function beatsOf(last) {
-    return ['reel'].concat(count(last, 'dopa') ? 'dopa' : count(last, 'huge') ? 'huge' : [], last.awakened.length ? 'awake' : []).join();
+    return ['reel'].concat(count(last, 'dopa') ? 'dopa' : count(last, 'huge') ? 'huge' : [], last.opened.length ? 'open' : [], last.awakened.length ? 'awake' : []).join();
   }
   // ふつうに遊んで出る回：通るはずの段と、控えのシード（書き方は samples.js）
   function real(what, beats, seed, want) {
@@ -345,15 +387,20 @@
   var MISS = real('はずれ。まだ次の回がある', 'reel', 1, function (t) { return !t.done; });
   var LAST_DOPA = real('3回目にドパ級と覚醒', 'reel,dopa,awake', 27, function (t) { return t.done; });
   var HUGE = real('特大', 'reel,huge', 2);
-  var DOPA = real('ドパ級', 'reel,dopa', 15);
-  var BOTH = real('ドパ級と特大と覚醒', 'reel,dopa,awake', 86, function (t) { return count(t.last, 'huge') > 0; });
+  var DOPA = real('ドパ級', 'reel,dopa', 3);
+  var BOTH = real('ドパ級と特大と覚醒', 'reel,dopa,awake', 125, function (t) { return count(t.last, 'huge') > 0; });
+  var OPEN = real('素質が開くだけ', 'reel,open', 1);
+  var OPEN_ALL = real('1回目に、ドパ級と素質と覚醒', 'reel,dopa,open,awake', 18);
   var SPINS = [
-    MISS, HUGE, DOPA, BOTH, LAST_DOPA,
+    MISS, HUGE, DOPA, BOTH, LAST_DOPA, OPEN, OPEN_ALL,
+    real('1回目に特大', 'reel,huge,open', 2),
+    // 見立てが違う3人（賭けの大きい順に選んだ春）
+    Object.assign(real('1回目に、大当たりとはずれ', 'reel,open', 1, function (t) { return t.last.opened.some(function (m) { return m.mood === 'hit'; }) && t.last.opened.some(function (m) { return m.mood === 'miss'; }); }), { ai: { recruit: 'gamble' } }),
     real('覚醒だけ', 'reel,awake', 28),
-    rare('特大3本と覚醒', 'reel,huge,awake', ready, ['huge', 'none', 'huge', 'small', 'huge'], 1),
-    rare('ドパ級2本と覚醒', 'reel,dopa,awake', ready, ['none', 'dopa', 'mid', 'dopa', 'none'], 1),
+    rare('特大3本と覚醒', 'reel,huge,open,awake', ready, ['huge', 'none', 'huge', 'small', 'huge'], 1),
+    rare('ドパ級2本と覚醒', 'reel,dopa,open,awake', ready, ['none', 'dopa', 'mid', 'dopa', 'none'], 1),
     rare('夏合宿でドパ級と、3人の覚醒', 'reel,dopa,awake', camping, ['small', 'mid', 'none', 'big', 'dopa'], 3),
-    rare('5人の覚醒', 'reel,awake', ready, ['none', 'small', 'mid', 'big', 'none'], 5),
+    rare('5人の覚醒', 'reel,open,awake', ready, ['none', 'small', 'mid', 'big', 'none'], 5),
   ];
   // s の回を回す前まで進めて fn を呼ぶ。rare の回は、回したあとの view（state が替わったあと）を書き換えて見せる
   function trying(s, fn) {
@@ -372,8 +419,9 @@
 
   test('演出：段の順と長さの上限。どの結果でも、リールの段は同じ長さ', function () {
     var ms = ui.motion.ms.train;
-    if (Object.keys(ms).join() !== 'reel,huge,dopa,awake') return '段の順が ' + Object.keys(ms).join();
-    return (ms.reel <= 1000 && ms.reel + ms.huge <= 1500 && ms.reel + Math.max(ms.huge, ms.dopa) + ms.awake <= 2400) || '長すぎる: ' + JSON.stringify(ms);
+    if (Object.keys(ms).join() !== 'reel,huge,dopa,open,awake') return '段の順が ' + Object.keys(ms).join();
+    // 素質が開くのは、その年の1回目だけ（+1.2秒まで）
+    return (ms.reel <= 1000 && ms.reel + ms.huge <= 1500 && ms.open <= 1200 && ms.reel + Math.max(ms.huge, ms.dopa) + ms.awake <= 2400) || '長すぎる: ' + JSON.stringify(ms);
   });
 
   test('演出：どの段も、その段までの値だけで描かれ、主ボタンとリールと方針が動かない', kit.restoring(function (ctx) {
@@ -408,10 +456,15 @@
       if (cue.name === 'reel') {
         last.reels.forEach(function (r, i) { if (i >= cue.step - 1) Object.assign(r, { tier: 'x', tierLabel: '別の役', base: 1, gain: 77.7 }); });
       }
+      // まだ開いていない人の素質（見立てと賭けの大きさは、前から見えている）
+      if (cue.name !== 'awake') {
+        last.opened.forEach(function (m, i) { if (cue.name !== 'open' || i > cue.step) Object.assign(m, { pace: { key: 'x', label: '別の素質', note: '別の説明' }, mood: m.mood === 'hit' ? 'miss' : 'hit' }); });
+      }
+      last.reformed = [{ memberId: v.members[3].id, name: v.members[3].name, pace: { key: 'x', label: '別の素質', note: '別の説明' } }];
       if (cue.name !== 'awake') last.awakened = last.awakened.length ? [] : [{ memberId: v.members[0].id, name: v.members[0].name, abilities: ['speed', 'nerve'], gain: 9 }];
       last.injured = [{ memberId: v.members[1].id, name: v.members[1].name, outForRace: true }];
       last.recovered = [{ memberId: v.members[2].id, name: v.members[2].name }];
-      v.members.forEach(function (m) { Object.assign(m, { total: 1, rank: 'X', canRun: false, isNew: !m.isNew }); });
+      v.members.forEach(function (m) { Object.assign(m, { total: 1, rank: 'X', canRun: false, isNew: !m.isNew, read: null, pace: { key: 'x', label: '別の素質', note: '別の説明' } }); });
       Object.assign(v.team, { total: 1, rank: 'X' });
       v.team.abilities.forEach(function (a) { Object.assign(a, { value: 1, rank: 'X', delta: 55 }); });
       Object.assign(v, { qualifyChance: 1, season: 'newyear' });
@@ -439,7 +492,7 @@
   }));
 
   test('演出：最後まで待っても、途中で止めても、最後の見た目は演出がないときと同じ', kit.withMs('train', 20, function (ctx) {
-    return [[MISS, true], [HUGE, true], [BOTH, true], [LAST_DOPA, true], [DOPA, false], [LAST_DOPA, false]].reduce(function (chain, x) {
+    return [[MISS, true], [HUGE, true], [BOTH, true], [LAST_DOPA, true], [OPEN_ALL, true], [DOPA, false], [LAST_DOPA, false], [OPEN, false]].reduce(function (chain, x) {
       return chain.then(function (bad) {
         if (bad !== true) return bad;
         ui.sample.find(x[0]);
@@ -468,6 +521,54 @@
     return Promise.resolve(true);
   }));
 
+  // 1年の1回目だけ、素質が開く段がある。タップの数は増えない
+  test('演出：素質は、その年の1回目にだけ、新入生3人ぶん開く。2回目からは段がない', first(function (ctx) {
+    for (var n = 1; n <= 3; n++) {
+      var state = ui.app.state;
+      var action = Dopa.sim.choose(state, AI);
+      var beats = ui.motion.hold(action, 'reel').beats;
+      ui.app.state = state;
+      if ((beats.indexOf('open') >= 0) !== (n === 1)) return n + '回目の段が ' + beats.join();
+      var rookies = ui.view().members.filter(function (m) { return m.isNew; }).map(function (m) { return m.name; }).join();
+      ui.show('train');
+      kit.primary(ctx).click();
+      if (ui.view().train.last.index !== n) return n + '回目が1タップで回らない';
+      var got = kit.all(ctx, '[data-news="opened"]').map(function (x) { return x.querySelector('.news-name').textContent; }).join();
+      if (got !== (n === 1 ? rookies : '')) return n + '回目の知らせの素質が: ' + got;
+      if (n > 1) continue;
+      var want = ui.view().train.last.opened.map(function (m) { return '素質' + m.name + m.read.label + ' → ' + m.pace.label; }).join('／');
+      if (news(ctx, 'opened').join('／') !== want) return '知らせが違う: ' + news(ctx, 'opened').join('／');
+      var moods = kit.all(ctx, '.news .talent').map(function (x) { return x.getAttribute('data-mood'); }).join();
+      if (moods !== ui.view().train.last.opened.map(function (m) { return m.mood; }).join()) return '知らせの印が違う: ' + moods;
+    }
+    return true;
+  }));
+
+  test('演出：素質が開く動きは、1区切りのうちに1回で終わる', kit.restoring(function (ctx) {
+    ui.sample.find(kit.sampleOf('train', 'talent'));
+    var before = ui.view();
+    var events = ui.step(Dopa.sim.choose(ui.app.state, AI));
+    try {
+      if (!ui.motion.start(before, events)) return '演出が始まらない';
+      var cue = ui.app.cue;
+      cue.name = 'open';
+      for (cue.step = 0; cue.step < STEPS.open; cue.step++) {
+        ui.redraw();
+        var bad = kit.liveProblem(ctx, ui.motion.ms.train.open / STEPS.open);
+        if (bad) return (cue.step + 1) + '人目：' + bad;
+      }
+      return true;
+    } finally {
+      ui.motion.finish();
+    }
+  }));
+
+  test('?name=long のとき、知らせと見せ場の部員の名前が、どれもいちばん長い見本', function (ctx) {
+    if (!ui.longName.on()) return { ok: true, detail: '付いていない' };
+    var short = kit.texts(ctx, '.news [data-name], .stage [data-name]').filter(function (t) { return t.length !== 7; });
+    return !short.length || '短い名前: ' + short.join();
+  });
+
   // くり返すのは回る窓の帯だけ（明るさの差が小さく、点滅に数えない。parts-play.css）。ほかの動きは1回で終わる
   test('演出：くり返す動きは、回る窓だけ', function () {
     var found = [];
@@ -481,26 +582,33 @@
   });
 
   // まず出ない、いちばん長い文字と多い数を、view の写しで描く（state には触らない）
-  test('演出：大当たりが5本でも、覚醒が何人でも、名前が長くても崩れない', kit.restoring(function (ctx) {
+  test('演出：大当たりが5本でも、覚醒が何人でも、どの素質が開いても、名前が長くても崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
     ui.sample.find(HUGE);
     var before = original();
     ui.step(Dopa.sim.choose(ui.app.state, AI));
     var base = original();
     if (!ui.longName.on()) base = ui.longName.apply(base);
+    var at;
     try {
       for (var n = 1; n <= 12; n++) {
-        for (var k = 0; k < 3; k++) {
-          var beat = ['huge', 'dopa', 'awake'][k];
-          if (n > 5 && beat !== 'awake') continue;
+        for (var k = 0; k < 6; k++) {
+          var beat = ['huge', 'dopa', 'awake', 'open', 'open', 'open'][k];
+          if (n > 5 && k < 2) continue;
           var v = JSON.parse(JSON.stringify(base));
           v.train.last.reels.forEach(function (r, i) {
             Object.assign(r, i < n ? { tier: k === 0 ? 'huge' : 'dopa', tierLabel: k === 0 ? '特大' : 'ドパ級', gain: 44.8 } : { tier: 'none', tierLabel: '伸びなし', gain: 0 });
           });
           v.train.last.awakened = v.members.slice(0, Math.min(n, v.members.length)).map(function (m) { return { memberId: m.id, name: m.name, abilities: ['speed', 'stamina'], gain: 8 }; });
+          v.train.last.opened = v.members.slice(0, 3).map(function (m, i) { return openedAs(m, i, n); });
           ui.view = function () { return v; };
-          ui.show('train', null, { name: beat, step: 0, before: before, live: false, find: function () {}, elapsed: function () { return 0; } });
+          ui.show('train', null, { name: beat, step: Math.max(0, k - 3), before: before, live: false, find: function () {}, elapsed: function () { return 0; } });
           if (beatProblem(ctx, ui.app.cue)) return n + 'の' + beatProblem(ctx, ui.app.cue);
+          if (beat !== 'open') continue;
+          // 掛け声の長さで「素質は…」の場所が変わると、開く前に当たり外れが分かる
+          var left = ctx.root.querySelector('.stage-sub').getBoundingClientRect().left;
+          if (at !== undefined && left !== at) return '「素質は…」の場所が、掛け声で変わる';
+          at = left;
         }
       }
       return true;

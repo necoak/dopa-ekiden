@@ -34,7 +34,7 @@
     });
   }
 
-  // Dopa.engine.view の写し（区間の結果・悔い・名鑑などの中も差し替わる）
+  // Dopa.engine.view の写し（区間の結果・悔い・名鑑・練習の知らせ（素質が開いた・改心した人も）などの中も差し替わる）
   longName.apply = function (view) {
     var people = view.members
       .concat(view.recruit ? view.recruit.candidates : [])

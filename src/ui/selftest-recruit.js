@@ -201,23 +201,28 @@
     return ctx.root.querySelector('.talent-notes').getBoundingClientRect().top > cards(ctx).pop().getBoundingClientRect().bottom || '候補の札より下にない';
   });
 
-  function weakText(list) {
-    return list.length ? 'いまの弱点：' + list.map(function (s) { return s.name + '（' + s.short + '）'; }).join('・') : '';
+  // 弱点があるのに、印の付いた候補が1人もいない春だけ、そのことを添える
+  function weakText(list, candidates) {
+    if (!list.length) return '';
+    return 'いまの弱点：' + list.map(function (s) { return s.name + '（' + s.short + '）'; }).join('・') +
+      (candidates.some(function (c) { return c.marks.length; }) ? '' : '今年は、弱点に合う候補がいない');
   }
   test('いまの弱点は view のとおり、候補より上。1つもなければ、行も空きも出ない。印の板は弱点と同じ色', kit.restoring(function (ctx) {
     var original = ui.view;
     var v = original();
     var got = kit.texts(ctx, '.weak').join('｜');
-    if (got !== weakText(v.recruit.weak)) return '違う: ' + got;
+    if (got !== weakText(v.recruit.weak, v.recruit.candidates)) return '違う: ' + got;
     var copy = JSON.parse(JSON.stringify(v));
     ui.view = function () { return copy; };
     try {
       var refs = Dopa.config.race.sections.map(Dopa.member.viewSection);
-      var gaps = [[], [refs[3]], [refs[3], refs[6]]].map(function (list) {
+      // 弱点なし、1つ、2つ（どちらも、合う候補が1人いる）、2つで合う候補がいない
+      var gaps = [[[], 0], [[refs[3]], 1], [[refs[3], refs[6]], 1], [[refs[3], refs[6]], 0]].map(function (x) {
+        var list = x[0];
         copy.recruit.weak = list;
-        copy.recruit.candidates.forEach(function (c) { c.marks = c.sections.filter(function (s) { return list.some(function (w) { return w.no === s.no; }); }); });
+        copy.recruit.candidates.forEach(function (c, i) { Object.assign(c, i < x[1] ? { sections: [refs[3]], marks: [refs[3]] } : { sections: [refs[0]], marks: [] }); });
         ui.show('recruit');
-        if (kit.texts(ctx, '.weak').join('｜') !== weakText(list)) throw new Error('違う: ' + kit.texts(ctx, '.weak').join('｜'));
+        if (kit.texts(ctx, '.weak').join('｜') !== weakText(list, copy.recruit.candidates)) throw new Error('違う: ' + kit.texts(ctx, '.weak').join('｜'));
         var row = ctx.root.querySelector('.weak');
         kit.all(ctx, '.plate[data-mark]').forEach(function (p) {
           if (getComputedStyle(p).backgroundColor !== getComputedStyle(row.querySelector('strong')).color) throw new Error('印の板の色が弱点の行と違う');
@@ -226,7 +231,7 @@
       });
       var gap = parseFloat(getComputedStyle(ctx.root.querySelector('.body')).rowGap);
       if (Math.abs(gaps[0] - gap) > 0.5) return 'ないのに空きがある: ' + gaps.join();
-      return (gaps[1] > gaps[0] && gaps[2] >= gaps[1]) || '弱点の行が候補より上にない: ' + gaps.join();
+      return (gaps[1] > gaps[0] && gaps[2] >= gaps[1] && gaps[3] > gaps[2]) || '弱点の行が候補より上にない: ' + gaps.join();
     } finally {
       ui.view = original;
     }
@@ -298,7 +303,10 @@
         });
         ui.view = function () { return v; };
         ui.show('recruit', { open: open });
-        if (kit.layoutProblem(ctx)) return weakText(weaks[n]) + '：' + kit.layoutProblem(ctx);
+        if (kit.layoutProblem(ctx)) return weakText(weaks[n], v.recruit.candidates) + '：' + kit.layoutProblem(ctx);
+        v.recruit.candidates.forEach(function (c) { c.marks = []; }); // 弱点に合う候補がいない春の1文が付いたとき
+        ui.redraw();
+        if (kit.layoutProblem(ctx)) return weakText(weaks[n], v.recruit.candidates) + '：' + kit.layoutProblem(ctx);
       }
       var lefts = kit.all(ctx, '.member-cols, .member-row').map(function (r) { return Math.round(r.children[2].getBoundingClientRect().left); });
       return lefts.every(function (x) { return x === lefts[0]; }) || '素質の列がそろわない: ' + lefts.join();

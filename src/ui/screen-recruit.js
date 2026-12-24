@@ -68,13 +68,14 @@
   }
 
   // 「いまの弱点：4区（峠の上り）・7区（いちばん長い区間）」。入りきらないときは、区間の切れ目で折れる。1つもなければ、行を出さない
-  function weakness(list) {
+  // 弱点に合う候補が1人もいない春は、そのことを言う（印を探させない）
+  function weakness(list, candidates) {
     if (!list.length) return null;
     return el('p', { class: 'weak' }, [
       el('span', { class: 'weak-label', 'data-nowrap': true, text: 'いまの弱点：' }),
       el('span', { class: 'weak-list' }, list.map(function (s, i) {
         return el('span', { 'data-nowrap': true }, [el('strong', { text: s.name }), '（' + s.short + '）' + (i < list.length - 1 ? '・' : '')]);
-      })),
+      }).concat(candidates.some(function (c) { return c.marks.length; }) ? [] : el('span', { class: 'weak-none', 'data-nowrap': true, text: '今年は、弱点に合う候補がいない' }))),
     ]);
   }
 
@@ -114,7 +115,7 @@
           ui.app.unsaved ? parts.notice(UNSAVED_TEXT) : null,
           el('div', { class: 'lead' }, [
             el('h2', { text: '新しい部員を' + max + '人選ぶ' }),
-            weakness(view.recruit.weak),
+            weakness(view.recruit.weak, view.recruit.candidates),
           ]),
           el('div', { class: left ? 'candidates' : 'candidates full' }, view.recruit.candidates.map(function (c) {
             return candidate(c, picks.indexOf(c.index) >= 0, function () { toggle(local, picks, c.index, max); });

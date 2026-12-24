@@ -1,9 +1,10 @@
 // 練習の画面（局面 train）。上から：リール5本とチームの平均、直前の結果の知らせ、次の回の方針、主ボタン。
 // 高さ560に収める。知らせと方針の場所は行の数が決まっていて、何が起きても主ボタンもリールも動かない。
 // local：{ policy: 選んでいる方針（なければ前回の方針） }
-// 演出（motion.js）の段：reel（5本が左から順に、同じ間で止まる）→ huge か dopa（大当たり）→ awake（覚醒）。
+// 演出（motion.js）の段：reel（5本が左から順に、同じ間で止まる）→ huge か dopa（大当たり）→ open（新入生の素質が1人ずつ開く。その年の1回目だけ）→ awake（覚醒）。
 // 止まった窓の役と伸びのほかは、まだ来ていない段の値を描かない。平均・見込み・故障と回復の知らせは、最後の見た目で変わる。
-// 大当たりと覚醒は、知らせの場所に大きく出す（.stage。高さは同じなので、下は動かない）
+// 大当たり・素質・覚醒は、知らせの場所に大きく出す（.stage。高さは同じなので、下は動かない）。
+// まだ開いていない人の素質は、文字にも属性にも入れない。当たり外れの見せ方は mood（hit・even・miss）だけで分ける
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -17,6 +18,10 @@
   var AWAKE_LINES = 4;
   // reel の段は7つの区切り：2つは5本とも回っていて、そのあと1本ずつ止まる
   var REEL_STEPS = 7;
+  // open の段は、1人に1区切り
+  var OPEN_STEPS = 3;
+  // 素質が開いたときの掛け声
+  var SHOUTS = { hit: '大当たり！', even: 'まずまず', miss: 'がっくり…' };
 
   function text(cls, t) {
     return el('span', { class: cls, 'data-nowrap': true, text: t });
@@ -84,27 +89,39 @@
     return el('li', { class: 'news-line', 'data-news': kind }, [
       text('news-tag', tag),
       el('span', { class: 'news-name', 'data-name': true, text: name }),
-      text('news-detail', detail),
+      el('span', { class: 'news-detail', 'data-nowrap': true }, [].concat(detail)),
     ]);
   }
 
+  // 開いた素質：「大ばくち → 晩成」。印は当たり外れの見た目
+  function openedDetail(m) {
+    return [m.read.label + ' → ', el('span', { class: 'talent', 'data-mood': m.mood, text: m.pace.label })];
+  }
+
+  // 並びは、走れない → 素質 → 改心 → 覚醒 → 故障 → 回復（改心した人は必ず覚醒もしているので、めずらしいほうを先に）
   function resultLines(train) {
     var last = train.last;
-    var out = last.injured.filter(function (m) { return m.outForRace; }).map(function (m) { return line('out', '故障', m.name, '今年は走れない'); });
-    var rest = last.awakened.map(function (m) {
-      return line('awakened', '覚醒', m.name, m.abilities.map(function (k) { return abilityLabel(train, k); }).join('・') + ' +' + m.gain);
-    }).concat(last.injured.filter(function (m) { return !m.outForRace; }).map(function (m) {
-      return line('injured', '故障', m.name, '次の練習は伸びない');
-    }), last.recovered.map(function (m) {
-      return line('recovered', '回復', m.name, 'けがが治った');
-    }));
-    if (!out.length && !rest.length) return [el('li', { class: 'news-line quiet', text: '覚醒も故障もなかった' })];
-    var room = NEWS_LINES - out.length;
-    if (rest.length > room) {
-      var shown = Math.max(0, room - 1);
-      rest = rest.slice(0, shown).concat(el('li', { class: 'news-line quiet', 'data-news': 'more', text: 'ほか' + (rest.length - shown) + '人' }));
+    // 1行ずつ：{ id: だれの知らせか, node: 行 }
+    function lines(list, kind, tag, detail) {
+      return list.map(function (m) { return { id: m.memberId, node: line(kind, tag, m.name, detail(m)) }; });
     }
-    return out.concat(rest);
+    function always(t) { return function () { return t; }; }
+    // 「今年は走れない」と、開いた素質は、必ず全員
+    var top = lines(last.injured.filter(function (m) { return m.outForRace; }), 'out', '故障', always('今年は走れない')).concat(lines(last.opened, 'opened', '素質', openedDetail));
+    var rest = lines(last.reformed, 'reformed', '改心', function (m) { return m.pace.label + 'になった'; }).concat(
+      lines(last.awakened, 'awakened', '覚醒', function (m) { return m.abilities.map(function (k) { return abilityLabel(train, k); }).join('・') + ' +' + m.gain; }),
+      lines(last.injured.filter(function (m) { return !m.outForRace; }), 'injured', '故障', always('次の練習は伸びない')),
+      lines(last.recovered, 'recovered', '回復', always('けがが治った')));
+    var more = [];
+    if (!rest.length && top.length === last.opened.length) more = [el('li', { class: 'news-line quiet', text: '覚醒も故障もなかった' })];
+    var room = NEWS_LINES - top.length;
+    if (rest.length > room) {
+      // 改心と覚醒のように、1人に2つの知らせがあることもあるので、行でなく人を数える
+      var hidden = rest.splice(Math.max(0, room - 1)).map(function (x) { return x.id; });
+      var people = hidden.filter(function (id, i) { return hidden.indexOf(id) === i; }).length;
+      more = [el('li', { class: 'news-line quiet', 'data-news': 'more', text: 'ほか' + people + '人' })];
+    }
+    return top.concat(rest).map(function (x) { return x.node; }).concat(more);
   }
 
   function rookieLines(view) {
@@ -124,7 +141,7 @@
     return el('ul', { class: old ? 'news old' : 'news' }, view.train.last ? resultLines(view.train) : rookieLines(view));
   }
 
-  // ---- 大当たりと覚醒の見せ場（演出の途中だけ。知らせと同じ場所と高さ） ----
+  // ---- 大当たり・素質・覚醒の見せ場（演出の途中だけ。知らせと同じ場所と高さ） ----
 
   // 当たった能力と、全員の平均の伸び。data-count で字の大きさが変わる
   function jackpot(train, tier) {
@@ -134,6 +151,25 @@
       el('p', { class: 'stage-sub', 'data-nowrap': true, text: '全員の伸び' }),
       el('ul', { class: 'stage-list' }, list.map(function (r) {
         return el('li', { 'data-nowrap': true }, [abilityLabel(train, r.ability) + ' ', el('strong', { text: gainText(r) })]);
+      })),
+    ]);
+  }
+
+  // 3枚の札。step 番目の人の札が、いま裏返ったところ。まだの人の札は「？」と見立てだけ（mood も付けない）
+  // data-new：いま開いた札。data-next：次に開く札。data-lucky：もう大当たりが出た（new はちょうどいま、初めて出た）
+  function opening(train, step) {
+    var all = train.last.opened;
+    var hit = all.slice(0, step + 1).map(function (m) { return m.mood === 'hit'; }).indexOf(true);
+    return el('section', { class: 'stage', 'data-stage': 'open', 'data-lucky': hit < 0 ? null : hit === step ? 'new' : 'on' }, [
+      el('p', { class: 'stage-sub', 'data-nowrap': true, text: '素質は…' }),
+      el('p', { class: 'stage-title', 'data-nowrap': true, 'data-mood': all[step].mood, text: SHOUTS[all[step].mood] }),
+      el('ul', { class: 'stage-list' }, all.map(function (m, i) {
+        var opened = i <= step;
+        return el('li', { 'data-stake': m.stake.key, 'data-mood': opened ? m.mood : null, 'data-new': i === step, 'data-next': i === step + 1 }, [
+          el('span', { class: 'stage-name', 'data-name': true, text: m.name }),
+          opened ? el('strong', { 'data-nowrap': true, 'data-length': m.pace.label.length, text: m.pace.label }) : el('strong', { 'data-nowrap': true, text: '？' }),
+          text('stage-read', m.read.label),
+        ]);
       })),
     ]);
   }
@@ -215,6 +251,11 @@
     return v.train.last.reels.slice(from, to).some(function (r) { return r.tier === 'huge' || r.tier === 'dopa'; });
   }
 
+  // 開いた素質に、大当たりとはずれが両方いる
+  function mixed(opened) {
+    return ['hit', 'miss'].every(function (mood) { return opened.some(function (m) { return m.mood === mood; }); });
+  }
+
   ui.registerScreen('train', {
     render: function (local, cue) {
       var view = ui.view();
@@ -227,8 +268,9 @@
         body: [
           machine(view, shown, cue),
           during(cue, 'awake') ? awakening(train)
-            : during(cue, 'huge') || during(cue, 'dopa') ? jackpot(train, cue.name)
-              : news(shown, !!cue),
+            : during(cue, 'open') ? opening(train, cue.step)
+              : during(cue, 'huge') || during(cue, 'dopa') ? jackpot(train, cue.name)
+                : news(shown, !!cue),
           train.done && !cue ? finished(view) : planning(shown, policy, function (key) {
             local.policy = key;
             ui.redraw();
@@ -244,20 +286,25 @@
         ],
       });
     },
-    // 特大とドパ級が両方あれば、ドパ級だけ。覚醒は、いつも最後
+    // 特大とドパ級が両方あれば、ドパ級だけ。素質が開くのは、その年の1回目だけ。覚醒は、いつも最後
     beats: function (cue) {
       if (!cue.find('reelStopped')) return [];
       var last = ui.view().train.last;
-      return ['reel'].concat(hits(last, 'dopa').length ? 'dopa' : hits(last, 'huge').length ? 'huge' : [], last.awakened.length ? 'awake' : []);
+      return ['reel'].concat(hits(last, 'dopa').length ? 'dopa' : hits(last, 'huge').length ? 'huge' : [], last.opened.length ? 'open' : [], last.awakened.length ? 'awake' : []);
     },
-    steps: { reel: REEL_STEPS },
+    steps: { reel: REEL_STEPS, open: OPEN_STEPS },
     sample: { what: '1年目の1回目を回す前', seed: 1, until: ready },
     presets: [
       {
         preset: 'result',
         sample: {
-          what: '覚醒・故障・治った部員が全部あり、次が夏合宿', seed: 17, until: function (v) { return ready(v) && v.train.last !== null && v.train.camp; },
-          want: function (v) { return v.train.last.awakened.length > 0 && v.train.last.injured.length > 0 && v.train.last.recovered.length > 0; },
+          // 1回目の結果は、素質の3行が入って、故障と回復まで出ない（1回目の結果は reform で見る）
+          what: '2回目（夏合宿）の結果で、覚醒・故障・治った部員の行が全部出ている', seed: 1, until: function (v) { return ready(v) && v.train.last !== null && !v.train.last.opened.length; },
+          want: function (v) {
+            var last = v.train.last;
+            var kinds = [last.awakened.length, last.injured.length, last.recovered.length];
+            return !last.reformed.length && Math.min.apply(null, kinds) > 0 && kinds[0] + kinds[1] + kinds[2] <= NEWS_LINES;
+          },
         },
       },
       {
@@ -265,6 +312,17 @@
         sample: {
           what: '3回終わり、秋の故障で走れない部員がいて、次が予選会', seed: 21, until: function (v) { return v.phase === 'train' && v.train.done; },
           want: function (v) { return !v.exempt && v.train.last.injured.some(function (m) { return m.outForRace; }); },
+        },
+      },
+      {
+        preset: 'reform',
+        sample: {
+          what: '1回目の結果。3人の素質（大当たりとはずれが両方）と、改心と覚醒の知らせで、5行がちょうど埋まる', seed: 18, ai: { recruit: 'gamble' },
+          until: function (v) { return ready(v) && v.train.last !== null && v.train.last.opened.length > 0; },
+          want: function (v) {
+            var last = v.train.last;
+            return last.reformed.length === 1 && last.awakened.length === 1 && !last.injured.length && mixed(last.opened);
+          },
         },
       },
       // ここから、演出の途中で止めたもの
@@ -289,6 +347,18 @@
         preset: 'dopa',
         sample: { what: 'ドパ級が1本', seed: 15, press: true, until: ready, want: function (v) { return hits(v.train.last, 'dopa').length === 1; } },
         hold: { beat: 'dopa' },
+      },
+      {
+        // 3人目まで開いたところ
+        preset: 'talent',
+        sample: {
+          what: '3人の素質が開き、はずれがいて、最後の1人が大当たり', seed: 1, press: true, ai: { recruit: 'gamble' }, until: ready,
+          want: function (v) {
+            var opened = v.train.last.opened;
+            return mixed(opened) && opened[opened.length - 1].mood === 'hit';
+          },
+        },
+        hold: { beat: 'open', step: 2 },
       },
       {
         preset: 'awake',

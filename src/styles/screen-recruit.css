@@ -22,6 +22,7 @@
 }
 .weak-list { flex: 1; font-size: var(--fs-min); font-weight: 400; }
 .weak-list > span { display: inline-block; }
+.weak-list .weak-none { display: block; line-height: 18px; }
 .weak-list strong { color: var(--weak); font-size: var(--fs-lead); font-weight: 800; }
 
 /* ---- 候補の札：1段目に名前と総合、2段目に向く区間の板、3段目に見立ての券 ---- */
