@@ -2,8 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。M1 のエンジンと M2 の画面は、この文書だけを見て別々に作れるようにします。範囲は企画書12節の「MVPで作るもの」だけです。
 
-- 企画書だけでは決まらなかった所は、PO が決めたとおりに書いてあります（決定は `docs/decisions.md` の D-006〜D-016、理由は `docs/backlog.md` の「M1 の前に決める論点」）
-- **改造中（2026-12-23 から）**：段1の約束は本文に写しました（2026-12-24）。これから作る段2の約束は11.2節で、作り終わるまで、食い違う所は11.2節が勝ちます
+- 企画書だけでは決まらなかった所は、PO が決めたとおりに書いてあります（決定は `docs/decisions.md` の D-006〜D-016、改造は D-030〜、理由は `docs/backlog.md` の「M1 の前に決める論点」）
+- **改造中（2026-12-23 から）**：段1・段2の約束は本文に写しました（2026-12-25。実物のコードと突き合わせた）。これから作る段3の約束は11.3節で、作り終わるまで、食い違う所は11.3節が勝ちます
 - エンジンの入口は `Dopa.engine`（3節）です。中身は `Dopa.season` の関数を指すだけです。画面は `Dopa.season` を直に使いません
 
 ## 1. 原則
@@ -40,6 +40,9 @@ Dopa.rng.stream(seed, ...labels) -> rng   // 例：stream(seed, 'form', year, me
 | 予選会（年） | 予選会のぶれ |
 | ライバル（年・校ごと） | その年の力、8区間の適性のぶれ、8区間の役（適性は 0〜100 に収めない。まれに100を超えてよい） |
 | **当日の出来**（年・部員ごと） | 0以上1未満の数1つ。走る部員も補欠も引く |
+| 天候（`'weather'`。年・日ごと。日は `'out'`／`'back'`） | 予報の型、天候（この順。予報の確率のとおりに引く） |
+| アクシデント（`'accident'`。年・部員ごと。補欠も） | 0以上1未満の数2つ：起きるか、長さ（この順）。雪でなくても、いつも引く |
+| ライバルの天候（`'rival-weather'`。年・校ごと） | 悪路のぶれ、スタミナのぶれ、アクシデントの数2つ（起きるか・長さ）× 4区・5区。いつも同じ数を同じ順に引く |
 
 守ること（M1 のテストで確かめる）：
 
@@ -47,8 +50,11 @@ Dopa.rng.stream(seed, ...labels) -> rng   // 例：stream(seed, 'form', year, me
 2. ある部員の「当日の出来」の数は、どの区間に置いても、だれと並べても、声かけをしても変わらない
 3. 今年の並べ方と声かけを変えても、翌年の勧誘の候補（型・能力・段・見立て・素質・名前）と、翌年の練習のリールは変わらない（名門度は契約の途中では動かない。翌年に予選会があるかどうかは、順位で変わってよい）
 4. あとから抽選を足すときは、新しい名前の流れを足す。いまある流れの途中に差し込まない（画面の見本と基準画像が全部変わるため）
+5. 天候・予報・アクシデントの数は、プレイヤーの選び（並べ方・朝の入れ替え・声かけ）で1つも変わらない。ライバルのタイムも変わらない（天候では変わる）
+6. 天候が2日とも晴れなら、段1のエンジン（コミット `790f331`）と、全部の区間のタイム・役・順位・悔いが1秒も変わらない。**ただし、称号の本番力 +3（7節 result）が付いたあとの年は別**（+3 を 0 にすれば、契約の終わりまで同じ）
+7. アクシデントは、起きるかの数が見込みより小さければ起きる。だから「落ち着け」は、アクシデントを消すことはあっても、足すことはない。同じ部員を4区と5区のどちらに置いても、使う数は同じ
 
-**出来 → 役**：役を悪い順（ブレーキ → 粘り → 好走 → 快走 → 激走）に並べ、その部員の本番力とその区間の声かけで重みを直し、合計を1に割り戻して、当日の出来の数が入る役にする（0に近いほど悪い役、1に近いほどよい役）。だから、同じ部員・同じ声なら、置き場所を変えても役は同じになる。「悔いの1区間」はこの性質で計算する。
+**出来 → 役**：役を悪い順（ブレーキ → 粘り → 好走 → 快走 → 激走）に並べ、その部員の本番力とその区間の声かけで重みを直し、合計を1に割り戻して、当日の出来の数が入る役にする（0に近いほど悪い役、1に近いほどよい役）。天候の倍率（7節 race）も、重みに掛ける（掛ける順は関係ない。割り戻すのは最後に1回）。だから、同じ部員なら、置き場所を変えても**当日の出来の数は同じ**で、同じ声・同じ重みの区間なら役も同じになる。天候で役の重みが変わる区間（寒い日の5区など）に移すと、同じ出来でも役が変わることがある。「悔いの1区間」は、出来・天候・アクシデントの数をそのままにして、入れ替えた先の区間の決まりで計算し直す。
 
 ## 2. 名前空間
 
@@ -61,16 +67,16 @@ Dopa.rng.stream(seed, ...labels) -> rng   // 例：stream(seed, 'form', year, me
 | `Dopa.rng` | `rng.js` | シード付き乱数（名前付きの流れ、正規分布） | dev-engine |
 | `Dopa.slot` | `slot.js` | 役の抽選（練習・本番） | dev-engine |
 | `Dopa.names` | `names.js` | 架空の名字・名前・ライバルの校名・おまかせの大学名の一覧 | dev-engine |
-| `Dopa.member` | `member.js` | 部員の作成（型・見立て・素質）、総合、適性、向く区間 | dev-engine |
+| `Dopa.member` | `member.js` | 部員の作成（型・見立て・素質）、総合、適性、向く区間、称号 | dev-engine |
 | `Dopa.train` | `train.js` | 練習のスピン、覚醒、故障 | dev-engine |
-| `Dopa.race` | `race.js` | 予選会、ライバル、おまかせの並び、区間のタイム、順位、繰り上げ、悔いの1区間 | dev-engine |
+| `Dopa.race` | `race.js` | 予選会、天候と予報、アクシデント、ライバル、おまかせの並び、いまの弱点、区間のタイム、順位、繰り上げ、朝の入れ替え、悔いの1区間 | dev-engine |
 | `Dopa.season` | `season.js` | 年の流れ（create・apply・actions）と view | dev-engine |
 | `Dopa.engine` | `engine.js` | 画面から使う入口（3節）。`Dopa.season` を指すだけ | dev-engine |
 | `Dopa.save` | `save.js` | 保存の形と、周回で残るもの（8節） | dev-engine |
 | `Dopa.sim` | `sim.js` | 自動プレイ（`tools/sim.mjs` と、画面の見本づくりが使う） | dev-engine |
 | `Dopa.ui` | `src/ui/` | 画面 | dev-ui |
 
-**画面が使ってよいもの**：`Dopa.engine`、`Dopa.save`、`Dopa.config` のうち `version`・`modes`・`school`・`storage`・`race.seedRank`（「シード権は8位以内」の文にだけ使う。シード権の判定は `view` の `seeded` を読む）・`prestige.range`（「名門度 47（100まで）」の文にだけ使う）、見本を作るときの `Dopa.sim.choose`。ほかの数値や名前（役の名前、方針の倍率など）は `view` から受け取る。
+**画面が使ってよいもの**：`Dopa.engine`、`Dopa.save`、`Dopa.config` のうち `version`・`modes`・`school`・`storage`・`race.seedRank`（「シード権は8位以内」の文にだけ使う。シード権の判定は `view` の `seeded` を読む）・`prestige.range`（「名門度 47（100まで）」の文にだけ使う）・`member.paces`（素質の説明を並べる順にだけ使う）・`race.weathers` と `race.accident`（「雪なら転倒」の、天候の名前と呼び名にだけ使う）、見本を作るときの `Dopa.sim.choose`。ほかの数値や名前（役の名前、方針の倍率など）は `view` から受け取る。
 
 ## 3. エンジンの入口
 
@@ -114,7 +120,7 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 | `qualifier`（回す前） | `qualifier` | `qualify` | 予選会に挑む |
 | `qualifier`（回した後） | `qualifier` | `next` | 区間エントリーへ／来年の春へ／契約の判定へ |
 | `entry` | `entry` | `enter` | この並びで走る |
-| `race`（8区間まで） | `race` | `run` | スピン |
+| `race`（8区間まで） | `race` | `run`。1区の前と5区の前だけ `swap` も | スピン |
 | `race`（8区間終わった） | `race` | `next` | 結果へ |
 | `result` | `result` | `next` | 来年の春へ／契約の判定へ |
 | `contract` | `contract` | なし | タイトルへ（UI の画面遷移） |
@@ -139,13 +145,16 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 { type: 'qualify' }                           // 予選会（1スピン）
 { type: 'enter', lineup: [id, id, …] }        // 1区から8区の順に部員の id を8つ。重なり・走れない部員・知らない id は断る
 { type: 'run', call: null }                   // 次の1区間を走る（1スピン）。call は null | 'push'（行け！） | 'calm'（落ち着け）
+{ type: 'swap', section, memberId }           // 朝の入れ替え：その日の区間 section の走者を、補欠の memberId と入れ替える
 { type: 'next' }                              // 結果を見終えて次へ
 ```
 
 - **選んでいる途中（勧誘の3人、方針、区間の並べ替え、声かけ）は UI が持つ**。決めた操作だけをエンジンに渡す
 - `train` の方針は、`view.train.policy`（前回の方針。年が変わっても持ち越す。契約の最初の1回は `config.train.defaultPolicy` ＝「スピード」）を選ばれた状態で見せる
 - 声かけは1区間に1つまで。残りが0のとき `call` を付けたら断る。`call` を省くと `null`（声なし）と同じ。`actions` の並びは、`recruit` は番号の小さい順、`train` は前回の方針が先頭、`run` は声なしが先頭
-- 1スピンに数えるのは `train`・`qualify`・`run`（1年に、予選会ありで12、免除で11、落選の年は4）
+- 1スピンに数えるのは `train`・`qualify`・`run`（1年に、予選会ありで12、免除で11、落選の年は4）。`swap` は数えない
+- **朝の入れ替え `swap`**：出せるのは、`next` が 1 か 5（その日の最初の区間の前）で、その日にまだ入れ替えていなくて、走れる補欠がいるとき。1日1回（`config.race.swapsPerDay`）。取り消しはない（画面が、決める前に確かめる）。1日目に外れた部員は、2日目の補欠に入る。局面も `next` も進まず、変わるのは並びだけ（出来・天候・アクシデントの数・ライバル・声かけの残りは同じ）。悔いの1区間は、入れ替えたあとの並びから数える
+- いま出せる種類が2つ以上ある局面では、`actions` の先頭は、いつも局面か区間が進むもの。`race` では `run`（声なし）→ 声かけ → `swap` の全部（多くて16）の順
 
 ## 6. イベント（events）
 
@@ -154,7 +163,7 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 | type | いつ | 中身 |
 | --- | --- | --- |
 | `yearStarted` | 翌年の春になった | `year`、`exempt`（予選会の免除） |
-| `joined` | 勧誘 | `members: [{ id, name, total, rank, sections, read, marks }]`（素質は入れない。T-621 までは別名も入る。11.1節） |
+| `joined` | 勧誘 | `members: [{ id, name, total, rank, sections, read, marks }]`（素質は入れない） |
 | `reelStopped` | 練習。5つ、リールの順 | `ability`、`tier`、`tierLabel`、`base`（役の伸び。方針・合宿・ぶれを掛ける前）、`gain`（部員全員の平均の伸び。故障中の部員は0として入れ、覚醒の +8 と100で止まった分は入れない。小数1桁） |
 | `opened` | その年の1回目の練習 | `memberId`、`name`、`pace: Pace`、`mood`（`'hit'`／`'even'`／`'miss'`）、`read: { key, label }`、`stake`。新入生3人ぶん、`members` の順に1人1つ |
 | `awakened` | 練習 | `memberId`、`name`、`abilities: [key, key]`、`gain` |
@@ -164,7 +173,10 @@ recruit ─recruit→ train ─train×3→（train のまま）─next→ qualif
 | `rankUp` | 練習 | `memberId`、`name`、`rank`（総合のランクが上がった部員） |
 | `qualified` | 予選会 | `passed`、`marginSec` |
 | `raceStarted` | 区間エントリー | `lineup` |
+| `weatherSet` | 1日目は `raceStarted` のあと。2日目は4区を走ったとき（`legFinished` のあと） | `leg`、`weather: Weather` |
+| `swapped` | 朝の入れ替え | `leg`、`section`、`in: { id, name }`、`out: { id, name }`（`view.race.swaps` の1件と同じ） |
 | `sectionRun` | 本番 | `run`（7節の Run と同じ形）、`rankBefore`、`rankAfter`（1区の前は `null`）、`gapBefore`、`gapAfter`（先頭との秒差） |
+| `accident` | 本番。`sectionRun` のすぐあと、起きた校の数だけ | `view.race.accidents` の1件と同じ |
 | `sectionRecord` | 本番 | `section`、`time`、`previous`（区間新） |
 | `legFinished` | 本番（4区・8区のあと） | `leg`（`'out'`／`'back'`）、`rank`、`won` |
 | `handoffLost` | 本番 | `section`（襷がつながらず、繰り上げスタートになる区間） |
@@ -221,7 +233,8 @@ Member  = { id, name, grade, total, rank, abilities: [Ability],
             isNew,          // 今年の春に入った
             injured,        // 故障中（次の練習は伸びない）
             canRun,         // 今年の予選会と正月を走れる。秋の練習が終わるまでは全員 true（春・夏の故障は秋までに治る）。終わったら、秋の練習で故障した部員だけ false
-            prizes }        // 在学中の区間賞の数
+            prizes,         // 在学中の区間賞の数
+            titles: [Title] }   // 称号。見せる順。なければ []。名前の横に1つだけ出すときは先頭
 Ability = { key, label, value, rank, delta }   // value は切り捨て。delta は直前の練習1回で増えた数（練習の前は0）
 Year    = { year, exempt, qualifier: { passed, marginSec } | null, ran,
             rank, outRank, backRank,            // 走らなかった年は null
@@ -234,7 +247,13 @@ Pace    = { key, label, note }                 // 素質。'genius' 天才 | 'ea
 Stake   = { key, label, level }                // 賭けの大きさ。'small' 小 1 | 'mid' 中 2 | 'big' 大 3
 Read    = { key, label, stake: Stake,          // 見立て。'finished' 完成型 | 'promising' 大器かも | 'steady' 堅実 | 'upside' 伸びしろ | 'gamble' 大ばくち
             odds: [{ key, label, note, percent }] }   // ありうる素質だけ（0% は入れない）。percent は整数で、合計はちょうど 100。config の表の順
+Title   = { key, label }                       // 'face1'〜'face8'（○区の顔） | 'snow' 雪将軍 | 'rain' 雨将軍 | 'record' 記録破り | 'all' 万能 | 'section1'〜'section8'（区間の称号）
+Weather  = { key, label, note }                // 'sunny' 晴れ | 'cold' 寒い | 'hot' 暑い | 'rain' 雨 | 'snow' 雪。note は、その天候で何が効くかの一言（画面はそのまま出す）
+Forecast = { key, label, odds: [{ key, label, percent }] }   // 予報の型 'clear' 冬晴れ | 'chill' 冷え込み | 'wet' 雨模様 | 'snowy' 雪雲 | 'warm' 季節外れの陽気
+                                               // odds は、ありうる天候だけ（0% は入れない）。percent は整数で、合計はちょうど 100。天候の表の順
 ```
+
+- **称号**は保存せず、区間賞（部員の `prizes`）から、見せるときに数える（`Dopa.member.titles`）。順は企画書7節の表（○区の顔 → 雪将軍 → 雨将軍 → 記録破り → 万能 → 区間の称号）。**「○区の顔」が2つ、区間の称号が2つ以上あるときは、新しく取った区間が先**。画面は順を決めず、1つだけ見せる所では先頭を出す
 
 - 2つの言葉を分ける：**見立て `read`** は見えるもの（素質の確率と賭けの大きさ）。**素質 `pace`** は隠すもの（最初の春の練習で開く）
 - **開いているか**：その年に入った部員（`isNew`）で、今年の練習をまだ1回もしていない（`train.done === 0`）あいだだけ、閉じている。1年目に残っている部員は、最初から開いている
@@ -299,7 +318,9 @@ Read    = { key, label, stake: Stake,          // 見立て。'finished' 完成�
 ```js
 {
   sections: [Section],                       // 8つ
-  fits: { [memberId]: [{ value, rank, sec }] },   // 走れる部員だけ。添え字0が1区。value は適性（切り捨て）、sec は、好走で走ったときの、適性50との差（秒。負が速い。役の平均は入れない）
+  forecast: { out: Forecast, back: Forecast },    // 1日目（1〜4区）・2日目（5〜8区）の予報
+  fits: { [memberId]: [{ value, rank, sec, slip }] },   // 走れる部員だけ。添え字0が1区。value は適性（切り捨て）、sec は、好走で走ったときの、適性50との差（秒。負が速い。役の平均は入れない）。
+                                             // slip は、雪だったときに転倒する見込み（整数の%）。4区と5区で、その日の予報に雪があるときだけ。ほかは null
   auto: [id × 8],                            // おまかせの並び
   unavailable: [id]                          // 故障で走れない部員
 }
@@ -307,6 +328,7 @@ Section = { no, name, leg: 'out'|'back', trait, short, abilities: [{ key, label 
 ```
 
 - 並べ替えは UI の中だけで行い、合計の見込みは `sec` を足して見せてよい。決めたら `enter`
+- `value`・`rank`・`sec`・`auto` は天候を見ない（晴れのときの値）
 - `auto` は**いちばん速い並びではない**：1区から順に、まだ置いていない走れる部員の中で、その区間の適性がいちばん高い部員を置く。同じなら総合の高いほう、それも同じなら id の順
 
 ### race
@@ -326,9 +348,19 @@ Section = { no, name, leg: 'out'|'back', trait, short, abilities: [{ key, label 
   standings: [{ rank, name, isMine, total, gapSec }] | null,   // 走り終えた区間までの16校。1区の前は null
   rankHistory: [rank, …],     // 区間ごとの、走り終えたときの総合順位（順位の推移）
   legs: { out: Leg | null, back: Leg | null },   // 4区・8区を終えたら入る
-  handoffsLost: [section, …]  // 繰り上げになった区間。襷を渡した時点で決まるので、まだ走っていない next も入る
+  handoffsLost: [section, …], // 繰り上げになった区間。襷を渡した時点で決まるので、まだ走っていない next も入る
+  weather: { out: Weather | null, back: Weather | null },   // 発表した天候。まだの日は null（out は enter のあと、back は4区を走ったあとに入る）
+  nextSlip: null | { percent, calm },   // 次に走る区間で、いま転倒する見込み（整数の%）。calm は「落ち着け」のとき。雪の4区・5区の前だけ
+  accidents: [{ section, name, isMine, key, label, sec }],  // 走り終えた区間で起きたもの。16校ぶん。区間の順、同じ区間では自分の大学 → 一覧の順。name は校名
+  swap: null | {              // 朝の入れ替え。いま入れ替えられるときだけ（5節）。走れる補欠が0人なら null
+    leg, bench: [id],         // 走れて、並びに入っていない部員（一覧の順）
+    sections: [no × 4],       // その日の4区間
+    fits: { [memberId]: [{ section, value, rank, sec, slip }] } },   // 補欠と、その日の走者の、その日の4区間だけ。発表した天候での値（役の平均とアクシデントの秒は入れない）
+  swaps: [{ leg, section, in: { id, name }, out: { id, name } }]    // した入れ替え（0〜2つ）
 }
-Run = { section, memberId, name, grade, call, tier, tierLabel, tierSec, time, sectionRank, isPrize, isRecord, rankAfter, gapAfter }
+Run = { section, memberId, name, grade, call, tier, tierLabel, tierSec, time, sectionRank, isPrize, isRecord, rankAfter, gapAfter,
+        weather,                       // その日の天候の key
+        accident: null | { key, label, sec } }   // key は 'fall' 転倒 | 'stuck' 立ち往生（270秒以上）。time には sec が入っている。tierSec には入らない
 Leg = { rank, time, won }     // 往路は1〜4区、復路は5〜8区だけの合計で比べる
 ```
 
@@ -340,6 +372,9 @@ Leg = { rank, time, won }     // 往路は1〜4区、復路は5〜8区だけの�
     - 次に走る部員の本番力のランク：`view.members` のうち `id` が `lineup[next - 1].memberId` の部員の、`abilities` の `key: 'nerve'` の `rank`（`value` もある）。`next` が `null`（8区間終わった）なら出さない
     - 「この部員には得・賭け・損」の判定は、view にない。UI がランクから判定しない（1節）。要るなら、約束に足してから使う
 - 繰り上げは、襷を渡すときに先頭から8分（480秒）以上遅れていたら、次の区間に付く。4区から5区は翌日の出発なので数えない。順位とタイムは変えない
+- **区間のタイム**＝ 基準のタイム − 係数 ×（天候込みの適性 − 50）＋ 役の秒数 ＋ アクシデントの秒数。丸めるのは最後に1回だけ。天候込みの適性＝ 適性 ×（1 − 割合）＋ 混ぜる能力 × 割合。自分の大学・ライバル・悔い・記録の最初の値の、全部が同じ関数を通る
+- **アクシデントが起きるのは、雪の4区と5区だけ**（1日目に1つ、2日目に1つなので「1校につき1日1回まで」は、いつも成り立つ）
+- **入れ替えると何秒速くなるかは、view に入っていない**。画面が `swap.fits` の `sec` を、いまの走者のものから引き算して出す。転倒の見込みは、その秒に入らない（`slip` を並べて見せる）
 
 ### result（`race` も入っている）
 
@@ -354,13 +389,18 @@ Leg = { rank, time, won }     // 往路は1〜4区、復路は5〜8区だけの�
     b: { section: 1〜8 | null, memberId, name },   // bench のとき section は null（a の区間に b が入る）
     gainSec,                   // 何秒速くなったか（1以上）
     rank,                      // そのときの総合順位
-    reach: 'win' | 'seed' | null   // 実際には届かず、入れ替えていれば届いたもの（優勝が先）
+    reach: 'win' | 'seed' | null,  // 実際には届かず、入れ替えていれば届いたもの（優勝が先）
+    avoided: null | { name, label, sec }   // 実際に起きた自校のアクシデントのうち、この入れ替えなら起きなかったもの。name は転んだ部員
   },
+  honors: [{ memberId, name, section, titles: [Title], nerveGain }],   // 今年の区間賞の部員（区間の順。同じ部員が2つ取ることはない）。titles は今年新しく付いた称号（なければ []）
   graduates: [Member]          // 今年で卒業する4年生
 }
 ```
 
-悔いの計算：走った部員どうしの28通りと、走った部員×走れる補欠（故障の部員を除く）の全部を試し、合計のタイムがいちばん小さくなる1つ。当日の出来はそのまま（1節）、**声かけは区間に付いたまま**、ライバルのタイムもそのまま。同じ秒なら、先に試したほう（部員どうし → 補欠、区間の小さい順）。1秒も速くならなければ `null`。
+悔いの計算：走った部員どうしの28通りと、走った部員×走れる補欠（故障の部員を除く）の全部を試し、合計のタイムがいちばん小さくなる1つ。当日の出来・天候・アクシデントの数はそのまま（1節）、**声かけは区間に付いたまま**、ライバルのタイムもそのまま。同じ秒なら、先に試したほう（部員どうし → 補欠、区間の小さい順）。1秒も速くならなければ `null`。
+
+- `avoided` が入るのは、入れ替えた先で、**動いた部員がだれも転ばないときだけ**（1人でも転ぶなら `null`）。4区と5区の両方で転んだ部員どうしを入れ替えても、同じ数を使うので、2つともなくなることはない（だから、入るのはいつも1つ）
+- **本番力 +3**（`honors[].nerveGain`）は、今年**初めて**区間賞を取った、来年も残る部員だけ。ほかは 0：2回目から、4年生、**契約の最後の年はだれでも**。100 で頭打ちになる部員（本番力 98 など）でも、`nerveGain` は 3 のまま（実際に増えるのは 100 まで）。能力に足すのは、年を終えるとき（`next` で `graduated` のあと）
 
 ### contract
 
@@ -373,7 +413,8 @@ Leg = { rank, time, won }     // 往路は1〜4区、復路は5〜8区だけの�
   prestige: { before, delta, after },   // delta は 0〜100 に収めたあとの、実際に動いた数（名門度0で解任なら 0、90で名将なら +10）
   alumni: [Alumnus]            // この契約で名鑑に入る卒業生
 }
-Alumnus = { id, name, school: { name, color }, mode, sections: [SectionRef], total, rank, prizes: [{ year, section, time, isRecord }] }   // 素質は入れない
+Alumnus = { id, name, school: { name, color }, mode, sections: [SectionRef], titles: [Title], total, rank,
+             prizes: [{ year, section, time, isRecord, weather }] }   // 素質は入れない。weather は天候の key（改造の段1までに保存した区間賞にはない）
 // mode は key の文字列（'normal' / 'easy'）。id は、ここでは部員の id。名鑑に入るときに付け替える（8節）。total・rank は卒業したときの値
 ```
 
@@ -391,6 +432,9 @@ Alumnus = { id, name, school: { name, color }, mode, sections: [SectionRef], tot
 | ライバルの力・適性・役 | ずっと（タイムと順位だけを見せる） |
 | まだ走っていない区間のライバルのタイム、これからの順位、区間賞・区間新になるか | その区間を走るまで |
 | 予選会の点数とぶれ、突破ラインの点数 | ずっと（秒と見込みの%だけ） |
+| 決まった天候 | 1日目は `enter` まで、2日目は4区を走り終えるまで（予報の確率は、`entry` から見せる） |
+| 部員のアクシデントの数（起きるか・長さ）と、起きるかどうか | その区間を走るまで。走らなかった部員のぶんは、`regret` に出る秒と `avoided` だけ |
+| ライバルの悪路・スタミナ・転倒の見込み | ずっと（起きたアクシデントの校名と秒だけを見せる） |
 | 悔いの1区間 | `result` に着くまで（`race` の `done` では出さない） |
 | `seed` | ずっと |
 
@@ -408,7 +452,9 @@ Alumnus = { id, name, school: { name, color }, mode, sections: [SectionRef], tot
 保存は1つの文字列にまとめ、`dopaekiden.v1`（`config.storage.key`）に置く。形の版は、`pack` が 2、state（途中の契約）が 4。
 
 - state の候補と部員は、`type`・`read`・`pace` の key を持つ。`run` を読むときは、3つとも知っている key であることを確かめる（組み合わせの確率までは見ない）
-- 名鑑の保存の形は `type: { key, label }` を持つ。`sections` は、契約の view（`view.contract.alumni`）と `profileView()` が、見せるときに付ける
+- state の `sky` は、今年の予報と天候（`{ out: { forecast, weather }, back: { … } }`。どちらも key）。`entry` に着いたときに引く。**春はいつも `null`** なので、保存データには天候が残らない
+- 区間賞の1件は `weather`（天候の key）を持つ。ない（段1までに保存した）ものも、そのまま読める（天候の称号が付かないだけで、`broken` にしない）。**知らない天候の key は `broken: true`**：名鑑ならその1件を捨て、途中の契約の中なら `run` を `null` にする
+- 名鑑の保存の形は `type: { key, label }` を持つ。`sections` と `titles` は、契約の view（`view.contract.alumni`）と `profileView()` が、見せるときに付ける
 - 版3 より前の途中の契約は読めない（`run` は `null`、`broken: true`。名門度・名鑑・記録は残る）。`pack` の版1 は全部空になる
 
 中身は2つ。
@@ -498,10 +544,12 @@ ProfileView = {
 | `#app[data-screen="名前"]` | いま出ている画面 |
 | `#app[data-screen-unknown="値"]` | 知らない `?screen=` が来たとき |
 | `Dopa.ui.tapGuard.ms` | 連打よけの長さ（ミリ秒。既定は 400）。押して画面か局面が進んでから（2回押しのボタンは、1回目を押してからも）この間、`data-primary` と `data-confirm` のボタンを人が押しても（`event.isTrusted`）何もしない。見た目は変えない。開いた直後には効かせない。テストは 0 にしてよいが、連打よけそのもののテストは 0 にしない。M4 から、演出が終わったとき（飛ばしたときも）からも、同じ間よける（下の「演出」） |
-| `Dopa.ui.motion.ms` | 演出の段ごとの長さ（ミリ秒）の表。`{ train: { reel, huge, dopa, open, awake }, qualifier: { wait }, race: { reel, gap, rank, sash }, result: { regret }, contract: { cheer } }`。書くのはここだけ（遊びの数値ではないので `config.js` には置かない）。テストは、途中を見るために長くしてよい |
+| `Dopa.ui.motion.ms` | 演出の段ごとの長さ（ミリ秒）の表。`{ train: { reel, huge, dopa, open, awake }, qualifier: { wait }, race: { reel, slip, gap, rank, sash, sky }, result: { regret }, contract: { cheer } }`。書くのはここだけ（遊びの数値ではないので `config.js` には置かない）。テストは、途中を見るために長くしてよい |
 | `#app[data-beat="名前"]` | 演出のいまの段。演出していないときは、この印がない |
 | `#app[data-live]` | 演出が本当に動いているあいだだけ付く。段で止めた見本には付かない（動く CSS は、この印の中にだけ書く） |
 | `#app[aria-busy]` | 演出中だけ付く。読み上げを、最後の見た目の1回にするためのもの |
+| `[data-weather="天候の key"]` | 天候の見た目（色と絵は CSS が持つ）。本番の画面の全体と台、天候の札、発表の札、区間エントリーの予報の行に付く。発表の段（`sky`）より前に、その日の天候を付けない |
+| `[data-calm]` | 転倒の見込みの帯で、「落ち着け」を選んでいるあいだだけ付く（「落ち着けなら」のほうを強く見せる） |
 
 ### 画面側の目印（自己テストが読む）
 
@@ -547,10 +595,11 @@ ui.sample.find(sample) -> [使ったシード]
 | --- | --- | --- |
 | `train` | `reel`（5本が左から順に止まる）→ `huge` か `dopa` → `open`（素質が1人ずつ開く。3つの区切り。1200ミリ秒以下）→ `awake` | 特大以上がなければ `huge`・`dopa` はない（両方あれば `dopa` だけ）。`open` は `opened` があるとき（その年の1回目）だけ。覚醒がなければ `awake` はない |
 | `qualifier` | `wait` | 回す前の画面 |
-| `race` | `reel` → `gap`（先頭との秒差）→ `rank`（順位）→ `sash`（襷が渡る。次が繰り上げなら途切れる） | 総合順位が変わらなければ `rank` はない（1区のあとは必ずある）。8区のあとは `sash` はない |
+| `race` | `reel` → `slip`（アクシデント。700ミリ秒）→ `gap`（先頭との秒差）→ `rank`（順位）→ `sash`（襷が渡る。次が繰り上げなら途切れる）→ `sky`（天候の発表。700ミリ秒） | いま走った区間でだれにもアクシデントがなければ `slip` はない。総合順位が変わらなければ `rank` はない（1区のあとは必ずある）。8区のあとは `sash` はない。`sky` は4区のあとだけ。`enter` で本番に入ったときは `sky` だけを通る |
 | `result` | `regret`（悔いの1区間） | — |
 | `contract` | `cheer` | `cleared` のときだけある |
 
+- `slip` より前に、アクシデントを文字にも属性にも出さない。`sky` より前に、2日目の天候を出さない
 - **出すとき**：動きを減らす設定（`prefers-reduced-motion: reduce`）でなく、**人が押して**（`event.isTrusted`）進んだときだけ。ページを開いた直後、`click()` で進んだとき、描き直しでは出さない。動きを減らす設定では、段を1つも通らず、すぐ最後の見た目になる
 - **押したとき**（1つの決まり。全画面で同じ）：
 
@@ -603,11 +652,12 @@ Dopa.sim.careers({ n, mode, prestige, ai, seedFrom }) -> [row]
 Dopa.sim.summary(rows) -> { n, winRate, noSeedRate, dismissedRate, firstQualifierFailRate, meanRank, meanRankByYear: [4], unfinished, spinsOk }
 ```
 
-- `ai`：`{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'random', policy: 'random' | 方針の key, lineup: 'fit' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' }`。それぞれの中身は `docs/backlog.md` の「自動プレイの決め方」と「自動プレイの決め方（改造）」（勧誘と方針は、あとのほうが正）。`recruit: 'random'` は、6人から重なりなしで3人を抽選する。`choose` は、素質が開いていない人は `read.odds` の確率と `config.member.paces` の倍率から期待値を出し、型は `sections` から引く（`Dopa.member.typeOfSections`）。`fit` は、`view.entry.fits` の `sec` の合計がいちばん小さい並び（総当たりとの突き合わせも `sec` で行う）。`choose` が**決めるのに読むのは `view` と `config` だけ**（人が知らない値を使わない。`state.seed` は、AI の抽選の種にだけ使う）
+- `ai`：`{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random', policy: 'random' | 方針の key, lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow', swap: 'none' | 'morning' }`（`swap` は省いたら `'none'`。`'rough'` は参考だけ）。それぞれの中身は `docs/backlog.md` の「自動プレイの決め方」・「自動プレイの決め方（改造）」・「段2の不変条件と、自動プレイ」（重なる所は、あとのほうが正）。`recruit: 'random'` は、6人から重なりなしで3人を抽選する。`choose` は、素質が開いていない人は `read.odds` の確率と `config.member.paces` の倍率から期待値を出し、型は `sections` から引く（`Dopa.member.typeOfSections`）。`fit` は、`view.entry.fits` の `sec` の合計がいちばん小さい並び（総当たりとの突き合わせも `sec` で行う）。`choose` が**決めるのに読むのは `view` と `config` だけ**（人が知らない値を使わない。`state.seed` は、AI の抽選の種にだけ使う）
 - AI の抽選は、`state.seed` から、ゲームとは別の名前の流れ（`'ai'`・用途・年・番号）で引く。部員の名前は種に入れない。同じ `seed` なら、どの AI でもライバルと候補は同じ（I7 は同じ `seed` どうしで比べる）
-- `row`：`{ seed, mode, ending, wins, seeds, bestRank, years: [{ year, exempt, passed, ran, rank, spins, picked, fitSec, weak, marked }], spins, ended }`。`picked` は `[{ type, read, pace, marked }]`（その春に選んだ3人。`pace` は本当の素質。**測るために `state` から取る**ので、`choose` には渡さない）。`fitSec` は、`enter` で渡した並びの `fits` の `sec` の合計（走らなかった年は `null`）。`weak` は `[区間の番号]`、`marked` は印の付いた候補の数。`passed` は、予選会が免除の年は `null`。`rank` は、正月を走らなかった年は `null`
+- `row`：`{ seed, mode, ending, wins, seeds, bestRank, years: [{ year, exempt, passed, ran, rank, spins, picked, fitSec, weak, marked, weather, power, slips, swaps, rivalSlips, topSlip, handoffsLost }], spins, ended }`。`picked` は `[{ type, read, pace, marked }]`（その春に選んだ3人。`pace` は本当の素質。**測るために `state` から取る**ので、`choose` には渡さない）。`fitSec` は、`enter` で渡した並びの `fits` の `sec` の合計（走らなかった年は `null`）。`weak` は `[区間の番号]`、`marked` は印の付いた候補の数。`weather` は `{ out, back }` の天候の key、`power` は**実力順位**（天候も役もアクシデントもないときの合計で、16校を並べた順位。測るために state から取る）。どちらも、走らなかった年は `null`。`slips`・`rivalSlips` は自校・ライバルのアクシデントの数、`topSlip` は力の上位3校のどれかに起きたか、`swaps` は朝の入れ替えの数、`handoffsLost` は繰り上げの数。`passed` は、予選会が免除の年は `null`。`rank` は、正月を走らなかった年は `null`
 - `winRate` は、優勝が1回以上の割合（解任で終わったものも含む）。クリアの割合とは別
 - 平均順位（`meanRank`・`meanRankByYear`）は、正月を走った年だけで数える。走った年が1つもなければ `null`
+- 朝の入れ替えの AI（`'morning'`）は、期待値が `config.sim.morning.minGainSec`（1秒）以上よくなるときだけ入れ替える
 - `tools/sim.mjs` は、この入口だけを使って企画書「バランス設計」の不変条件を測る（`docs/dev-plan.md` 8節）。画面の見本は `choose` で局面を進めてよい（`ui` にゲームの判断を書かない）
 
 ### 勧誘の `config` の置き場（`--set` で動かす道にもなる）
@@ -624,149 +674,148 @@ Dopa.sim.summary(rows) -> { n, winRate, noSeedRate, dismissedRate, firstQualifie
 - 素質の倍率は、**練習のスピンの中では**役の伸びにだけ掛ける（覚醒の +8 には掛けない）。1年目に残っている部員は、学年が1つ上がるごとの +8 にも掛ける
 - 段・見立て・素質は、1節の表のとおり別々の名前の流れから引く。型と能力の流れは、引く数も順もいまのまま
 
+### 天候・アクシデント・称号の `config` の置き場
+
+| 道 | 中身 |
+| --- | --- |
+| `race.weathers` | `key` を持つ配列（先頭が晴れ）。`label`・`note`・`effects`（`sections`：区間の番号の一覧、`mix`：`{ ability, weight }` か `null`、`tierTimes`：役の重みの倍率）。書いていない区間は、晴れと同じ |
+| `race.forecasts` | `key` を持つ配列。`label`・`weight`（型の重み）・`odds`（`{ key: 天候, prob }`。合計1、どれも 0.01 の倍数。合わなければ `Dopa.race` が例外を投げる） |
+| `race.accident` | `weather`（`'snow'`）・`sections`（`[4, 5]`）・`base`・`baseRough`・`slope`・`range`・`sec`（長さの幅）・`kinds`（`key` を持つ配列。`fall` 転倒は `from` 150秒から、`stuck` 立ち往生は 270秒から。短い順に書き、秒が `from` 以上のもののうち、いちばん下の呼び名になる） |
+| `call.kinds.<声>.accidentTimes` | アクシデントの見込みに掛ける倍率（「落ち着け」0.5、「行け！」1） |
+| `race.rivals.rough`・`race.rivals.staminaSpread` | ライバルの悪路 ＝ `base` ＋ `pull` ×（その年の力 − `base`）＋ ぶれ `spread`。スタミナ ＝ その年の力 ＋ ぶれ |
+| `race.swapsPerDay` | 朝の入れ替えの回数（1日に1） |
+| `title` | 称号の名前と見せる順（`kinds`）、本番力の +3（`nerveGain`） |
+| `sim.morning.minGainSec` | 朝の入れ替えの AI の線（1秒） |
+
+`--set` では、配列の中を `key` で指せる（例：`race.accident.kinds.stuck.from=300`）。
+
 ## 10. 変えるとき
 
 この約束を変えるときは、PM の承認が要ります（`CLAUDE.md`）。変えたら、この文書と `docs/decisions.md` の両方を直してから、エンジンとUIの担当に伝えます。
 
-## 11. 改造で変える約束（D-030・D-031・D-033〜D-037。`docs/remodel.md`）
+## 11. 改造で変える約束（D-030〜D-038。`docs/remodel.md`）
 
-**読み方**：段1は本文に写した（2026-12-24）。段2の実装（`docs/backlog.md` の T-622〜T-629）が終わるまで、本文と食い違う所は **11.2節が勝つ**。段2の終わりに PM が本文へ写し、11.2 を縮める。規則と数値の正は企画書。
+**読み方**：段1・段2の約束は、本文（1〜9.5節）に写した。段3の実装（`docs/backlog.md` の T-631〜T-636）が終わるまで、本文と食い違う所は **11.3節が勝つ**。段3の終わりに PM が本文へ写し、11.3 を縮める。規則と数値の正は企画書。
 
-### 11.1 段1の別名（T-621 で消す）
+コードとテストの注にある「11.1節」「11.2節」は、次の所に写してある（節の番号は使い回さない）。
 
-段1の約束は本文に写した。残っているのは、`view` とイベントにだけある次の別名（state と `profile` にはない。画面はもう読んでいない）。**T-621 が終わったら、この節を消す。**
-
-| 別名 | 中身 |
+| 前の節 | 写した先 |
 | --- | --- |
-| 候補の `pace` | **段**から決めた値（高い＝`early`、ふつう＝`normal`、低い＝`late` の `Pace`）。本当の素質ではない |
-| `view.recruit.openings` | 卒業で空く区間（state の `lastLineup` は、段4で使うので残す） |
-| `Member`・`Alumnus`・候補・イベント `joined` の `type`・`specialty` | `{ key, label, abilities }` |
-| 候補とイベント `joined` の `stars`・`starsMax`・`starsLabel`、`config.recruit.rumor`、AI の `'rumor'` | 企画書にはない仮のもの |
+| 11.1（段1の別名） | なくなった（T-621 で消した）。素質・見立て・向く区間・弱点・印は7節、`mood` は6・7節、AI と `config` は9.5節 |
+| 11.2 天候・予報・アクシデント | 7節（Weather・Forecast・entry・race・Run）、6節（イベント）、9.5節（`config`） |
+| 11.2 乱数 | 1節の表と「守ること」5〜7 |
+| 11.2 朝の入れ替え | 5節（`swap`）、7節 race の `swap`・`swaps` |
+| 11.2 称号 | 7節（Title・`titles`・`honors`）、8節（保存） |
+| 11.2 見せてはいけない値、自動プレイ、演出 | 7節の終わり、9.5節、9節 |
 
-### 11.2 段2の約束（天候・予報・アクシデント・朝の入れ替え・称号。T-622〜T-629）
+### 11.3 段3の約束（お金・行き先・営業・スポンサー。T-631〜T-636）
 
-規則と数値の正は企画書6節（PO が T-622 の前に書き足す）。ここは形だけ。**区間の数・スピンの数（12・11・4）・局面（phase）・保存の `pack` の版（2）と state の版（4）は変えない。**
+**ここは、論点 R3-1〜R3-17（`docs/backlog.md`「段3の論点」）が推奨どおりなら、の形。** 答えで変わる所には（R3-○）と付けた。約束を**変える**（方針を行き先に替える、`qualifyChance` の意味を変える）ので、作る前にシニアPM の点検を通す。
 
-#### 天候と、その置き場
+変えないもの：区間の数、スピンの数（12・11・4）、局面（phase）、リールの本数、段（beat）の名前と長さ、`pack` の版（2）、勧誘の約束（R3-3。候補に費用は付かない）。
+
+#### なくなるもの
+
+| いま | 段3で |
+| --- | --- |
+| 操作の `policy`、`config.train.policies`・`defaultPolicy`、`view.train.policy`・`policies`、`last.policy` | `place`・`places` に**替える**（別名は残さない）。前回の行き先は覚えない（R3-6） |
+| `config.train.camp`、`view.train.camp`、`last.camp` | 消える。夏だけの倍率はなくなる（R3-1） |
+| AI の `policy` | `place` に替える |
+
+#### 行き先と操作
 
 ```js
-Weather  = { key, label, note }     // 'sunny' 晴れ | 'cold' 寒い | 'hot' 暑い | 'rain' 雨 | 'snow' 雪。note は、その天候で何が効くかの1文（画面はそのまま出す）
-Forecast = { key, label, odds: [{ key, label, percent }] }   // 予報の型 'clear' 冬晴れ | 'chill' 冷え込み | 'wet' 雨模様 | 'snowy' 雪雲 | 'warm' 季節外れの陽気。
-                                                             // odds は、ありうる天候だけ（0% は入れない）。percent は整数で、合計はちょうど 100。config の天候の表の順
+{ type: 'train', place: 'home' }        // 行き先を選んで1回スピンする。'home' | 'cross' | 'altitude' | 'abroad' | 'sales'
 
-view.entry.forecast = { out: Forecast, back: Forecast }      // 1日目（1〜4区）・2日目（5〜8区）
-view.entry.fits[id][i] = { value, rank, sec, slip }          // slip を足す：雪だったときに転倒する見込み（整数の%）。4区と5区で、その日の予報に雪があるときだけ。ほかは null
-                                                             // value・rank・sec は、いまのまま（晴れのとき）。auto（おまかせ）も、いまのまま天候を見ない
+view.money = { amount, sponsors, sponsorsMax }    // いつも入っている。部費（万円の整数）、スポンサーの社数、その上限（5）
 
-view.race.weather   = { out: Weather | null, back: Weather | null }   // 決まっていない日は null。out は enter のあと、back は4区を走ったあとに入る
-view.race.nextSlip  = null | { percent, calm }               // 次に走る区間で、いま転倒する見込み（整数の%）。calm は「落ち着け」のとき。雪の4区・5区の前だけ
-view.race.accidents = [{ section, name, isMine, key, label, sec }]    // 走り終えた区間で起きたもの。16校ぶん。区間の順、同じ区間では自分の大学 → 一覧の順。name は校名
-Run に足す：weather（天候の key）、accident: null | { key, label, sec }   // key は 'fall' 転倒 | 'stuck' 立ち往生。time には sec が入っている。tierSec には入らない
-
-view.result.regret に足す：avoided: null | { name, label, sec }       // 実際に起きた自校のアクシデントのうち、この入れ替えなら起きなかったもの（2つあれば sec の大きいほう）
-```
-
-- **決まる順**：区間のタイム ＝ 基準のタイム − 係数 ×（天候込みの適性 − 50）＋ 役の秒数 ＋ アクシデントの秒数。最後に1回だけ丸める。天候込みの適性 ＝ 適性 ×（1 − 割合）＋ 混ぜる能力 × 割合
-- **役の重み**に、天候の倍率を掛ける（本番力・声かけの倍率と、かけ算の順は関係ない。合計を1に割り戻すのは最後に1回）
-- **アクシデントが起きるのは雪の4区と5区だけ**（1日目に1つ、2日目に1つなので「1校につき1日1回まで」は、いつも成り立つ）。「落ち着け」は見込みを半分にする（`call.kinds.calm.accidentTimes`）
-- 記録の最初の値、予選会、おまかせの並び、いまの弱点は、天候を見ない
-
-#### 乱数（1節に足す。どれも新しい流れ。いまある流れは1つも動かさない）
-
-| 流れ | 引くもの |
-| --- | --- |
-| 天候（年・日ごと。日は `'out'`／`'back'`） | 予報の型、天候（この順。予報の確率のとおりに引く） |
-| アクシデント（年・部員ごと。補欠も） | 0以上1未満の数2つ：起きるか、長さ。雪でなくても、いつも引く |
-| ライバルの天候（年・校ごと） | 悪路、スタミナ、アクシデントの数2つ × 4区・5区。いつも同じ数を同じ順に引く |
-
-1節の「守ること」に足す：
-
-5. **天候・予報・アクシデントの数は、プレイヤーの選び（並べ方・朝の入れ替え・声かけ）で1つも変わらない**。ライバルのタイムも変わらない（天候では変わる）
-6. **天候が2日とも晴れなら、段1のエンジン（コミット `790f331`）と、全部の区間のタイム・役・順位・悔いが1秒も変わらない**
-7. 起きるかの数が見込みより小さければ起きる。だから「落ち着け」は、アクシデントを消すことはあっても、足すことはない。同じ部員を4区と5区のどちらに置いても、使う数は同じ
-
-1節の「だから、同じ部員・同じ声なら、置き場所を変えても役は同じになる」は、**「当日の出来の数は同じ。ただし、天候で役の重みが変わる区間（寒い日の5区など）に移すと、同じ出来でも役が変わることがある」**に直す。悔いの1区間は、天候・出来・アクシデントの数をそのままにして、入れ替えた先の区間の決まりで計算し直す。
-
-#### 朝の入れ替え
-
-```js
-{ type: 'swap', section, memberId }     // その日の区間 section の走者を、補欠の memberId と入れ替える
-
-view.race.swap = null | {               // いま入れ替えられるときだけ（下の決まり）
-  leg, bench: [id],                     // 走れて、並びに入っていない部員（一覧の順）
-  sections: [no × 4],                   // その日の4区間
-  fits: { [memberId]: [{ section, value, rank, sec, slip }] }   // 補欠と、その日の走者の、その日の区間だけ（4つ）。決まった天候での値（sec も天候込み。役の平均とアクシデントは入れない）
+view.train = {
+  done, index, count, reels,            // いまのまま
+  places: [Place],                      // 5つ。config の表の順。先頭は、いつも自校
+  last                                  // 直前の1回。policy・camp の代わりに place（key）と sponsor を持つ
 }
-view.race.swaps = [{ leg, section, in: { id, name }, out: { id, name } }]   // した入れ替え（0〜2つ）
+Place = {
+  key, label, name,                     // label は札の短い名前（「高所」）、name は「高所トレ」
+  cost, income,                         // 万円の整数。使わない・入らないなら 0
+  effects: [{ ability, times }],        // 伸びの倍率。書いていない能力は1倍
+  injuryTimes,                          // 故障の倍率
+  jackpot,                              // 5本のうち1本でも特大以上が出る見込み（整数の%。モードの倍率も入れたもの）
+  chance: 数 | null,                    // この回をここにして、残りの回を自校で回したときの、秋の予選会の突破の見込み（1〜99 の整数、%）。免除の年は null
+  sponsors: 0 | 1,                      // 行くと増えるスポンサーの社数。上限に着いていれば 0
+  blocked: null | 'money' | 'used'      // いま選べない理由。部費が足りない／今年はもう行った（営業は年1回）
+}
+last.sponsor = null | { before, after }  // 営業のとき。上限なら before と after が同じ
 ```
 
-- 出せるのは、`next` が 1 か 5（その日の最初の区間の前）で、その日にまだ入れ替えていないとき。1日1回。取り消しはない（画面が、決める前に確かめる）。1日目に外れた部員は、2日目の補欠に入る。1日目に走った部員は入らない（並びに入っているので）
-- 局面も `next` も進まない。**スピンに数えない**。`day.lineup` が変わるだけで、出来・天候・アクシデントの数・ライバル・声かけの残りは変わらない
-- `season.apply` は「いま出せる種類は1つ」（`typeNow`）で断っている。**種類の集合**に直す。`actions` の先頭は `run`（声なし）のまま、そのうしろに声かけ、最後に `swap` の全部（多くて16）。「先頭だけを選び続けると必ず終わりに着く」は変わらない
-- 悔いの1区間は、入れ替えたあとの並びから数える
+- 自校は、いつでも選べて、`cost` は 0。だから行き詰まらない。営業は `cost` 0・`income` 60
+- `actions`：先頭は**自校**。そのうしろに、`blocked` が `null` の行き先を表の順。選べない行き先は断る（理由つき。`state` はそのまま）
+- 処理の順：部費を引く → スピン（伸び → 覚醒 → 改心 → 故障）→ 営業なら部費を足し、スポンサーを足す。故障で伸びない部員がいても、費用は同じ
+- **乱数は1つも足さない**。海外の「特大以上が3倍」は役の**重みだけ**を替え、引く回数と順は変えない（モードの倍率と掛け合わせる。接待なら9倍）。だから、同じ年・同じ回なら：自校・クロカン・高所・営業の役は同じで、**海外の役は、どのリールも自校より悪くならない**
+- **`qualifyChance` の意味を変える**（R3-7）：秋の練習が終わるまでは「**残りの回を全部自校で回したときの**、秋の予選会の突破の見込み」。いまは「いまの部員のままなら」で、1年目の春に 16% などと出るが、実際は7〜8割が突破する。秋の練習が終わったら、いまと同じ（`canRun` の部員だけで数える）。`places[].chance` は、同じ計算で、次の回だけをその行き先にしたもの。だから先頭（自校）の `chance` は `qualifyChance` と同じ
+- 見込みに使ってよいのは、見えている値だけ（能力、開いた素質、開いていない人は見立ての確率、`config`）。計算のしかたは dev-engine が決め、当たり具合を確かめる（T-632 の完了条件）
 
-#### 称号
+#### お金とスポンサー
 
 ```js
-Title = { key, label }                  // 'section1'〜'section8' | 'face1'〜'face8'（○区の顔） | 'snow' | 'rain' | 'record' | 'all'
-Member・Alumnus に足す：titles: [Title]  // 見せる順（企画書の表の順）。なければ []。名前の横に1つだけ出すときは先頭
-view.result.honors = [{ memberId, name, section, titles: [Title], nerveGain }]   // 今年の区間賞の部員（区間の順）。titles は今年新しく付いたもの（なければ []）。nerveGain は 3 か 0
-区間賞の1件（prizes[]）に足す：weather（天候の key）
+Budget = {
+  income,                                              // 来年の春に入る部費（万円）。items の合計
+  items: [{ key, label, amount }],                     // 'base' 大学から | 'result' 今年の成績 | 'sponsor' スポンサー。0 でも入れる
+  sponsors: { before, after, max }                     // 今年の成績での増減。上限なら before と after が同じことがある
+}
+view.result.budget    = null | Budget                  // 契約の最後の年は null
+view.qualifier.budget = null | Budget                  // 予選会に落ちて、来年があるときだけ
 ```
 
-- **称号は保存しない。区間賞（`prizes`）から、見せるときに数える**（`Dopa.member.titles(prizes)`）。だから名鑑の大きさは、区間賞1つにつき `"weather":"snow"` の約17文字しか増えない（名鑑20人がいっぱいでも約1.4KB）
-- `weather` のない前の保存データも、そのまま読める（天候の称号が付かないだけ。`broken` にしない）。知らない天候の key なら、その1件の部員は、いまの「名鑑の壊れた1件」と同じ扱い
-- **本番力 +3**（`title.nerveGain`）は、年を終えるとき（`next` で `graduated` のあと、学年が上がるとき）に、**初めて**区間賞を取った、来年も残る部員に足す。100で止める。4年生には足さない（`nerveGain` は 0）。区間賞を取った所では足さない（その大会の残りの区間と、悔いの計算が動くため）
-- 名鑑の `total`・`rank`（卒業したときの値）は、いまのまま
+- 春の部費 ＝ 残り ＋ 収入。収入は、年が変わるとき（`next` → `startYear`）に入る。1年目の春も同じ（大学 ＋ 成績0 ＋ スポンサー1社）
+- **先にスポンサーの増減、次に収入**：今年シード権を取って1社増えたら、来年の収入は増えたあとの社数で数える
+- 社数は 0〜5。増える・減るは、上限と下限で止める。優勝した年は +2（シード権 +1、優勝 +1）
+- 契約の終わりの残りは、どこにも数えない・残さない（R3-11）。`view.contract` は変えない
+- `budget` は、年を終えるときと**同じ関数**で計算する（画面に出した額と、実際に入る額が食い違わないように）
 
-#### イベント（6節に足す）
+イベント（6節に足す）：
 
 | type | いつ | 中身 |
 | --- | --- | --- |
-| `weatherSet` | `raceStarted` のあと（1日目）と、4区の `legFinished` のあと（2日目。`handoffLost` より後ろ） | `leg`、`weather: Weather` |
-| `swapped` | 朝の入れ替え | `leg`、`section`、`in`、`out`（`view.race.swaps` の1件と同じ） |
-| `accident` | `sectionRun` のすぐあと。起きた校の数だけ | `view.race.accidents` の1件と同じ |
+| `sponsored` | 営業に行った練習（`reelStopped` のあと、`opened` の前） | `before`、`after`、`income` |
+| `yearStarted`（足す） | いまのまま | `income`、`money`（入ったあとの部費） |
+
+#### state と保存
+
+- state に `money`（0以上の整数）と `sponsors`（0〜上限）を足す。`train` は `{ done, sold, last, teamDelta }`（`sold`：今年、営業に行った。`policy` は消える）
+- **state の版は 5。版4 の途中の契約は、捨てずに読み替える**（R3-14）：`sponsors` は、はじめ1社から、終わった年の成績を順に当てて数え直す。`money` は、その春の収入だけ（前の年からの残りは 0）。`train.policy` は捨てる。読み替えたら `broken` は `false`（ほかに直した所がなければ）。読み替えたものを書くのは、いつもの時（次の春か、契約の終わり）
+- 版4 より前は、いまと同じ（`run` は `null`、`broken: true`）。名鑑・記録・名門度は、何も変えずに読める
 
 #### 見せてはいけない値（7節に足す）
 
 | 値 | いつまで |
 | --- | --- |
-| 決まった天候 | 1日目は `enter` まで、2日目は4区を走り終えるまで（予報の確率は、`entry` から見せる） |
-| アクシデントの数（部員の起きるか・長さ）と、起きるかどうか | その区間を走るまで。走らなかった部員のぶんは、`regret` に出る秒と `avoided` だけ |
-| ライバルの悪路・スタミナ・見込み | ずっと（起きたアクシデントの校名・秒だけを見せる） |
+| リールの役（どの行き先なら何が出るか） | 回すまで。`jackpot` と `chance` は、`seed` に関係しない値 |
+| 開いていない素質が、`chance` から分かること | 最初の練習まで。見立ての確率だけを使う（素質だけを替えた state で、`view` が1文字も変わらない） |
 
-確かめ方：2日目の天候、部員のアクシデントの数、ライバルの悪路だけを替えた state で、まだ見せない時期の `view`・`actions`・イベントが1文字も変わらない。
-
-#### `config` の置き場（値は出発点。R2-1 で決め、T-624 で測って動かす）
+#### `config` の置き場（値は出発点。R3-2 で決め、T-633 で測って動かす）
 
 | 道 | 中身 |
 | --- | --- |
-| `race.weathers.<key>` | `label`・`note`・`effects`（`sections`：区間の番号の一覧、`mix`：`{ ability, weight }` か `null`、`tierTimes`：役の重みの倍率）。書いていない区間は、晴れと同じ |
-| `race.forecasts.<key>` | `label`・`weight`（型の重み）・`odds.<天候>.prob`（合計1、どれも 0.01 の倍数。合わなければ例外） |
-| `race.accident` | `weather`（`'snow'`）・`sections`（`[4, 5]`）・`base` 0.30・`baseRough` 50・`slope` 0.010・`range` `[0.02, 0.6]`・`sec` `[150, 360]`・`kinds`（`fall` 転倒、`stuck` 立ち往生 と、そう呼ぶ秒の下限 270） |
-| `race.rivals.rough` `{ base: 50, pull: 0.5, spread: 10 }`、`race.rivals.staminaSpread` 7 | ライバルの悪路 ＝ base ＋ pull ×（その年の力 − base）＋ ぶれ。スタミナ ＝ その年の力 ＋ ぶれ |
-| `race.swapsPerDay` 1、`title`（称号の名前と順、`nerveGain`） | — |
+| `train.places` | `key` を持つ配列（先頭が自校）。`label`・`name`・`cost`・`income`・`effects`・`hugeTimes`（特大以上の重みの倍率）・`injuryTimes`・`sponsors`・`perYear`（年に何回まで。なければ `null`） |
+| `money.base` 100、`money.results` | 大学からの分、前の年の成績ごとの分（`failed` 0・`ran` 20・`seeded` 40・`top3` 60・`won` 80） |
+| `money.sponsor` | `income` 20（1社あたり）・`start` 1・`range` `[0, 5]`・`change`（`failed` −1・`seeded` +1・`won` +1） |
 
-#### 自動プレイ（9.5節に足す）
+#### 自動プレイ（9.5節を変える）
 
-- `ai` に足す：`lineup: 'forecast'`（予報の確率での、秒の期待値の合計がいちばん小さい並び）、`call: 'snow'`（雪の4区・5区の前だけ、期待値がよくなるなら「落ち着け」）、`swap: 'none' | 'morning'`（省いたら `'none'`。決まった天候で、期待値が1秒以上よくなる入れ替えのうち、いちばんよい1つ）。どれも `view` と `config` だけから決める
-- `row.years[]` に足す：`weather`（`{ out, back }` の key。走らなかった年は `null`）、`power`（**実力順位**：天候も役もアクシデントもないときの合計で、16校を並べた順位。測るために state から取る）、`slips`（自校のアクシデントの数）、`swaps`（入れ替えの数）
+- `ai.place`：`'random'`（選べる行き先から抽選。営業は除く。I1〜I17 の既定）、行き先の key（選べない回は自校）、`'use'`（使い切り）、`'sell'`（1年目の春だけ営業、ほかは使い切り）、`'sellAlways'`（毎年の春に営業、ほかは使い切り）。中身は `docs/backlog.md`「段3の不変条件と、自動プレイ」
+- `row.years[]` に足す：`places`（3回の行き先の key）、`income`（その春の収入）、`money`（年の終わりの残り）、`sponsors`（年の終わりの社数）。`row` に `moneyLeft`（契約の終わりの残り）
 
-#### 演出（9節「演出」に足す）
+#### 画面の目印（9節に足す）
 
-- `race` の段：`reel` → **`slip`**（アクシデント。`accidents` に、いま走った区間のものがあるときだけ）→ `gap` → `rank` → `sash` → **`sky`**（天候の発表。4区のあとだけ）。`enter` で本番に入ったときは `sky` だけ
-- `Dopa.ui.motion.ms.race.slip`・`.sky` は、どちらも 700 以下
-- `slip` より前に、アクシデントを文字にも属性にも出さない。`sky` より前に、2日目の天候を出さない
+- 行き先の札は `data-key="place-<key>"`、台に `data-place="<key>"`（色は CSS）。**はずれでも当たりでも、行き先ごとの見た目は同じ**（止まるまで分からない）。段は足さず、長さも変えない
 
-### 11.3 段3・4で足すものの置き場（見通し。細かい形は段の前に書く）
+### 11.4 段4で足すものの置き場（見通し。細かい形は段の前に書く）
 
-| 段 | 足すもの | 置き場 |
-| --- | --- | --- |
-| 3 | お金・スポンサー | いつも入っている `view.money`（いまの財布、スポンサーの社数と**上限**）。社数は0〜**5社**（D-034）。上限は `config` に置き、画面は view の上限を読んで「スポンサー 5社（上限）」と出す（画面が数を持たない）。シード権・優勝・営業のどれで増えても、上限を超えない。営業を選ぶ前に見せる「+1社」も、上限のときは増えないと分かるようにする。候補に `cost`（見立てには値段を付けない）。「ひとこと」は落とした（D-036）。財布を超える `recruit` は断る。0円の3人がいるので `actions` は空にならない |
-| 3 | 行き先 | `view.train.policies`・`policy` と操作の `policy` を、`places`・`place` に**替える**（足すのではない。段3の約束を書いたら、シニアPM の点検が要る）。`camp` は消える。`actions` の先頭は「前回の行き先が、いまの財布で払えて、営業でなければそれ。だめなら自校」。海外トレは役の**重みだけ**を替え、乱数を引く回数は変えない |
-| 4 | 担当区間 | 局面 `plan` を `recruit` と `train` のあいだに足す。画面は `entry` を使うので、4節の「phase と画面は1対1」はここだけ崩れる：`src/ui/flow.js` の `showState`（いまは局面の名前の画面をそのまま出す）を直す。局面 `plan` でも **`view.entry` を入れ**、`fits` は**全員ぶん**（12人。並べるのは8人と補欠4人）。操作 `{ type: 'plan', lineup }`。冬の `entry.auto` は「おまかせ」のまま残し、`entry.planned` を足す |
-| 4 | 設備 | `view.train.gear`。操作 `buy`・`repair`（スピンに数えない。局面は進まない） |
+| 足すもの | 置き場 |
+| --- | --- |
+| 担当区間 | 局面 `plan` を `recruit` と `train` のあいだに足す。画面は `entry` を使うので、4節の「phase と画面は1対1」はここだけ崩れる：`src/ui/flow.js` の `showState`（いまは局面の名前の画面をそのまま出す）を直す。局面 `plan` でも **`view.entry` を入れ**、`fits` は**全員ぶん**（12人。並べるのは8人と補欠4人）。操作 `{ type: 'plan', lineup }`。冬の `entry.auto` は「おまかせ」のまま残し、`entry.planned` を足す。state の `lastLineup`（去年の並び）は、このために残してある |
+| 設備 | `view.train.gear`。操作 `buy`・`repair`（スピンに数えない。局面は進まない）。部費は段3の `money` を使う |
 
 - **新しい抽選は、すべて新しい名前の流れから引く**（1節の「守ること」4）。いまある抽選は動かさない
-- それでも、**段3・4の基準画像は、段ごとに遊びの画面がほぼ全部変わる**（天候・お金・行き先・担当区間は、部員の伸びと順位を動かすので、見本の中の数と名前が変わる）。段ごとに、段1の T-608 と同じくらい（約2時間半）の作り直しを見込む
-- 局面が進まない操作（`buy`・`repair`）を足すときは、段2で `swap` のために作った「出せる種類の集合」に足す。`actions` の先頭は、いつも局面が進む操作にする
+- 段4の基準画像も、遊びの画面がほぼ全部変わる。e2e の全部は1回 約36分（2回で約1時間10分）なので、作り直しと判定で約3時間を見込む
+- 局面が進まない操作（`buy`・`repair`）は、`src/engine/season.js` の「出せる種類の一覧」（`typesNow`。`swap` のために作った）に足す。`actions` の先頭は、いつも局面か区間が進む操作にする
