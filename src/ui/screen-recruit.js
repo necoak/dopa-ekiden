@@ -163,6 +163,8 @@
               list.some(function (c) { return c.read.stake.level === 3; }) && list.some(function (c) { return c.read.odds.length === 3; });
           },
         },
+        // 印のある最初の札を、まん中まで送る（低い画面でも全体が見え、同じ春の warned と違う絵になる）
+        after: function (root) { root.querySelector('.plate[data-mark]').closest('.candidate').scrollIntoView({ block: 'center' }); },
       },
       {
         preset: 'warned',

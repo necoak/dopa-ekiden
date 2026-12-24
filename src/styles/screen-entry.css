@@ -4,6 +4,13 @@
 .entry .body { gap: var(--gap-s); padding: 10px var(--gap) var(--gap-s); }
 .entry .foot { gap: var(--gap-s); padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom)); }
 
+.entry .lead h2 {
+  color: var(--accent-deep);
+  font-size: var(--fs-head);
+  line-height: 1.4;
+}
+.entry .lead p { font-size: var(--fs-label); }
+
 .slots {
   display: flex;
   flex-direction: column;

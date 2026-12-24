@@ -86,6 +86,14 @@
     return (ctx.params.seed !== null || out === 0) && ids(ctx).slice(0, count()).join() === v.entry.auto.join() || 'おまかせの並びでない（走れない部員 ' + out + '人）';
   });
 
+  // .lead の字の大きさを、ほかの画面の作り直しにつられて変えない（幅320 で折れると、下の行が全部ずれる）
+  test('見出しと、秒の見方の説明が、どちらも1行に収まる', function (ctx) {
+    var list = kit.all(ctx, '.lead h2, .lead p');
+    if (list.length !== 2) return '見出しと説明が ' + list.length + ' 個';
+    var bad = list.filter(function (n) { return kit.inkRect(n).height > parseFloat(getComputedStyle(n).fontSize) * 2; });
+    return !bad.length || '折れている: ' + bad[0].textContent;
+  });
+
   test('開いたときはおまかせの並び。行の文字が view のとおり', fresh(function (ctx) {
     var v = ui.view();
     var e = v.entry;

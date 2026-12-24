@@ -3,7 +3,7 @@
 
 .recruit { --weak: #b33c00; }
 .recruit .body { gap: 7px; padding: 6px var(--gap) 8px; }
-.lead h2 {
+.recruit .lead h2 {
   color: var(--accent-deep);
   font-size: var(--fs-lead);
   line-height: 24px;

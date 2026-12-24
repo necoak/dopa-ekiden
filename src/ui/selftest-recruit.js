@@ -82,6 +82,15 @@
       var end = globalThis.scrollY + globalThis.innerHeight;
       return end >= document.documentElement.scrollHeight - 1 || '下まで送っていない: ' + end;
     }
+    if (ctx.params.preset === 'marks') {
+      var top = Math.max(0, ctx.root.querySelector('.hud').getBoundingClientRect().bottom);
+      var foot = ctx.root.querySelector('.foot').getBoundingClientRect().top;
+      var whole = cards(ctx).filter(function (c) {
+        var r = c.getBoundingClientRect();
+        return c.querySelector('.plate[data-mark]') && r.top >= top && r.bottom <= foot;
+      });
+      if (!whole.length) return '印のある札が、見えている範囲に1枚も全部入っていない';
+    }
     return opened === 0 || '能力が開いている';
   });
 
