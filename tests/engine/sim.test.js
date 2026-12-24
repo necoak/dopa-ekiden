@@ -341,6 +341,7 @@ test('声 smart：首位で6区からあとなら「落ち着け」。2位以下
 
 test('同じ seed なら、どの AI でもライバル・リール・当日の出来・候補の能力が同じ（I7 は同じ seed どうしで比べる）', () => {
   const D = loadEngineFast();
+  D.config.title.nerveGain = 0; // 初めての区間賞の本番力は、走り方で変わる
   const record = (seed, ai) => {
     const out = {};
     walk(D, seed, ai, (state, action, { state: next }) => {

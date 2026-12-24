@@ -371,16 +371,16 @@ test('profileView：api.md の形。記録のない区間は最初の値で hold
   const view = D.save.profileView(deepFreeze(profile));
   assert.deepEqual(Object.keys(view), Object.keys(empty));
   assert.deepEqual([view.prestige, view.contracts, view.wins, view.bestRank], [40, 2, 8, 1]);
-  assert.deepEqual(view.alumni, profile.alumni.slice().reverse().map(({ type, ...a }) => ({ ...a, sections: D.member.viewSuits(type.key) })));
+  assert.deepEqual(view.alumni, profile.alumni.slice().reverse().map(({ type, ...a }) => ({ ...a, sections: D.member.viewSuits(type.key), titles: D.member.titles(a.prizes) })));
   profile.records.forEach((r, i) => assert.deepEqual([view.sections[i].time, view.sections[i].holder], r ? [r.time, r.holder] : [first[i], null]));
   assert.ok(profile.records.some(Boolean) && !('lastSeed' in view));
 });
 
-test('保存する中身：名鑑の1件は型の key と label を持つ。見せるときに作るもの（向く区間など）は入れない', () => {
+test('保存する中身：名鑑の1件は型の key と label を持つ。見せるときに作るもの（向く区間・称号など）は入れない', () => {
   const { D, profile, run } = richSave();
   assert.ok(profile.alumni.length > 0);
   for (const a of [...profile.alumni, ...run.alumni]) assert.deepEqual(a.type, { key: a.type.key, label: D.config.member.types.find((t) => t.key === a.type.key).label });
-  assert.ok(!/sections|marks|weak|odds/.test(D.save.pack({ profile, run })), '向く区間・弱点・印・確率は、見せるときに作る');
+  assert.ok(!/sections|marks|weak|odds|titles/.test(D.save.pack({ profile, run })), '向く区間・弱点・印・確率・称号は、見せるときに作る');
 });
 
 test('runView：続きからの1行。なければ null', () => {

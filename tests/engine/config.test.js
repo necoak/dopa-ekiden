@@ -383,3 +383,18 @@ test('自動プレイの決め方の数（docs/backlog.md「自動プレイの�
     smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } },
   });
 });
+
+test('企画書6節・7節：朝の入れ替えは1日1回。称号の名前と順、初めての区間賞の本番力 +3', () => {
+  assert.equal(config.race.swapsPerDay, 1);
+  assert.deepEqual(config.title, {
+    nerveGain: 3,
+    kinds: [
+      { key: 'face', suffix: 'の顔', years: 2 },
+      { key: 'snow', label: '雪将軍', weather: 'snow' },
+      { key: 'rain', label: '雨将軍', weather: 'rain' },
+      { key: 'record', label: '記録破り' },
+      { key: 'all', label: '万能', sections: 2 },
+      { key: 'section', labels: ['号砲の一番槍', '大黒柱', '海風切り', '峠の特急', '朝駆けの疾風', 'つなぎの名人', '鉄の脚', '締めの鬼'] },
+    ],
+  });
+});

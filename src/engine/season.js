@@ -172,6 +172,19 @@
     return Dopa.util.clamp(before + byEnding[ending], range[0], range[1]);
   };
 
+  // 初めての区間賞で、年の終わりに増える本番力（企画書7節「称号」。増えなければ 0）。
+  // 今年が初めてで、来年も残る部員だけ（4年生と、契約の最後の年は増えない）
+  function nerveGainOf(state, m) {
+    const isFirst = m.prizes.length > 0 && m.prizes.every((p) => p.year === state.year);
+    return isFirst && !isLastGrade(m) && !isLastYear(state) ? Dopa.config.title.nerveGain : 0;
+  }
+
+  // 来年も残る部員の、翌年の春の姿
+  function toNextGrade(state, m) {
+    const nerve = Dopa.member.clampAbility(m.abilities.nerve + nerveGainOf(state, m));
+    return { ...m, grade: m.grade + 1, delta: Dopa.member.perAbility(() => 0), abilities: { ...m.abilities, nerve } };
+  }
+
   // 年を終える：4年生の卒業 → 契約の判定か、翌年の春。契約が終わる年は、部員を12人のまま残す
   function finishYear(state, events) {
     const row = yearRow(state);
@@ -190,9 +203,7 @@
       return;
     }
     // 故障（rest）は持ち越す：秋に故障した部員は、翌年の春の1回が伸びない
-    state.members = state.members
-      .filter((m) => !isLastGrade(m))
-      .map((m) => Object.assign({}, m, { grade: m.grade + 1, delta: Dopa.member.perAbility(() => 0) }));
+    state.members = state.members.filter((m) => !isLastGrade(m)).map((m) => toNextGrade(state, m));
     startYear(state, row.seeded);
     events.push({ type: 'yearStarted', year: state.year, exempt: state.exempt });
   }
@@ -203,23 +214,24 @@
 
   const isTrained = (state) => state.train.done >= Dopa.config.train.count;
 
-  // いまの局面で出せる操作の種類（終わっていれば null）
-  function typeNow(state) {
+  // いまの局面で出せる操作の種類。先頭は、いつも局面か区間が進むもの（終わっていれば []）
+  function typesNow(state) {
     switch (state.phase) {
       case 'recruit':
-        return 'recruit';
+        return ['recruit'];
       case 'train':
-        return isTrained(state) ? 'next' : 'train';
+        return [isTrained(state) ? 'next' : 'train'];
       case 'qualifier':
-        return state.qualifier ? 'next' : 'qualify';
+        return [state.qualifier ? 'next' : 'qualify'];
       case 'entry':
-        return 'enter';
+        return ['enter'];
       case 'race':
-        return Dopa.race.isDone(state.day) ? 'next' : 'run';
+        if (Dopa.race.isDone(state.day)) return ['next'];
+        return Dopa.race.swapOptions(state.day, state.members) ? ['run', 'swap'] : ['run'];
       case 'result':
-        return 'next';
+        return ['next'];
       default:
-        return null;
+        return [];
     }
   }
 
@@ -320,15 +332,32 @@
         state.day = ran.day;
         events.push(...ran.events);
         // 区間賞は部員に、区間新は記録に残す（この大会の判定に使う記録は day が持っているので、変わらない）
-        const { section, memberId, name, time, isPrize, isRecord } = ran.events[0].run;
+        const { section, memberId, name, time, isPrize, isRecord, weather } = ran.events[0].run;
         if (isPrize) {
-          const prize = { year: state.year, section, time, isRecord };
+          const prize = { year: state.year, section, time, isRecord, weather };
           state.members = state.members.map((m) => (m.id === memberId ? Object.assign({}, m, { prizes: [...m.prizes, prize] }) : m));
         }
         if (isRecord) {
           const record = { time, holder: { name, school: state.school.name } };
           state.records = state.records.map((r, i) => (i === section - 1 ? record : r));
         }
+      },
+    },
+
+    // 朝の入れ替え。局面も区間も進まない
+    swap: {
+      refuse(state, action) {
+        const { sections, bench } = Dopa.race.swapOptions(state.day, state.members);
+        if (!sections.includes(action.section)) return 'その日に走る区間ではない';
+        const m = state.members.find((x) => x.id === action.memberId);
+        if (!m) return '知らない部員';
+        if (!Dopa.member.canRun(m)) return '故障で走れない部員';
+        return bench.includes(m.id) ? null : 'もう並びに入っている部員';
+      },
+      act(state, action, events) {
+        const swapped = Dopa.race.swap(state.day, state.members, action.section, action.memberId);
+        state.day = swapped.day;
+        events.push(...swapped.events);
       },
     },
 
@@ -350,7 +379,7 @@
   season.apply = function (input, action) {
     const reject = (reason) => ({ state: input, events: [{ type: 'rejected', reason }] });
     const type = action ? action.type : undefined;
-    if (typeof type !== 'string' || type !== typeNow(input)) return reject('いまは出せない操作');
+    if (!typesNow(input).includes(type)) return reject('いまは出せない操作');
     const reason = handlers[type].refuse(input, action);
     if (reason) return reject(reason);
     const state = Object.assign({}, input);
@@ -365,13 +394,10 @@
     return list.flatMap((item, i) => combinations(list.slice(i + 1), size - 1).map((rest) => [item, ...rest]));
   }
 
-  // いま出せる操作。先頭は、何も選ばずに進むときのもの
-  season.actions = function (state) {
+  // 種類 type の操作の全部
+  function actionsOf(state, type) {
     const config = Dopa.config;
-    const type = typeNow(state);
     switch (type) {
-      case null:
-        return [];
       case 'recruit':
         return combinations(state.candidates.map((c) => c.index), config.recruit.pick).map((picks) => ({ type, picks }));
       case 'train': {
@@ -384,9 +410,18 @@
         const calls = Dopa.race.callsLeft(state.day) > 0 ? config.call.kinds.map((c) => c.key) : [];
         return [null, ...calls].map((call) => ({ type, call }));
       }
+      case 'swap': {
+        const { sections, bench } = Dopa.race.swapOptions(state.day, state.members);
+        return sections.flatMap((section) => bench.map((memberId) => ({ type, section, memberId })));
+      }
       default:
         return [{ type }];
     }
+  }
+
+  // いま出せる操作。先頭は、何も選ばずに進むときのもの
+  season.actions = function (state) {
+    return typesNow(state).flatMap((type) => actionsOf(state, type));
   };
 
   // =========================================================================
@@ -445,7 +480,20 @@
       injured: Dopa.member.isInjured(m),
       canRun: !isTrained(state) || Dopa.member.canRun(m), // 秋の練習が終わるまでは、全員が走れる見込み
       prizes: m.prizes.length,
+      titles: Dopa.member.titles(m.prizes),
     };
+  }
+
+  // 今年の区間賞の部員（区間の順）。titles は、今年新しく付いた称号
+  function viewHonors(state) {
+    const isNow = (p) => p.year === state.year;
+    const honors = state.members.flatMap((m) =>
+      m.prizes.filter(isNow).map(({ section }) => {
+        const had = Dopa.member.titles(m.prizes.filter((p) => !isNow(p))).map((t) => t.key);
+        const titles = Dopa.member.titles(m.prizes).filter((t) => !had.includes(t.key));
+        return { memberId: m.id, name: m.name, section, titles, nerveGain: nerveGainOf(state, m) };
+      }));
+    return honors.sort((a, b) => a.section - b.section);
   }
 
   const viewGraduates = (state) => state.members.filter(isLastGrade).map((m) => viewMember(state, m));
@@ -538,6 +586,7 @@
       return Object.assign(result, {
         isLastYear: isLastYear(state),
         newBestRank: before.every((r) => result.rank < r), // 初めて走った年も true
+        honors: viewHonors(state),
         graduates: viewGraduates(state),
       });
     },

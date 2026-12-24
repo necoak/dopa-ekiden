@@ -122,7 +122,7 @@ test('区間賞は部員に、区間新は記録に残る。次の年の区間�
         assert.equal(run.isPrize, true);
         assert.equal(run.isRecord, run.time < best[i], `${before.year}年目 ${run.section}区`);
         const runner = state.members.find((m) => m.id === run.memberId);
-        assert.deepEqual(runner.prizes[runner.prizes.length - 1], { year: before.year, section: run.section, time: run.time, isRecord: run.isRecord });
+        assert.deepEqual(runner.prizes[runner.prizes.length - 1], { year: before.year, section: run.section, time: run.time, isRecord: run.isRecord, weather: run.weather });
         assert.equal(D.season.view(state).members.find((m) => m.id === run.memberId).prizes, runner.prizes.length);
         if (run.isRecord) {
           best[i] = run.time;
@@ -169,6 +169,7 @@ test('名鑑に入る卒業生：この契約で卒業した、区間賞のあ�
       id: m.id, name: m.name, school: { name: '青空大学', color: 'gold' }, mode: 'easy',
       sections: D.member.viewSuits(m.type),
       total: Math.floor(D.member.total(m)), rank: D.util.rankOf(D.member.total(m)), prizes: m.prizes,
+      titles: D.member.titles(m.prizes),
     })));
     if (plan[3] === 'fail') dismissedWithPrize = graduated.slice(6).filter((m) => m.prizes.length > 0).length;
   }

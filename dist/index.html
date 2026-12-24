@@ -386,6 +386,7 @@ kinds: [
 { key: 'stuck', label: '立ち往生', from: 270 },
 ],
 },
+swapsPerDay: 1,
 seedRank: 8,
 
 
@@ -402,6 +403,22 @@ max: 3,
 kinds: [
 { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 }, accidentTimes: 1 },
 { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 }, accidentTimes: 0.5 },
+],
+};
+
+
+
+
+const title = {
+nerveGain: 3,
+
+kinds: [
+{ key: 'face', suffix: 'の顔', years: 2 },
+{ key: 'snow', label: '雪将軍', weather: 'snow' },
+{ key: 'rain', label: '雨将軍', weather: 'rain' },
+{ key: 'record', label: '記録破り' },
+{ key: 'all', label: '万能', sections: 2 },
+{ key: 'section', labels: ['号砲の一番槍', '大黒柱', '海風切り', '峠の特急', '朝駆けの疾風', 'つなぎの名人', '鉄の脚', '締めの鬼'] },
 ],
 };
 
@@ -431,6 +448,7 @@ prestige,
 qualifier,
 race,
 call,
+title,
 sim,
 };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -854,6 +872,7 @@ Dopa.names = names;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -1033,6 +1052,32 @@ return person;
 
 
 
+const one = (kind, got) => (got ? [{ key: kind.key, label: kind.label }] : []);
+const byWeather = (kind, prizes) => one(kind, prizes.some((p) => p.weather === kind.weather));
+const sectionsOf = (prizes) => [...new Set(prizes.map((p) => p.section))];
+const titleFinders = {
+
+face: (kind, prizes) =>
+sectionsOf(prizes.filter((p) => Array.from({ length: kind.years }, (_, i) => p.year - i).every((year) => prizes.some((q) => q.section === p.section && q.year === year))))
+.map((no) => ({ key: kind.key + no, label: Dopa.config.race.sections[no - 1].name + kind.suffix })),
+snow: byWeather,
+rain: byWeather,
+record: (kind, prizes) => one(kind, prizes.some((p) => p.isRecord)),
+all: (kind, prizes) => one(kind, sectionsOf(prizes).length >= kind.sections),
+section: (kind, prizes) => sectionsOf(prizes).map((no) => ({ key: kind.key + no, label: kind.labels[no - 1] })),
+};
+
+
+member.titles = function (prizes) {
+const latest = prizes.slice().sort((a, b) => b.year - a.year);
+return Dopa.config.title.kinds.flatMap((kind) => titleFinders[kind.key](kind, latest));
+};
+
+
+
+
+
+
 member.viewSection = function (section) {
 return { no: section.no, name: section.name, short: section.trait.split('。')[0] };
 };
@@ -1063,7 +1108,7 @@ odds: Dopa.config.member.paces.filter((p) => percents.get(p.key) > 0).map((p) =>
 
 member.viewAlumnus = function (alumnus) {
 const { type, ...shown } = Dopa.util.clone(alumnus);
-return { ...shown, sections: member.viewSuits(type.key) };
+return { ...shown, sections: member.viewSuits(type.key), titles: member.titles(shown.prizes) };
 };
 
 Dopa.member = member;
@@ -1230,6 +1275,7 @@ Dopa.train = train;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -1330,11 +1376,16 @@ return Math.round(section.baseSec - section.secPerPoint * (fit - Dopa.config.rac
 };
 
 
+function fitUnder(section, fit, abilities, weather) {
+const { mix } = effectOn(section, weather);
+return mix ? fit * (1 - mix.weight) + abilities[mix.ability] * mix.weight : fit;
+}
+
+
 
 race.outcome = function (section, runner, callKey, weather) {
-const { mix, tierTimes } = effectOn(section, weather);
-const fit = mix ? runner.fit * (1 - mix.weight) + runner.abilities[mix.ability] * mix.weight : runner.fit;
-const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, tierTimes);
+const fit = fitUnder(section, runner.fit, runner.abilities, weather);
+const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, effectOn(section, weather).tierTimes);
 const slips = canSlip(section, weather) && runner.slip[0] < race.slipChance(runner.abilities.rough, callKey);
 const accident = slips ? viewAccident(slipSec(runner.slip[1])) : null;
 return { tier, accident, time: race.sectionTime(section, fit, tier.sec + (accident ? accident.sec : 0)) };
@@ -1421,6 +1472,7 @@ const { seed, year, members, lineup, records, weather = perLeg(fine) } = options
 return {
 lineup: lineup.slice(),
 calls: [],
+swaps: [],
 weather: { ...weather },
 forms: race.drawForms(seed, year, members),
 slips: race.drawSlips(seed, year, members),
@@ -1463,6 +1515,30 @@ return day.calls.length === sectionsOf().length;
 
 race.callsLeft = function (day) {
 return Dopa.config.call.max - day.calls.filter((c) => c !== null).length;
+};
+
+const firstOfLeg = (leg) => sectionsOf().findIndex((s) => s.leg === leg);
+
+
+const benchOf = (day, members) => members.filter((m) => Dopa.member.canRun(m) && !day.lineup.includes(m.id));
+
+
+
+race.swapOptions = function (day, members) {
+const next = sectionsOf()[day.calls.length];
+if (!next || firstOfLeg(next.leg) !== day.calls.length) return null;
+if (day.swaps.filter((s) => s.leg === next.leg).length >= Dopa.config.race.swapsPerDay) return null;
+const bench = benchOf(day, members).map((m) => m.id);
+return bench.length ? { leg: next.leg, bench, sections: sectionsOf().filter((s) => s.leg === next.leg).map((s) => s.no) } : null;
+};
+
+
+
+race.swap = function (day, members, sectionNo, memberId) {
+const at = sectionsOf().findIndex((s) => s.no === sectionNo);
+const swap = { leg: sectionsOf()[at].leg, section: sectionNo, in: memberId, out: day.lineup[at] };
+const lineup = day.lineup.map((id, i) => (i === at ? memberId : id));
+return { day: { ...day, lineup, swaps: [...day.swaps, swap] }, events: [{ type: 'swapped', ...viewSwap(swap, members) }] };
 };
 
 
@@ -1529,7 +1605,7 @@ return perLeg((leg) => viewForecast(sky[leg].forecast));
 
 
 function viewWeathers(day) {
-return perLeg((leg) => (day.calls.length >= sectionsOf().findIndex((s) => s.leg === leg) ? viewWeather(day.weather[leg]) : null));
+return perLeg((leg) => (day.calls.length >= firstOfLeg(leg) ? viewWeather(day.weather[leg]) : null));
 }
 
 
@@ -1550,20 +1626,23 @@ secPerPoint: s.secPerPoint,
 };
 
 
+function viewFit(section, fit, slip) {
+return {
+value: Dopa.util.show(fit),
+rank: Dopa.util.rankOf(fit),
+sec: race.sectionTime(section, fit, 0) - section.baseSec,
+slip: slip === null ? null : percentOf(slip),
+};
+}
+
+
 
 race.viewFits = function (members, forecasts) {
 const maySlip = (section) => forecasts[section.leg].odds.some((o) => canSlip(section, o.key));
 const out = {};
 for (const m of members.filter(Dopa.member.canRun)) {
-out[m.id] = sectionsOf().map((section) => {
-const fit = Dopa.member.fit(m, section);
-return {
-value: Dopa.util.show(fit),
-rank: Dopa.util.rankOf(fit),
-sec: race.sectionTime(section, fit, 0) - section.baseSec,
-slip: maySlip(section) ? percentOf(race.slipChance(m.abilities.rough, null)) : null,
-};
-});
+out[m.id] = sectionsOf().map((section) =>
+viewFit(section, Dopa.member.fit(m, section), maySlip(section) ? race.slipChance(m.abilities.rough, null) : null));
 }
 return out;
 };
@@ -1670,6 +1749,30 @@ return { percent: percentOf(race.slipChance(rough, null)), calm: percentOf(race.
 }
 
 
+function viewSwap(swap, members) {
+const nameOf = (id) => ({ id, name: byId(members, id).name });
+return { leg: swap.leg, section: swap.section, in: nameOf(swap.in), out: nameOf(swap.out) };
+}
+
+
+
+function viewSwapOptions(day, members) {
+const options = race.swapOptions(day, members);
+if (!options) return null;
+const sections = sectionsOf().filter((s) => s.leg === options.leg);
+const weather = day.weather[options.leg];
+const runners = sections.map((s) => day.lineup[sectionsOf().indexOf(s)]);
+const fits = {};
+for (const { id, abilities } of [...options.bench, ...runners].map((id) => byId(members, id))) {
+fits[id] = sections.map((s) => ({
+section: s.no,
+...viewFit(s, fitUnder(s, Dopa.member.fit({ abilities }, s), abilities, weather), canSlip(s, weather) ? race.slipChance(abilities.rough, null) : null),
+}));
+}
+return { ...options, fits };
+}
+
+
 race.viewLegs = function (day, runs) {
 const times = runs.map((r) => r.time);
 const legOf = (leg) => {
@@ -1742,6 +1845,8 @@ handoffsLost,
 weather: viewWeathers(day),
 nextSlip: viewNextSlip(day, members, n),
 accidents: race.viewAccidents(day, runs, schoolName),
+swap: viewSwapOptions(day, members),
+swaps: day.swaps.map((s) => viewSwap(s, members)),
 };
 };
 
@@ -1755,7 +1860,7 @@ accidents: race.viewAccidents(day, runs, schoolName),
 race.regret = function (day, members) {
 const sections = sectionsOf();
 const runners = day.lineup.map((id) => byId(members, id));
-const bench = members.filter((m) => Dopa.member.canRun(m) && !day.lineup.includes(m.id)).sort(compareId);
+const bench = benchOf(day, members).sort(compareId);
 const timeOf = (person, i) => performIn(day, person, i).time;
 const times = runners.map(timeOf);
 
@@ -1990,6 +2095,19 @@ return Dopa.util.clamp(before + byEnding[ending], range[0], range[1]);
 };
 
 
+
+function nerveGainOf(state, m) {
+const isFirst = m.prizes.length > 0 && m.prizes.every((p) => p.year === state.year);
+return isFirst && !isLastGrade(m) && !isLastYear(state) ? Dopa.config.title.nerveGain : 0;
+}
+
+
+function toNextGrade(state, m) {
+const nerve = Dopa.member.clampAbility(m.abilities.nerve + nerveGainOf(state, m));
+return { ...m, grade: m.grade + 1, delta: Dopa.member.perAbility(() => 0), abilities: { ...m.abilities, nerve } };
+}
+
+
 function finishYear(state, events) {
 const row = yearRow(state);
 const graduates = state.members.filter(isLastGrade);
@@ -2007,9 +2125,7 @@ events.push({ type: 'contractEnded', ending: state.ending, cleared: Dopa.util.fi
 return;
 }
 
-state.members = state.members
-.filter((m) => !isLastGrade(m))
-.map((m) => Object.assign({}, m, { grade: m.grade + 1, delta: Dopa.member.perAbility(() => 0) }));
+state.members = state.members.filter((m) => !isLastGrade(m)).map((m) => toNextGrade(state, m));
 startYear(state, row.seeded);
 events.push({ type: 'yearStarted', year: state.year, exempt: state.exempt });
 }
@@ -2021,22 +2137,23 @@ events.push({ type: 'yearStarted', year: state.year, exempt: state.exempt });
 const isTrained = (state) => state.train.done >= Dopa.config.train.count;
 
 
-function typeNow(state) {
+function typesNow(state) {
 switch (state.phase) {
 case 'recruit':
-return 'recruit';
+return ['recruit'];
 case 'train':
-return isTrained(state) ? 'next' : 'train';
+return [isTrained(state) ? 'next' : 'train'];
 case 'qualifier':
-return state.qualifier ? 'next' : 'qualify';
+return [state.qualifier ? 'next' : 'qualify'];
 case 'entry':
-return 'enter';
+return ['enter'];
 case 'race':
-return Dopa.race.isDone(state.day) ? 'next' : 'run';
+if (Dopa.race.isDone(state.day)) return ['next'];
+return Dopa.race.swapOptions(state.day, state.members) ? ['run', 'swap'] : ['run'];
 case 'result':
-return 'next';
+return ['next'];
 default:
-return null;
+return [];
 }
 }
 
@@ -2137,15 +2254,32 @@ const ran = Dopa.race.run(state.day, state.members, callOf(action), state.school
 state.day = ran.day;
 events.push(...ran.events);
 
-const { section, memberId, name, time, isPrize, isRecord } = ran.events[0].run;
+const { section, memberId, name, time, isPrize, isRecord, weather } = ran.events[0].run;
 if (isPrize) {
-const prize = { year: state.year, section, time, isRecord };
+const prize = { year: state.year, section, time, isRecord, weather };
 state.members = state.members.map((m) => (m.id === memberId ? Object.assign({}, m, { prizes: [...m.prizes, prize] }) : m));
 }
 if (isRecord) {
 const record = { time, holder: { name, school: state.school.name } };
 state.records = state.records.map((r, i) => (i === section - 1 ? record : r));
 }
+},
+},
+
+
+swap: {
+refuse(state, action) {
+const { sections, bench } = Dopa.race.swapOptions(state.day, state.members);
+if (!sections.includes(action.section)) return 'その日に走る区間ではない';
+const m = state.members.find((x) => x.id === action.memberId);
+if (!m) return '知らない部員';
+if (!Dopa.member.canRun(m)) return '故障で走れない部員';
+return bench.includes(m.id) ? null : 'もう並びに入っている部員';
+},
+act(state, action, events) {
+const swapped = Dopa.race.swap(state.day, state.members, action.section, action.memberId);
+state.day = swapped.day;
+events.push(...swapped.events);
 },
 },
 
@@ -2167,7 +2301,7 @@ else finishYear(state, events);
 season.apply = function (input, action) {
 const reject = (reason) => ({ state: input, events: [{ type: 'rejected', reason }] });
 const type = action ? action.type : undefined;
-if (typeof type !== 'string' || type !== typeNow(input)) return reject('いまは出せない操作');
+if (!typesNow(input).includes(type)) return reject('いまは出せない操作');
 const reason = handlers[type].refuse(input, action);
 if (reason) return reject(reason);
 const state = Object.assign({}, input);
@@ -2183,12 +2317,9 @@ return list.flatMap((item, i) => combinations(list.slice(i + 1), size - 1).map((
 }
 
 
-season.actions = function (state) {
+function actionsOf(state, type) {
 const config = Dopa.config;
-const type = typeNow(state);
 switch (type) {
-case null:
-return [];
 case 'recruit':
 return combinations(state.candidates.map((c) => c.index), config.recruit.pick).map((picks) => ({ type, picks }));
 case 'train': {
@@ -2201,9 +2332,18 @@ case 'run': {
 const calls = Dopa.race.callsLeft(state.day) > 0 ? config.call.kinds.map((c) => c.key) : [];
 return [null, ...calls].map((call) => ({ type, call }));
 }
+case 'swap': {
+const { sections, bench } = Dopa.race.swapOptions(state.day, state.members);
+return sections.flatMap((section) => bench.map((memberId) => ({ type, section, memberId })));
+}
 default:
 return [{ type }];
 }
+}
+
+
+season.actions = function (state) {
+return typesNow(state).flatMap((type) => actionsOf(state, type));
 };
 
 
@@ -2262,7 +2402,20 @@ isNew: m.grade === 1,
 injured: Dopa.member.isInjured(m),
 canRun: !isTrained(state) || Dopa.member.canRun(m),
 prizes: m.prizes.length,
+titles: Dopa.member.titles(m.prizes),
 };
+}
+
+
+function viewHonors(state) {
+const isNow = (p) => p.year === state.year;
+const honors = state.members.flatMap((m) =>
+m.prizes.filter(isNow).map(({ section }) => {
+const had = Dopa.member.titles(m.prizes.filter((p) => !isNow(p))).map((t) => t.key);
+const titles = Dopa.member.titles(m.prizes).filter((t) => !had.includes(t.key));
+return { memberId: m.id, name: m.name, section, titles, nerveGain: nerveGainOf(state, m) };
+}));
+return honors.sort((a, b) => a.section - b.section);
 }
 
 const viewGraduates = (state) => state.members.filter(isLastGrade).map((m) => viewMember(state, m));
@@ -2355,6 +2508,7 @@ const before = [state.carryBest, best].filter((r) => r !== null);
 return Object.assign(result, {
 isLastYear: isLastYear(state),
 newBestRank: before.every((r) => result.rank < r),
+honors: viewHonors(state),
 graduates: viewGraduates(state),
 });
 },
@@ -2467,7 +2621,13 @@ const unique = (list) => new Set(list).size === list.length;
 
 function commonForms() {
 const { race, contract, member, school, modes, ranks } = Dopa.config;
-const prize = shape({ year: whole(1, contract.years), section: whole(1, race.sections.length), time: whole(1), isRecord: flag });
+const prize = shape({
+year: whole(1, contract.years),
+section: whole(1, race.sections.length),
+time: whole(1),
+isRecord: flag,
+weather: (v) => v === undefined || keyIn(race.weathers)(v),
+});
 const schoolForm = shape({ name: text, color: keyIn(school.colors) });
 return {
 teamRank: whole(1, race.rivals.count + 1),

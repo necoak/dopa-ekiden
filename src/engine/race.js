@@ -8,8 +8,9 @@
 //     docs/api.md 6・7節の形をそのまま返し、走り終えた区間の値しか入れない
 //
 // 大会の中の値（day）。start が作り、run が進める。JSON にできる素の値だけ。state に入れてよいが、画面には渡さない：
-//   { lineup, calls, weather, forms, slips, rivals, records }
-//     lineup：1区から順に部員の id。calls：走り終えた区間の声かけ（なしは null。長さ＝走り終えた区間の数）
+//   { lineup, calls, swaps, weather, forms, slips, rivals, records }
+//     lineup：1区から順に部員の id（朝の入れ替えで変わる）。swaps：した朝の入れ替え [{ leg, section, in, out }]（in・out は部員の id）。
+//     calls：走り終えた区間の声かけ（なしは null。長さ＝走り終えた区間の数）
 //     weather：{ out, back }（1日目・2日目の天候の key）
 //     forms：部員の id → 当日の出来（0以上1未満。補欠も）。slips：部員の id → アクシデントの数 [起きるか, 長さ]（どちらも0以上1未満。補欠も）
 //     rivals：[{ name, times: [8区間の秒], accidents: [{ section, sec }] }]
@@ -115,12 +116,17 @@
     return Math.round(section.baseSec - section.secPerPoint * (fit - Dopa.config.race.baseFit) + addSec);
   };
 
+  // 天候込みの適性。abilities は、天候で混ざる能力
+  function fitUnder(section, fit, abilities, weather) {
+    const { mix } = effectOn(section, weather);
+    return mix ? fit * (1 - mix.weight) + abilities[mix.ability] * mix.weight : fit;
+  }
+
   // 1人が、天候 weather（config.race.weathers の key）の日に、1区間を走る → { tier, accident, time }。accident は { key, label, sec } か null。
   // runner：{ fit：天候を見ない適性, abilities：本番力と、天候で混ざる能力, form：当日の出来, slip：[起きるかの数, 長さの数] }。callKey は声かけ（なしは null）
   race.outcome = function (section, runner, callKey, weather) {
-    const { mix, tierTimes } = effectOn(section, weather);
-    const fit = mix ? runner.fit * (1 - mix.weight) + runner.abilities[mix.ability] * mix.weight : runner.fit;
-    const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, tierTimes);
+    const fit = fitUnder(section, runner.fit, runner.abilities, weather);
+    const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, effectOn(section, weather).tierTimes);
     const slips = canSlip(section, weather) && runner.slip[0] < race.slipChance(runner.abilities.rough, callKey);
     const accident = slips ? viewAccident(slipSec(runner.slip[1])) : null;
     return { tier, accident, time: race.sectionTime(section, fit, tier.sec + (accident ? accident.sec : 0)) };
@@ -207,6 +213,7 @@
     return {
       lineup: lineup.slice(),
       calls: [],
+      swaps: [],
       weather: { ...weather },
       forms: race.drawForms(seed, year, members),
       slips: race.drawSlips(seed, year, members),
@@ -249,6 +256,30 @@
 
   race.callsLeft = function (day) {
     return Dopa.config.call.max - day.calls.filter((c) => c !== null).length;
+  };
+
+  const firstOfLeg = (leg) => sectionsOf().findIndex((s) => s.leg === leg);
+
+  // 走れて、並びに入っていない部員（members の順）
+  const benchOf = (day, members) => members.filter((m) => Dopa.member.canRun(m) && !day.lineup.includes(m.id));
+
+  // 朝の入れ替え（企画書6節）：いま入れ替えられるもの → { leg, bench: [部員の id], sections: [区間の番号] }。
+  // その日の最初の区間の前で、その日にまだ入れ替えていなくて、補欠がいるときだけ。ほかは null
+  race.swapOptions = function (day, members) {
+    const next = sectionsOf()[day.calls.length];
+    if (!next || firstOfLeg(next.leg) !== day.calls.length) return null;
+    if (day.swaps.filter((s) => s.leg === next.leg).length >= Dopa.config.race.swapsPerDay) return null;
+    const bench = benchOf(day, members).map((m) => m.id);
+    return bench.length ? { leg: next.leg, bench, sections: sectionsOf().filter((s) => s.leg === next.leg).map((s) => s.no) } : null;
+  };
+
+  // 区間 sectionNo の走者を、補欠の memberId と入れ替える（出せるかどうかは呼ぶ側が先に見る）→ { day, events }。
+  // 変わるのは並びだけ（天候・出来・アクシデントの数・ライバル・声かけは、day の中のまま）。渡された day は書き換えない
+  race.swap = function (day, members, sectionNo, memberId) {
+    const at = sectionsOf().findIndex((s) => s.no === sectionNo);
+    const swap = { leg: sectionsOf()[at].leg, section: sectionNo, in: memberId, out: day.lineup[at] };
+    const lineup = day.lineup.map((id, i) => (i === at ? memberId : id));
+    return { day: { ...day, lineup, swaps: [...day.swaps, swap] }, events: [{ type: 'swapped', ...viewSwap(swap, members) }] };
   };
 
   // 次の1区間を走る（声かけは config.call.kinds の key か null。出せるかどうかは呼ぶ側が先に見る）。
@@ -315,7 +346,7 @@
 
   // 決まって、発表した天候。その日の最初の区間の番が来るまで null
   function viewWeathers(day) {
-    return perLeg((leg) => (day.calls.length >= sectionsOf().findIndex((s) => s.leg === leg) ? viewWeather(day.weather[leg]) : null));
+    return perLeg((leg) => (day.calls.length >= firstOfLeg(leg) ? viewWeather(day.weather[leg]) : null));
   }
 
   // =========================================================================
@@ -335,21 +366,24 @@
     }));
   };
 
-  // 走れる部員の id → 区間ごとの { value, rank, sec, slip }。value・rank・sec は天候を見ない。sec は適性50との差の見込み（負が速い。役は入れない）。
+  // 区間の適性 → { value, rank, sec, slip }。sec は適性50との差の見込み（負が速い。役は入れない）。slip は見込み（0〜1）か、起きない所は null
+  function viewFit(section, fit, slip) {
+    return {
+      value: Dopa.util.show(fit),
+      rank: Dopa.util.rankOf(fit),
+      sec: race.sectionTime(section, fit, 0) - section.baseSec,
+      slip: slip === null ? null : percentOf(slip),
+    };
+  }
+
+  // 走れる部員の id → 区間ごとの viewFit。value・rank・sec は天候を見ない。
   // slip は、その日が雪だったときにアクシデントが起きる見込み（整数の%）。forecasts（viewForecasts の戻り値）に雪がない日と、起きない区間は null
   race.viewFits = function (members, forecasts) {
     const maySlip = (section) => forecasts[section.leg].odds.some((o) => canSlip(section, o.key));
     const out = {};
     for (const m of members.filter(Dopa.member.canRun)) {
-      out[m.id] = sectionsOf().map((section) => {
-        const fit = Dopa.member.fit(m, section);
-        return {
-          value: Dopa.util.show(fit),
-          rank: Dopa.util.rankOf(fit),
-          sec: race.sectionTime(section, fit, 0) - section.baseSec,
-          slip: maySlip(section) ? percentOf(race.slipChance(m.abilities.rough, null)) : null,
-        };
-      });
+      out[m.id] = sectionsOf().map((section) =>
+        viewFit(section, Dopa.member.fit(m, section), maySlip(section) ? race.slipChance(m.abilities.rough, null) : null));
     }
     return out;
   };
@@ -455,6 +489,30 @@
     return { percent: percentOf(race.slipChance(rough, null)), calm: percentOf(race.slipChance(rough, 'calm')) };
   }
 
+  // した入れ替えの1件（day.swaps の形 → 名前の付いた形）
+  function viewSwap(swap, members) {
+    const nameOf = (id) => ({ id, name: byId(members, id).name });
+    return { leg: swap.leg, section: swap.section, in: nameOf(swap.in), out: nameOf(swap.out) };
+  }
+
+  // いま入れ替えられるもの（race.swapOptions）に、補欠とその日の走者の、その日の区間だけの viewFit を付けたもの。
+  // 適性も秒も転倒の見込みも、発表した天候でのもの。入れ替えられないときは null
+  function viewSwapOptions(day, members) {
+    const options = race.swapOptions(day, members);
+    if (!options) return null;
+    const sections = sectionsOf().filter((s) => s.leg === options.leg);
+    const weather = day.weather[options.leg];
+    const runners = sections.map((s) => day.lineup[sectionsOf().indexOf(s)]);
+    const fits = {};
+    for (const { id, abilities } of [...options.bench, ...runners].map((id) => byId(members, id))) {
+      fits[id] = sections.map((s) => ({
+        section: s.no,
+        ...viewFit(s, fitUnder(s, Dopa.member.fit({ abilities }, s), abilities, weather), canSlip(s, weather) ? race.slipChance(abilities.rough, null) : null),
+      }));
+    }
+    return { ...options, fits };
+  }
+
   // 往路・復路。まだ終わっていなければ null
   race.viewLegs = function (day, runs) {
     const times = runs.map((r) => r.time);
@@ -528,6 +586,8 @@
       weather: viewWeathers(day),
       nextSlip: viewNextSlip(day, members, n),
       accidents: race.viewAccidents(day, runs, schoolName),
+      swap: viewSwapOptions(day, members),
+      swaps: day.swaps.map((s) => viewSwap(s, members)),
     };
   };
 
@@ -541,7 +601,7 @@
   race.regret = function (day, members) {
     const sections = sectionsOf();
     const runners = day.lineup.map((id) => byId(members, id));
-    const bench = members.filter((m) => Dopa.member.canRun(m) && !day.lineup.includes(m.id)).sort(compareId);
+    const bench = benchOf(day, members).sort(compareId);
     const timeOf = (person, i) => performIn(day, person, i).time;
     const times = runners.map(timeOf);
 
@@ -588,7 +648,7 @@
     return longest ? { name: longest.name, label: longest.label, sec: longest.sec } : null;
   }
 
-  // view.result のうち、大会だけで決まるもの（isLastYear・newBestRank・graduates は season.js が足す）
+  // view.result のうち、大会だけで決まるもの（isLastYear・newBestRank・honors・graduates は season.js が足す）
   race.viewResult = function (day, members) {
     const times = race.viewRuns(day, members).map((r) => r.time);
     const { total, rank } = placeOf(day, times, 0, times.length);

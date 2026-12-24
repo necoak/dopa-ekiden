@@ -114,7 +114,7 @@ test('年が変わると：4年生3人が卒業し、学年が1つ上がり、de
   assert.deepEqual(spring.events.filter((e) => e.type === 'recovered').map((e) => e.memberId), hurt);
 });
 
-test('actions：勧誘は20通りを番号順、練習は前回の方針が先頭、エントリーはおまかせの1つ、本番は声なしが先頭', () => {
+test('actions：勧誘は20通りを番号順、練習は前回の方針が先頭、エントリーはおまかせの1つ、本番は声なしが先頭で、入れ替えは最後', () => {
   let s = newGame();
   const picks = season.actions(s).map((a) => a.picks);
   assert.equal(picks.length, 20);
@@ -129,7 +129,10 @@ test('actions：勧誘は20通りを番号順、練習は前回の方針が先�
   assert.deepEqual(D.season.actions(s), [{ type: 'enter', lineup: D.race.autoLineup(s.members) }]);
   s = step(D, s, D.season.actions(s)[0]).state;
   for (let i = 0; i < 3; i += 1) {
-    assert.deepEqual(D.season.actions(s).map((a) => a.call), [null, 'push', 'calm']);
+    const runs = [null, 'push', 'calm'].map((call) => ({ type: 'run', call }));
+    const swaps = [1, 2, 3, 4].flatMap((section) => s.members.filter((m) => m.rest === 0 && !s.day.lineup.includes(m.id)).map((m) => ({ type: 'swap', section, memberId: m.id })));
+    assert.ok(swaps.length > 0 && swaps.length <= 16);
+    assert.deepEqual(D.season.actions(s), i === 0 ? [...runs, ...swaps] : runs);
     s = step(D, s, { type: 'run', call: 'calm' }).state;
   }
   assert.deepEqual(D.season.actions(s), [{ type: 'run', call: null }], '残り0なら声なしだけ');
@@ -177,7 +180,7 @@ test('断るべき操作は rejected を返し、state は渡されたものそ�
 
   const all = [
     { type: 'recruit', picks: [0, 1, 2] }, { type: 'train', policy: 'speed' }, { type: 'qualify' }, { type: 'enter', lineup: [] },
-    { type: 'run', call: null }, { type: 'next' },
+    { type: 'run', call: null }, { type: 'next' }, { type: 'swap', section: 1, memberId: 'm001' },
   ];
   // 局面違い、知らない種類、操作でないもの。すべての局面で
   const seen = {};
@@ -192,8 +195,8 @@ test('断るべき操作は rejected を返し、state は渡されたものそ�
   seen['contract:なし'] = end;
   assert.equal(Object.keys(seen).length, 11); // 「局面：操作」10通り（race の途中を含む）＋ 契約の終わり
   for (const [key, s] of Object.entries(seen)) {
-    const now = (D.season.actions(s)[0] || {}).type;
-    for (const a of all) if (a.type !== now) refuse(s, a, `${key} に ${a.type}`);
+    const now = D.season.actions(s).map((a) => a.type);
+    for (const a of all) if (!now.includes(a.type)) refuse(s, a, `${key} に ${a.type}`);
     for (const a of [undefined, null, {}, 'next', { type: 'spin' }, { type: 'toString' }, { type: null }]) refuse(s, a, `${key} に ${JSON.stringify(a)}`);
   }
 
@@ -261,6 +264,7 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
     raceStarted: ['enter', 'lineup'],
     weatherSet: ['enter run', 'leg weather'],
     sectionRun: ['run', 'run rankBefore rankAfter gapBefore gapAfter'],
+    swapped: ['swap', 'leg section in out'],
     accident: ['run', 'section name isMine key label sec'],
     sectionRecord: ['run', 'section time previous'],
     legFinished: ['run', 'leg rank won'],

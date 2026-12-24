@@ -45,7 +45,10 @@ const Stake = { key: oneOf('small', 'mid', 'big'), label: oneOf('小', '中', '�
 const ReadName = { key: oneOf('finished', 'promising', 'steady', 'upside', 'gamble'), label: oneOf('完成型', '大器かも', '堅実', '伸びしろ', '大ばくち') };
 const Read = { ...ReadName, stake: Stake, odds: [{ ...Pace, percent: (v) => int(v) && v >= 1 && v <= 100 }] };
 const SectionRef = { no: oneOf(1, 2, 3, 4, 5, 6, 7, 8), name: text, short: text };
-const Member = { id: text, name: text, grade: oneOf(1, 2, 3, 4), sections: [SectionRef], pace: orNull(Pace), read: orNull(Read), total: int, rank: Rank, abilities: [Ability], isNew: bool, injured: bool, canRun: bool, prizes: int };
+const Title = {
+  key: oneOf(...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((no) => [`section${no}`, `face${no}`]), 'snow', 'rain', 'record', 'all'), label: text,
+};
+const Member = { id: text, name: text, grade: oneOf(1, 2, 3, 4), sections: [SectionRef], pace: orNull(Pace), read: orNull(Read), total: int, rank: Rank, abilities: [Ability], isNew: bool, injured: bool, canRun: bool, prizes: int, titles: [Title] };
 const Margin = { passed: bool, marginSec: (v) => int(v) && v !== 0 };
 const Year = {
   year: int, exempt: bool, qualifier: orNull(Margin), ran: bool, rank: orNull(int), outRank: orNull(int), backRank: orNull(int),
@@ -69,8 +72,10 @@ const Near = orNull({ name: text, gapSec: int });
 const School = { name: text, color: text };
 const Alumnus = {
   id: text, name: text, school: School, mode: oneOf('normal', 'easy'), sections: [SectionRef], total: int, rank: Rank,
-  prizes: [{ year: int, section: int, time: int, isRecord: bool }],
+  prizes: [{ year: int, section: int, time: int, isRecord: bool, weather: WeatherKey }], titles: [Title],
 };
+const Leg4 = oneOf('out', 'back');
+const Person = { id: text, name: text };
 const PARTS = {
   recruit: {
     pick: int, weak: [SectionRef], candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], read: Read, total: int, rank: Rank }],
@@ -97,6 +102,8 @@ const PARTS = {
     ahead: Near, behind: Near, standings: orNull([{ rank: int, name: text, isMine: bool, total: int, gapSec: int }]), rankHistory: [int],
     legs: { out: orNull(Leg), back: orNull(Leg) }, handoffsLost: [int],
     weather: { out: Weather, back: orNull(Weather) }, nextSlip: orNull({ percent: Percent, calm: Percent }), accidents: [{ section: oneOf(4, 5), name: text, isMine: bool, ...Accident }],
+    swap: orNull({ leg: Leg4, bench: [text], sections: [int], fits: mapOf([{ section: int, value: int, rank: Rank, sec: int, slip: orNull(Percent) }]) }),
+    swaps: [{ leg: Leg4, section: int, in: Person, out: Person }],
   },
   result: {
     rank: int, total: int, seeded: bool, won: bool, isLastYear: bool, newBestRank: bool,
@@ -104,6 +111,7 @@ const PARTS = {
       kind: oneOf('swap', 'bench'), a: { section: int, memberId: text, name: text }, b: { section: orNull(int), memberId: text, name: text },
       gainSec: int, rank: int, reach: oneOf('win', 'seed', null), avoided: orNull({ name: text, label: Accident.label, sec: Accident.sec }),
     }),
+    honors: [{ memberId: text, name: text, section: int, titles: [Title], nerveGain: oneOf(0, 3) }],
     graduates: [Member],
   },
   contract: {

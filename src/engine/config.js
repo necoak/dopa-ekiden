@@ -331,6 +331,7 @@
         { key: 'stuck', label: '立ち往生', from: 270 },
       ],
     },
+    swapsPerDay: 1, // 朝の入れ替え（企画書6節）：1日に何回まで
     seedRank: 8, // シード権：総合がこの順位以内
     // 繰り上げスタート：襷を渡すときに先頭から limitSec 以上遅れていたら、次の区間に付く。
     // exemptSections は数えない「次の区間」（4区から5区は翌日の出発）
@@ -347,6 +348,22 @@
     kinds: [
       { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 }, accidentTimes: 1 },
       { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 }, accidentTimes: 0.5 },
+    ],
+  };
+
+  // =========================================================================
+  // 称号（企画書7節「称号」の表）。名前と、見せる順
+  // =========================================================================
+  const title = {
+    nerveGain: 3, // 初めて区間賞を取った部員の、年の終わりの本番力（1人1回。来年も残る部員だけ）
+    // 名前の横に出す順（上ほど先）。key が face と section のものは、区間ごとに1つある（key のうしろに区間の番号が付く）
+    kinds: [
+      { key: 'face', suffix: 'の顔', years: 2 }, // ○区の顔：同じ区間の区間賞を、years 年続けて。名前は区間の名前 ＋ suffix
+      { key: 'snow', label: '雪将軍', weather: 'snow' }, // その天候の日の区間賞
+      { key: 'rain', label: '雨将軍', weather: 'rain' },
+      { key: 'record', label: '記録破り' }, // 区間新
+      { key: 'all', label: '万能', sections: 2 }, // この数より多いか同じだけの、違う区間で区間賞
+      { key: 'section', labels: ['号砲の一番槍', '大黒柱', '海風切り', '峠の特急', '朝駆けの疾風', 'つなぎの名人', '鉄の脚', '締めの鬼'] }, // 1区から順に
     ],
   };
 
@@ -376,6 +393,7 @@
     qualifier,
     race,
     call,
+    title,
     sim,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

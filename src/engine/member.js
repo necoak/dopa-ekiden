@@ -8,7 +8,8 @@
 //     pace：★ 素質の key（config.member.paces）。入部した年の最初の練習までと、候補のあいだは、view とイベントに出さない
 //     abilities：小数のまま（切り捨てるのは見せるときだけ）
 //     delta：直前の練習1回で、見える数（切り捨て）がいくつ増えたか
-//     rest：故障であと何回の練習を休むか（0 なら元気）。prizes：在学中の区間賞（中身は大会の側が決める）
+//     rest：故障であと何回の練習を休むか（0 なら元気）
+//     prizes：在学中の区間賞（年の順）。{ year, section, time, isRecord, weather }。weather は天候の key（改造の段1で保存したものにはない）
 // 勧誘の候補は、これに index（候補の番号）が付いたもの。
 
 (function (global) {
@@ -186,6 +187,32 @@
   };
 
   // =========================================================================
+  // 称号（企画書7節「称号」）。保存せず、区間賞から数える
+  // =========================================================================
+
+  // 種類ごとの、付いた称号の [{ key, label }]。kind は config.title.kinds の1つ、prizes は新しい順
+  const one = (kind, got) => (got ? [{ key: kind.key, label: kind.label }] : []);
+  const byWeather = (kind, prizes) => one(kind, prizes.some((p) => p.weather === kind.weather));
+  const sectionsOf = (prizes) => [...new Set(prizes.map((p) => p.section))]; // 重なりなし。新しい順のまま
+  const titleFinders = {
+    // 区間賞の年から数えて years 年、同じ区間で続けて取っている所があるか
+    face: (kind, prizes) =>
+      sectionsOf(prizes.filter((p) => Array.from({ length: kind.years }, (_, i) => p.year - i).every((year) => prizes.some((q) => q.section === p.section && q.year === year))))
+        .map((no) => ({ key: kind.key + no, label: Dopa.config.race.sections[no - 1].name + kind.suffix })),
+    snow: byWeather,
+    rain: byWeather,
+    record: (kind, prizes) => one(kind, prizes.some((p) => p.isRecord)),
+    all: (kind, prizes) => one(kind, sectionsOf(prizes).length >= kind.sections),
+    section: (kind, prizes) => sectionsOf(prizes).map((no) => ({ key: kind.key + no, label: kind.labels[no - 1] })),
+  };
+
+  // 区間賞（部員の prizes）→ 称号 [{ key, label }]。見せる順（区間ごとのものは、新しく取った区間が先）。なければ []
+  member.titles = function (prizes) {
+    const latest = prizes.slice().sort((a, b) => b.year - a.year);
+    return Dopa.config.title.kinds.flatMap((kind) => titleFinders[kind.key](kind, latest));
+  };
+
+  // =========================================================================
   // 画面が読む形（docs/api.md 7節）
   // =========================================================================
 
@@ -217,10 +244,10 @@
     };
   };
 
-  // 名鑑の1件（保存する形）→ 画面が読む形。型の代わりに、向く区間を付ける
+  // 名鑑の1件（保存する形）→ 画面が読む形。型の代わりに、向く区間を付ける。称号も付ける
   member.viewAlumnus = function (alumnus) {
     const { type, ...shown } = Dopa.util.clone(alumnus);
-    return { ...shown, sections: member.viewSuits(type.key) };
+    return { ...shown, sections: member.viewSuits(type.key), titles: member.titles(shown.prizes) };
   };
 
   Dopa.member = member;

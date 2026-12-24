@@ -11,6 +11,9 @@ const WAYS = {
   call: ['none', 'smart', 'push', 'calm'],
 };
 
+// 部員の区間賞の天候は、段1にはない項目なので外す
+const asStage1 = (m) => ({ ...m, prizes: m.prizes.map(({ weather, ...prize }) => prize) });
+
 // シード seed の契約を終わりまで遊ぶ → { text, races, regrets }。
 // text：毎年の部員と候補、大会ごとの出来・ライバルのタイム・自校の役とタイム・順位・悔い、をつないだ文字列
 function contractLog(D, seed) {
@@ -25,7 +28,7 @@ function contractLog(D, seed) {
     let action = D.sim.choose(state, ai);
     if (!action) break;
     if (action.type === 'run' && call === 'calm' && state.day.calls.length % 3 === 0) action = { type: 'run', call: 'calm' };
-    if (state.phase === 'recruit') lines.push([state.year, state.members, state.candidates, state.exempt, state.failStreak]);
+    if (state.phase === 'recruit') lines.push([state.year, state.members.map(asStage1), state.candidates, state.exempt, state.failStreak]);
     if (state.phase === 'result') {
       const { race, result } = D.season.view(state);
       const { regret } = result;

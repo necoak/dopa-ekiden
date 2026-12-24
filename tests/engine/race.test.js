@@ -420,7 +420,10 @@ test('見せてはいけない値：まだ走っていない区間のライバ�
     for (const m of members.slice(n)) other.forms[m.id] = 1 - other.forms[m.id] / 2;
     const text = JSON.stringify(race.viewRace(day, members, 'x'));
     assert.equal(JSON.stringify(race.viewRace(other, members, 'x')), text, `${n}区間のあと`);
-    assert.ok(!/"(forms|form|slips|power|rough|fits|regret|seed)":/.test(text));
+    // 朝の入れ替えの fits（docs/api.md 11.2節の swap.fits）だけは、見せてよい適性
+    const { swap, ...rest } = race.viewRace(day, members, 'x');
+    assert.ok(!/"(forms|form|slips|power|rough|fits|regret|seed)":/.test(JSON.stringify(rest)));
+    assert.ok(!/"(forms|form|slips|power|rough|regret|seed)":/.test(text));
     if (n < 8) day = race.run(day, members, null).day;
   }
   assert.deepEqual(Object.keys(race.qualify({ seed: 1, year: 1, members })), ['passed', 'marginSec']);

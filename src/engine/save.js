@@ -33,7 +33,13 @@
   // profile と run の両方に出てくるもの
   function commonForms() {
     const { race, contract, member, school, modes, ranks } = Dopa.config;
-    const prize = shape({ year: whole(1, contract.years), section: whole(1, race.sections.length), time: whole(1), isRecord: flag });
+    const prize = shape({
+      year: whole(1, contract.years),
+      section: whole(1, race.sections.length),
+      time: whole(1),
+      isRecord: flag,
+      weather: (v) => v === undefined || keyIn(race.weathers)(v), // 改造の段1で保存した区間賞にはない
+    });
     const schoolForm = shape({ name: text, color: keyIn(school.colors) });
     return {
       teamRank: whole(1, race.rivals.count + 1), // 大会の順位

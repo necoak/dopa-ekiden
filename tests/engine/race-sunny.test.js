@@ -14,11 +14,12 @@ const { contractsDigest } = require('../helpers/races.js');
 const STAGE1 = { digest: 'e3b966a0fb3887a07dd1346dd716c3fecad5338e9d141a31dfd10f8dc24a22ea', races: 1033, regrets: 980 };
 
 function stage1Values(D) {
-  const { race, qualifier, member, recruit } = D.config;
+  const { race, qualifier, member, recruit, title } = D.config;
   race.rivals.weakest = 55;
   qualifier.line = 55.2;
   member.paces.find((p) => p.key === 'late').growthTimes = 1.8;
   recruit.weak.max = 2;
+  title.nerveGain = 0; // 段1には、区間賞で増える本番力がない
 }
 
 test('2日とも晴れなら、段1のエンジンと、300契約の全部の区間のタイム・役・順位・悔いと、部員・候補・ライバルが同じ', () => {
