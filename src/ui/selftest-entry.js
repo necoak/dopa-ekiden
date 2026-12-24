@@ -321,14 +321,16 @@
 
   // 雪がありうる日の札は、ほかの天候と、地の明るさがはっきり違う（色の違いだけに頼らない）
   test('予報：雪の札は、ほかの天候より地がずっと暗い', function () {
-    var box = document.createElement('div');
-    document.body.appendChild(box);
+    // 要素は天候ごとに新しく作る（WebKit は、同じ要素の data-weather を替えても var(--sky-bg) の地の色を計算し直さない）
     var light = Dopa.config.race.weathers.map(function (w) {
+      var box = document.createElement('div');
       box.setAttribute('data-weather', w.key);
       box.style.background = 'var(--sky-bg)';
-      return { label: w.label, sum: getComputedStyle(box).backgroundColor.match(/\d+/g).slice(0, 3).reduce(function (s, x) { return s + Number(x); }, 0) / 3 };
+      document.body.appendChild(box);
+      var rgb = getComputedStyle(box).backgroundColor;
+      box.remove();
+      return { label: w.label, sum: rgb.match(/\d+/g).slice(0, 3).reduce(function (s, x) { return s + Number(x); }, 0) / 3 };
     });
-    box.remove();
     var snow = light.filter(function (x) { return x.label === '雪'; })[0].sum;
     var bad = light.filter(function (x) { return x.label !== '雪' && x.sum - snow < 100; });
     return !bad.length || bad[0].label + 'との差が ' + (bad[0].sum - snow);
