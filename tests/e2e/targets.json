@@ -49,6 +49,10 @@
  },
  {
   "screen": "recruit",
+  "preset": "marks"
+ },
+ {
+  "screen": "recruit",
   "preset": "warned"
  },
  {
@@ -73,6 +77,10 @@
  },
  {
   "screen": "train",
+  "preset": "reform"
+ },
+ {
+  "screen": "train",
   "preset": "reel"
  },
  {
@@ -82,6 +90,10 @@
  {
   "screen": "train",
   "preset": "dopa"
+ },
+ {
+  "screen": "train",
+  "preset": "talent"
  },
  {
   "screen": "train",
