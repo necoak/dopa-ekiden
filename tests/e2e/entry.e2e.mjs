@@ -1,4 +1,4 @@
-// 【動き】の完了条件のテスト：区間エントリーの画面（docs/backlog.md の T-203 の5〜9。持ち主：e2e）
+// 【動き】の完了条件のテスト：区間エントリーの画面（docs/backlog.md の T-203 の5〜9、T-625 の2・3・6。持ち主：e2e）
 // タイトルから入り、本物の操作（tap）で進める。見るのは、故障の部員がいて、入れ替えで合計が速くも遅くもなる年
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
@@ -13,8 +13,8 @@ const row = (browser, i) => browser.locator(`#app .slot[data-key="slot-${i}"]`);
 const reset = (browser) => browser.locator('#app [data-key="reset"]');
 const noProblems = async (browser, net) => expect.soft([...(await browser.evaluate(() => window.__dopaProblems)), ...net]).toEqual([]);
 
-// タイトルから区間エントリーまで進む。返すもの：net と、エンジンの見せる値（entry・部員・走れる部員の最初の並び）
-async function enter({ app, screen, browser }) {
+// タイトルから区間エントリーまで進む。risky：転倒が起きうる区間（'4,5'・'4'・'5'・''）で道を選ぶとき。返すもの：net と、エンジンの見せる値（entry・部員・走れる部員の最初の並び）
+async function enter({ app, screen, browser }, risky = null) {
   const net = await guard(browser);
   await browser.addInitScript(() => {
     // 押した瞬間の、見ている位置と、行と下の帯の場所（押したあとに動いていないかを見る）
@@ -24,8 +24,8 @@ async function enter({ app, screen, browser }) {
   await app.open(PAGE);
   await waitReady(browser);
   await noTapGuard(browser);
-  const fits = (e) => e.out > 0 && e.out < 3 && e.best < 0 && e.worst > 0; // 補欠は2人より多い
-  const road = (await readRoads(browser)).find((r) => r.entries.length > 0 && fits(r.entries[0]));
+  const fits = (e) => e.out > 0 && e.out < 3 && e.best < 0 && e.worst > 0 && (risky === null || e.risky.join() === risky); // 補欠は2人より多い
+  const road = (await readRoads(browser, { count: 200 })).find((r) => r.entries.length > 0 && fits(r.entries[0]));
   expect(road).toBeDefined();
   await useSeed(browser, road.seed);
   await screen.getByRole('button', '通常ではじめる').tap();
@@ -48,7 +48,7 @@ async function enter({ app, screen, browser }) {
   return { net, ...data, order: [...auto, ...bench], who: Object.fromEntries(data.members.map((m) => [m.id, m])) };
 }
 
-// 画面の様子。names：上から走れる部員の名前、picked：選んだ行、trials：行ごとの「○区なら」、detail：下の帯に出た部員と能力、total：合計の文
+// 画面の様子。names：上から走れる部員の名前、picked：選んだ行、trials：行ごとの「○区なら」、slips：行ごとの「雪なら転倒 ○%」（なければ空）、detail：下の帯に出た部員と能力、total：合計の文
 const read = (browser) => browser.evaluate(() => {
   const rows = [...document.querySelectorAll('#app .slot:not([disabled])')];
   const text = (root, s) => { const n = root.querySelector(s); return n ? n.textContent : ''; };
@@ -58,6 +58,7 @@ const read = (browser) => browser.evaluate(() => {
     secs: rows.map((r) => text(r, '.slot-sec')),
     picked: rows.map((r, i) => (r.getAttribute('aria-pressed') === 'true' ? i : -1)).filter((i) => i >= 0).join(),
     trials: rows.map((r) => text(r, '.trial')),
+    slips: rows.map((r) => text(r, '.slot-slip')),
     detail: text(app, '.desk-name') + text(app, '.desk .abilities'),
     total: text(app, '.desk-total strong'),
     canReset: app.querySelector('[data-key="reset"]') ? !app.querySelector('[data-key="reset"]').disabled : null,
@@ -89,7 +90,7 @@ const swapped = (list, a, b) => list.map((x, i) => (i === a ? list[b] : i === b 
 test('entry pick', async ({ app, screen, browser }) => {
   const { net, entry, order, who } = await enter({ app, screen, browser });
   const names = order.map((id) => who[id].name);
-  const shown = (label, f) => `${label}なら${f.rank} ${f.value}${diff(f.sec)}`;
+  const shown = (label, f) => `${label}なら${f.rank} ${f.value}${diff(f.sec)}${f.slip === null ? '' : `転倒 ${f.slip}%`}`; // その日の予報に雪があれば、替えたあとの見込みも
   const start = await read(browser);
   expect.soft(start.names).toEqual(names); // おまかせの並びで開く
   expect.soft([start.picked, start.trials.join(''), start.detail]).toEqual(['', '', '']);
@@ -152,6 +153,53 @@ test('entry swap', async ({ app, screen, browser }) => {
   await check('4');
   await noProblems(browser, net);
 });
+
+// T-625 の2・3・6：予報に雪がある日の4区・5区にだけ「雪なら転倒 ○%」。入れ替えると、新しい部員の値に替わる。秒と合計には混ざらない
+for (const [name, risky] of [['both days', '4,5'], ['day 1', '4'], ['day 2', '5'], ['no snow', '']]) {
+  test(`entry slip ${name}`, async ({ app, screen, browser }) => {
+    const { net, entry, order } = await enter({ app, screen, browser }, risky);
+    const days = [entry.forecast.out, entry.forecast.back].map((f) => f.odds.some((o) => o.label === '雪'));
+    expect(days).toEqual([risky.includes('4'), risky.includes('5')]);
+    const rowsOf = risky ? risky.split(',').map((no) => Number(no) - 1) : [];
+    let ids = order;
+    const check = async () => {
+      const now = await read(browser);
+      expect.soft(now.slips).toEqual(ids.map((id, i) => (rowsOf.includes(i) ? `雪なら転倒 ${entry.fits[id][i].slip}%` : '')));
+      expect.soft(now.secs.slice(0, COUNT)).toEqual(ids.slice(0, COUNT).map((id, i) => diff(entry.fits[id][i].sec)));
+      return now;
+    };
+    const change = async (a, b) => {
+      await press(browser, a);
+      // 相手を選ぶ前から、替えたあとの見込みが出ている
+      const trials = (await read(browser)).trials;
+      const at = rowsOf.includes(a) ? entry.fits[ids[b]][a] : rowsOf.includes(b) && a >= COUNT ? entry.fits[ids[a]][b] : null;
+      if (at) expect.soft(trials[b]).toContain(`転倒 ${at.slip}%`);
+      await press(browser, b);
+      ids = swapped(ids, a, b);
+      return check();
+    };
+    const start = await check();
+    for (const i of rowsOf) {
+      const slip = (k) => entry.fits[ids[k]][i].slip;
+      // 見込みの違う補欠・違う区間の部員を、その行に入れる
+      const bench = ids.findIndex((_, k) => k >= COUNT && slip(k) !== slip(i));
+      expect(bench).toBeGreaterThan(0);
+      const before = (await read(browser)).slips[i];
+      const after = (await change(i, bench)).slips[i]; // 区間 → 補欠
+      expect.soft(after).not.toBe(before);
+      expect.soft((await change(bench, i)).slips[i]).toBe(before); // 補欠 → 区間で、元どおり
+      const other = ids.findIndex((_, k) => k < 3 && slip(k) !== slip(i));
+      expect(other).toBeGreaterThanOrEqual(0);
+      expect.soft((await change(other, i)).slips[i]).not.toBe(before);
+    }
+    await change(3, 4); // 4区と5区どうし
+    await change(COUNT, 6); // 転倒の起きない区間を替えても、ほかの行は変わらない
+    await reset(browser).tap();
+    ids = order;
+    expect.soft(await check()).toEqual(start);
+    await noProblems(browser, net);
+  });
+}
 
 // T-203 の8：合計の差（速い・遅い・同じ）と「おまかせに戻す」
 test('entry total', async ({ app, screen, browser }) => {

@@ -144,7 +144,7 @@ export async function noTapGuard(browser) {
 // 「何も選ばずに進む」（操作の先頭だけを選ぶ。docs/api.md 3節）を続けたときの道を、シード1から count 個ぶん、ページの中のエンジンで調べる。
 // いま開いているページの名門度と記録から始める（契約を終えたあとに呼べば、次の契約の道になる）。
 // 数値の調整でシードごとの道が変わっても、テストが見たい場面（落選の年、故障のいるエントリーなど）を選び直せるように、シードを直書きせずに使う。
-// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, springs: [{ year, weak: 弱点の数, marked: 補強の印が付いた候補の数 }], entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い） }] }]
+// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, springs: [{ year, weak: 弱点の数, marked: 補強の印が付いた候補の数 }], entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い）, risky: 予報に雪があって、転倒が起きうる区間の番号 }] }]
 export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
   return browser.evaluate(([m, n]) => {
     const { engine, save, ui } = globalThis.Dopa;
@@ -156,7 +156,7 @@ export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
       const sec = (id, i) => (i < auto.length ? fits[id][i].sec : 0);
       const out = [];
       for (let a = 0; a < auto.length; a++) for (let b = a + 1; b < order.length; b++) out.push(sec(order[b], a) + sec(order[a], b) - sec(order[a], a) - sec(order[b], b));
-      return { year: v.year, out: unavailable.length, best: Math.min(...out), worst: Math.max(...out) };
+      return { year: v.year, out: unavailable.length, best: Math.min(...out), worst: Math.max(...out), risky: v.entry.sections.map((s) => s.no).filter((_, i) => fits[auto[0]][i].slip !== null) };
     };
     return Array.from({ length: n }, (_, k) => {
       const seed = k + 1;

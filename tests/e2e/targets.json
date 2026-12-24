@@ -129,6 +129,10 @@
  },
  {
   "screen": "entry",
+  "preset": "snow"
+ },
+ {
+  "screen": "entry",
   "preset": "swapped"
  },
  {
@@ -154,6 +158,22 @@
  {
   "screen": "race",
   "preset": "done"
+ },
+ {
+  "screen": "race",
+  "preset": "snow"
+ },
+ {
+  "screen": "race",
+  "preset": "swap"
+ },
+ {
+  "screen": "race",
+  "preset": "sky"
+ },
+ {
+  "screen": "race",
+  "preset": "slip"
  },
  {
   "screen": "race",
@@ -189,7 +209,15 @@
  },
  {
   "screen": "result",
+  "preset": "honors"
+ },
+ {
+  "screen": "result",
   "preset": "end"
+ },
+ {
+  "screen": "result",
+  "preset": "slip"
  },
  {
   "screen": "result",

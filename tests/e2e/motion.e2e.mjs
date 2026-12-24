@@ -1,4 +1,4 @@
-// 【動き】の完了条件のテスト：本番・練習・予選会・大会の結果・契約の判定の演出（docs/backlog.md の M4 の E1〜E6、T-401 の8、T-404 の1〜3、T-614 の1〜6、docs/api.md 9節「演出」と11.1節。持ち主：e2e）
+// 【動き】の完了条件のテスト：本番・練習・予選会・大会の結果・契約の判定の演出（docs/backlog.md の M4 の E1〜E6、T-401 の8、T-404 の1〜3、T-614 の1〜6、T-626 の1・2・4・5・7・9、T-627 の6、docs/api.md 9節「演出」と11.1・11.2節。持ち主：e2e）
 // - 環境は動きを減らす設定（e2e.config.mjs）。ふつうの設定で見る所だけ、browser.emulateMedia で切り替える（画面は、押すたびに設定を読み直す）
 // - 確かめたい押しは本物（マウス・tap・Enter。isTrusted）。そこまでの道は、ページの中の click() で飛ばす（演出は出ない）
 // - 同じ区間を何度も見るときは、押す前の state を取っておいて出し直す（エンジンは state を書き換えない）
@@ -9,7 +9,9 @@ import { expect } from 'e2e';
 import { PAGE, guard, readRoads, useSeed, waitReady } from './support.mjs';
 
 const MS = 400; // 連打よけの約束の長さ（D-024。既定の値が変わったら、ここで気づけるように書いておく）
-const LIMIT = 1800; // 本番の段の合計の上限（docs/backlog.md「長さの上限」）
+const LIMIT = 1800; // 本番の段の合計の上限（企画書10節）。アクシデントの段と天候の発表の段は、これに足してよいぶん
+const SLIP_LIMIT = 700;
+const SKY_LIMIT = 700;
 const REELS = 5; // 練習のリールの数
 const TRAIN_LIMIT = 2400; // 練習の段の合計の上限（企画書10節）
 const OPEN_LIMIT = 1200; // その年の1回目だけ、素質が開くぶん
@@ -87,13 +89,15 @@ async function open({ app, browser }, path = RACE) {
         if (engine.view(done.state).phase === 'result') return ['regret'];
         return done.events.some((e) => e.type === 'contractEnded' && e.cleared) ? ['cheer'] : [];
       }
+      if (v.phase === 'entry') return engine.apply(state, first).events.some((e) => e.type === 'weatherSet') ? ['sky'] : []; // 区間エントリーから本番へ：1日目の天候の発表
       if (!['race', 'train', 'qualifier'].includes(v.phase)) return [];
       const action = { race: { type: 'run', call: pick }, train: { type: 'train', policy: pick ?? v.train?.policy }, qualifier: { type: 'qualify' } }[v.phase];
       const events = engine.apply(state, action).events;
       const of = (type) => events.filter((e) => e.type === type);
       if (v.phase === 'race') {
         const [run] = of('sectionRun');
-        return ['reel', 'gap', ...(run.rankBefore === run.rankAfter ? [] : ['rank']), ...(run.run.section === 8 ? [] : ['sash'])];
+        const slip = of('accident').some((e) => e.section === run.run.section); // だれか（自分の大学か、ほかの校）に起きた
+        return ['reel', ...(slip ? ['slip'] : []), 'gap', ...(run.rankBefore === run.rankAfter ? [] : ['rank']), ...(run.run.section === 8 ? [] : ['sash']), ...(of('weatherSet').length ? ['sky'] : [])];
       }
       if (v.phase === 'qualifier') return ['wait'];
       const tiers = of('reelStopped').map((e) => e.tier);
@@ -124,6 +128,36 @@ async function open({ app, browser }, path = RACE) {
       }
       throw new Error('見たい場面のある年が見つからない');
     };
+    // 「何も選ばずに進む」道の、大会のある年を集める。look(年) が true を返したら、その年で止める。
+    // 年：{ states: [区間エントリー, 1区の前, 2区の前, …, 8区の前], roads: [それぞれで主ボタンを押したら通る段], weather: { out, back }（天候の key）, accidents: その大会で起きたもの }
+    w.__findRace = (look) => {
+      const { engine } = globalThis.Dopa;
+      for (let seed = 1; seed <= 3000; seed++) {
+        let state = engine.create({ seed, mode: 'normal', school: engine.suggestSchool(seed) });
+        let states = [];
+        for (let a; (a = engine.actions(state)[0]);) {
+          if (a.type === 'enter') states = [];
+          if (a.type === 'enter' || a.type === 'run') states.push(state);
+          state = engine.apply(state, a).state;
+          if (a.type !== 'run' || states.length !== 9) continue;
+          const { weather, accidents } = engine.view(state).race;
+          const year = { states, roads: states.map((s) => w.__expected(s).join(' ')), weather: { out: weather.out.key, back: weather.back.key }, accidents };
+          if (look(year)) return year;
+        }
+      }
+      throw new Error('見たい場面のある大会が見つからない');
+    };
+    // 本番のテストが見る大会。どれも「何も選ばずに進む」道
+    const of = (year, section, isMine) => year.accidents.filter((a) => a.section === section && a.isMine === isMine).length;
+    const RACES = {
+      // 雪の4区で、自分の大学とほかの校が転倒し、順位も動く（6つの段が全部そろう。いちばん長い1回）。4区の襷はつながる
+      snow: (y) => y.weather.out === 'snow' && of(y, 4, true) === 1 && of(y, 4, false) > 0 && y.roads[4] === 'reel slip gap rank sash sky',
+      // 1日目は雪でなく、2日目が雪。5区で転倒があり、自分の大学は転ばない
+      back: (y) => y.weather.out !== 'snow' && y.weather.back === 'snow' && of(y, 5, true) === 0 && of(y, 5, false) > 0,
+      // 2日とも晴れ。4区で順位が動く
+      clear: (y) => y.weather.out === 'sunny' && y.weather.back === 'sunny' && y.roads[4] === 'reel gap rank sash sky',
+    };
+    w.__raceOf = (name) => w.__findRace(RACES[name]);
     // 見たい結果・終わり方の、手前の state。見本と同じ決め方で、シード1から順に進んで探す。
     // 並べ方は適性のいちばん合うもの（fit）。部員どうしを入れ替える悔いは、それでは出ないので、「何も選ばない」並び（auto）で探す
     w.__findSpot = (name) => {
@@ -155,8 +189,10 @@ async function open({ app, browser }, path = RACE) {
   // 既定の長さ（E2）
   const { guardMs, race, train, qualifier, result, contract } = await browser.evaluate(() => ({ guardMs: globalThis.Dopa.ui.tapGuard.ms, ...globalThis.Dopa.ui.motion.ms }));
   expect(guardMs).toBe(MS);
-  expect(Object.keys(race)).toEqual(['reel', 'gap', 'rank', 'sash']);
-  expect(Object.values(race).reduce((a, b) => a + b)).toBeLessThanOrEqual(LIMIT);
+  expect(Object.keys(race)).toEqual(['reel', 'slip', 'gap', 'rank', 'sash', 'sky']);
+  expect(race.reel + race.gap + race.rank + race.sash).toBeLessThanOrEqual(LIMIT);
+  expect(race.slip).toBeLessThanOrEqual(SLIP_LIMIT);
+  expect(race.sky).toBeLessThanOrEqual(SKY_LIMIT);
   expect(Object.keys(train)).toEqual(['reel', 'huge', 'dopa', 'open', 'awake']);
   expect(train.reel).toBeLessThanOrEqual(1000);
   expect(train.reel + train.huge).toBeLessThanOrEqual(1500);
@@ -258,6 +294,8 @@ const PLACES = {
   regret: { css: '#app .regret', on: null }, // 悔いの1区間の札
   stage: { css: '#app .cheer', on: null }, // 名将の祝い
   key: { css: PRIMARY, on: 'go', key: 'Enter' },
+  sky: { css: '#app .sky', on: null }, // 天候の発表
+  slips: { css: '#app .slips', on: null }, // アクシデントの札
 };
 async function press(browser, name) {
   const { css, key } = PLACES[name];
@@ -412,6 +450,29 @@ test('motion wait eight', async ({ app, browser }) => {
   await noProblems(browser, net);
 });
 
+// T-626 の7・9：区間エントリーから8区まで、待てば9タップ。天候の発表は、本番に入ったときと4区のあと（1日に1回ずつ）、アクシデントの段は、雪の4区・5区で起きたときだけ。
+// 動きを減らす設定では段を1つも通らず、押してすぐ、待ったときと同じ見た目になる
+const DAYS = [
+  { name: 'snow', slips: (road) => road.at(4).includes('slip') }, // 5区は、2日目の天候しだい
+  { name: 'back', slips: (road) => !road.at(4).includes('slip') && road.at(5).includes('slip') },
+  { name: 'clear', slips: (road) => !road.join(' ').includes('slip') },
+];
+for (const { name, slips } of DAYS) {
+  test(`motion wait day ${name}`, async ({ app, browser }) => {
+    const net = await open({ app, browser });
+    await browser.evaluate((n) => { window.__kept = { start: window.__raceOf(n).states[0] }; }, name);
+    const { at, roads } = await bothWays(browser, 'start', COUNT + 1);
+    const year = at[0].split(' ')[1];
+    expect.soft(at).toEqual(Array.from({ length: COUNT + 1 }, (_, n) => `race ${year} ${n}`));
+    const road = roads.map((r) => r.split(' '));
+    expect.soft(road[0]).toEqual(['sky']);
+    expect.soft(road.map((r, n) => (r.includes('sky') ? n : -1)).filter((n) => n >= 0)).toEqual([0, 4]);
+    expect.soft(road.filter((_, n) => n !== 4 && n !== 5).join(' ')).not.toContain('slip');
+    expect.soft(slips(road)).toBe(true);
+    await noProblems(browser, net);
+  });
+}
+
 // T-404 の1・2：大会の結果は、悔いがあってもなくても同じ段を通る。契約の判定は、名将のときだけ祝いを通る。待てば、押す数は動きを減らす設定と同じ
 const ENDS = [
   { name: 'regret', at: ['result', 'recruit'], road: ['regret', ''] },
@@ -461,6 +522,20 @@ for (const { no, call, tries } of SKIPS) {
     await skipTo(browser, `race 4 ${no - 1}`);
     await keep(browser, 'from');
     expect.soft(await skipAll(browser, { call, tries })).toBe(`race 4 ${no}`);
+    await noProblems(browser, net);
+  });
+}
+
+// T-626 の9：アクシデントの段・天候の発表の段の途中でも、押すと最後の見た目になるだけ。区間エントリーから入ったときの発表も同じ
+const WEATHER_SKIPS = [
+  { name: 'snow', from: 4, at: /^race \d 4$/, tries: [['reel', 'primary'], ['reel', 'other', 2], ['slip', 'primary'], ['slip', 'slips'], ['slip', 'calm'], ['gap', 'other'], ['sash', 'head'], ['sky', 'primary'], ['sky', 'sky'], ['sky', 'key']] },
+  { name: 'enter', from: 0, at: /^race \d 0$/, tries: [['sky', 'primary'], ['sky', 'sky'], ['sky', 'key']] },
+];
+for (const { name, from, at, tries } of WEATHER_SKIPS) {
+  test(`motion skip ${name}`, async ({ app, browser }) => {
+    const net = await open({ app, browser });
+    await browser.evaluate((n) => { window.__kept = { from: window.__raceOf('snow').states[n] }; }, from);
+    expect.soft(await skipAll(browser, { call: null, tries })).toMatch(at);
     await noProblems(browser, net);
   });
 }
@@ -577,16 +652,17 @@ test('motion samples', async ({ app, browser }) => {
 
 // 企画書10節・T-614 の1：練習の1回にかかる長さ。全部の段がそろっても、その年の1回目は 3.6秒、2回目からは 2.4秒まで。2回目からは素質の段がない。
 // 機械の遅さで揺れないように、待った長さは、画面が頼んだ時間（setTimeout に渡した値）の合計で見る。実際の時間は記録に出すだけ
+const countWaits = (browser) => browser.evaluate(() => {
+  const original = window.setTimeout;
+  window.setTimeout = (fn, ms, ...a) => {
+    if (globalThis.Dopa.ui.app.cue && fn.name !== 'look') window.__waits.push(ms); // look は、このテストの待ち
+    return original(fn, ms, ...a);
+  };
+});
 test('motion train length', async ({ app, browser }) => {
   const net = await open({ app, browser }, TRAIN);
   await browser.emulateMedia(lively);
-  await browser.evaluate(() => {
-    const original = window.setTimeout;
-    window.setTimeout = (fn, ms, ...a) => {
-      if (globalThis.Dopa.ui.app.cue && fn.name !== 'look') window.__waits.push(ms); // look は、このテストの待ち
-      return original(fn, ms, ...a);
-    };
-  });
+  await countWaits(browser);
   for (const [index, road, limit] of [[1, 'reel dopa open awake', TRAIN_LIMIT + OPEN_LIMIT], [2, 'reel dopa awake', TRAIN_LIMIT]]) {
     await browser.evaluate(([i, r]) => { window.__kept = { from: window.__findYear((y) => y.roads[i - 1] === r).states[i - 1] }; }, [index, road]);
     await back(browser, 'from');
@@ -601,6 +677,243 @@ test('motion train length', async ({ app, browser }) => {
     expect.soft(sum).toBeGreaterThan(limit / 2); // 待ちを拾えている
     expect.soft(Math.ceil(spent)).toBeGreaterThanOrEqual(sum - 20);
   }
+  await noProblems(browser, net);
+});
+
+// 企画書10節・T-626 の9：本番の1回にかかる長さ。測り方は練習と同じ（頼んだ時間の合計を上限と比べ、実際の時間は記録に出すだけ）。
+// ふつうの区間は 1.8秒、アクシデントと天候の発表で 0.7秒ずつ足してよい。いちばん長いのは、雪の4区の 3.2秒
+test('motion race length', async ({ app, browser }) => {
+  const net = await open({ app, browser });
+  await browser.emulateMedia(lively);
+  await countWaits(browser);
+  const CASES = [
+    { race: 'snow', from: 0, road: 'sky', limit: SKY_LIMIT },
+    { race: 'snow', from: 1, road: 'reel gap rank sash', limit: LIMIT },
+    { race: 'snow', from: 4, road: 'reel slip gap rank sash sky', limit: LIMIT + SLIP_LIMIT + SKY_LIMIT },
+    { race: 'clear', from: 4, road: 'reel gap rank sash sky', limit: LIMIT + SKY_LIMIT },
+  ];
+  for (const { race, from, road, limit } of CASES) {
+    await browser.evaluate(([r, n]) => { window.__kept = { from: window.__raceOf(r).states[n] }; }, [race, from]);
+    await back(browser, 'from');
+    await browser.evaluate(() => { window.__waits = []; });
+    await press(browser, 'primary');
+    await waitEnd(browser);
+    const { waits, spent } = await browser.evaluate(() => ({ waits: window.__waits, spent: performance.now() - window.__taps[0].from }));
+    const sum = Math.round(waits.reduce((a, b) => a + b, 0));
+    console.log(`motion race length: ${road} ${sum}ミリ秒（実際 ${Math.round(spent)}ミリ秒、待ち ${waits.length}回）`);
+    expect.soft(await beats(browser)).toEqual(log(road.split(' ')));
+    expect.soft(sum).toBeLessThanOrEqual(limit);
+    expect.soft(sum).toBeGreaterThan(limit / 2); // 待ちを拾えている
+    expect.soft(Math.ceil(spent)).toBeGreaterThanOrEqual(sum - 20);
+  }
+  await noProblems(browser, net);
+});
+
+// 画面に出ているものと、出ていなくても読めるもの（属性・aria）の全部。自己テストの結果などの script・style は除く
+const page = (browser) => browser.evaluate(() => {
+  const root = document.documentElement.cloneNode(true);
+  for (const n of root.querySelectorAll('script, style')) n.remove();
+  return root.outerHTML;
+});
+// 取っておいた所 name から主ボタンを押し、段 beat（の step 番目の区切り）で止める
+async function stopAt(browser, name, beat, step = 0) {
+  await back(browser, name);
+  await holdAt(browser, beat, step);
+  await press(browser, 'primary');
+  await waitStep(browser, beat, step);
+}
+
+// T-626 の2：2日目の天候は、4区のあとの発表の段まで、文字にも属性にも aria にもない。1日目の天候も、本番に入るまでない。
+// 天候だけを5通りに替えた state で同じ操作をして、ページの中身が1文字も変わらないことで見る（エンジンの中を触るのは、ここと次のテストだけ）
+test('motion sky secret', async ({ app, browser }) => {
+  const net = await open({ app, browser });
+  const keys = await browser.evaluate(() => {
+    const { states } = window.__raceOf('snow');
+    const all = globalThis.Dopa.config.race.weathers.map((w) => w.key);
+    window.__kept = {};
+    for (const key of all) {
+      const entry = structuredClone(states[0]);
+      entry.sky.out.weather = key;
+      entry.sky.back.weather = key;
+      window.__kept[`entry ${key}`] = entry;
+      for (const n of [1, 2, 3, 4]) {
+        const race = structuredClone(states[n]);
+        race.day.weather.back = key;
+        window.__kept[`race${n} ${key}`] = race;
+      }
+    }
+    return all;
+  });
+  expect(keys.length).toBe(5);
+  const same = async (name, look) => {
+    const seen = [];
+    for (const key of keys) seen.push(await look(`${name} ${key}`));
+    return new Set(seen).size;
+  };
+  const still = async (name) => { await back(browser, name); return page(browser); };
+  const pressed = async (name) => { await back(browser, name); await press(browser, 'primary'); return page(browser); };
+
+  // 動きを減らす設定：区間エントリー、1〜4区の前、1〜3区のあと
+  await browser.emulateMedia(calm);
+  for (const name of ['entry', 'race1', 'race2', 'race3', 'race4']) expect.soft([name, await same(name, still)]).toEqual([name, 1]);
+  for (const name of ['race1', 'race2', 'race3']) expect.soft([name, await same(name, pressed)]).toEqual([name, 1]);
+  expect.soft(await same('entry', pressed)).toBe(5); // 替えた天候は、発表のあとなら画面に出る（見分けられている）
+  expect.soft(await same('race4', pressed)).toBe(5);
+
+  // 4区の演出：発表の段より前は、どの段でも同じ
+  await browser.emulateMedia(lively);
+  for (const [beat, step] of [['reel', 0], ['reel', 2], ['slip', 0], ['gap', 0], ['rank', 0], ['sash', 0]]) {
+    expect.soft([beat, step, await same('race4', async (name) => { await stopAt(browser, name, beat, step); return page(browser); })]).toEqual([beat, step, 1]);
+  }
+  // 発表の段：名前と一言
+  for (const key of keys) {
+    const want = await browser.evaluate((k) => { const w = globalThis.Dopa.config.race.weathers.find((x) => x.key === k); return ['2日目（復路）の天候', w.label, w.note]; }, key);
+    await stopAt(browser, `race4 ${key}`, 'sky');
+    expect.soft(await browser.evaluate(() => ['.sky-day', '.sky-name', '.sky-note'].map((s) => document.querySelector(`#app ${s}`).textContent))).toEqual(want);
+  }
+  await noProblems(browser, net);
+});
+
+// T-626 の5：雪の4区・5区で、リールが止まるまで、アクシデントが起きたかどうかが、文字にも属性にも aria にもない（タイムと区間順位も出ない）。
+// 起きるかどうかだけを替えた state（全員に起きた・自分の大学だけ・ほかの校だけ・だれにも起きない）で、リールの段のあいだ、ページの中身が1文字も変わらないことで見る
+test('motion slip secret', async ({ app, browser }) => {
+  const net = await open({ app, browser });
+  const sections = [{ race: 'snow', no: 4 }, { race: 'back', no: 5 }];
+  await browser.evaluate((list) => {
+    window.__kept = {};
+    for (const { race, no } of list) {
+      const from = window.__raceOf(race).states[no];
+      const id = from.day.lineup[no - 1];
+      for (const [name, mine, rivals] of [['both', true, true], ['mine', true, false], ['others', false, true], ['none', false, false]]) {
+        const state = structuredClone(from);
+        state.day.slips[id] = mine ? [0, 0.5] : [1 - 1e-9, 0.5];
+        if (!rivals) {
+          for (const r of state.day.rivals) {
+            for (const a of r.accidents.filter((x) => x.section === no)) r.times[no - 1] -= a.sec;
+            r.accidents = r.accidents.filter((x) => x.section !== no);
+          }
+        }
+        window.__kept[`${no} ${name}`] = state;
+      }
+    }
+  }, sections);
+  // 走ったあとの、エンジンの見せる値：[自分の大学に起きたか, ほかの校に起きたか]
+  const happened = (no) => browser.evaluate((n) => { const list = globalThis.Dopa.ui.view().race.accidents.filter((a) => a.section === n); return [list.some((a) => a.isMine), list.some((a) => !a.isMine)]; }, no);
+  const VARIANTS = { both: [true, true], mine: [true, false], others: [false, true], none: [false, false] };
+
+  await browser.emulateMedia(lively);
+  for (const { no } of sections) {
+    for (const step of [0, 1, 2]) {
+      const seen = [];
+      for (const [name, want] of Object.entries(VARIANTS)) {
+        await stopAt(browser, `${no} ${name}`, 'reel', step);
+        expect(await happened(no)).toEqual(want);
+        seen.push(await page(browser));
+        const text = await browser.evaluate(() => document.querySelector('#app .run').innerText);
+        expect.soft(text).toContain('走っている');
+        expect.soft(text).not.toMatch(/\d+分|\d+秒|区間\d+位|区間賞|区間新/);
+      }
+      expect.soft([no, step, new Set(seen).size]).toEqual([no, step, 1]);
+    }
+    // そのあと：だれかに起きたときだけ slip の段があり、起きた校だけが出る
+    for (const [name, [mine, others]] of Object.entries(VARIANTS)) {
+      await stopAt(browser, `${no} ${name}`, mine || others ? 'slip' : 'gap');
+      expect.soft((await beats(browser)).map((b) => b.split(' ')[0])).toEqual(mine || others ? ['reel', 'slip'] : ['reel', 'gap']);
+      const told = await browser.evaluate(() => {
+        const list = globalThis.Dopa.ui.view().race.accidents;
+        const last = list.filter((a) => a.section === list.at(-1)?.section);
+        const text = (s) => document.querySelector(`#app ${s}`)?.innerText ?? '';
+        return {
+          mine: /転倒|立ち往生/.test(text('.slips-mine')),
+          names: last.filter((a) => !a.isMine && text('.slips-others').includes(a.name)).length,
+          rest: Number(/ほか(\d+)校/.exec(text('.slips-others'))?.[1] ?? 0),
+          rivals: last.filter((a) => !a.isMine).length,
+        };
+      });
+      const shown = others ? told.rivals : 0;
+      expect.soft([no, name, told.mine, told.names, told.names + told.rest]).toEqual([no, name, mine, Math.min(shown, 2), shown]);
+    }
+  }
+  await noProblems(browser, net);
+});
+
+// T-626 の7：動きを減らす設定の最後の見た目に、演出で見せるはずのもの（その日の天候、転倒の秒、ほかの校、次の日の天候）が残っている。ふつうの設定で待っても同じ
+test('motion snow calm', async ({ app, browser }) => {
+  const net = await open({ app, browser });
+  await browser.evaluate(() => { const { states } = window.__raceOf('snow'); window.__kept = { enter: states[0], four: states[4] }; });
+  const span = (sec) => (sec % 60 ? `${Math.floor(sec / 60)}分${sec % 60}秒` : `${sec / 60}分`);
+  for (const media of [calm, lively]) {
+    await browser.emulateMedia(media);
+    const go = async (name) => {
+      await back(browser, name);
+      await shorten(browser, 10);
+      await press(browser, 'primary');
+      if (media === lively) await waitEnd(browser);
+      else expect.soft(await beats(browser)).toEqual([]);
+      return browser.evaluate(() => {
+        const text = (s) => document.querySelector(`#app ${s}`)?.textContent ?? null;
+        const { weather, accidents, runs } = globalThis.Dopa.ui.view().race;
+        return { strip: text('.strip'), morning: text('.run.morning'), slip: text('.run-slip'), title: text('.relay-title'), weather, accidents, run: runs.at(-1) ?? null };
+      });
+    };
+    const enter = await go('enter');
+    expect.soft(enter.weather.back).toBe(null);
+    expect.soft(enter.strip).toContain(`1日目（往路）${enter.weather.out.label}`);
+    expect.soft(enter.morning).toBe(enter.weather.out.label + enter.weather.out.note);
+    const four = await go('four');
+    expect.soft(four.slip).toBe(`${four.run.accident.label} +${span(four.run.accident.sec)}`);
+    expect.soft(four.strip).toContain(`1日目（往路）${four.weather.out.label}`); // 台には、4区の結果の日の天候
+    const kinds = four.accidents.filter((a) => !a.isMine).map((a) => a.label);
+    for (const label of new Set(kinds)) expect.soft(four.strip).toContain(`${label}${kinds.filter((k) => k === label).length}`);
+    expect.soft(four.title).toBe(`次の走者（2日目）${four.weather.back.label}`);
+  }
+  await noProblems(browser, net);
+});
+
+// T-627 の6：朝の入れ替えには演出がない（ふつうの設定でも、段を通らず、すぐ替わる）。決めた勢いで同じ場所をもう一度押しても、1区は走らない。
+// 天候の発表を飛ばす押しが、あとから入れ替えのボタンのある場所に当たっても、開かない
+test('motion swap', async ({ app, browser }) => {
+  const net = await open({ app, browser });
+  await browser.evaluate(() => {
+    const year = window.__findRace((y) => globalThis.Dopa.engine.view(y.states[1]).race.swap !== null);
+    window.__kept = { enter: year.states[0] };
+  });
+  await browser.emulateMedia(calm);
+  await back(browser, 'enter');
+  await press(browser, 'primary');
+  const spot = await browser.evaluate(() => { const r = document.querySelector('#app [data-key="swap-open"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  const tapAt = async ([x, y]) => { await browser.mouse.move(x, y); await browser.mouse.down(); await browser.mouse.up(); };
+  const tapKey = async (key) => tapAt(await browser.evaluate((k) => { const r = document.querySelector(`#app [data-key="${k}"]`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, key));
+  const opened = () => browser.evaluate(() => document.querySelectorAll('#app .swap').length);
+
+  await browser.emulateMedia(lively);
+  await back(browser, 'enter');
+  await holdAt(browser, 'sky');
+  await press(browser, 'primary');
+  await setGuard(browser, SLOW);
+  await waitBeat(browser, 'sky');
+  await passGuard(browser);
+  await tapAt(spot); // 飛ばす
+  expect.soft([await beatNow(browser), await opened()]).toEqual([null, 0]);
+  await tapAt(spot); // 開く
+  expect.soft(await opened()).toBe(1);
+
+  const pick = await browser.evaluate(() => { const { swap, lineup } = globalThis.Dopa.ui.view().race; return { out: lineup[2].memberId, in: swap.bench[0] }; });
+  await tapKey('swap-out-3');
+  await tapKey(`swap-in-${pick.in}`);
+  await passGuard(browser);
+  await forget(browser);
+  await press(browser, 'primary'); // 入れ替える
+  const now = () => browser.evaluate(() => { const { lineup, runs } = globalThis.Dopa.ui.view().race; return [lineup[2].memberId, runs.length]; });
+  expect.soft([await now(), await beats(browser)]).toEqual([[pick.in, 0], []]);
+  await press(browser, 'primary'); // すぐもう一度
+  expect.soft(await now()).toEqual([pick.in, 0]);
+  const t = await taps(browser);
+  expect(t.map((x) => x.on)).toEqual(['swap', 'go']);
+  expect(t[1].from - t[0].from).toBeLessThan(SLOW); // ここで落ちたら、機械が遅い
+  await passGuard(browser);
+  await press(browser, 'primary');
+  expect.soft(await now()).toEqual([pick.in, 1]);
   await noProblems(browser, net);
 });
 
@@ -933,7 +1246,7 @@ test('motion contract', async ({ app, browser }) => {
   expect.soft(got.looks.map((x, i) => (x === want.looks[i] ? '同じ' : got.at[i])).filter((x) => x !== '同じ')).toEqual([]);
   expect.soft([want.wrong, want.beats, got.wrong]).toEqual([[], [], []]);
   expect.soft(got.at.slice(-2)).toEqual(['contract 4', 'title']);
-  // 本番・悔い・祝い・予選会・練習のリールと素質を、どれも通った（特大・ドパ級・覚醒は、道しだい）
-  expect.soft(['reel', 'open', 'gap', 'rank', 'sash', 'wait', 'regret', 'cheer'].filter((b) => !got.beats.some((x) => x.startsWith(`${b} `)))).toEqual([]);
+  // 本番・天候の発表・悔い・祝い・予選会・練習のリールと素質を、どれも通った（特大・ドパ級・覚醒・アクシデントは、道しだい）
+  expect.soft(['reel', 'open', 'gap', 'rank', 'sash', 'sky', 'wait', 'regret', 'cheer'].filter((b) => !got.beats.some((x) => x.startsWith(`${b} `)))).toEqual([]);
   expect.soft(net).toEqual([]);
 });
