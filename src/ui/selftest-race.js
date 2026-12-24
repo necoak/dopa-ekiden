@@ -243,6 +243,10 @@
     var on = kit.all(ctx, '.swap [aria-pressed="true"]').map(function (b) { return b.getAttribute('data-key'); }).join();
     var keys = [picks.out && 'swap-out-' + picks.out, picks.in && 'swap-in-' + picks.in].filter(Boolean).join();
     if (on !== keys) return '選んでいる札が ' + on + '（' + keys + ' のはず）';
+    // 秒は、走者も補欠も同じ色（速い・遅いは、見出しの言葉だけが言う）
+    var colors = kit.all(ctx, '.swap-sec').map(function (n) { return getComputedStyle(n).color; });
+    if (colors.length !== s.sections.length + (picks.out ? s.bench.length : 0)) return '秒が ' + colors.length + ' 個';
+    if (colors.some(function (c) { return c !== colors[0]; })) return '補欠と走者で、秒の色が違う: ' + colors.join('｜');
     if (kit.primary(ctx).disabled !== !(picks.out && picks.in)) return '「入れ替える」が押せるかどうかが違う';
     return tintProblem(ctx, r.weather[s.leg].key, '') || kit.hudProblem(ctx) || kit.primaryProblem(ctx, '入れ替える') || layoutProblem(ctx);
   }

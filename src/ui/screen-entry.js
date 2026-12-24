@@ -134,6 +134,14 @@
     ]);
   }
 
+  // 一覧の下の空き。称号の帯は一覧に重なるので、いちばん下まで送れば、最後の行が帯の上に全部出るように。
+  // 高さは、いる部員の称号の帯のうち、いちばん高いもの（帯と同じ中身を、見えないまま同じ場所に重ねて作る）。
+  // 選んでいなくても空けておく（選ぶたびに空きを足し引きすると、最後まで送っているときに、行の場所が飛ぶ）。称号のある部員がいなければ、空きもない
+  function honorsRoom(members) {
+    var list = members.map(function (m) { return parts.titles(m.titles); }).filter(Boolean);
+    return list.length ? el('div', { class: 'honors-room', 'aria-hidden': 'true' }, list) : null;
+  }
+
   var SECOND_YEAR = {
     what: '故障のいない2年目', seed: 2, until: function (v) { return v.phase === 'entry' && v.year === 2; },
     want: function (v) { return !v.entry.unavailable.length; },
@@ -211,6 +219,7 @@
           group(dayHead('1日目（往路）', entry.forecast.out), leg('out')),
           group(dayHead('2日目（復路）', entry.forecast.back), leg('back')),
           group(el('h2', { text: '補欠' }), slots.slice(count).map(function (id, n) { return benchRow(count + n); }).concat(entry.unavailable.map(outRow))),
+          honorsRoom(slots.map(function (id) { return people[id]; })),
         ],
         foot: [
           picked === null

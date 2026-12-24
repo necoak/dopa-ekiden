@@ -202,6 +202,70 @@
     return true;
   }));
 
+  // 称号の帯は一覧に重なる。帯が何行でも、いちばん下まで送れば最後の行が帯の上に全部見えて押せ、そこで選んでも外しても何も動かない
+  test('称号の帯が1行でも2行でも、いちばん下まで送ると、最後の行が全部見えて押せる。そこで選んでも外しても動かない', kit.restoring(function (ctx) {
+    var original = ui.view;
+    var v = JSON.parse(JSON.stringify(original()));
+    var seen = {};
+    function top(n) { return n.getBoundingClientRect().top; }
+    function bottom(n) { return n.getBoundingClientRect().bottom; }
+    function at() {
+      return globalThis.scrollY + ':' + kit.all(ctx, '.slot, .foot').map(function (n) { return Math.round(top(n)); }).join();
+    }
+    function toEnd() { globalThis.scrollTo(0, document.documentElement.scrollHeight); }
+    // いちばん下まで送ってある所で：最後の行（故障の行のこともある）が、帯に隠れていないか
+    function hidden() {
+      var all = kit.all(ctx, '.slot');
+      var last = all[all.length - 1];
+      var edge = top(ctx.root.querySelector('.desk .honors') || ctx.root.querySelector('.foot'));
+      if (bottom(last) > edge) return '最後の行の下端 ' + bottom(last) + ' が帯 ' + edge + ' に隠れる';
+      var x = last.getBoundingClientRect().left + last.offsetWidth / 2;
+      var ok = [top(last) + 3, (top(last) + bottom(last)) / 2, bottom(last) - 3].every(function (y) { return last.contains(document.elementFromPoint(x, y)); });
+      return ok ? '' : '最後の行の、上・まん中・下のどこかが押せない';
+    }
+    try {
+      ui.view = function () { return v; };
+      // 走者の1人だけに、称号を1つから、いちばん多い数まで。最後に、いちばん下の行の部員にも1つ（帯の高さが2通り）
+      for (var n = 1; n <= kit.longTitles.length + 1; n++) {
+        var both = n > kit.longTitles.length;
+        v.members.forEach(function (m) { m.titles = m.id === v.entry.auto[0] ? kit.longTitles.slice(0, n) : []; });
+        ui.show('entry');
+        var end = rows(ctx).length - 1;
+        if (both) {
+          v.members.filter(function (m) { return m.id === ids(ctx)[end]; })[0].titles = kit.longTitles.slice(0, 1);
+          ui.redraw();
+        }
+        var where = both ? '2人に称号：' : '称号' + n + 'つ：';
+        toEnd();
+        var before = at();
+        if (hidden()) return where + '選ぶ前に' + hidden();
+        var steps = [0, 0, end, end, 0, end]; // 選ぶ・外す・最後の行を選ぶ・外す・選ぶ・最後の行と入れ替える
+        for (var i = 0; i < steps.length; i++) {
+          press(ctx, steps[i]);
+          var step = where + (i + 1) + '回目に押したら、';
+          if (at() !== before) return step + '動いた: ' + before + ' → ' + at();
+          if (hidden()) return step + hidden();
+          var band = ctx.root.querySelector('.desk .honors');
+          var spare = band ? top(band) - bottom(kit.all(ctx, '.slot').pop()) : 0;
+          if (!both && spare > 12) return step + '帯の上に ' + spare + 'px も空く'; // 空きは、いちばん高い帯の分だけ
+          toEnd();
+          if (at() !== before) return step + 'まだ下へ送れる: ' + before + ' → ' + at();
+          var tags = kit.all(ctx, '.desk .honor');
+          if (tags.length) seen[1 + Math.round((top(tags[tags.length - 1]) - top(tags[0])) / tags[0].offsetHeight)] = true;
+        }
+      }
+      if (!seen[1] || !seen[2]) return '帯が1行と2行の両方にならない: ' + Object.keys(seen).join();
+      // 称号のある部員がいなければ、一覧の下に空きはない
+      v.members.forEach(function (m) { m.titles = []; });
+      ui.show('entry');
+      toEnd();
+      var gap = top(ctx.root.querySelector('.foot')) - bottom(ctx.root.querySelector('.body').lastChild);
+      return (!kit.all(ctx, '.honors-room').length && gap < 12) || '称号のある部員がいないのに、下に ' + gap + 'px の空きがある';
+    } finally {
+      ui.view = original;
+    }
+  }));
+
   test('並べたとおりの走者が、1区から順にエンジンに渡る', fresh(function (ctx) {
     press(ctx, 0);
     press(ctx, 6);

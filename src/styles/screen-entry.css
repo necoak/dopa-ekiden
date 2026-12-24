@@ -237,12 +237,25 @@
   left: 8px;
   right: 8px;
   bottom: 100%;
+}
+.desk .honors,
+.honors-room .honors {
   padding: 5px 6px 4px;
   border: 1.5px solid var(--accent);
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
   background: #dbe9ff;
 }
+/* 一覧の下に、いちばん高い帯の分を空ける。左右の8pxと枠で、帯と同じ幅にして折り返させる。
+   上は、もとからある空き（.body の gap と下の余白、.foot の上の余白）を差し引いて、帯と最後の行のあいだを var(--gap-s) にする */
+.honors-room {
+  display: grid;
+  visibility: hidden;
+  margin: calc(var(--gap-s) * -2) 8px 0;
+  border: solid transparent;
+  border-width: 0 1.5px;
+}
+.honors-room .honors { grid-area: 1 / 1; align-self: start; }
 .desk-who,
 .desk-total {
   display: flex;

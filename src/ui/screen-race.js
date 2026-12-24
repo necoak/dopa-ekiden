@@ -310,19 +310,16 @@
     ]);
   }
 
-  // 走者か補欠の札。o：{ key, member, head（左上の言葉）, badge: 区間の板にするか, fit（その区間の swap.fits。なければ秒を出さない）, way, picked, onclick }
+  // 走者か補欠の札。o：{ key, member, head（左上の言葉）, badge: 区間の板にするか, fit（その区間の swap.fits。なければ秒を出さない）, picked, onclick }
   function swapCell(o) {
     return el('button', { type: 'button', class: 'swap-cell', 'data-key': o.key, 'aria-pressed': String(o.picked), onclick: o.onclick }, [
-      el('span', { class: 'swap-line' }, [text(o.badge ? 'swap-no' : 'swap-head-text', o.head), o.fit ? el('strong', { class: 'swap-sec', 'data-way': o.way, 'data-nowrap': true, text: ui.diff(o.fit.sec) }) : null]),
+      el('span', { class: 'swap-line' }, [text(o.badge ? 'swap-no' : 'swap-head-text', o.head), o.fit ? el('strong', { class: 'swap-sec', 'data-nowrap': true, text: ui.diff(o.fit.sec) }) : null]),
       el('span', { class: 'swap-line' }, [el('span', { class: 'swap-name', 'data-name': true, text: o.member.name }), text('', o.member.grade + '年')]),
       o.fit && o.fit.slip !== null ? text('swap-slip', parts.hazard().label + ' ' + o.fit.slip + '%') : null,
     ]);
   }
 
-  // いまの走者とくらべて（fit どうしの sec の差）
-  function wayOf(diff) {
-    return diff < 0 ? 'faster' : diff > 0 ? 'slower' : 'same';
-  }
+  // いまの走者とくらべて（fit どうしの sec の差）。速いか遅いかを言うのは、この見出しだけ（札の秒は色分けしない。「−9秒」が赤いと、読み違える）
   function versus(diff) {
     return diff ? 'いまより ' + ui.span(diff) + (diff < 0 ? '速い' : '遅い') : 'いまと同じ速さ';
   }
@@ -354,7 +351,7 @@
         el('div', { class: 'swap-col', role: 'group', 'aria-label': '補欠' }, [el('h2', { text: '補欠' })].concat(swap.bench.map(function (id) {
           var fit = picks.out ? fitOf(id, picks.out) : null;
           return swapCell({
-            key: 'swap-in-' + id, member: memberOf(id), head: fit ? sectionOf(race, picks.out).name + 'なら' : parts.suits(memberOf(id).sections) + '向き', fit: fit, way: fit && wayOf(fit.sec - now.sec),
+            key: 'swap-in-' + id, member: memberOf(id), head: fit ? sectionOf(race, picks.out).name + 'なら' : parts.suits(memberOf(id).sections) + '向き', fit: fit,
             picked: picks.in === id, onclick: function () { onchange({ out: picks.out, in: picks.in === id ? null : id }); },
           });
         }))),
