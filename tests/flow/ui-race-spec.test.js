@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
+const { titlesOf } = require('./titles.js');
 
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-race.js'];
 const SEEDS = 1200; // 4区の繰り上げ（3区までに8分差）はまれなので、この数で見る
@@ -24,6 +25,16 @@ const CALLS = [
 const CALL_MAX = 3;
 const HANDOFF = 480; // 秒
 const SEED_RANK = 8;
+// 企画書6節の天候の表（名前と画面の一言）と、アクシデント（雪の4区・5区。30% −（悪路 − 50）× 1.0%、2〜60%、落ち着けで半分。270秒以上は立ち往生）
+const SKY = {
+  sunny: ['晴れ', '力どおりの日'], cold: ['寒い', '1区と5区で大失速しやすい'], hot: ['暑い', 'スタミナが効く。2・7・8区で大失速しやすい'],
+  rain: ['雨', '悪路が効く。5区で大失速しやすい'], snow: ['雪', '悪路が効く。4区と5区で転倒が出る'],
+};
+const chanceOf = (rough) => Math.min(0.6, Math.max(0.02, 0.3 - (rough - 50) * 0.01));
+const fallName = (sec) => (sec >= 270 ? '立ち往生' : '転倒');
+const canSlip = (weather, no) => weather === 'snow' && (no === 4 || no === 5);
+const legOf = (no) => (no <= 4 ? 'out' : 'back');
+const surname = (name) => name.split(' ')[0];
 
 function fakeDocument() {
   return {
@@ -111,11 +122,18 @@ function expected(D, state, view, chosen) {
 
   const hud = `${view.school.name}正月${view.year}年目（全4年）` +
     (view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '');
-  // docs/backlog.md の T-403 の4：台の帯の日は、下に出ている結果の区間の日（4区のあとも1日目）。1区の前は1日目
-  const strip = `初日峠駅伝${n >= 5 ? '2日目（復路）' : '1日目（往路）'}`;
+  // docs/backlog.md の T-403 の4：台の帯の日は、下に出ている結果の区間の日（4区のあとも1日目）。1区の前は1日目。
+  // T-626 の1：その日の天候も帯に。直前の区間でほかの校にアクシデントがあれば、大会の名前の場所は「他校 転倒○」
+  const fallen = n ? day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n)) : [];
+  const counts = new Map();
+  for (const a of fallen) counts.set(fallName(a.sec), (counts.get(fallName(a.sec)) || 0) + 1);
+  const head = fallen.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '初日峠駅伝';
+  const shownDay = legOf(n || 1);
+  const strip = `${head}${shownDay === 'back' ? '2日目（復路）' : '1日目（往路）'}${SKY[day.weather[shownDay]][0]}`;
 
   let window = '？';
-  let run = 'これからスタート1スピンで1区間を走る';
+  let run = SKY[day.weather.out].join(''); // 1区の前：今日の天候と、何が効くか
+  let slipped = null;
   let sectionRank = null;
   if (n) {
     const i = n - 1;
@@ -125,8 +143,11 @@ function expected(D, state, view, chosen) {
     sectionRank = rankOf(times[i], day.rivals.map((t) => t.times[i]));
     const prize = sectionRank === 1;
     const record = prize && times[i] < day.records[i];
-    const name = state.members.find((m) => m.id === day.lineup[i]).name;
-    run = `${n}区${name}${clock(times[i])}区間${sectionRank}位${prize ? '区間賞' : ''}${record ? '区間新' : ''}`;
+    const who = state.members.find((m) => m.id === day.lineup[i]);
+    const luck = day.slips[who.id];
+    const rate = chanceOf(who.abilities.rough) * (day.calls[i] === 'calm' ? 0.5 : 1);
+    slipped = canSlip(day.weather[legOf(n)], n) && luck[0] < rate ? 150 + Math.floor(luck[1] * 211) : null;
+    run = `${n}区${who.name}${slipped ? `${fallName(slipped)} ${diff(slipped)}` : ''}${clock(times[i])}区間${sectionRank}位${prize ? '区間賞' : ''}${record ? '区間新' : ''}`;
   }
 
   let teams = null;
@@ -166,16 +187,32 @@ function expected(D, state, view, chosen) {
     const m = state.members.find((x) => x.id === day.lineup[n]);
     const nerve = view.members.find((x) => x.id === m.id).abilities.find((a) => a.key === 'nerve');
     assert.equal(nerve.value, Math.floor(m.abilities.nerve));
-    // T-403 の4：4区のあとは、次の走者の見出しで、2日目に変わることが分かる
-    const heading = next === 5 ? '次の走者（ここから2日目の復路）' : '次の走者';
-    lower = `${lost ? '襷がつながらない（繰り上げスタート）' : heading}${next}区${TRAITS[n]}${m.name}${m.grade}年本番力 ${nerve.rank} ${nerve.value}` +
-      CALLS.map((c) => `${c.note}${c.label}`).join('') + `残り${left}回`;
+    // T-403 の4：4区のあとは、次の走者の見出しで、2日目に変わることと、その日の天候が分かる
+    const heading = next === 5 ? `次の走者（2日目）${SKY[day.weather.back][0]}` : '次の走者';
+    // T-626 の3：雪の4区・5区の前は、声のすぐ上に見込み。2日目の朝で見込みがなければ、天候の一言
+    const sky = day.weather[legOf(next)];
+    const percent = (x) => Math.round(x * 100);
+    const band = canSlip(sky, next)
+      ? `転倒 ${percent(chanceOf(m.abilities.rough))}%（落ち着けなら ${percent(chanceOf(m.abilities.rough) * 0.5)}%）`
+      : next === 5 && !lost ? SKY[sky][1] : '';
+    // T-627：その日にした入れ替えは「入れ替えた：姓→姓」。できる所（その日の最初の区間の前・1日1回・走れる補欠がいる）にはボタン
+    const done1 = day.swaps.find((w) => w.leg === legOf(next));
+    const note = done1 ? `入れ替えた：${surname(state.members.find((x) => x.id === done1.out).name)}→${surname(state.members.find((x) => x.id === done1.in).name)}` : '';
+    const offer = (next === 1 || next === 5) && !done1 && state.members.some((x) => x.rest === 0 && !day.lineup.includes(x.id));
+    const title = titlesOf(m.prizes)[0]; // T-628 の1：称号は1つだけ
+    lower = `${lost ? '襷がつながらない（繰り上げスタート）' : heading}${next}区${lost && note ? note : TRAITS[n]}${m.name}${m.grade}年${title ? title.label : ''}本番力 ${nerve.rank} ${nerve.value}` +
+      band + CALLS.map((c) => `${c.note}${c.label}`).join('') + `残り${left}回` +
+      (offer ? '補欠と入れ替える' : lost ? '' : note);
     primary = chosen ? `「${CALLS.find((c) => c.key === chosen).label}」でスピン` : 'スピン';
   }
   return {
     text: hud + strip + window + run + standing + out.text + back.text + lower + primary,
     primary,
-    facts: { n, rank, sectionRank, lost, left, outRank: out.legRank, backRank: back.legRank, record: n > 0 && run.includes('区間新') },
+    facts: {
+      n, rank, sectionRank, lost, left, outRank: out.legRank, backRank: back.legRank, record: n > 0 && run.includes('区間新'),
+      slipped: !!slipped, rivalSlips: fallen.length, band: !done && lower.includes('落ち着けなら'), swapped: !done && lower.includes('入れ替えた：'),
+      titled: !done && titlesOf(state.members.find((x) => x.id === day.lineup[n]).prizes).length > 0,
+    },
   };
 }
 
@@ -204,7 +241,7 @@ function check(D, state, tree, chosen, where) {
 
 test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から数え直した順位・秒差・区間賞・繰り上げ・残りの回数と合い、選んだ声がその区間に渡る', () => {
   const { D, ui } = loadUi();
-  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, none: 0, prize: 0, record: 0, outWin: 0, backWin: 0, used: 0, zero: 0, easy: 0, underHour: 0, overHour: 0 };
+  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, none: 0, prize: 0, record: 0, outWin: 0, backWin: 0, used: 0, zero: 0, easy: 0, underHour: 0, overHour: 0, slipped: 0, rivalSlips: 0, band: 0, swapped: 0, titled: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const pick = rngOf(seed);
     const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
@@ -222,6 +259,9 @@ test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から
       const render = () => ui.findScreen('race').render(local);
       for (let n = 0; n < 8; n += 1) {
         const where = `seed ${seed}・${ui.app.state.year}年目・${n + 1}区の前`;
+        // 朝の入れ替えは、3回に1回だけしておく（画面の操作は ui-stage2-spec が見る）
+        const offer = D.engine.view(ui.app.state).race.swap;
+        if (offer && seed % 3 === 0) ui.app.state = D.engine.apply(ui.app.state, { type: 'swap', section: offer.sections[pick(4)], memberId: offer.bench[0] }).state;
         let tree = render();
         const facts = check(D, ui.app.state, tree, local.call || null, where);
         seen.screens += 1;
@@ -234,6 +274,11 @@ test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から
         if (facts.record) seen.record += 1;
         if (facts.outRank === 1) seen.outWin += 1;
         if (facts.left === 0) seen.zero += 1;
+        if (facts.slipped) seen.slipped += 1;
+        if (facts.rivalSlips) seen.rivalSlips += 1;
+        if (facts.band) seen.band += 1;
+        if (facts.swapped) seen.swapped += 1;
+        if (facts.titled) seen.titled += 1;
         if (mode === 'easy') seen.easy += 1;
 
         // 声を何度か押し替える（選ぶだけで、走らない）

@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
+const { titlesOf } = require('./titles.js');
 
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-recruit.js', 'screen-train.js'];
 const SEEDS = 300;
@@ -208,7 +209,7 @@ test('T-610 の7：最初の練習の前の練習の画面は、新入生の素�
 
 test('T-613 の1・3・5・6：札は名前・向く区間・総合・見立て（％と賭け）・補強の印だけで、候補の順のまま。素質の説明は1行ずつ。いまの部員は学年・名前・向く区間・素質・総合', () => {
   const { D, ui } = loadUi();
-  const seen = { springs: 0, notTotalOrder: 0, marked: 0, twoMarks: 0, small: 0, mid: 0, big: 0, three: 0 };
+  const seen = { springs: 0, notTotalOrder: 0, marked: 0, twoMarks: 0, small: 0, mid: 0, big: 0, three: 0, titled: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     walk(D, seed, seed % 3 ? 'normal' : 'easy', (state) => {
       if (state.phase !== 'recruit') return;
@@ -242,7 +243,10 @@ test('T-613 の1・3・5・6：札は名前・向く区間・総合・見立て�
       // 型の名前・空く区間・前の見せ方の字は、文字にも属性にもない。どの候補がよいかの判定も出さない
       assert.doesNotMatch(dump(tree), new RegExp(`${TYPE_LABELS.join('|')}|空く区間|★|☆|噂|得意|おすすめ|最善|ベスト|有利|不利|お得|狙い目`), where);
       // いまの部員（前の年の新入生も、もう素質が開いている）
-      assert.deepEqual(texts(tree, 'member'), state.members.map((m) => `${m.grade}年${m.name}${suitsText(m.type)}${PACES[m.pace][0]}${totalRank(m)}`), where);
+      // T-628 の1：称号のある部員だけ、向く区間の下に1つ（企画書7節の順の先頭。区間賞から数える）
+      const title = (m) => titlesOf(m.prizes)[0]?.label || '';
+      if (state.members.some((m) => title(m))) seen.titled += 1;
+      assert.deepEqual(texts(tree, 'member'), state.members.map((m) => `${m.grade}年${m.name}${suitsText(m.type)}${title(m)}${PACES[m.pace][0]}${totalRank(m)}`), where);
       const totals = state.candidates.map(totalValue);
       if (totals.some((t, i) => i && t > totals[i - 1])) seen.notTotalOrder += 1; // 総合の順に並べ替えると、上の比較が落ちる場面
       seen.springs += 1;

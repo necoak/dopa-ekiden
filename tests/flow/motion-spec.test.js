@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
+const { titlesOf } = require('./titles.js');
 
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-race.js'];
 
@@ -25,6 +26,27 @@ const SKIP = 'タップで飛ばす';
 const GUARD = 400; // ミリ秒。D-024
 const LIMIT = 1800; // 本番の段の合計の上限
 const LIMIT_NO_RANK = 1400;
+const EXTRA = 700; // 企画書10節：アクシデントで +0.7秒、天候の発表で +0.7秒（いちばん長い雪の4区で 3.2秒）
+const MS = { reel: 600, slip: 700, gap: 400, rank: 400, sash: 400, sky: 700 };
+// 企画書6節の天候の表と、アクシデント（雪の4区・5区。30% −（悪路 − 50）× 1.0%、2〜60%、落ち着けで半分。270秒以上は立ち往生）
+const SKY = {
+  sunny: ['晴れ', '力どおりの日'], cold: ['寒い', '1区と5区で大失速しやすい'], hot: ['暑い', 'スタミナが効く。2・7・8区で大失速しやすい'],
+  rain: ['雨', '悪路が効く。5区で大失速しやすい'], snow: ['雪', '悪路が効く。4区と5区で転倒が出る'],
+};
+const chanceOf = (rough) => Math.min(0.6, Math.max(0.02, 0.3 - (rough - 50) * 0.01));
+const fallName = (sec) => (sec >= 270 ? '立ち往生' : '転倒');
+const canSlip = (weather, no) => weather === 'snow' && (no === 4 || no === 5);
+const legOf = (no) => (no <= 4 ? 'out' : 'back');
+// n 区で、自校とライバルに起きたアクシデントの秒（中の値から）
+function accidentsAt(state, n) {
+  const day = state.day;
+  const who = state.members.find((m) => m.id === day.lineup[n - 1]);
+  const luck = day.slips[who.id];
+  const rate = chanceOf(who.abilities.rough) * (day.calls[n - 1] === 'calm' ? 0.5 : 1);
+  const mine = canSlip(day.weather[legOf(n)], n) && luck[0] < rate ? 150 + Math.floor(luck[1] * 211) : null;
+  const others = day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n).map((a) => ({ name: t.name, sec: a.sec })));
+  return { mine, others };
+}
 
 const span = (sec) => {
   const s = Math.abs(sec);
@@ -174,17 +196,25 @@ function expectedStage(D, state, view, call, beat, step) {
   const member = (k) => state.members.find((m) => m.id === day.lineup[k]);
   const hud = `${view.school.name}正月${view.year}年目（全4年）` +
     (view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '');
-  const strip = `初日峠駅伝${n >= 5 ? '2日目（復路）' : '1日目（往路）'}`;
   const spin = beat === 'reel' && step < 2;
+  const acc = accidentsAt(state, n);
+  const sky = day.weather[legOf(n)];
+  // T-626 の5：転倒が起きうる区間は、起きても起きなくても、リールの段のあいだはタイムと区間順位を出さない
+  const veiled = beat === 'reel' && canSlip(sky, n);
+  // ほかの校のまとめは、アクシデントの段が来てから
+  const counts = new Map();
+  for (const a of acc.others) counts.set(fallName(a.sec), (counts.get(fallName(a.sec)) || 0) + 1);
+  const head = beat !== 'reel' && acc.others.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '初日峠駅伝';
+  const strip = `${head}${n >= 5 ? '2日目（復路）' : '1日目（往路）'}${SKY[sky][0]}`;
   const x = view.race.runs[i];
   const [label, sec] = TIERS[x.tier];
   const sectionRank = rankOf(times[i], day.rivals.map((t) => t.times[i]));
   const prize = sectionRank === 1;
   const record = prize && times[i] < day.records[i];
   const window = spin ? '' : `${label}${diff(sec)}`;
-  const run = `${n}区${member(i).name}` + (spin
+  const run = `${n}区${member(i).name}` + (spin || veiled
     ? `${call ? `「${CALLS.find((c) => c.key === call).label}」` : ''}走っている`
-    : `${clock(times[i])}区間${sectionRank}位${prize ? '区間賞' : ''}${record ? '区間新' : ''}`);
+    : `${acc.mine ? `${fallName(acc.mine)} ${diff(acc.mine)}` : ''}${clock(times[i])}区間${sectionRank}位${prize ? '区間賞' : ''}${record ? '区間新' : ''}`);
 
   const placed = beat === 'rank' || beat === 'sash' ? after : before;
   const gapTop = placed.rank === null ? '—' : placed.rank === 1 ? 'なし（首位）' : span(placed.gap);
@@ -196,21 +226,35 @@ function expectedStage(D, state, view, call, beat, step) {
       ? before.neighbors
       : `${span(before.gap)}から${after.gap > before.gap ? '広がった' : after.gap < before.gap ? '縮んだ' : '変わらない'}`);
   }
+  // T-626 の4：アクシデントの段は、順位の札の場所に。自校は大きく、ほかの校は2校まで（あとは「ほか○校」）
+  const slips = beat !== 'slip' ? null :
+    (acc.mine ? `${fallName(acc.mine)}${diff(acc.mine)}` : '') + acc.others.slice(0, 2).map((a) => `${a.name}${fallName(a.sec)}${diff(a.sec)}`).join('') +
+    (acc.others.length > 2 ? `ほか${acc.others.length - 2}校` : '');
   const standing = `総合${placed.rank === null ? '—' : `${placed.rank}位`}${under}${gaps}`;
 
   const left = 3 - day.calls.filter((c) => c !== null).length;
   const callsText = CALLS.map((c) => `${c.note}${c.label}`).join('') + `残り${left}回`;
   const lost = n < 8 && n + 1 !== 5 && after.gap >= HANDOFF;
+  // T-626 の1：天候の発表の段は、上の帯の下が全部これになる
+  if (beat === 'sky') {
+    const w = SKY[day.weather.back];
+    return { text: `${hud}2日目（復路）の天候${w[0]}${w[1]}${SKIP}`, lost, before, after, tier: x.tier };
+  }
+  // 走る前に見せていた見込み（雪の4区・5区）は、走っているあいだも残る
+  const rough = member(i).abilities.rough;
+  const band = canSlip(sky, n) ? `転倒 ${Math.round(chanceOf(rough) * 100)}%（落ち着けなら ${Math.round(chanceOf(rough) * 50)}%）` : '';
+  // T-628 の1：走っている部員の行の称号は、走る前のもの（この区間の区間賞は入れない）
+  const title = titlesOf(member(i).prizes.filter((p) => !(p.year === view.year && p.section === n)))[0];
   let lower;
   if (beat === 'sash') {
     lower = `${lost ? '襷がつながらない（繰り上げスタート）' : `襷をつなぐ${n + 1 === 5 ? '（ここから2日目の復路）' : ''}`}` +
       `${n}区${member(i).name}${n < 8 ? `${n + 1}区${member(i + 1).name}` : ''}${callsText}`;
   } else {
     const nerve = view.members.find((m) => m.id === member(i).id).abilities.find((a) => a.key === 'nerve');
-    lower = `${spin ? 'いま走っている' : '走り終えた'}${n}区${TRAITS[i]}${member(i).name}${member(i).grade}年本番力 ${nerve.rank} ${nerve.value}${callsText}`;
+    lower = `${spin || veiled || beat === 'slip' ? 'いま走っている' : '走り終えた'}${n}区${TRAITS[i]}${member(i).name}${member(i).grade}年${title ? title.label : ''}本番力 ${nerve.rank} ${nerve.value}${band}${callsText}`;
   }
   return {
-    text: hud + strip + window + run + standing + placed.course + lower + SKIP,
+    text: hud + strip + window + run + (slips === null ? standing + placed.course : slips) + lower + SKIP,
     lost,
     before,
     after,
@@ -263,7 +307,7 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
 
 test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順と長さで進み、画面の文字はその段までの値だけ、終わると演出のない画面と同じ', () => {
   const { D, ui, env } = load();
-  const seen = { sections: 0, noRank: 0, up: 0, down: 0, lost: 0, close: 0, wide: 0, same: 0, lead: 0, after4: 0, last: 0, first: 0, record: 0, call: 0 };
+  const seen = { sections: 0, noRank: 0, up: 0, down: 0, lost: 0, close: 0, wide: 0, same: 0, lead: 0, after4: 0, last: 0, first: 0, record: 0, call: 0, slipMine: 0, slipOthers: 0, slipMany: 0, veiled: 0 };
   eachSection(D, ui, env, range(1, 120), ({ call, where }) => {
     const n = ui.app.state.day.calls.length + 1;
     const got = watch(D, ui, env, call);
@@ -273,14 +317,17 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
     const view = D.engine.view(state);
     const probe = expectedStage(D, state, view, call, 'reel', 2);
     const moved = probe.before.rank !== probe.after.rank;
-    const order = ['reel', 'reel', 'reel', 'gap', ...(moved ? ['rank'] : []), ...(n === 8 ? [] : ['sash'])];
+    const acc = accidentsAt(state, n);
+    const fell = !!acc.mine || acc.others.length > 0;
+    const order = ['reel', 'reel', 'reel', ...(fell ? ['slip'] : []), 'gap', ...(moved ? ['rank'] : []), ...(n === 8 ? [] : ['sash']), ...(n === 4 ? ['sky'] : [])];
     assert.deepEqual(got.stages.map((s) => s.beat), order, `${where}：段の順`);
     // 長さ（E2）
     const ats = got.stages.map((s) => s.at).concat(got.end);
     const lengths = {};
     got.stages.forEach((s, k) => { lengths[s.beat] = (lengths[s.beat] || 0) + ats[k + 1] - ats[k]; });
-    for (const [beat, ms] of Object.entries(lengths)) assert.ok(Math.abs(ms - { reel: 600, gap: 400, rank: 400, sash: 400 }[beat]) < 1e-6, `${where}：${beat} が ${ms}`);
-    assert.ok(got.end <= (moved ? LIMIT : LIMIT_NO_RANK) + 1e-6, `${where}：合計 ${got.end}`);
+    for (const [beat, ms] of Object.entries(lengths)) assert.ok(Math.abs(ms - MS[beat]) < 1e-6, `${where}：${beat} が ${ms}`);
+    const limit = (moved ? LIMIT : LIMIT_NO_RANK) + (fell ? EXTRA : 0) + (n === 4 ? EXTRA : 0);
+    assert.ok(got.end <= limit + 1e-6, `${where}：合計 ${got.end}`);
 
     for (const s of got.stages) {
       const at = `${where}・${s.beat}${s.step}`;
@@ -289,12 +336,16 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
       assert.deepEqual([s.root['data-screen'], s.root['data-beat'], s.root['data-live'], s.root['aria-busy']], ['race', s.beat, 'true', 'true'], at);
       const primary = find(s.tree, (x) => 'data-primary' in x.attrs);
       assert.equal(primary.length, 1, at);
+      if (s.beat === 'sky') { // 発表だけ。リールも声もない
+        assert.deepEqual([byClass(s.tree, 'reel').length, byKey(s.tree, 'call-push'), byKey(s.tree, 'call-calm')], [0, undefined, undefined], at);
+        continue;
+      }
       for (const c of CALLS) {
         const b = byKey(s.tree, `call-${c.key}`);
         assert.deepEqual([b.attrs['aria-disabled'], 'disabled' in b.attrs, b.attrs['aria-pressed']], ['true', false, 'false'], at);
       }
       const hit = byClass(s.tree, 'reel')[0].attrs['data-hit'];
-      const stopped = (s.beat === 'reel' && s.step === 2) || s.beat === 'gap';
+      const stopped = (s.beat === 'reel' && s.step === 2) || s.beat === 'slip' || s.beat === 'gap';
       assert.equal(hit, stopped ? want.tier : undefined, at);
       assert.equal(byClass(s.tree, 'spin').length, s.beat === 'reel' && s.step < 2 ? 1 : 0, at);
       assert.equal(byClass(s.tree, 'baton-band').length, s.beat !== 'sash' ? 0 : want.lost ? 2 : 1, at);
@@ -322,6 +373,10 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
     if (n === 1) seen.first += 1;
     if (view.race.runs[n - 1].isRecord) seen.record += 1;
     if (call) seen.call += 1;
+    if (acc.mine) seen.slipMine += 1;
+    if (acc.others.length) seen.slipOthers += 1;
+    if (acc.others.length > 2) seen.slipMany += 1;
+    if (canSlip(state.day.weather[legOf(n)], n)) seen.veiled += 1;
     env.seen = seen;
   });
   assert.ok(seen.sections > 1200, `${seen.sections} 区間`);
@@ -530,10 +585,13 @@ test('T-401：段の長さは1か所にだけ書かれ、どの画面の合計�
   assert.deepEqual(JSON.parse(JSON.stringify(ms)), {
     train: { reel: 1000, huge: 500, dopa: 1000, open: 1200, awake: 400 },
     qualifier: { wait: 800 },
-    race: { reel: 600, gap: 400, rank: 400, sash: 400 },
+    race: { reel: 600, slip: 700, gap: 400, rank: 400, sash: 400, sky: 700 },
     result: { regret: 800 },
     contract: { cheer: 1200 },
   });
+  // 企画書10節：本番 1.8秒。アクシデントと天候の発表は、それぞれ +0.7秒まで（雪の4区で 3.2秒）
+  assert.ok(ms.race.reel + ms.race.gap + ms.race.rank + ms.race.sash <= LIMIT && ms.race.slip <= EXTRA && ms.race.sky <= EXTRA);
+  assert.deepEqual(Object.keys(ms.race), ['reel', 'slip', 'gap', 'rank', 'sash', 'sky']);
   // 段の順は表の並びで決まる（api.md 9節「演出」）：素質が開くのは、大当たりのあと・覚醒の前
   assert.deepEqual(Object.keys(ms.train), ['reel', 'huge', 'dopa', 'open', 'awake']);
   // D-024 の上限は 2.4秒。その年の1回目だけ、素質が開くぶん +1.2秒まで（D-036 (7)）

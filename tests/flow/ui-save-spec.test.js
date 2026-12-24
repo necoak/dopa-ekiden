@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
+const { titlesOf } = require('./titles.js');
 
 const KEY = 'dopaekiden.v1';
 const BROKEN = '前の記録の一部が読めませんでした。読めた分だけ残しています';
@@ -476,8 +477,9 @@ const MAX_ALUMNI = 20; // 企画書7節
 const clock = (sec) => `${sec >= 3600 ? `${Math.floor(sec / 3600)}時間` : ''}${Math.floor((sec % 3600) / 60)}分${sec % 60}秒`;
 const squash = (text) => text.replace(/\s+/g, '');
 const byClass = (node, name) => find(node, (n) => String(n.className || '').split(' ').includes(name));
+// T-628 の4：卒業生には称号の全部（企画書7節の順。区間賞から組み立てる）
 const gradLine = (m, school, mode) => squash(
-  `${m.name}${m.sections.map((s) => s.no).join('・')}区向き総合${m.rank}${m.total}${school.name}${mode === 'easy' ? '接待' : ''}区間賞`
+  `${m.name}${m.sections.map((s) => s.no).join('・')}区向き総合${m.rank}${m.total}${titlesOf(m.prizes).map((t) => t.label).join('')}${school.name}${mode === 'easy' ? '接待' : ''}区間賞`
   + m.prizes.map((p) => `${p.year}年目の${p.section}区${p.isRecord ? '区間新' : ''}`).join(''),
 ) + `/${school.color}`;
 

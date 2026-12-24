@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
+const { titlesOf } = require('./titles.js');
 
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'storage.js', 'samples.js', 'screen-title.js', 'screen-result.js', 'screen-contract.js'];
 const SEEDS = 700;
@@ -21,6 +22,8 @@ const SUITS = { sprint: '2・3・6区', distance: '2・7区', marathon: '7区', 
 // 企画書7節・D-007 から写した値
 const ENDINGS = { legend: ['名将', 20], renewal: ['続投の打診', 8], expired: ['任期満了', 3], dismissed: ['解任', -5] };
 const SEED_RANK = 8;
+const SKY = { sunny: '晴れ', cold: '寒い', hot: '暑い', rain: '雨', snow: '雪' };
+const titleText = (prizes) => titlesOf(prizes || []).map((t) => t.label);
 const LETTERS = [[80, 'S'], [70, 'A'], [60, 'B'], [50, 'C'], [40, 'D'], [30, 'E'], [20, 'F'], [0, 'G']];
 
 function fakeDocument() {
@@ -84,9 +87,10 @@ const rankOf = (mine, others) => 1 + others.filter((o) => o < mine).length;
 const letter = (v) => LETTERS.find(([min]) => v >= min)[1];
 
 // 企画書6節の例の形
-function regretSentence(rank, g) {
+function regretSentence(rank, g, avoided) {
   if (!g) return 'これ以上の並びはなかった';
-  const head = g.kind === 'swap' ? `${g.a.section}区と${g.b.section}区が逆なら、` : `${g.a.section}区が${g.b.name}なら、`;
+  // 企画書6節：実際の転倒が、入れ替えで起きなかったなら「転倒がなく」と添える
+  const head = (g.kind === 'swap' ? `${g.a.section}区と${g.b.section}区が逆なら、` : `${g.a.section}区が${g.b.name}なら、`) + (avoided ? `${avoided}がなく、` : '');
   if (g.rank === rank) return `${head}${span(g.gainSec)}速い（順位は同じ${g.rank}位）`;
   const reach = g.reach === 'win' ? '＝総合優勝' : g.reach === 'seed' ? '＝シード権' : '';
   return `${head}${span(g.gainSec)}速くて${g.rank}位${reach}`;
@@ -102,7 +106,7 @@ function replay(D, entryState, calls, g) {
   assert.equal(s.phase, 'race', '入れ替えた並びを出せない');
   for (const call of calls) s = D.engine.apply(s, { type: 'run', call }).state;
   const view = D.engine.view(D.engine.apply(s, { type: 'next' }).state);
-  return { rank: view.result.rank, total: view.result.total };
+  return { rank: view.result.rank, total: view.result.total, accidents: view.race.runs.map((x) => x.accident) };
 }
 
 test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直した値と合い、悔いの文は入れ替えて走り直したとおり', () => {
@@ -110,7 +114,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
   const seen = {
     results: 0, 'swap-reach': 0, 'swap-miss': 0, 'bench-reach': 0, 'bench-miss': 0, none: 0, swapSame: 0, benchSame: 0, reachWin: 0, reachSeed: 0,
     won: 0, seeded: 0, missed: 0, newBest: 0, call: 0, lost: 0, record: 0, underHour: 0, legend: 0, renewal: 0, expired: 0, dismissed: 0,
-    noAlumni: 0, alumni: 0, capped: 0, easy: 0, noRun: 0,
+    noAlumni: 0, alumni: 0, capped: 0, easy: 0, noRun: 0, honors: 0, noHonors: 0, gain: 0, titled: 0, slip: 0, avoided: 0,
   };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const mode = seed % 3 ? 'normal' : 'easy';
@@ -150,6 +154,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
         const g = view.result.regret;
 
         // 悔い：文のとおりに入れ替えて走り直すと、その秒だけ速く、その順位になる
+        let avoided = null;
         if (g) {
           assert.ok(g.gainSec >= 1, where);
           assert.equal(g.a.name, state.members.find((m) => m.id === lineup[g.a.section - 1]).name, where);
@@ -157,7 +162,11 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
           assert.equal(g.kind === 'swap', lineup.includes(g.b.memberId), where);
           if (g.kind === 'swap') assert.equal(lineup[g.b.section - 1], g.b.memberId, where);
           const again = replay(D, entryState, day.calls, { ...g, lineup });
-          assert.deepEqual(again, { rank: g.rank, total: total - g.gainSec }, `${where}：走り直し`);
+          assert.deepEqual({ rank: again.rank, total: again.total }, { rank: g.rank, total: total - g.gainSec }, `${where}：走り直し`);
+          // 動いた区間で実際に起きたアクシデントがあり、入れ替えた先ではどちらの区間でも起きないときだけ
+          const moved = [g.a.section, ...(g.kind === 'swap' ? [g.b.section] : [])];
+          const actual = moved.map((no) => view.race.runs[no - 1].accident).filter(Boolean).sort((x, y) => y.sec - x.sec);
+          if (actual.length && moved.every((no) => !again.accidents[no - 1])) { avoided = actual[0].label; seen.avoided += 1; }
           const reach = !won && g.rank === 1 ? 'win' : !seeded && g.rank <= SEED_RANK ? 'seed' : null;
           assert.equal(g.reach, reach, where);
           seen[`${g.kind}-${reach ? 'reach' : 'miss'}`] += 1;
@@ -166,6 +175,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
         } else seen.none += 1;
 
         // 区間ごとの8行
+        const honors = [];
         const rows = view.race.runs.map((x, i) => {
           const id = lineup[i];
           const sectionRank = rankOf(times[i], day.rivals.map((t) => t.times[i]));
@@ -173,8 +183,15 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
           const record = prize && times[i] < day.records[i];
           if (prize) {
             prizes += 1;
-            if (!prizesOf.has(id)) prizesOf.set(id, []);
-            prizesOf.get(id).push({ year: view.year, section: i + 1, isRecord: record });
+            const had = prizesOf.get(id) || [];
+            const before = titleText(had);
+            const now = had.concat({ year: view.year, section: i + 1, isRecord: record, weather: day.weather[i < 4 ? 'out' : 'back'] });
+            prizesOf.set(id, now);
+            // T-628 の2：今年の称号の札。本番力 +3 は、初めての区間賞で、来年も残る（4年生でなく、契約の最後の年でない）部員
+            const member = state.members.find((m) => m.id === id);
+            const gain = !had.length && member.grade < 4 && view.year < 4;
+            if (gain) seen.gain += 1;
+            honors.push(`${i + 1}区 区間賞${member.name}${titleText(now).filter((t) => !before.includes(t)).join('')}${gain ? '来年から本番力 +3' : ''}`);
           }
           if (record) { records += 1; seen.record += 1; }
           const call = { push: '行け！', calm: '落ち着け' }[day.calls[i]] || null;
@@ -183,7 +200,17 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
           if (lost) seen.lost += 1;
           if (times[i] < 3600) seen.underHour += 1;
           const name = state.members.find((m) => m.id === id).name;
-          return `${i + 1}区${name}${clock(times[i])}区間${sectionRank}位${call ? `声かけ「${call}」` : ''}${lost ? '繰り上げスタート' : ''}` +
+          // T-626 の6：転倒した区間は「転倒 +3分12秒」（中の値の数から。雪の4区・5区だけ）
+          const who = state.members.find((m) => m.id === id);
+          const luck = day.slips[id];
+          const fell = (i === 3 || i === 4) && day.weather[i < 4 ? 'out' : 'back'] === 'snow' &&
+            luck[0] < Math.min(0.6, Math.max(0.02, 0.3 - (who.abilities.rough - 50) * 0.01)) * (day.calls[i] === 'calm' ? 0.5 : 1)
+            ? 150 + Math.floor(luck[1] * 211) : null;
+          if (fell) seen.slip += 1;
+          const slip = fell ? `${fell >= 270 ? '立ち往生' : '転倒'} +${span(fell)}` : '';
+          const title = titleText(prizesOf.get(id))[0] || '';
+          if (title) seen.titled += 1;
+          return `${i + 1}区${name}${title}${clock(times[i])}区間${sectionRank}位${slip}${call ? `声かけ「${call}」` : ''}${lost ? '繰り上げスタート' : ''}` +
             `${prize ? '区間賞' : ''}${record ? '区間新' : ''}${x.tierLabel}`;
         });
 
@@ -205,10 +232,13 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
           `${won ? '総合優勝' : seeded ? 'シード権獲得' : 'シード権を逃した'}総合${rank}位${newBest ? '最高順位を更新' : ''}` +
           `${leg('往路', 0)}${leg('復路', 4)}合計${clock(total)}` +
           (g
-            ? `悔いの1区間その日の出来のまま、1か所だけ替えると${regretSentence(rank, g)}` +
+            ? `悔いの1区間その日の出来のまま、1か所だけ替えると${regretSentence(rank, g, avoided)}` +
               `${g.a.section}区${g.a.name}→${g.b.name}${g.kind === 'swap' ? `${g.b.section}区${g.b.name}→${g.a.name}` : ''}`
             : '悔いの1区間これ以上の並びはなかったどこを1か所替えても、これより速くならない') +
-          `区間ごとの記録${rows.join('')}卒業する4年生${grads.join('')}${primary}`;
+          (honors.length ? `今年の称号${honors.join('')}` : '') +
+          `区間ごとの記録1日目（往路）${SKY[day.weather.out]}${rows.slice(0, 4).join('')}2日目（復路）${SKY[day.weather.back]}${rows.slice(4).join('')}` +
+          `卒業する4年生${grads.join('')}${primary}`;
+        seen[honors.length ? 'honors' : 'noHonors'] += 1;
         const tree = ui.findScreen('result').render({});
         assert.equal(tree.textContent, want, where);
         assert.equal(primaryOf(tree).textContent, primary, where);
@@ -258,7 +288,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
     assert.deepEqual(alumni.map((a) => a.id).sort(), entering.slice().sort(), `${where}：名鑑に入る部員`);
     const alumniText = alumni.map((a) => {
       assert.deepEqual(a.prizes.map((p) => [p.year, p.section, p.isRecord]), prizesOf.get(a.id).map((p) => [p.year, p.section, p.isRecord]), `${where}：${a.id}`);
-      return `${a.name}${SUITS[typeOf.get(a.id)]}向き総合 ${letter(a.total)} ${a.total}区間賞` +
+      return `${a.name}${SUITS[typeOf.get(a.id)]}向き総合 ${letter(a.total)} ${a.total}${titleText(prizesOf.get(a.id)).join('')}区間賞` +
         prizesOf.get(a.id).map((p) => `${p.year}年目の${p.section}区${p.isRecord ? '区間新' : ''}`).join('');
     }).join('');
     const yearText = years.map((y, i) => `${i + 1}年目${y.ran ? `${y.rank}位` : '予選落ち'}${y.won ? '優勝' : ''}${y.seeded ? 'シード権' : ''}${y.handoffs ? `繰り上げ${y.handoffs}回` : ''}`).join('');

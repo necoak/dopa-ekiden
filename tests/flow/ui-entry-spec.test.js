@@ -15,6 +15,16 @@ const SEEDS = 400;
 
 // 企画書3節の型の表の「向く区間」（key は docs/api.md 7節・9.5節）。卒業生と補欠は、型の代わりに向く区間だけ（T-613 の5）
 const SUITS = { sprint: '2・3・6区', distance: '2・7区', marathon: '7区', mountain: '4区', rough: '1・5・8区' };
+// 企画書6節の予報の表（型の名前と、天候ごとの％。天候の表の順）
+const FORECASTS = {
+  clear: ['冬晴れ', [['晴れ', 70], ['寒い', 20], ['雨', 10]]],
+  chill: ['冷え込み', [['晴れ', 30], ['寒い', 45], ['雪', 25]]],
+  wet: ['雨模様', [['晴れ', 20], ['寒い', 10], ['雨', 55], ['雪', 15]]],
+  snowy: ['雪雲', [['晴れ', 10], ['寒い', 25], ['雨', 15], ['雪', 50]]],
+  warm: ['季節外れの陽気', [['晴れ', 35], ['暑い', 60], ['雨', 5]]],
+};
+// 6節「アクシデント」：雪の4区・5区。30% −（悪路 − 50）× 1.0%（2〜60%）
+const slipPercent = (rough) => Math.round(Math.min(0.6, Math.max(0.02, 0.3 - (rough - 50) * 0.01)) * 100);
 
 function fakeDocument() {
   return {
@@ -163,7 +173,7 @@ test('T-203 の1〜3・api 7節：予選会の画面の秒と見込みと卒業�
 test('T-203 の4〜6・8・9：エントリーの秒・合計の差・適性は view.entry.fits を足したものと合い、並べた8人がエンジンに渡る', () => {
   const { D, ui } = loadUi();
   const count = D.config.race.sections ? D.config.race.sections.length : 8;
-  const seen = { screens: 0, out: 0, faster: 0, slower: 0, same: 0, swaps: 0 };
+  const seen = { screens: 0, out: 0, faster: 0, slower: 0, same: 0, swaps: 0, slip: 0, noSlip: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     walk(D, seed, (state, pick) => {
       if (state.phase !== 'entry') return;
@@ -177,12 +187,24 @@ test('T-203 の4〜6・8・9：エントリーの秒・合計の差・適性は 
       const names = (tree) => rows(tree).map((n) => text(n, 'slot-name'));
       const sum = (ids) => ids.slice(0, count).reduce((s, id, i) => s + fits[id][i].sec, 0);
       const totalWant = (d) => `並びの合計${d ? `おまかせより ${span(d)}${d < 0 ? '速い' : '遅い'}` : 'おまかせと同じ'}`;
+      // T-625：区間 i（0始まり）で、部員 id が雪なら転倒する見込み。その日の予報に雪がある4区・5区だけ（中の値から）
+      const forecastOf = (i) => FORECASTS[state.sky[i < 4 ? 'out' : 'back'].forecast];
+      const slipAt = (id, i) => ((i === 3 || i === 4) && forecastOf(i)[1].some(([w]) => w === '雪')
+        ? slipPercent(state.members.find((m) => m.id === id).abilities.rough) : null);
+      const tail = (id, i) => (slipAt(id, i) === null ? '' : `転倒 ${slipAt(id, i)}%`);
+      const slipLines = (ids) => ids.slice(0, count).map((id, i) => (slipAt(id, i) === null ? '' : `雪なら転倒 ${slipAt(id, i)}%`));
 
       let order = [...auto, ...view.members.filter((m) => m.canRun && !auto.includes(m.id)).map((m) => m.id)];
       let tree = render();
       const all = dump(tree);
       assert.doesNotMatch(all, /おすすめ|最善|ベスト/);
-      assert.ok(all.includes('ふつうに走ったときの目安'));
+      assert.ok(all.includes('晴れでふつうに走ったときの目安'));
+      // T-625 の1：日ごとの見出しに、予報の型と、ありうる天候の％
+      assert.deepEqual(byClass(tree, 'day').map((n) => n.textContent), [['1日目（往路）', 0], ['2日目（復路）', 4]].map(([day, i]) =>
+        `${day}予報 ${forecastOf(i)[0]}${forecastOf(i)[1].map(([w, p]) => `${w}${p}%`).join('')}`), `seed ${seed}：予報`);
+      assert.deepEqual(rows(tree).slice(0, count).map((n) => text(n, 'slot-slip')), slipLines(order), `seed ${seed}：雪なら転倒`);
+      assert.equal(byClass(tree, 'slot-slip').length, slipLines(order).filter(Boolean).length, '4区・5区のほかには出ない');
+      seen[slipLines(order).some(Boolean) ? 'slip' : 'noSlip'] += 1;
       assert.deepEqual(names(tree), order.map((id) => by[id].name));
       assert.equal(text(tree, 'desk-total'), totalWant(0));
       // T-613 の5：補欠の行は向く区間（型の名前は出さない）
@@ -202,8 +224,8 @@ test('T-203 の4〜6・8・9：エントリーの秒・合計の差・適性は 
         // 選んだ行があるあいだの、ほかの行の「○区なら」
         const want = order.map((id, i) => {
           if (i === a) return '';
-          if (a < count) return `${sections[a].name}なら${fits[id][a].rank} ${fits[id][a].value}${diff(fits[id][a].sec)}`;
-          return i < count ? `${by[order[a]].name.split(' ')[0]}なら${fits[order[a]][i].rank} ${fits[order[a]][i].value}${diff(fits[order[a]][i].sec)}` : '';
+          if (a < count) return `${sections[a].name}なら${fits[id][a].rank} ${fits[id][a].value}${diff(fits[id][a].sec)}${tail(id, a)}`;
+          return i < count ? `${by[order[a]].name.split(' ')[0]}なら${fits[order[a]][i].rank} ${fits[order[a]][i].value}${diff(fits[order[a]][i].sec)}${tail(order[a], i)}` : '';
         });
         assert.deepEqual(rows(tree).map((n) => text(n, 'trial')), want, `seed ${seed}：${a}行目を選んだとき`);
         assert.equal(text(tree, 'desk-name'), by[order[a]].name);
@@ -222,6 +244,8 @@ test('T-203 の4〜6・8・9：エントリーの秒・合計の差・適性は 
         else seen.same += 1;
         assert.deepEqual(names(tree), order.map((id) => by[id].name), `seed ${seed}`);
         assert.equal(text(tree, 'desk-total'), totalWant(d), `seed ${seed}`);
+        // T-625 の6：入れ替えると、4区・5区の見込みは新しい部員のもの
+        assert.deepEqual(rows(tree).slice(0, count).map((n) => text(n, 'slot-slip')), slipLines(order), `seed ${seed}：入れ替えのあとの雪なら転倒`);
         // 各行の目安の秒
         assert.deepEqual(rows(tree).slice(0, count).map((n) => text(n, 'slot-sec')), order.slice(0, count).map((id, i) => diff(fits[id][i].sec)));
       }
