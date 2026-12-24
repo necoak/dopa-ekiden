@@ -13,7 +13,7 @@ const PRESTIGE = { legend: 20, renewal: 8, expired: 3, dismissed: -5 }; // 企�
 const AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'smart' };
 // 任期満了（一度もシード権を取れずに4年）は、この AI だと約1%しか出ないので、そうなる契約を先頭に1つ置く。
 // 数値を動かしてここが任期満了でなくなったら、下の確かめが落ちる（別のシードを探す。確かめは外さない）
-const EXPIRED_SEED = 31111;
+const EXPIRED_SEED = 31206;
 // 解任も、名門度が上がったあとはまず出ない。任期満了の次（名門度3）に、そうなる契約を1つ置く（名門度は 0 で止まる）
 const DISMISSED_SEED = 31203;
 
@@ -198,4 +198,35 @@ test('版1の保存データ（改造の前の形）は、例外を出さず、�
   old.format = 1;
   old.run.v = 1;
   assert.deepStrictEqual(D.save.unpack(JSON.stringify(old)), { profile: D.save.emptyProfile(), run: null, broken: true });
+});
+
+// 版3（素質と見立てがない形。api.md 11.1節「保存」、T-610 の8）：途中の契約は捨て、名門度・名鑑・記録は残る
+test('版3の途中の契約は読めず（run は null、broken）、名門度・名鑑・記録は残る。版4の run は、見立てや素質の key が知らないものなら捨てる', () => {
+  let disk = null;
+  for (let n = 1; n <= 6; n += 1) disk = career(disk, 64000 + n, 'easy').disk;
+  const { profile } = D.save.unpack(disk);
+  assert.ok(profile.alumni.length >= 3 && profile.prestige > 0 && profile.records.some((r) => r));
+  const run = game.create({ seed: 64999, mode: 'normal', carry: D.save.carry(profile) });
+  assert.equal(run.v, 4);
+  const saved = JSON.parse(D.save.pack({ profile, run }));
+  const read = (change) => {
+    const data = structuredClone(saved);
+    change(data.run);
+    return D.save.unpack(JSON.stringify(data));
+  };
+  const dropped = { profile, run: null, broken: true };
+  // 版3の形：見立て（read）がなく、素質の代わりに伸び方（early・normal・late）
+  assert.deepStrictEqual(read((r) => {
+    r.v = 3;
+    for (const m of [...r.members, ...r.candidates]) {
+      delete m.read;
+      m.pace = 'normal';
+    }
+  }), dropped);
+  assert.deepStrictEqual(read((r) => (r.v = 3)), dropped);
+  for (const [key, value] of [['read', 'unknown'], ['pace', 'slow'], ['type', 'x'], ['read', undefined], ['pace', undefined]]) {
+    assert.deepStrictEqual(read((r) => (r.members[0][key] = value)), dropped, `部員の ${key} = ${value}`);
+    assert.deepStrictEqual(read((r) => (r.candidates[5][key] = value)), dropped, `候補の ${key} = ${value}`);
+  }
+  assert.deepStrictEqual(read(() => {}), { profile, run, broken: false });
 });

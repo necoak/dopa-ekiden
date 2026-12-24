@@ -1115,10 +1115,10 @@ M1 の表から変わる所だけ。並べ方と声は同じ（声 `smart` の�
 | T-605 | バランスの調整と I11・I12 | dev-engine、PO | 完了 |
 | T-606 | 勧誘の札と、型の見せ方 | dev-ui、e2e | 完了 |
 | T-607 | （欠番。T-608 にまとめた。D-034 で画面の形が変わらなくなり、見るのが数と名前だけになったため） | — | 使わない |
-| T-610 | 賭けの勧誘 エンジン1：段・見立て・素質・開く・改心・保存の版4 | dev-engine | QA待ち |
-| T-611 | 賭けの勧誘 エンジン2：向く区間・弱点・補強の印・自動プレイ・I11〜I14 を測る | dev-engine | QA待ち |
-| T-612 | 賭けの勧誘 バランス：I1〜I14 | dev-engine、PO | QA待ち |
-| T-613 | 勧誘の札・弱点の行・一覧（向く区間と素質） | dev-ui、e2e | 未着手 |
+| T-610 | 賭けの勧誘 エンジン1：段・見立て・素質・開く・改心・保存の版4 | dev-engine | 完了 |
+| T-611 | 賭けの勧誘 エンジン2：向く区間・弱点・補強の印・自動プレイ・I11〜I14 を測る | dev-engine | 完了 |
+| T-612 | 賭けの勧誘 バランス：I1〜I14 | dev-engine、PO | 完了 |
+| T-613 | 勧誘の札・弱点の行・一覧（向く区間と素質） | dev-ui、e2e | 作業中 |
 | T-614 | 素質が開く演出と、改心の知らせ | dev-ui、e2e | 未着手 |
 | T-608 | 基準画像をまとめて作り直す（全画面）と、**段1の判定**。T-614 のあとに1回だけ | e2e、qa | 未着手 |
 
@@ -1332,7 +1332,7 @@ M1 の表から変わる所だけ。並べ方と声は同じ（声 `smart` の�
 | 28 | T-613 | dev-ui | — | 回27 | 変える：`recruit` の全部、一覧・補欠・卒業生の写る見本（`entry`・`qualifier`・`result`・`contract`・`records`）、`train`（見本なし）。消す：`recruit:openings`。足す：`recruit:marks` | 札の順は「向く区間 → 見立てと賭け → 総合」の強さで。賭けの大は、期待が持てる見た目に（ドパゲーム）。終わったら PO が退避 | 45分 |
 | 29 | T-614 | dev-ui | — | 回28 | 足す：`train:talent`・`train:reform`。変える：`train` の1回目の結果 | 演出は `motion.js` の決まりのまま、段を1つ足す。見本 `train:talent` は `ai: { recruit: 'gamble' }` で探す（既定の `total` は低い段をほとんど選ばない）。`?name=long` の差し替え（`longname.js`）に `opened`・`reformed` の名前も入れる | 40分 |
 | 30 | T-613・T-614 の【動き】 | e2e | — | 回29 | — | `recruit cards`・`recruit openings`・`recruit openings preset` を、弱点・印・見立てに書き直す。`open` の段と、2回目にないこと。演出の長さの上限（1回目だけ 3.6秒）。基準画像は触らない | 20分 |
-| 31 | T-613・T-614 の検証 | qa | — | 回30 | — | 札を画像で見る：弱点 → 印 → 札とたどれるか、賭けの大小が一目で分かるか、型の名前が残っていないか、％が `view` と合うか。素質が開く前に DOM に出ていないか。`ui-play-spec`・`ui-end-spec`・`train-motion-spec` の写し直し | 40分 |
+| 31 | T-613・T-614 の検証 | qa | — | 回30 | — | 札を画像で見る：弱点 → 印 → 札とたどれるか、賭けの大小が一目で分かるか、型の名前が残っていないか、％が `view` と合うか。素質が開く前に DOM に出ていないか。`ui-play-spec`・`ui-end-spec`・`train-motion-spec` の写し直し。**`tests/flow/member-spec.test.js` の「1年目に残っている部員」に、能力の標準偏差の確かめを戻す**（T-610 の写し直しで落ちた。学年 × 素質ごと） | 40分 |
 | 32 | コミットと push、試遊版の更新 | PO | — | 回31 が合格 | — | **ユーザーはここで、賭けの勧誘を試せる**（基準画像はまだ。その旨を添える） | 5分 |
 | 33 | T-608（基準画像） | e2e | — | 回32 | 変える：`title:returning`・`title:full`、`recruit`・`train`・`qualifier`・`entry`・`race`・`result` の全部、`contract`（`dismissed` を除く）、`records`・`records:end`。控えのシードが替わったときだけ：`title:continue`・`title:confirm`・`contract:dismissed`。足す：`recruit:marks`・`train:talent`・`train:reform`。**変えない**：`title`・`title:series-link`・`title:moved`・`title:broken`・`school`・`school:long`・`records:new` | 先に `sheet.mjs`、次に変わらないはずの画像の差0。画面ごとに区切って作り直し、1画面ずつ見る（`recruit` → `train` → `entry` → 残り）。崩れがあれば止めて報告する。終わりに、4環境で全部を1回、基準画像の比較だけをもう1回。途中で切れたら、済んだ画面を PO が `T-608（途中）` で退避して続きから | 75分 |
 | 34 | T-608 の検証と、段1の判定 | qa | — | 回33 | — | いちばん長い回。1つ終わるごとに結果を控える。「約束と実装が合う」は別名込みで読む | 70分 |

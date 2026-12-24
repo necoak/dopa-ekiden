@@ -22,7 +22,10 @@ const TYPES = {
   mountain: ['山型', ['山']],
   rough: ['悪路型', ['悪路', '本番力']],
 };
-const PACES = { early: '早熟', normal: 'ふつう', late: '晩成' }; // 3節の伸び方の表
+// いまの札が出す伸び方は、乗り換えのあいだの別名（docs/api.md 11.1節）：段から決めた値（高い＝早熟、ふつう＝凡才、低い＝晩成）で、本当の素質ではない。
+// 名前と説明は、企画書3節の素質の表。T-613 で札を作り直したら、ここも写し直す
+const PACES = { early: ['早熟', 'はじめから強いが、伸びは小さい'], normal: ['凡才', '強さも伸びも、ふつう'], late: ['晩成', 'はじめは弱いが、大きく化ける'] };
+const OLD_PACE_OF_READ = { finished: 'early', promising: 'early', steady: 'normal', upside: 'late', gamble: 'late' }; // 3節の段と見立ての表
 const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]]; // 4節
 // 6節の区間の表の「効く能力」（区間の順）
 const SECTION_ABILITIES = [['本番力', 'スピード'], ['スピード', 'スタミナ'], ['スピード', '悪路'], ['山'], ['山', '悪路'], ['スピード', '悪路'], ['スタミナ'], ['本番力', 'スタミナ']];
@@ -137,14 +140,52 @@ test('T-202 の2・api 7節：候補の隠し値（能力）を変えても、�
       const types = D.config.member.types.map((t) => t.key);
       visible.candidates[2].type = types[(types.indexOf(visible.candidates[2].type) + 1) % types.length];
       assert.notEqual(render(visible), before);
-      const paces = D.config.member.paces.map((p) => p.key);
-      const paced = structuredClone(state);
-      paced.candidates[4].pace = paces[(paces.indexOf(paced.candidates[4].pace) + 1) % paces.length];
-      assert.notEqual(render(paced), before);
+      // 素質は隠した値（企画書3節）：どの候補の素質を、どれに替えても、画面は1文字も変わらない
+      for (const pace of ['genius', 'early', 'normal', 'late', 'lazy']) {
+        const hidden = structuredClone(state);
+        hidden.candidates.forEach((c) => (c.pace = pace));
+        assert.equal(render(hidden), before, `seed ${seed}：素質を ${pace} にすると画面が変わった`);
+      }
+      // 見立ての段が変われば、札の別名の伸び方は変わる
+      const read = structuredClone(state);
+      read.candidates[4].read = OLD_PACE_OF_READ[read.candidates[4].read] === 'normal' ? 'finished' : 'steady';
+      assert.notEqual(render(read), before);
       checked += 1;
     });
   }
   assert.ok(checked > 500, `勧誘の場面が ${checked} 件しかない`);
+});
+
+// 素質が開くのは最初の春の練習（企画書3節）。その前の練習の画面も、素質を替えて1文字も変わらない
+test('T-610 の7：最初の練習の前の練習の画面は、新入生の素質を替えても変わらない', () => {
+  const { D, ui } = loadUi();
+  let checked = 0;
+  for (let seed = 1; seed <= SEEDS; seed += 1) {
+    walk(D, seed, seed % 3 ? 'normal' : 'easy', (state) => {
+      if (state.phase !== 'train' || state.train.done !== 0) return;
+      const rookies = state.members.filter((m) => m.grade === 1);
+      assert.equal(rookies.length, 3);
+      const local = () => ({ open: Object.fromEntries(rookies.map((m) => [m.id, true])) });
+      const render = (s) => {
+        ui.app.state = s;
+        return dump(ui.findScreen('train').render(local()));
+      };
+      const before = render(state);
+      for (const pace of ['genius', 'early', 'normal', 'late', 'lazy']) {
+        const other = structuredClone(state);
+        other.members.filter((m) => m.grade === 1).forEach((m) => (m.pace = pace));
+        assert.equal(render(other), before, `seed ${seed}：素質を ${pace} にすると画面が変わった`);
+      }
+      // このテストに検出する力があること：新入生の見える値を変えれば画面が変わる
+      const visible = structuredClone(state);
+      const types = D.config.member.types.map((t) => t.key);
+      const first = visible.members.find((m) => m.grade === 1);
+      first.type = types[(types.indexOf(first.type) + 1) % types.length];
+      assert.notEqual(render(visible), before);
+      checked += 1;
+    });
+  }
+  assert.ok(checked > 500, `最初の練習の前の場面が ${checked} 件しかない`);
 });
 
 test('T-606 の1・2・6、T-202 の4：札は名前・伸び方・総合・型（高い能力）だけで候補の順のまま。伸び方の意味は1か所に1行。いまの部員は学年・名前・型・総合', () => {
@@ -158,20 +199,20 @@ test('T-606 の1・2・6、T-202 の4：札は名前・伸び方・総合・型�
       const tree = ui.findScreen('recruit').render({});
       const where = `seed ${seed} ${view.year}年目`;
       assert.equal(view.members.length, 9);
-      // 型・伸び方・総合は本当の値（中の値から作る）。並びは候補の順（index の順）のまま
+      // 型・総合は本当の値（中の値から作る）。伸び方は段から（素質ではない）。並びは候補の順（index の順）のまま
       assert.deepEqual(texts(tree, 'candidate'), state.candidates.map((c) =>
-        `${c.name}${PACES[c.pace]}${totalRank(c)}${TYPES[c.type][0]}（${TYPES[c.type][1].join('・')}）`), where);
+        `${c.name}${PACES[OLD_PACE_OF_READ[c.read]][0]}${totalRank(c)}${TYPES[c.type][0]}（${TYPES[c.type][1].join('・')}）`), where);
       assert.deepEqual(byClass(tree, 'candidate').map((n) => n.attrs['data-key']), state.candidates.map((c, i) => `candidate-${i}`), where);
       // 伸び方の意味：候補にいる伸び方を1行ずつ。文は view の note のまま
       const notes = {};
       view.recruit.candidates.forEach((c) => { notes[c.pace.key] = c.pace.note; });
       assert.deepEqual(texts(tree, 'pace-notes').length, 1, where);
       assert.deepEqual(byClass(tree, 'pace-notes')[0].childNodes.map((n) => n.textContent).sort(),
-        Object.keys(notes).map((k) => `${PACES[k]}${notes[k]}`).sort(), where);
-      if (notes.late) assert.equal(notes.late, 'はじめは弱いが、よく伸びる'); // T-606 の2の例
+        Object.keys(notes).map((k) => PACES[k].join('')).sort(), where);
+      for (const [k, note] of Object.entries(notes)) assert.equal(note, PACES[k][1], `${where}：${k} の説明は、素質の表の文`);
       for (const note of Object.values(notes)) assert.equal(tree.textContent.split(note).length, 2, `${where}：説明が2か所にある`);
       // よしあしの判定は出さない。前の見せ方の字もない
-      assert.doesNotMatch(dump(tree), /おすすめ|最善|ベスト|有利|不利|お得|狙い目|★|☆|噂|得意/, where);
+      assert.doesNotMatch(dump(tree), /おすすめ|最善|ベスト|有利|不利|お得|狙い目|★|☆|噂|得意|天才|サボり/, where);
       assert.deepEqual(texts(tree, 'member'), state.members.map((m) => `${m.grade}年${m.name}${TYPES[m.type][0]}${totalRank(m)}`), where);
       const totals = state.candidates.map(totalValue);
       if (totals.some((t, i) => i && t > totals[i - 1])) seen.notTotalOrder += 1; // 総合の順に並べ替えると、上の比較が落ちる場面

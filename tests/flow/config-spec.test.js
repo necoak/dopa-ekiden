@@ -48,11 +48,20 @@ function actual() {
       新入生: c.member.rookie,
       学年ごとの加算: c.member.veteran.bonusPerGrade,
       型: c.member.types.map((t) => [t.key, t.label, t.abilities, t.bonus]),
-      伸び方: c.member.paces.map((p) => [p.key, p.label, p.prob, p.initial, p.growthTimes]),
+      素質: c.member.paces.map((p) => [p.key, p.label, p.growthTimes, p.note, p.mood, p.awakenTo ?? null]),
+      賭け: c.member.stakes.map((k) => [k.key, k.label, k.level]),
+      段: c.member.tiers.map((t) => [
+        t.key,
+        t.initial,
+        t.reads.map((r) => [r.key, r.label, r.share, r.stake, Object.fromEntries(r.paces.map((p) => [p.key, p.prob]))]),
+      ]),
     },
     勧誘: {
       候補: c.recruit.candidates,
       選ぶ: c.recruit.pick,
+      候補の段: c.recruit.tiers,
+      向く区間の割合: c.recruit.suitFrom,
+      弱点: c.recruit.weak,
       // ★の表は企画書にない仮のもの（docs/api.md 11.1節。T-621 で消す）。噂のずれの確率は消えていること
       噂の項目: Object.keys(c.recruit.rumor),
     },
@@ -115,7 +124,7 @@ const DESIGN = {
     学年の人数: 3,
     新入生: { mean: 24, abilitySpread: 3, personSpread: 2 },
     学年ごとの加算: 8,
-    // 企画書3節の型の表（どの型も同じ確率）と伸び方の表。key は docs/api.md 11.1節
+    // 企画書3節の型の表（どの型も同じ確率）と素質の表、段と見立ての表。key は docs/api.md 11.1節
     型: [
       ['sprint', '短距離型', ['speed'], 28],
       ['distance', '長距離型', ['speed', 'stamina'], 16],
@@ -123,15 +132,27 @@ const DESIGN = {
       ['mountain', '山型', ['mountain'], 28],
       ['rough', '悪路型', ['rough', 'nerve'], 16],
     ],
-    伸び方: [
-      ['early', '早熟', 0.25, 9, 0.75],
-      ['normal', 'ふつう', 0.5, 0, 1],
-      ['late', '晩成', 0.25, -8, 1.35],
+    素質: [
+      ['genius', '天才', 1.25, 'はじめから強く、まだ伸びる', 'hit', null],
+      ['early', '早熟', 0.7, 'はじめから強いが、伸びは小さい', 'even', null],
+      ['normal', '凡才', 1, '強さも伸びも、ふつう', 'even', null],
+      ['late', '晩成', 1.8, 'はじめは弱いが、大きく化ける', 'hit', null],
+      ['lazy', 'サボり癖', 0.4, 'ほとんど伸びない', 'miss', 'normal'], // 3節「改心」：覚醒したら凡才
+    ],
+    賭け: [['small', '小', 1], ['mid', '中', 2], ['big', '大', 3]],
+    段: [
+      ['high', 9, [['finished', '完成型', 0.6, 'small', { early: 0.9, genius: 0.1 }], ['promising', '大器かも', 0.4, 'mid', { early: 0.7, genius: 0.3 }]]],
+      ['mid', 0, [['steady', '堅実', 1, 'small', { normal: 1 }]]],
+      ['low', -8, [['upside', '伸びしろ', 0.6, 'mid', { late: 0.45, normal: 0.4, lazy: 0.15 }], ['gamble', '大ばくち', 0.4, 'big', { late: 0.5, lazy: 0.5 }]]],
     ],
   },
   勧誘: {
     候補: 6,
     選ぶ: 3,
+    // 3節「見立て」：高い2・ふつう2・低い2。「向く区間」：8割以上。「いまの弱点」：2つまで、2つ目は半分以上
+    候補の段: ['high', 'high', 'mid', 'mid', 'low', 'low'],
+    向く区間の割合: 0.8,
+    弱点: { max: 2, secondFrom: 0.5 },
     噂の項目: ['stars'],
   },
   練習の役: [
@@ -166,7 +187,7 @@ const DESIGN = {
     名門度の範囲: [0, 100],
     名門度の加算の最大: 8,
   },
-  予選会: { runners: 8, spread: 3, line: 54.8, secPerPoint: 10, minMarginSec: 1, chanceRange: [1, 99] },
+  予選会: { runners: 8, spread: 3, line: 55.2, secPerPoint: 10, minMarginSec: 1, chanceRange: [1, 99] },
   区間: SECTION_ROWS.map(([trait, weights, k, base], i) => [
     i + 1,
     `${i + 1}区`,
@@ -179,7 +200,7 @@ const DESIGN = {
   基準の適性: 50,
   本番の役: [['ブレーキ', 90, 5], ['粘り', 20, 25], ['好走', 0, 45], ['快走', -30, 21], ['激走', -60, 4]],
   本番力の式: { tier: 'brake', base: 3.5, slope: 5, per: 100 },
-  ライバル: { count: 15, weakest: 54, step: 2.1, yearSpread: 3, sectionSpread: 7, nerve: 50 },
+  ライバル: { count: 15, weakest: 55, step: 2.1, yearSpread: 3, sectionSpread: 7, nerve: 50 },
   シード権の順位: 8,
   繰り上げ: { limitSec: 480, exemptSections: [5] },
   記録の最初: { fit: 80, tier: 'blaze' },
@@ -250,11 +271,13 @@ test('写し間違いの自己点検：区間の2つの時刻の行と確率の�
     '0.8〜1.44 倍（平均 1.12倍）',
     '×（3.5 − 本番力 ÷ 100 × 5）。0 より小さくしない',
     '快走・激走の重み 3倍、ブレーキの重み 14倍',
-    '54.8 を超えたら突破',
+    '55.2 を超えたら突破',
     '名門度 ÷ 100 × 8',
-    '弱い校から順に 54、56.1、…、83.4（2.1刻み）',
+    '弱い校から順に 55、57.1、…、84.4（2.1刻み）',
     '各能力 24 前後（ぶれの標準偏差 3）。候補ごとの差（標準偏差 2）',
-    '各能力 +8 × 伸び方の倍率',
+    '各能力 +8 × 素質の倍率',
+    '向き度が、その型のいちばん大きい向き度の8割以上の区間',
+    '伸びしろがいちばん大きい区間と、その半分以上ある2つ目まで',
   ]) assert.ok(DOC.includes(text), text);
   for (const col of [3, 4]) {
     const line = `| ${SECTION_ROWS.map((row) => row[col]).join(' | ')} |`;
@@ -285,31 +308,52 @@ test('企画書4・6節の表を本文から読んで、能力の名前と順、
   assert.deepEqual(got, want);
 });
 
-test('企画書7節：保存の形の版は本文の数（2）。state の版は 3（docs/api.md 11.1節の「保存」、T-604）', () => {
+test('企画書7節：保存の形の版は本文の数（2）。state の版は 4（docs/api.md 11.1節の「保存」、T-610）', () => {
   const D = loadEngineFast();
   const version = Number(DOC.match(/保存の形の版は (\d+)/)[1]);
   const run = D.engine.create({ seed: 1, mode: 'normal' });
   const packed = JSON.parse(D.save.pack({ profile: D.save.emptyProfile(), run }));
-  assert.deepEqual([packed.format, packed.run.v, version], [2, 3, 2]);
+  assert.deepEqual([packed.format, packed.run.v, version], [2, 4, 2]);
 });
 
-test('企画書3節の型と伸び方の表を本文から読んで、config の名前・足す数・確率・初期値・倍率と合う。説明の1文がある', () => {
+test('企画書3節の型・素質・段の表を本文から読んで、config の名前・足す数・向く区間・倍率・説明・初期値・確率と合う', () => {
   const part = DOC.split('## 3. 部員と勧誘')[1].split('## 4.')[0];
-  const rows = (head) => part.split(head)[1].split('\n\n')[0].split('\n').slice(2).filter((l) => l.startsWith('|'))
-    .map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
+  const rows = (head) => {
+    assert.ok(part.includes(head), head);
+    return part.split(head)[1].split('\n\n')[0].split('\n').slice(2).filter((l) => l.startsWith('|'))
+      .map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
+  };
+  const D = loadEngineFast();
   const label = Object.fromEntries(config.member.abilities.map((a) => [a.key, a.label]));
-  const types = rows('| 型 | 初期値に足す数 | 向く区間 |');
+  const types = rows('| 型 | 初期値に足す数 | 向く区間（下の決まりで計算した結果） |');
   assert.equal(types.length, 5);
+  // 向く区間の列は「下の決まりで計算した結果」。エンジンが計算した区間の名前と合う
   assert.deepEqual(
-    config.member.types.map((t) => [t.label, t.abilities.map((k) => `${label[k]} +${t.bonus}`).join('・')]),
-    types.map(([name, plus]) => [name, plus]),
+    D.config.member.types.map((t) => [
+      t.label,
+      t.abilities.map((k) => `${label[k]} +${t.bonus}`).join('・'),
+      D.member.suitSections(t).map((s) => s.name).join('・'),
+    ]),
+    types,
   );
-  const paces = rows('| 伸び方 | 確率 | 各能力の初期値 | 練習の伸び |');
   const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
   assert.deepEqual(
-    config.member.paces.map((p) => [p.label, `${p.prob * 100}%`, signed(p.initial), `${p.growthTimes}倍`]),
-    paces,
+    config.member.paces.map((p) => [p.label, `${p.growthTimes}倍`, p.note]),
+    rows('| 素質 | 練習の伸び | 説明 |'),
+  );
+  const paceLabel = Object.fromEntries(config.member.paces.map((p) => [p.key, p.label]));
+  const stakeLabel = Object.fromEntries(config.member.stakes.map((k) => [k.key, k.label]));
+  const TIER_LABEL = { high: '高い', mid: 'ふつう', low: '低い' };
+  assert.deepEqual(
+    config.member.tiers.flatMap((t) => t.reads.map((r) => [
+      TIER_LABEL[t.key],
+      signed(t.initial),
+      r.label,
+      `${Math.round(r.share * 100)}%`,
+      r.paces.map((p) => `${paceLabel[p.key]} ${Math.round(p.prob * 100)}%`).join('・'),
+      stakeLabel[r.stake],
+    ])),
+    rows('| 段 | 各能力の初期値 | 見立て | 段の中の割合 | 素質の確率 | 賭け |'),
   );
   assert.ok(part.includes('どの型も同じ確率'));
-  for (const p of config.member.paces) assert.ok(typeof p.note === 'string' && p.note.length > 0 && !p.note.includes('\n'), p.key);
 });

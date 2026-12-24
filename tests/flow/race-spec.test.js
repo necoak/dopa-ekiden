@@ -207,7 +207,7 @@ test('qa 6節：ランダムな300大会で、区間のタイム・順位・前�
   for (const [key, count] of Object.entries(seen)) assert.ok(count >= 10, `${key} が ${count} 回`);
 });
 
-test('qa 6節：ライバル15校の力は 54〜83.4 の2.1刻み＋毎年のぶれ3、区間はぶれ7、役は本番力50の表', () => {
+test('qa 6節：ライバル15校の力は 55〜84.4 の2.1刻み＋毎年のぶれ3、区間はぶれ7、役は本番力50の表', () => {
   const n = 800;
   const names = plain(Dopa.names.rivals);
   const powers = Array.from({ length: 15 }, () => []);
@@ -228,7 +228,7 @@ test('qa 6節：ライバル15校の力は 54〜83.4 の2.1刻み＋毎年のぶ
     });
   }
   powers.forEach((xs, i) => {
-    near(avg(xs), 54 + 2.1 * i, 0.45, `${i + 1}校目の力`);
+    near(avg(xs), 55 + 2.1 * i, 0.45, `${i + 1}校目の力`);
     near(sd(xs), 3, 0.35, `${i + 1}校目の毎年のぶれ`);
   });
   near(sd(noise), 7, 0.1, '区間のぶれ');
@@ -281,12 +281,12 @@ test('qa 6節：区間新は区間賞で記録より速いときだけ。渡し�
   assert.deepEqual(plain(end.records), records.map((r, i) => r || RECORDS[i]));
 });
 
-test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準偏差3、54.8超で突破。1点＝10秒。見込み%と突破の割合が合う', () => {
+test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準偏差3、55.2超で突破。1点＝10秒。見込み%と突破の割合が合う', () => {
   const rnd = random(52);
   const n = 8000;
   let teams = 0;
   while (teams < 6) {
-    const level = 50.3 + teams * 2; // 突破ラインの −4.5 から 2点刻みで6組
+    const level = 50.7 + teams * 2; // 突破ラインの −4.5 から 2点刻みで6組
     const members = makeTeam(rnd, () => level + (rnd() - 0.5) * 20);
     const totals = members.filter((m) => m.rest === 0).map((m) => avg(KEYS.map((k) => m.abilities[k])));
     const score = avg(totals.sort((a, b) => b - a).slice(0, 8));
@@ -306,26 +306,26 @@ test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準
       }
     }
     near((passed / n) * 100, chance, 2.5, `総合上位8人の平均 ${score.toFixed(2)} の突破の割合`);
-    near(avg(margins), (score - 54.8) * 10, 2, '秒の平均');
+    near(avg(margins), (score - 55.2) * 10, 2, '秒の平均');
     near(sd(margins), 30, 1.5, '秒のぶれ');
     teams += 1;
   }
-  const even = [...Array(12).keys()].map((i) => person(i + 1, 54.8));
+  const even = [...Array(12).keys()].map((i) => person(i + 1, 55.2));
   assert.equal(race.qualifyChance(even), 50);
   // 「超えたら」と秒の見せ方は、ぶれを 0 にした別のエンジンで境を確かめる
   const still = loadEngineFast();
   still.config.qualifier.spread = 0;
   const squadOf = (value) => [...Array(12).keys()].map((i) => person(i + 1, value));
-  // ちょうどの場合：全員 54.8 では、8人ぶんの足し算の丸めで平均が 54.800000000000004 になるので、
-  // 上位8人の合計が誤差なく 438.4 になる組（総合55が7人、53.4が1人。下の4人は40）で作る
+  // ちょうどの場合：全員 55.2 では足し算の丸めが入りうるので、
+  // 上位8人の合計が誤差なく 441.6 になる組（総合56が7人、49.6が1人。下の4人は40）で作る
   const five = (values) => Object.fromEntries(KEYS.map((k, i) => [k, values[i]]));
-  const exact = [...Array(12).keys()].map((i) => person(i + 1, i < 7 ? 55 : i === 7 ? five([53, 53, 53, 54, 54]) : 40));
-  assert.equal((55 * 7 + (53 * 3 + 54 * 2) / 5) / 8, 54.8, 'ちょうど 54.8 になる組');
+  const exact = [...Array(12).keys()].map((i) => person(i + 1, i < 7 ? 56 : i === 7 ? five([49, 49, 50, 50, 50]) : 40));
+  assert.equal((56 * 7 + (49 * 2 + 50 * 3) / 5) / 8, 55.2, 'ちょうど 55.2 になる組');
   for (const [members, passed, marginSec, label] of [
-    [exact, false, -1, 'ちょうど 54.8'],
-    [squadOf(54.81), true, 1, '54.81'],
-    [squadOf(54.79), false, -1, '54.79'],
-    [squadOf(56), true, 12, '56'],
+    [exact, false, -1, 'ちょうど 55.2'],
+    [squadOf(55.21), true, 1, '55.21'],
+    [squadOf(55.19), false, -1, '55.19'],
+    [squadOf(56), true, 8, '56'],
   ]) {
     assert.deepEqual(plain(still.race.qualify({ seed: 1, year: 1, members })), { passed, marginSec }, `平均 ${label}`);
   }

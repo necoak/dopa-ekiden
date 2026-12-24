@@ -44,7 +44,7 @@ function checkAbility(x, what) {
 function chooser(D, seed, style) {
   const rng = D.rng.stream(seed, 'qa-long-choose');
   const ai = {
-    recruit: rng.pick(['total', 'pace', 'type', 'random']),
+    recruit: rng.pick(['total', 'pace', 'type', 'mark', 'gamble', 'safe', 'random']),
     policy: 'random',
     lineup: rng.pick(['fit', 'fit', 'total', 'random', 'auto']),
     call: rng.pick(['none', 'smart', 'push']),
@@ -79,7 +79,20 @@ function checkStep(D, state, action, events) {
   assert.equal(new Set(view.members.map((m) => m.id)).size, view.members.length, '部員の id が重なる');
   assert.equal(new Set(view.members.map((m) => m.name)).size, view.members.length, '部員の名前が重なる');
   assert.ok(view.members.filter((m) => m.canRun).length >= 8, '走れる部員が8人を割った');
-  if (recruiting) assert.equal(view.recruit.candidates.length, 6, '候補の数');
+  if (recruiting) {
+    assert.equal(view.recruit.candidates.length, 6, '候補の数');
+    assert.ok(view.recruit.weak.length <= 2, '弱点は2つまで');
+    for (const c of view.recruit.candidates) assert.equal(c.read.odds.reduce((sum, o) => sum + o.percent, 0), 100, '素質の確率の合計');
+  }
+  // 3節「開く瞬間」：閉じているのは、その年の1年生の、最初の練習の前だけ。素質と見立ては、いつも片方だけ
+  const closed = view.phase === 'train' && state.train.done === 0;
+  for (const m of view.members) {
+    assert.deepStrictEqual([m.pace === null, m.read !== null], closed && m.grade === 1 ? [true, true] : [false, false], `${view.phase} の ${m.id} の素質と見立て`);
+  }
+  if (action.type === 'train') {
+    const opened = events.filter((e) => e.type === 'opened');
+    assert.equal(opened.length, state.train.done === 1 ? 3 : 0, '素質が開くのは、その年の1回目の新入生3人');
+  }
 
   if (action.type === 'run') {
     const { run } = events.find((e) => e.type === 'sectionRun');
