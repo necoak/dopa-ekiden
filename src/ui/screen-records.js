@@ -107,7 +107,7 @@
       {
         preset: 'new',
         sample: {
-          what: '正月を一度も走らずに契約が終わり、記録も名鑑も名門度も、まだない', seeds: [16],
+          what: '正月を一度も走らずに契約が終わり、記録も名鑑も名門度も、まだない', seeds: [19],
           want: function (v, before, kept) { return kept.bestRank === null && !kept.prestige && !broken(kept) && !kept.alumni.length; },
         },
         open: leave,
@@ -116,7 +116,7 @@
         // いちばん下まで送った
         preset: 'end',
         sample: {
-          what: '名鑑がいっぱいで、区間賞が3つ以上の卒業生がいる', seeds: [41, 42, 43, 44, 45, 46, 47, 48, 49, 50],
+          what: '名鑑がいっぱいで、区間賞が3つ以上の卒業生がいる', seeds: [21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
           want: function (v, before, kept) {
             return kept.alumni.length === kept.alumniMax && kept.alumni.some(function (m) { return m.prizes.length >= 3; });
           },

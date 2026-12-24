@@ -71,31 +71,21 @@
 }
 .ability .rank { font-size: var(--fs-body); }
 
-/* ---- 伸び方の印：左の坂は、右へ行くほど強くなる様子（早熟は高い所から少しだけ、晩成は低い所から急に）。
-   文字と形で見分けられるので、色が分からなくてもよい。色は種類の違いだけで、良し悪しを表さない ---- */
-.pace {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px; /* 坂も文字も、上下の行で左がそろう */
-  width: 74px;
-  padding-left: 5px;
-  border-radius: 6px;
+/* ---- 素質の印：開いた素質は、どれも同じ見た目（良し悪しは言わない）。
+   まだ開いていない部員の見立ては、賭けの大きさの見た目（勧誘の札の券と同じ。[data-stake]） ---- */
+.talent {
+  display: inline-block;
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 5px;
   background: #e4eaf2;
+  font-size: var(--fs-label);
   font-weight: 700;
-  line-height: 24px;
+  line-height: 20px;
 }
-.pace::before {
-  content: "";
-  flex: none;
-  width: 16px;
-  height: 14px;
-  background: currentColor;
-  clip-path: polygon(0 62%, 100% 30%, 100% 100%, 0 100%);
-}
-.pace[data-pace="early"] { background: #fff3cf; color: #8a3b00; }
-.pace[data-pace="early"]::before { clip-path: polygon(0 28%, 100% 12%, 100% 100%, 0 100%); }
-.pace[data-pace="late"] { background: #dcf3e3; color: #0d5f33; }
-.pace[data-pace="late"]::before { clip-path: polygon(0 92%, 100% 0, 100% 100%, 0 100%); }
+.talent[data-stake] { border: 1px dashed var(--line-strong); background: var(--card); }
+.talent[data-stake="mid"] { border: 1px solid var(--warn-line); background: #ffe9a8; }
+.talent[data-stake="big"] { border: 1px solid #ffc93a; background: #2a1452; color: #ffd34d; }
 
 /* ---- 部員の一覧 ----
    札（.card）の余白へ少し広げて置く（幅320 で、開いた能力の名前がくっつかないように） */
@@ -103,7 +93,7 @@
 .member-cols,
 .screen .member-row {
   display: grid;
-  grid-template-columns: 30px 1fr 68px 44px 12px; /* 型は5文字まで（幅320 で、7文字の名前と並んで1行に入る幅） */
+  grid-template-columns: 28px 1fr 62px 44px 12px; /* 素質は4文字まで（幅320 で、7文字の名前と並んで1行に入る幅） */
   align-items: center;
   gap: 5px;
   width: 100%;
@@ -121,7 +111,10 @@
   color: var(--ink);
   font-size: var(--fs-label);
 }
-.member-name { font-size: var(--fs-body); font-weight: 700; }
+.member-who span { display: block; }
+.member-name { font-size: var(--fs-body); font-weight: 700; line-height: 21px; }
+.member-suits { color: var(--accent-deep); font-weight: 700; line-height: 18px; }
+.member-row .talent { text-align: center; }
 .member-row .rank { font-size: var(--fs-body); }
 /* 開け閉めの印 */
 .member-row::after {

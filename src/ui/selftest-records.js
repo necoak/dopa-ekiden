@@ -19,7 +19,7 @@
       '.card h2': '区間の記録｜卒業生の名鑑（' + kept.alumni.length + '人）',
       '.alumni-max': kept.alumniMax + '人まで。超えると古い順に消える',
       '.grads li': kept.alumni.map(function (m) {
-        return m.name + m.type.label + '総合 ' + m.rank + ' ' + m.total + m.school.name + (m.mode === 'easy' ? '接待' : '') + '区間賞' +
+        return m.name + kit.suitsText(m.sections) + '向き総合 ' + m.rank + ' ' + m.total + m.school.name + (m.mode === 'easy' ? '接待' : '') + '区間賞' +
           m.prizes.map(function (x) { return x.year + '年目の' + x.section + '区' + (x.isRecord ? '区間新' : ''); }).join('');
       }).join('｜'),
       '[data-key="alumni"]': kept.alumni.length ? '卒業生の名鑑（' + kept.alumni.length + '人）を見る' : '',
@@ -99,7 +99,7 @@
       s.holder = { name: kept.alumni[i].name, school: ui.longName.school };
     });
     kept.alumni.forEach(function (m, i) {
-      Object.assign(m, { total: 100, rank: 'S', type: kit.longType, mode: i % 2 ? 'easy' : 'normal' });
+      Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits, mode: i % 2 ? 'easy' : 'normal' });
       m.school.color = colors[i % colors.length].key;
       m.prizes = prizes;
     });

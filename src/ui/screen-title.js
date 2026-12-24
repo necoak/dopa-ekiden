@@ -97,7 +97,7 @@
 
   // 見本：シード権のある2年目の春の続き（契約はまだ終えていない）
   var SECOND_SPRING = {
-    what: 'シード権のある2年目の春', seed: 2, until: function (v) { return v.phase === 'recruit' && v.year === 2; },
+    what: 'シード権のある2年目の春', seed: 4, until: function (v) { return v.phase === 'recruit' && v.year === 2; },
     want: function (v) { return v.exempt; },
   };
   // 見本は、契約の画面を離れたあと

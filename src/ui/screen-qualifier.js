@@ -53,7 +53,7 @@
       el('ul', { class: 'leavers' }, list.map(function (m) {
         return el('li', {}, [
           el('span', { class: 'leaver-name', 'data-name': true, text: m.name }),
-          nowrap('leaver-type', m.type.label),
+          nowrap('leaver-suits', parts.suits(m.sections) + '向き'),
           el('span', { 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),
         ]);
       })),
@@ -110,13 +110,13 @@
       {
         preset: 'failed',
         sample: {
-          what: '落選。まだ続きがあり、次に落ちたら解任', seed: 1, until: done,
+          what: '落選。まだ続きがあり、次に落ちたら解任', seed: 2, until: done,
           want: function (v) { return !v.qualifier.result.passed && !v.qualifier.dismissed && !v.qualifier.isLastYear; },
         },
       },
       {
         preset: 'dismissed',
-        sample: { what: '2年続けて落選し、解任', seed: 16, until: done, want: function (v) { return v.qualifier.dismissed; } },
+        sample: { what: '2年続けて落選し、解任', seed: 19, until: done, want: function (v) { return v.qualifier.dismissed; } },
       },
       {
         // 結果を待っている所で止めたもの（見本 passed の途中）

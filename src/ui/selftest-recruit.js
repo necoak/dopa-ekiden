@@ -9,12 +9,46 @@
     ui.registerSelfTest('勧誘：' + name, fn, { screen: 'recruit' });
   }
 
-  // 型と伸び方に替えたので、前の見せ方の字は、どの画面にも（読み上げの文にも）残さない
-  ui.registerSelfTest('★・噂・得意の字がない', function (ctx) {
+  // 前の見せ方（★・噂・得意・型の名前・空く区間）の字は、どの画面にも、読み上げの文にも残さない
+  ui.registerSelfTest('★・噂・得意・型の名前・空く区間の字がない', function (ctx) {
     var labels = kit.all(ctx, '[aria-label]').map(function (n) { return n.getAttribute('aria-label'); });
-    var hit = (ctx.root.textContent + labels.join('')).match(/.{0,8}(?:[★☆]|噂|得意).{0,8}/);
+    var old = ['[★☆]', '噂', '得意', '空く区間'].concat(Dopa.config.member.types.map(function (t) { return t.label; })).join('|');
+    var hit = (ctx.root.textContent + labels.join('')).match(new RegExp('.{0,8}(?:' + old + ').{0,8}'));
     return !hit || '残っている: ' + hit[0];
   });
+
+  // 乗り換えのあいだだけ view に残る別名（docs/api.md 11.1節の表）を、読んだら例外になる写しにして、同じ見た目が描けるか
+  function strict(value) {
+    function trap(o, key) {
+      Object.defineProperty(o, key, { get: function () { throw new Error('古い項目 ' + key + ' を読んでいる'); } });
+    }
+    var copy = JSON.parse(JSON.stringify(value));
+    (function walk(o) {
+      if (!o || typeof o !== 'object') return;
+      ['type', 'specialty', 'stars', 'starsMax', 'starsLabel', 'openings'].forEach(function (key) { if (key in o) trap(o, key); });
+      if ('marks' in o && 'pace' in o) trap(o, 'pace'); // 候補の pace だけが別名（部員の pace は素質）
+      Object.keys(o).forEach(function (key) { if (Object.getOwnPropertyDescriptor(o, key).get === undefined) walk(o[key]); });
+    })(copy);
+    return copy;
+  }
+  ui.registerSelfTest('古い項目（別名）を1つも読まずに、同じ見た目が描ける', kit.restoring(function (ctx) {
+    var view = ui.view;
+    var kept = ui.profileView;
+    ui.redraw(); // 送る・フォーカスなど、描いたあとの細工を外してくらべる
+    var plain = ctx.root.cloneNode(true);
+    var cue = ui.app.cue;
+    try {
+      ui.view = function () { return strict(view()); };
+      ui.profileView = function () { return strict(kept()); };
+      if (cue) ui.app.cue = Object.assign({}, cue, { before: strict(cue.before) });
+      ui.redraw();
+      return ctx.root.isEqualNode(plain) || '見た目が変わる';
+    } finally {
+      ui.view = view;
+      ui.profileView = kept;
+      ui.app.cue = cue;
+    }
+  }));
   function cards(ctx) {
     return kit.all(ctx, '.candidate');
   }
@@ -40,7 +74,6 @@
     if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
     if (ctx.params.preset === 'picked') return n === v.recruit.pick || n + '人しか選んでいない';
     if (n !== 0) return n + '人を選んでいる';
-    if (ctx.params.preset === 'openings' && !kit.all(ctx, '.openings').length) return '空く区間の行がない';
     if (ctx.params.preset === 'warned') {
       return ctx.root.textContent.indexOf('次に予選会で落ちたら解任') >= 0 || '解任の知らせがない';
     }
@@ -93,68 +126,107 @@
     return problem || kit.primary(ctx).disabled === left > 0 || '押せるかどうかが違う';
   });
 
-  // 札の中の文字がちょうどこれだけ＝候補の5つの能力も、どれがよいかの判定も出していない
-  test('候補の札は、名前・伸び方・総合・型（高い能力）だけ。view の順のまま', function (ctx) {
+  function ticketText(read) {
+    return '賭け' + read.stake.label + read.label + read.odds.map(function (o) { return o.label + o.percent + '%'; }).join('');
+  }
+  // 札の中の文字がちょうどこれだけ＝候補の5つの能力も、素質も、どれがよいかの判定も出していない
+  test('候補の札は、名前・総合・向く区間（補強の印）・見立てだけ。view の順のまま', function (ctx) {
     var list = ui.view().recruit.candidates;
-    var want = list.map(function (c) { return c.name + c.pace.label + c.rank + ' ' + c.total + kit.typeLine(c.type); }).join('／');
+    var want = list.map(function (c) {
+      var marks = c.marks.map(function (s) { return s.no; });
+      return c.name + '総合 ' + c.rank + ' ' + c.total + '向く区間' +
+        c.sections.map(function (s) { return s.name + (marks.indexOf(s.no) >= 0 ? 'の補強' : '') + s.short; }).join('') + ticketText(c.read);
+    }).join('／');
     var got = kit.texts(ctx, '.candidate').join('／');
     if (got !== want) return '違う: ' + got;
     var keys = cards(ctx).map(function (b) { return b.getAttribute('data-key'); }).join();
     return keys === list.map(function (c, i) { return 'candidate-' + i; }).join() || '順が違う: ' + keys;
   });
 
-  test('札の型と伸び方の字は、総合より小さくも細くもない。伸び方は、形も1つずつ違う', function (ctx) {
-    var shapes = {};
-    for (var i = 0; i < cards(ctx).length; i++) {
-      var card = cards(ctx)[i];
-      var total = getComputedStyle(card.querySelector('.rank strong'));
-      var number = getComputedStyle(card.querySelector('.rank'));
-      var pace = card.querySelector('.pace');
-      var weak = [pace, card.querySelector('.candidate-type strong')].filter(function (n) {
-        var cs = getComputedStyle(n);
-        return [total, number].some(function (t) { return parseFloat(cs.fontSize) < parseFloat(t.fontSize) || Number(cs.fontWeight) < Number(t.fontWeight); });
-      });
-      if (weak.length) return '「' + weak[0].textContent + '」が総合より目立たない';
-      shapes[pace.textContent] = getComputedStyle(pace, '::before').clipPath;
-    }
-    var list = Object.keys(shapes).map(function (k) { return shapes[k]; });
-    return list.every(function (x, n) { return x.indexOf('polygon') === 0 && list.indexOf(x) === n; }) || '形が同じ: ' + JSON.stringify(shapes);
+  // 同じ見立ての候補の券は、素質が何でも1文字も違わない（属性も）
+  test('見立てが同じなら、券の中身は属性まで同じ', function (ctx) {
+    var by = {};
+    return ui.view().recruit.candidates.every(function (c, i) {
+      var ticket = cards(ctx)[i].querySelector('.ticket');
+      if (!by[c.read.key]) by[c.read.key] = ticket;
+      return by[c.read.key].isEqualNode(ticket);
+    }) || '券が違う';
   });
 
-  test('伸び方の説明は、候補にいる伸び方を1行ずつ、view の文のまま。ほかの所には出ない', function (ctx) {
+  function size(node) {
+    return parseFloat(getComputedStyle(node).fontSize);
+  }
+  test('字の大きさは、向く区間がいちばん大きく、賭けが大きいほど券の高さ・輪・字が大きい', kit.restoring(function (ctx) {
+    var original = ui.view;
+    var v = JSON.parse(JSON.stringify(original()));
+    v.recruit.candidates.forEach(function (c, i) { c.read = kit.reads[i % kit.reads.length]; });
+    try {
+      ui.view = function () { return v; };
+      ui.show('recruit');
+      var by = {};
+      for (var i = 0; i < cards(ctx).length; i++) {
+        var card = cards(ctx)[i];
+        var section = size(card.querySelector('.plate strong'));
+        var others = kit.all(ctx, '.candidate')[i].querySelectorAll('.ticket *, .candidate-top *, .plate-short');
+        for (var n = 0; n < others.length; n++) if (size(others[n]) >= section) return '「' + others[n].textContent + '」が向く区間より小さくない';
+        by[v.recruit.candidates[i].read.stake.level] = ['.ticket', '.wheel'].map(function (q) { return card.querySelector(q).getBoundingClientRect().height; }).concat(size(card.querySelector('.wheel-hub')));
+      }
+      var bad = [2, 3].filter(function (level) { return by[level].some(function (x, k) { return x <= by[level - 1][k]; }); });
+      return !bad.length || '賭けの大きさ ' + bad[0] + ' が、1つ小さいものより大きくない: ' + JSON.stringify(by);
+    } finally {
+      ui.view = original;
+    }
+  }));
+
+  test('輪の塗り分けは、％のまま', function (ctx) {
+    var list = ui.view().recruit.candidates;
+    var bad = kit.all(ctx, '.wheel').filter(function (w, i) {
+      var from = 0;
+      return list[i].read.odds.some(function (o) {
+        var arc = from + '% ' + (from + o.percent) + '%';
+        from += o.percent;
+        return w.getAttribute('style').indexOf(arc) < 0;
+      }) || from !== 100;
+    });
+    return !bad.length || '違う: ' + bad[0].getAttribute('style');
+  });
+
+  test('素質の説明は、候補にありうる素質を1行ずつ、view の文のまま。候補の札より下に1か所だけ', function (ctx) {
     var want = [];
     ui.view().recruit.candidates.forEach(function (c) {
-      if (want.indexOf(c.pace.label + c.pace.note) < 0) want.push(c.pace.label + c.pace.note);
+      c.read.odds.forEach(function (o) { if (want.indexOf(o.label + o.note) < 0) want.push(o.label + o.note); });
     });
-    var got = kit.texts(ctx, '.pace-notes li');
+    var got = kit.texts(ctx, '.talent-notes li');
     if (got.slice().sort().join('／') !== want.sort().join('／')) return '違う: ' + got.join('／');
-    var twice = kit.texts(ctx, '.pace-note').filter(function (t) { return ctx.root.textContent.split(t).length !== 2; });
-    return !twice.length || '2か所にある: ' + twice[0];
+    return ctx.root.querySelector('.talent-notes').getBoundingClientRect().top > cards(ctx).pop().getBoundingClientRect().bottom || '候補の札より下にない';
   });
 
-  function openingsText(list) {
-    return list && list.length ? '空く区間：' + list.map(function (o) { return kit.typeLine({ label: o.name, abilities: o.abilities }); }).join('・') : '';
+  function weakText(list) {
+    return list.length ? 'いまの弱点：' + list.map(function (s) { return s.name + '（' + s.short + '）'; }).join('・') : '';
   }
-  test('空く区間は view のとおり。ないとき（null・[]）は、行も空きも出ない', kit.restoring(function (ctx) {
+  test('いまの弱点は view のとおり、候補より上。1つもなければ、行も空きも出ない。印の板は弱点と同じ色', kit.restoring(function (ctx) {
     var original = ui.view;
     var v = original();
-    var got = kit.texts(ctx, '.openings').join('｜');
-    if (got !== openingsText(v.recruit.openings)) return '違う: ' + got;
-    if (kit.all(ctx, '.openings').length && ctx.root.querySelector('.openings').getBoundingClientRect().bottom > cards(ctx)[0].getBoundingClientRect().top) return '候補より上にない';
+    var got = kit.texts(ctx, '.weak').join('｜');
+    if (got !== weakText(v.recruit.weak)) return '違う: ' + got;
     var copy = JSON.parse(JSON.stringify(v));
     ui.view = function () { return copy; };
     try {
-      var last = Dopa.race.viewSections().slice(-1)[0];
-      var row = { section: last.no, name: last.name, abilities: last.abilities };
-      var tops = [null, [], [row]].map(function (list) {
-        copy.recruit.openings = list;
+      var refs = Dopa.config.race.sections.map(Dopa.member.viewSection);
+      var gaps = [[], [refs[3]], [refs[3], refs[6]]].map(function (list) {
+        copy.recruit.weak = list;
+        copy.recruit.candidates.forEach(function (c) { c.marks = c.sections.filter(function (s) { return list.some(function (w) { return w.no === s.no; }); }); });
         ui.show('recruit');
-        if (kit.texts(ctx, '.openings').join('｜') !== openingsText(list)) throw new Error('違う: ' + kit.texts(ctx, '.openings').join('｜'));
-        return ctx.root.querySelector('.pace-notes').getBoundingClientRect().top - ctx.root.querySelector('.lead h2').getBoundingClientRect().bottom;
+        if (kit.texts(ctx, '.weak').join('｜') !== weakText(list)) throw new Error('違う: ' + kit.texts(ctx, '.weak').join('｜'));
+        var row = ctx.root.querySelector('.weak');
+        kit.all(ctx, '.plate[data-mark]').forEach(function (p) {
+          if (getComputedStyle(p).backgroundColor !== getComputedStyle(row.querySelector('strong')).color) throw new Error('印の板の色が弱点の行と違う');
+        });
+        return cards(ctx)[0].getBoundingClientRect().top - ctx.root.querySelector('.lead h2').getBoundingClientRect().bottom;
       });
-      var margin = parseFloat(getComputedStyle(ctx.root.querySelector('.pace-notes')).marginTop);
-      if (Math.abs(tops[0] - margin) > 0.5 || Math.abs(tops[1] - margin) > 0.5) return 'ないのに空きがある: ' + tops.join();
-      return tops[2] > tops[0] || '1つのときに出ない';
+      var gap = parseFloat(getComputedStyle(ctx.root.querySelector('.body')).rowGap);
+      if (Math.abs(gaps[0] - gap) > 0.5) return 'ないのに空きがある: ' + gaps.join();
+      return (gaps[1] > gaps[0] && gaps[2] >= gaps[1]) || '弱点の行が候補より上にない: ' + gaps.join();
     } finally {
       ui.view = original;
     }
@@ -180,10 +252,10 @@
     return ui.app.screen === 'train' || '画面が ' + ui.app.screen;
   }));
 
-  test('いまの部員は、学年・名前・型・総合だけ。押すと5つの能力が開き、もう一度で閉じる', fresh(function (ctx) {
+  test('いまの部員は、学年・名前・向く区間・素質・総合だけ。押すと5つの能力が開き、もう一度で閉じる', fresh(function (ctx) {
     var members = ui.view().members;
     var rows = kit.texts(ctx, '.member');
-    var want = members.map(function (m) { return m.grade + '年' + m.name + m.type.label + m.rank + ' ' + m.total; });
+    var want = members.map(function (m) { return m.grade + '年' + m.name + kit.suitsText(m.sections) + (m.pace || m.read).label + m.rank + ' ' + m.total; });
     if (rows.join('／') !== want.join('／')) return '一覧が違う: ' + rows.join('／');
     kit.all(ctx, '.member-row')[2].click();
     kit.all(ctx, '.member-row')[0].click();
@@ -196,25 +268,40 @@
   }));
 
   // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
-  test('名前・型・空く区間がいちばん長くても、候補の札と一覧が崩れない', kit.restoring(function (ctx) {
+  test('名前・向く区間・見立て・弱点・印がいちばん長くても、候補の札と一覧が崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
-    var v = JSON.parse(JSON.stringify(original()));
-    if (!ui.longName.on()) v = ui.longName.apply(v);
+    var base = JSON.parse(JSON.stringify(original()));
+    if (!ui.longName.on()) base = ui.longName.apply(base);
+    var suits = Dopa.config.member.types.map(function (t) { return Dopa.member.viewSuits(t.key); });
+    var refs = Dopa.config.race.sections.map(Dopa.member.viewSection);
     var open = {};
-    var paces = ['early', 'normal', 'late'].map(function (key) { return Dopa.member.viewPace(key); });
-    v.recruit.candidates.forEach(function (c, i) { Object.assign(c, { type: kit.longTypeLine, pace: paces[i % paces.length], total: 100, rank: 'S' }); });
-    v.recruit.openings = Dopa.race.viewSections().map(function (s) { return { section: s.no, name: s.name, abilities: s.abilities }; }).filter(function (s) { return s.abilities.length > 1; }).slice(0, v.recruit.pick);
-    v.members.forEach(function (m, i) {
-      Object.assign(m, { total: 100, rank: 'S' });
-      if (i % 2) m.type = kit.longType; // 短い名前と混ざっても、列がそろう
+    base.members.forEach(function (m, i) {
+      Object.assign(m, { total: 100, rank: 'S', sections: suits[i % suits.length] });
+      // 一覧の素質の列には、開いた素質も、見立ても入る
+      if (i % 2) Object.assign(m, { pace: null, read: kit.reads[i % kit.reads.length] });
+      else Object.assign(m, { pace: Dopa.member.viewPace(Dopa.config.member.paces[i % Dopa.config.member.paces.length].key), read: null });
       open[m.id] = i < 2;
     });
+    // どの2つの区間が弱点でも、どの型と見立ての組み合わせでも（回ごとにずらして、全部の組を通す）
+    var weaks = [];
+    refs.forEach(function (a, i) { refs.slice(i + 1).forEach(function (b) { weaks.push([a, b]); }); });
     try {
-      ui.view = function () { return v; };
-      ui.show('recruit', { open: open });
+      for (var n = 0; n < weaks.length; n++) {
+        var v = JSON.parse(JSON.stringify(base));
+        v.recruit.weak = weaks[n];
+        v.recruit.candidates.forEach(function (c, i) {
+          var list = i ? suits[(i + n) % suits.length] : kit.longSuits;
+          Object.assign(c, {
+            total: 100, rank: 'S', sections: list, read: i ? kit.reads[(i + Math.floor(n / suits.length)) % kit.reads.length] : kit.longRead,
+            marks: weaks[n].filter(function (w) { return list.some(function (s) { return s.no === w.no; }); }),
+          });
+        });
+        ui.view = function () { return v; };
+        ui.show('recruit', { open: open });
+        if (kit.layoutProblem(ctx)) return weakText(weaks[n]) + '：' + kit.layoutProblem(ctx);
+      }
       var lefts = kit.all(ctx, '.member-cols, .member-row').map(function (r) { return Math.round(r.children[2].getBoundingClientRect().left); });
-      if (lefts.some(function (x) { return x !== lefts[0]; })) return '型の列がそろわない: ' + lefts.join();
-      return kit.layoutProblem(ctx) || true;
+      return lefts.every(function (x) { return x === lefts[0]; }) || '素質の列がそろわない: ' + lefts.join();
     } finally {
       ui.view = original;
     }

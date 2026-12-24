@@ -1,4 +1,4 @@
-// プレイ中の共通の部品（上の帯、ランクと値、秒の見せ方、リールの窓、5つの能力、伸び方の印、部員の一覧、卒業生の行）。見た目は src/styles/parts-play.css。
+// プレイ中の共通の部品（上の帯、ランクと値、秒の見せ方、リールの窓、5つの能力、向く区間、素質の印、部員の一覧、卒業生の行）。見た目は src/styles/parts-play.css。
 // parts.js と同じく、要素を返すだけで状態を持たない。渡すのは ui.view() の中の形のまま（docs/api.md 7節）。
 (function () {
   'use strict';
@@ -81,23 +81,31 @@
     }));
   };
 
-  // 伸び方の印：伸び方ごとに違う形（右へ行くほど強くなる坂）と文字。pace は view の pace
-  parts.pace = function (pace) {
-    return el('span', { class: 'pace', 'data-pace': pace.key, 'data-nowrap': true, text: pace.label });
+  // 一覧の行に添える、向く区間：「2・3・6区」。sections は view の sections（部員・卒業生）
+  parts.suits = function (sections) {
+    return sections.map(function (s, i) { return i < sections.length - 1 ? s.no : s.name; }).join('・');
   };
 
-  // 部員の一覧：学年・名前・型・総合。押すと5つの能力が開き、もう一度押すと閉じる（開くのは何人でも）
+  // 素質の印。まだ開いていない部員は、代わりに見立てを、賭けの大きさの見た目で出す。m は view の部員
+  parts.talent = function (m) {
+    return el('span', { class: 'talent', 'data-stake': m.pace ? null : m.read.stake.key, 'data-nowrap': true, text: (m.pace || m.read).label });
+  };
+
+  // 部員の一覧：学年・名前と向く区間・素質・総合。押すと5つの能力が開き、もう一度押すと閉じる（開くのは何人でも）
   // { members, open: { 部員の id: true }, ontoggle(id) }
   parts.members = function (o) {
     return el('div', { class: 'members' }, [
-      el('div', { class: 'member-cols', 'aria-hidden': 'true' }, ['学年', '名前', '型', '総合'].map(function (t) { return el('span', { text: t }); })),
+      el('div', { class: 'member-cols', 'aria-hidden': 'true' }, ['学年', '名前と向く区間', '素質', '総合'].map(function (t) { return el('span', { text: t }); })),
     ].concat(o.members.map(function (m) {
       var open = !!o.open[m.id];
       return el('div', { class: 'member' }, [
         el('button', { type: 'button', class: 'member-row', 'data-key': 'member-' + m.id, 'aria-expanded': String(open), onclick: function () { o.ontoggle(m.id); } }, [
           el('span', { 'data-nowrap': true, text: m.grade + '年' }),
-          el('span', { class: 'member-name', 'data-name': true, text: m.name }),
-          el('span', { 'data-nowrap': true, text: m.type.label }),
+          el('span', { class: 'member-who' }, [
+            el('span', { class: 'member-name', 'data-name': true, text: m.name }),
+            el('span', { class: 'member-suits', 'data-nowrap': true, text: parts.suits(m.sections) }),
+          ]),
+          parts.talent(m),
           parts.rank(m.rank, m.total),
         ]),
         open ? parts.abilities(m.abilities) : null,
@@ -111,7 +119,7 @@
     return el('li', {}, [
       el('p', { class: 'grad-line alumnus-line' }, [
         el('span', { class: 'grad-name', 'data-name': true, text: m.name }),
-        el('span', { class: 'alumnus-type', 'data-nowrap': true, text: m.type.label }),
+        el('span', { class: 'alumnus-suits', 'data-nowrap': true, text: parts.suits(m.sections) + '向き' }),
         el('span', { 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),
       ]),
       from || null,

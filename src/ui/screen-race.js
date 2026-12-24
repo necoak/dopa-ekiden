@@ -297,7 +297,7 @@
         // 「行け！」を選んだ
         preset: 'mid',
         sample: {
-          what: '4区の前。直前がブレーキで、前と後ろに校がいて、次の部員の本番力がA以上でない', seed: 15, until: ran(3),
+          what: '4区の前。直前がブレーキで、前と後ろに校がいて、次の部員の本番力がA以上でない', seed: 16, until: ran(3),
           want: function (v) {
             var nerve = find(find(v.members, 'id', v.race.lineup[v.race.next - 1].memberId).abilities, 'key', 'nerve').rank;
             return lastRun(v).tier === 'brake' && !!v.race.ahead && !!v.race.behind && nerve !== 'S' && nerve !== 'A';
@@ -308,7 +308,7 @@
       {
         preset: 'top',
         sample: {
-          what: '往路が終わって、首位で往路優勝。直前が区間新', seed: 3, until: overnight,
+          what: '往路が終わって、首位で往路優勝。直前が区間新', seed: 4, until: overnight,
           want: function (v) { return v.race.rank === 1 && v.race.legs.out.won && lastRun(v).isRecord; },
         },
       },
@@ -334,7 +334,7 @@
         // 順位はまだ前のまま
         preset: 'gap',
         sample: {
-          what: '3区がブレーキで、先頭との差が30秒以上広がり、順位も変わる', seed: 13, press: true, until: ran(2),
+          what: '3区がブレーキで、先頭との差が30秒以上広がり、順位も変わる', seed: 6, press: true, until: ran(2),
           want: function (v, before) { return lastRun(v).tier === 'brake' && v.race.leaderGap - before.race.leaderGap >= 30 && v.race.rank !== before.race.rank; },
         },
         hold: { beat: 'gap' },

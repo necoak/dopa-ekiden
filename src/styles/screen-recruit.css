@@ -1,70 +1,167 @@
-/* 勧誘の画面：空く区間、伸び方の説明、候補の札、いまの部員。 */
+/* 勧誘の画面：いまの弱点、候補の札（向く区間の板と、見立ての券）、素質の説明、いまの部員。
+   強く見せる順は、向く区間 → 見立てと賭け → 総合。弱点の行と、補強の印の板は、同じ色（--weak） */
 
-.recruit .body { padding: 10px var(--gap); }
+.recruit { --weak: #b33c00; }
+.recruit .body { gap: 7px; padding: 6px var(--gap) 8px; }
 .lead h2 {
   color: var(--accent-deep);
-  font-size: var(--fs-head);
-  line-height: 1.4;
+  font-size: var(--fs-lead);
+  line-height: 24px;
 }
-.openings { font-size: var(--fs-label); line-height: 20px; }
-.openings span { display: inline-block; }
-.pace-notes {
+.weak {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
+  align-items: baseline;
+  margin-top: 2px;
+  padding: 1px 8px 2px;
+  border-left: 6px solid var(--weak);
+  border-radius: 6px;
+  background: #ffe6d6;
   font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 24px;
 }
-.pace-notes li { display: flex; align-items: center; gap: 6px; }
-.pace-notes .pace { line-height: 20px; }
+.weak-list { flex: 1; font-size: var(--fs-min); font-weight: 400; }
+.weak-list > span { display: inline-block; }
+.weak-list strong { color: var(--weak); font-size: var(--fs-lead); font-weight: 800; }
 
-/* 札の1段目：名前・伸び方・総合。2段目：型（高い能力）。見出しの行も同じ列にそろえる */
-.candidate-cols,
-.screen .candidate {
-  display: grid;
-  grid-template-columns: 24px 1fr 74px 46px;
-  align-items: center;
-  column-gap: 8px;
-  width: 100%;
-  padding: 3px 8px;
-  border: 1.5px solid transparent;
-}
-.candidate-cols {
-  margin-bottom: -10px;
-  padding-top: 0;
-  padding-bottom: 0;
-  color: var(--ink-weak);
-  font-size: var(--fs-label);
-  line-height: 18px;
-}
-.candidate-cols span:first-child { grid-column: 1 / 3; }
-.candidate-cols span:nth-child(2) { text-align: center; }
+/* ---- 候補の札：1段目に名前と総合、2段目に向く区間の板、3段目に見立ての券 ---- */
 .candidates {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 .screen .candidate {
-  min-height: 56px;
-  border-color: var(--line-strong);
+  display: block;
+  width: 100%;
+  padding: 2px 0 0;
+  overflow: hidden;
+  border: 1.5px solid var(--line-strong);
   border-radius: 10px;
   background: var(--card);
   color: var(--ink);
   text-align: left;
 }
-.candidate .rank,
-.candidate .rank strong { font-weight: 700; } /* 型・伸び方と同じ太さ（指定しないと、strong だけさらに太くなる） */
-.candidate-type { grid-column: 2 / 5; }
-.candidate-abilities { font-size: var(--fs-label); }
+.candidate-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 6px;
+  line-height: 23px;
+}
+.candidate-name { flex: 1; font-weight: 700; }
+.candidate-total { font-size: var(--fs-label); }
+.candidate-total .rank { font-size: var(--fs-body); }
+
+.suits {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 3px;
+}
+.suits-label { flex: none; color: var(--ink-weak); font-size: var(--fs-min); line-height: 15px; }
+.suits-label span { display: block; }
+.plate {
+  flex: none;
+  min-width: 60px;
+  padding: 0 4px 1px;
+  border-radius: 6px;
+  background: #dbe9ff;
+  color: var(--accent-deep);
+  text-align: center;
+}
+.plate-no { display: block; line-height: 24px; }
+.plate-no strong { font-size: 22px; font-weight: 800; }
+.plate-no small { font-size: var(--fs-min); font-weight: 700; }
+.plate-short { display: block; color: var(--ink); font-size: var(--fs-min); line-height: 15px; }
+.plate[data-mark] { background: var(--weak); color: #ffffff; }
+.plate[data-mark] .plate-short { color: #ffffff; }
+
+/* ---- 見立ての券：賭けの大きさで、高さ・輪・字・地がまるごと違う（色が分からなくても、大きさと光の筋で分かる） ---- */
+.ticket {
+  --wheel: 26px;
+  --hub: 17px;
+  --arc-1: #6a86ad;
+  --arc-2: #b9c8dc;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 35px;
+  padding: 0 6px;
+  border-top: 1px dashed var(--line-strong);
+  background: #eef2f7;
+}
+.ticket-stake { flex: none; font-size: var(--fs-label); font-weight: 700; }
+.wheel {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--wheel);
+  height: var(--wheel);
+  border-radius: 50%;
+}
+.wheel-hub {
+  width: var(--hub);
+  height: var(--hub);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink);
+  font-size: var(--fs-min);
+  font-weight: 800;
+  line-height: var(--hub);
+  text-align: center;
+}
+.ticket-main { flex: 1; min-width: 0; }
+.ticket-read { display: block; font-weight: 700; line-height: 17px; }
+.odds { display: flex; gap: 6px; font-size: var(--fs-label); line-height: 15px; }
+.odd { border-bottom: 3px solid var(--arc-1); }
+.odd:nth-child(2) { border-color: var(--arc-2); }
+.odd:nth-child(3) { border-color: var(--arc-3); }
+.odd strong { font-weight: 800; }
+
+.ticket[data-stake="mid"] {
+  --wheel: 32px;
+  --hub: 20px;
+  --arc-1: #7a93b5;
+  --arc-2: #e08a00;
+  --arc-3: #54606f;
+  height: 39px;
+  border-top: 1px solid var(--warn-line);
+  background: #ffe9a8;
+}
+[data-stake="mid"] .wheel-hub { font-size: 14px; }
+
+/* 大：夜の色の地に、輪から広がる金の光 */
+.ticket[data-stake="big"] {
+  --wheel: 42px;
+  --hub: 26px;
+  --arc-1: #ffc93a;
+  --arc-2: #e8344c;
+  height: 48px;
+  border-top: 2px solid #ffc93a;
+  background:
+    repeating-conic-gradient(from 3deg at 57px 50%, rgba(255, 201, 58, .3) 0 9deg, transparent 9deg 18deg),
+    #2a1452;
+  color: #ffffff;
+}
+[data-stake="big"] .ticket-stake { color: #ffd34d; }
+[data-stake="big"] .wheel { box-shadow: 0 0 0 2px #fff3cf; }
+[data-stake="big"] .wheel-hub { background: #2a1452; color: #ffd34d; font-size: 19px; }
+[data-stake="big"] .ticket-main { padding-left: 4px; }
+[data-stake="big"] .ticket-read { color: #ffd34d; font-size: 19px; font-weight: 800; line-height: 21px; }
+[data-stake="big"] .odds { gap: 10px; font-size: var(--fs-label); line-height: 19px; }
+[data-stake="big"] .odd strong { font-size: 18px; }
+
+/* ---- 素質の説明 ---- */
+.talent-notes { margin: 0; padding: 0; list-style: none; font-size: var(--fs-label); }
+.talent-notes strong { display: inline-block; width: 4.8em; }
 
 /* 選んだ印：空の丸 → 塗った丸とチェック */
 .candidate .mark {
-  grid-row: 1 / 3;
+  flex: none;
   position: relative;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border: 2px solid var(--line-strong);
   border-radius: 50%;
 }
@@ -73,6 +170,7 @@
   background: #dbe9ff;
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+.candidate[aria-pressed="true"] .plate:not([data-mark]) { background: var(--card); }
 .candidate[aria-pressed="true"] .mark {
   border-color: var(--accent);
   background: var(--accent);
@@ -80,8 +178,8 @@
 .candidate[aria-pressed="true"] .mark::after {
   content: "";
   position: absolute;
-  top: 2px;
-  left: 6px;
+  top: 0;
+  left: 5px;
   width: 7px;
   height: 12px;
   border: solid var(--on-accent);

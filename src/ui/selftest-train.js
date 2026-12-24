@@ -225,12 +225,22 @@
   }));
 
   // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
-  test('新しく入った部員の、名前と型がいちばん長くても崩れない', kit.restoring(function (ctx) {
+  test('新しく入った3人は、向く区間・見立て・総合。素質はまだ出ない', kit.restoring(function (ctx) {
+    ui.sample.find(kit.sampleOf('train', null));
+    ui.show('train');
+    var rookies = ui.view().members.filter(function (m) { return m.isNew; });
+    var want = rookies.map(function (m) { return m.name + kit.suitsText(m.sections) + m.read.label + m.rank + ' ' + m.total; }).join('／');
+    var got = news(ctx, 'rookie').join('／');
+    if (got !== want) return '違う: ' + got;
+    return rookies.every(function (m) { return m.pace === null; }) || '回す前なのに素質が開いている';
+  }));
+
+  test('新しく入った部員の、名前と向く区間と見立てがいちばん長くても崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
     var v = JSON.parse(JSON.stringify(original()));
     if (!ui.longName.on()) v = ui.longName.apply(v);
     v.train.last = null;
-    v.members.forEach(function (m, i) { Object.assign(m, { isNew: i < 3, total: 100, rank: 'S', type: kit.longType }); });
+    v.members.forEach(function (m, i) { Object.assign(m, { isNew: i < 3, total: 100, rank: 'S', sections: kit.longSuits, pace: null, read: kit.longRead }); });
     try {
       ui.view = function () { return v; };
       ui.show('train');
@@ -333,7 +343,7 @@
     };
   }
   var MISS = real('はずれ。まだ次の回がある', 'reel', 1, function (t) { return !t.done; });
-  var LAST_DOPA = real('3回目にドパ級と覚醒', 'reel,dopa,awake', 11, function (t) { return t.done; });
+  var LAST_DOPA = real('3回目にドパ級と覚醒', 'reel,dopa,awake', 27, function (t) { return t.done; });
   var HUGE = real('特大', 'reel,huge', 2);
   var DOPA = real('ドパ級', 'reel,dopa', 15);
   var BOTH = real('ドパ級と特大と覚醒', 'reel,dopa,awake', 86, function (t) { return count(t.last, 'huge') > 0; });

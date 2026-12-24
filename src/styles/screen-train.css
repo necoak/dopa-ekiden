@@ -62,6 +62,8 @@
   line-height: 17px;
 }
 .news-name { flex: none; min-width: 6.4em; font-weight: 700; }
+.news-suits { flex: none; width: 66px; }
+.news-line .talent { flex: none; min-width: 60px; text-align: center; }
 .news-total { margin-left: auto; }
 [data-news="awakened"] .news-tag { background: #ffd34d; color: var(--ink); }
 [data-news="injured"] .news-tag,
@@ -72,6 +74,7 @@
 /* 演出で、まだ変わっていない前の知らせ：色を落とす */
 .news.old * { color: var(--ink-weak); }
 .news.old .news-tag { background: #d5e0ee; }
+.news.old .talent { border-color: var(--line); background: none; }
 [data-beat] .plan-note { background: var(--ink-weak); }
 
 /* ---- 大当たりと覚醒の見せ場（演出の途中だけ） ---- */

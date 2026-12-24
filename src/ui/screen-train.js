@@ -109,13 +109,14 @@
 
   function rookieLines(view) {
     var rookies = view.members.filter(function (m) { return m.isNew; });
-    return [el('li', { class: 'news-line title', text: '新しく入った' + rookies.length + '人' })].concat(rookies.map(function (m) {
+    return [el('li', { class: 'news-line title' }, [text('', '新しく入った' + rookies.length + '人'), text('news-total', '総合')])].concat(rookies.map(function (m) {
       return el('li', { class: 'news-line', 'data-news': 'rookie' }, [
         el('span', { class: 'news-name', 'data-name': true, text: m.name }),
-        text('news-detail', m.type.label),
-        el('span', { class: 'news-total', 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),
+        text('news-suits', parts.suits(m.sections)),
+        parts.talent(m),
+        el('span', { class: 'news-total' }, [parts.rank(m.rank, m.total)]),
       ]);
-    }));
+    }), rookies.some(function (m) { return m.read; }) ? el('li', { class: 'news-line quiet', text: '1回目の練習で、' + rookies.length + '人の素質が分かる' }) : []);
   }
 
   // old：演出で、まだ変わっていない前の知らせ
@@ -255,7 +256,7 @@
       {
         preset: 'result',
         sample: {
-          what: '覚醒・故障・治った部員が全部あり、次が夏合宿', seed: 22, until: function (v) { return ready(v) && v.train.last !== null && v.train.camp; },
+          what: '覚醒・故障・治った部員が全部あり、次が夏合宿', seed: 17, until: function (v) { return ready(v) && v.train.last !== null && v.train.camp; },
           want: function (v) { return v.train.last.awakened.length > 0 && v.train.last.injured.length > 0 && v.train.last.recovered.length > 0; },
         },
       },
@@ -292,7 +293,7 @@
       {
         preset: 'awake',
         sample: {
-          what: '2人が覚醒し、リールは伸びなしが3本以上で、大当たりがない', seed: 28, press: true, until: ready,
+          what: '2人が覚醒し、リールは伸びなしが3本以上で、大当たりがない', seed: 31, press: true, until: ready,
           want: function (v) { return v.train.last.awakened.length === 2 && hits(v.train.last, 'none').length >= 3 && !jackpots(v, 0); },
         },
         hold: { beat: 'awake' },

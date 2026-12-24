@@ -49,7 +49,7 @@
           x.tierLabel;
       }).join('｜'),
       '.grads li': r.graduates.map(function (m) {
-        return m.name + '総合 ' + m.rank + ' ' + m.total + m.type.label + '在学中の区間賞 ' + (m.prizes ? m.prizes + '回' : 'なし');
+        return m.name + '総合 ' + m.rank + ' ' + m.total + kit.suitsText(m.sections) + '向き在学中の区間賞 ' + (m.prizes ? m.prizes + '回' : 'なし');
       }).join('｜'),
     };
     for (var selector in want) {
@@ -87,10 +87,10 @@
     return !r.regret ? 'none' : r.regret.kind + '-' + (r.regret.reach || (r.regret.rank === r.rank ? 'same' : 'up'));
   }
   var PATHS = [
-    ['swap-seed', 'recruit', 4, { lineup: 'auto' }],
-    ['none', 'recruit', 2, {}],
+    ['swap-seed', 'recruit', 20, { lineup: 'auto' }],
+    ['none', 'recruit', 10, {}],
     ['bench-seed', 'contract', 31, { call: 'push' }],
-    ['bench-same', 'contract', 11, {}],
+    ['bench-same', 'contract', 7, {}],
   ].map(function (x) {
     return {
       what: '悔いが ' + x[0] + ' で、次が ' + x[1], kind: x[0], next: x[1], seed: x[2], ai: x[3], press: true,
@@ -241,7 +241,7 @@
         v.race.runs.forEach(function (x, n) {
           Object.assign(x, { call: v.race.calls[n % v.race.calls.length].key, tier: 'brake', tierLabel: 'ブレーキ', time: 4559, sectionRank: 16, isPrize: true, isRecord: true });
         });
-        v.result.graduates.forEach(function (m) { Object.assign(m, { total: 100, rank: 'S', prizes: 4, type: kit.longType }); });
+        v.result.graduates.forEach(function (m) { Object.assign(m, { total: 100, rank: 'S', prizes: 4, sections: kit.longSuits }); });
         ui.view = function () { return v; };
         ui.show('result');
         if (problem(ctx)) return (i + 1) + '：' + problem(ctx);

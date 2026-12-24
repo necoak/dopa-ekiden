@@ -242,7 +242,7 @@
   }
   var RACES = [
     { what: '順位が上がりも下がりもする大会', seed: 1, until: done, want: function (v) { return moves(v.race, true) && moves(v.race, false); } },
-    { what: '往路優勝と区間新のある大会', seed: 3, until: done, want: function (v) { return v.race.legs.out.won && v.race.runs.some(function (x) { return x.isRecord; }); } },
+    { what: '往路優勝と区間新のある大会', seed: 4, until: done, want: function (v) { return v.race.legs.out.won && v.race.runs.some(function (x) { return x.isRecord; }); } },
     {
       what: '最下位になり、最後の区間が繰り上げになる大会', seed: 1, ai: { call: 'push' }, until: done,
       want: function (v) { return v.race.rankHistory.indexOf(v.race.standings.length) >= 0 && v.race.handoffsLost.indexOf(v.race.sections.length) >= 0; },

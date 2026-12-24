@@ -127,7 +127,7 @@
       {
         preset: 'dismissed',
         sample: {
-          what: '解任。正月を一度も走らず、名鑑に入る卒業生もいない', seed: 16, until: ended,
+          what: '解任。正月を一度も走らず、名鑑に入る卒業生もいない', seed: 19, until: ended,
           want: function (v) { return v.contract.ending === 'dismissed' && v.contract.bestRank === null && !v.contract.alumni.length; },
         },
       },

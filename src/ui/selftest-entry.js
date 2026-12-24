@@ -97,7 +97,7 @@
     var want = order.map(function (id, i) {
       var m = by[id];
       var who = m.name + m.grade + '年';
-      if (i >= count()) return '補欠' + m.type.label + who + '総合' + m.rank + ' ' + m.total;
+      if (i >= count()) return '補欠向く区間 ' + kit.suitsText(m.sections) + who + '総合' + m.rank + ' ' + m.total;
       return e.sections[i].name + e.sections[i].trait + ui.diff(e.fits[id][i].sec) + who + e.sections[i].abilities.map(function (a) {
         var have = m.abilities.filter(function (x) { return x.key === a.key; })[0];
         return a.label + have.rank + ' ' + have.value;
@@ -194,7 +194,7 @@
     var original = ui.view;
     var v = JSON.parse(JSON.stringify(original()));
     v.members.forEach(function (m) {
-      Object.assign(m, { total: 100, rank: 'S', type: kit.longType });
+      Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits });
       m.abilities.forEach(function (a) { Object.assign(a, { value: 100, rank: 'S' }); });
       if (v.entry.fits[m.id]) v.entry.fits[m.id].forEach(function (f) { Object.assign(f, { value: 100, rank: 'S', sec: -200 }); });
     });

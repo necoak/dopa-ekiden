@@ -58,7 +58,7 @@
       '.imprint': 'ドパ襷 ver ' + v.version + v.mode.label + 'モード',
       '.card h2': '名鑑に入る卒業生' + (c.alumni.length ? '（' + c.alumni.length + '人）' : ''),
       '.grads li': c.alumni.map(function (m) {
-        return m.name + m.type.label + '総合 ' + m.rank + ' ' + m.total + '区間賞' +
+        return m.name + kit.suitsText(m.sections) + '向き総合 ' + m.rank + ' ' + m.total + '区間賞' +
           m.prizes.map(function (x) { return x.year + '年目の' + x.section + '区' + (x.isRecord ? '区間新' : ''); }).join('');
       }).join('｜'),
       '.no-alumni': c.alumni.length ? '' : 'なし区間賞を取った部員が、卒業すると入る',
@@ -107,7 +107,7 @@
   }
   // 終わり方・控えのシード・決め方（書き方は samples.js）。いつもの決め方ではめったに出ない任期満了は、でたらめに選んで出す。
   // 4つの終わり方を順に開き、押してタイトルに戻り、続けて次の契約を始める
-  var ENDINGS = [['legend', 48], ['renewal', 8], ['expired', 1, { recruit: 'random', lineup: 'random' }], ['dismissed', 16]].map(function (x) {
+  var ENDINGS = [['legend', 48], ['renewal', 8], ['expired', 1, { recruit: 'random', lineup: 'random' }], ['dismissed', 19]].map(function (x) {
     return { what: '終わり方が ' + x[0], ending: x[0], seed: x[1], ai: x[2], press: true, until: beforeEnd, want: function (v) { return v.contract.ending === x[0]; } };
   });
   // 契約の判定へ進む前まで進め、そのときの view を返す
@@ -180,7 +180,7 @@
         c.prestige = [{ before: 100, delta: 0, after: 100 }, { before: 100, delta: -5, after: 95 }][i % 2];
         c.years.forEach(function (y) { Object.assign(y, { ran: true, rank: 16, won: true, seeded: true, handoffsLost: 6 }); });
         c.alumni.forEach(function (m) {
-          Object.assign(m, { total: 100, rank: 'S', type: kit.longType });
+          Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits });
           m.prizes = kit.longPrizes();
         });
         ui.view = function () { return v; };

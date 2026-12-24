@@ -45,24 +45,27 @@
     return range.getBoundingClientRect();
   };
 
-  // 卒業生の行の、型と「総合」（同じ大きさの字）の下端のずれ。1px 以上なら理由、合っていれば ''
+  // 卒業生の行の、向く区間と「総合」（同じ大きさの字）の下端のずれ。1px 以上なら理由、合っていれば ''
   kit.alumnusProblem = function (ctx) {
     var bad = kit.all(ctx, '.alumnus-line').map(function (p) {
       return Math.abs(kit.inkRect(p.children[1].firstChild).bottom - kit.inkRect(p.children[2].firstChild).bottom);
     }).filter(function (d) { return d >= 1; });
-    return bad.length ? '型と「総合」の字の下端が ' + bad[0].toFixed(2) + 'px ずれている' : '';
+    return bad.length ? '向く区間と「総合」の字の下端が ' + bad[0].toFixed(2) + 'px ずれている' : '';
   };
 
-  // 「文字がいちばん長くても」で使う型（view の形）：名前がいちばん長い型と、高い能力を添えるといちばん長い型
-  function longestType(text) {
-    return Dopa.config.member.types.map(function (t) { return Dopa.member.viewType(t.key); }).reduce(function (a, b) { return text(b).length > text(a).length ? b : a; });
-  }
-  // 「長距離型（スピード・スタミナ）」
-  kit.typeLine = function (type) {
-    return type.label + '（' + type.abilities.map(function (a) { return a.label; }).join('・') + '）';
+  // 一覧の行の、向く区間の字：「2・3・6区」
+  kit.suitsText = function (sections) {
+    return sections.map(function (s) { return s.no; }).join('・') + '区';
   };
-  kit.longType = longestType(function (t) { return t.label; });
-  kit.longTypeLine = longestType(kit.typeLine);
+  // 「文字がいちばん長くても」で使う、向く区間（区間がいちばん多い型の、短い言葉がいちばん長いもの）と、見立て（素質がいちばん多いもの）
+  function longest(list, size) {
+    return list.reduce(function (a, b) { return size(b) > size(a) ? b : a; });
+  }
+  kit.longSuits = longest(Dopa.config.member.types.map(function (t) { return Dopa.member.viewSuits(t.key); }), function (list) {
+    return list.length * 100 + list.map(function (s) { return s.short; }).join('').length;
+  });
+  kit.reads = Dopa.config.member.tiers.reduce(function (list, tier) { return list.concat(tier.reads); }, []).map(function (r) { return Dopa.member.viewRead(r.key); });
+  kit.longRead = longest(kit.reads, function (r) { return r.odds.length * 100 + r.odds.map(function (o) { return o.label; }).join('').length; });
   // 4年続けて最後の区間で区間賞と区間新を取った部員の prizes（区間の名前がいちばん長い）
   kit.longPrizes = function () {
     var last = ui.profileView().sections.length;
