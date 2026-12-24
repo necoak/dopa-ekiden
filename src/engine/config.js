@@ -376,6 +376,7 @@
     // 使い分け：首位で calm.fromSection 区からあとなら「落ち着け」。
     // 2位以下で push.fromSection 区からあと、次の走者の本番力が push.minNerve 以上なら「行け！」（ほかの条件は表のとおり）
     smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } },
+    morning: { minGainSec: 1 }, // 朝の入れ替え：期待値がこの秒数以上よくなるときだけ
   };
 
   Dopa.config = {

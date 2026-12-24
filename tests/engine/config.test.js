@@ -376,11 +376,12 @@ test('企画書8節：モードの倍率・勧誘・故障', () => {
   ]);
 });
 
-test('自動プレイの決め方の数（docs/backlog.md「自動プレイの決め方」「自動プレイの決め方（改造）」）', () => {
+test('自動プレイの決め方の数（docs/backlog.md「自動プレイの決め方」「自動プレイの決め方（改造）」「段2の不変条件と、自動プレイ」）', () => {
   assert.deepEqual(config.sim, {
     growthPerYear: 10,
     push: { fromSection: 1 },
     smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } },
+    morning: { minGainSec: 1 },
   });
 });
 

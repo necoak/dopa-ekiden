@@ -431,6 +431,7 @@ push: { fromSection: 1 },
 
 
 smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } },
+morning: { minGainSec: 1 },
 };
 
 Dopa.config = {
@@ -1328,7 +1329,7 @@ const findWeather = (key) => Dopa.util.find(Dopa.config.race.weathers, key);
 
 
 const NO_EFFECT = { mix: null, tierTimes: {} };
-const effectOn = (section, weather) => findWeather(weather).effects.find((e) => e.sections.includes(section.no)) || NO_EFFECT;
+race.effectOn = (section, weather) => findWeather(weather).effects.find((e) => e.sections.includes(section.no)) || NO_EFFECT;
 
 const percentOf = (prob) => Math.round(prob * 100);
 
@@ -1342,10 +1343,10 @@ if (odds.some((o) => !findWeather(o.key))) throw new Error('知らない天候�
 }
 
 
-function canSlip(section, weather) {
+race.canSlip = function (section, weather) {
 const { accident } = Dopa.config.race;
 return weather === accident.weather && accident.sections.includes(section.no);
-}
+};
 
 
 race.slipChance = function (rough, callKey) {
@@ -1376,17 +1377,17 @@ return Math.round(section.baseSec - section.secPerPoint * (fit - Dopa.config.rac
 };
 
 
-function fitUnder(section, fit, abilities, weather) {
-const { mix } = effectOn(section, weather);
+race.fitUnder = function (section, fit, abilities, weather) {
+const { mix } = race.effectOn(section, weather);
 return mix ? fit * (1 - mix.weight) + abilities[mix.ability] * mix.weight : fit;
-}
+};
 
 
 
 race.outcome = function (section, runner, callKey, weather) {
-const fit = fitUnder(section, runner.fit, runner.abilities, weather);
-const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, effectOn(section, weather).tierTimes);
-const slips = canSlip(section, weather) && runner.slip[0] < race.slipChance(runner.abilities.rough, callKey);
+const fit = race.fitUnder(section, runner.fit, runner.abilities, weather);
+const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, race.effectOn(section, weather).tierTimes);
+const slips = race.canSlip(section, weather) && runner.slip[0] < race.slipChance(runner.abilities.rough, callKey);
 const accident = slips ? viewAccident(slipSec(runner.slip[1])) : null;
 return { tier, accident, time: race.sectionTime(section, fit, tier.sec + (accident ? accident.sec : 0)) };
 };
@@ -1638,7 +1639,7 @@ slip: slip === null ? null : percentOf(slip),
 
 
 race.viewFits = function (members, forecasts) {
-const maySlip = (section) => forecasts[section.leg].odds.some((o) => canSlip(section, o.key));
+const maySlip = (section) => forecasts[section.leg].odds.some((o) => race.canSlip(section, o.key));
 const out = {};
 for (const m of members.filter(Dopa.member.canRun)) {
 out[m.id] = sectionsOf().map((section) =>
@@ -1743,7 +1744,7 @@ return [...mine, ...rivals];
 
 function viewNextSlip(day, members, i) {
 const section = sectionsOf()[i];
-if (!section || !canSlip(section, day.weather[section.leg])) return null;
+if (!section || !race.canSlip(section, day.weather[section.leg])) return null;
 const { rough } = byId(members, day.lineup[i]).abilities;
 return { percent: percentOf(race.slipChance(rough, null)), calm: percentOf(race.slipChance(rough, 'calm')) };
 }
@@ -1766,7 +1767,7 @@ const fits = {};
 for (const { id, abilities } of [...options.bench, ...runners].map((id) => byId(members, id))) {
 fits[id] = sections.map((s) => ({
 section: s.no,
-...viewFit(s, fitUnder(s, Dopa.member.fit({ abilities }, s), abilities, weather), canSlip(s, weather) ? race.slipChance(abilities.rough, null) : null),
+...viewFit(s, race.fitUnder(s, Dopa.member.fit({ abilities }, s), abilities, weather), race.canSlip(s, weather) ? race.slipChance(abilities.rough, null) : null),
 }));
 }
 return { ...options, fits };
@@ -2927,6 +2928,37 @@ return lineup;
 }
 
 
+const valuesOf = (person) => Object.fromEntries(person.abilities.map((a) => [a.key, a.value]));
+
+
+
+
+
+
+
+function tierSec(section, nerve, callKey, weather) {
+const { tierTimes } = Dopa.race.effectOn(section, weather);
+return Dopa.slot.raceProbabilities(nerve, callKey, tierTimes).reduce((sum, { tier, prob }) => sum + prob * tier.sec, 0);
+}
+
+
+const slipSec = (percent) => (percent === null ? 0 : (percent / 100) * Dopa.util.average(Dopa.config.race.accident.sec));
+
+
+function mixSec(section, abilities, weather) {
+const fit = Dopa.member.fit({ abilities }, section);
+return -section.secPerPoint * (Dopa.race.fitUnder(section, fit, abilities, weather) - fit);
+}
+
+
+function weatherShares() {
+const { forecasts, weathers } = Dopa.config.race;
+const total = forecasts.reduce((sum, f) => sum + f.weight, 0);
+const shareOf = (key) => forecasts.reduce((sum, f) => sum + f.weight * f.odds.filter((o) => o.key === key).reduce((x, o) => x + o.prob, 0), 0) / total;
+return weathers.map(({ key }) => ({ key, share: shareOf(key) }));
+}
+
+
 
 
 
@@ -2954,10 +2986,13 @@ return Dopa.config.sim.growthPerYear * years * growthTimes(person);
 const estimate = (view) => (c) => c.total + growthLeft(view, c);
 
 
-function lastYearCosts(view, person, now) {
+
+function lastYearCosts(view, person, now, shares) {
 const grown = growthLeft(view, person);
 const abilities = Dopa.member.perAbility((key) => Dopa.member.clampAbility(now[key] + grown));
-return Dopa.config.race.sections.map((s) => -s.secPerPoint * Dopa.member.fit({ abilities }, s));
+const slip = slipSec(100 * Dopa.race.slipChance(abilities.rough, null));
+return Dopa.config.race.sections.map((s) =>
+shares.reduce((sum, { key, share }) => sum + share * (mixSec(s, abilities, key) + (Dopa.race.canSlip(s, key) ? slip : 0)), -s.secPerPoint * Dopa.member.fit({ abilities }, s)));
 }
 
 const recruiters = {
@@ -2972,9 +3007,9 @@ type(view) {
 const { pick, candidates } = view.recruit;
 const { contract, member, race } = Dopa.config;
 const stays = view.members.filter((m) => m.grade + contract.years - view.year <= member.grades);
-const valueOf = (m) => Object.fromEntries(m.abilities.map((a) => [a.key, a.value]));
-const settled = stays.reduce((best, m) => Dopa.util.addPerson(best, lastYearCosts(view, m, valueOf(m))).best, Dopa.util.emptyBest(race.sections.length));
-const costs = candidates.map((c) => lastYearCosts(view, c, Dopa.member.typical(Dopa.member.typeOfSections(c.sections), c.total)));
+const shares = weatherShares();
+const settled = stays.reduce((best, m) => Dopa.util.addPerson(best, lastYearCosts(view, m, valuesOf(m), shares)).best, Dopa.util.emptyBest(race.sections.length));
+const costs = candidates.map((c) => lastYearCosts(view, c, Dopa.member.typical(Dopa.member.typeOfSections(c.sections), c.total), shares));
 let top = { sum: Infinity, picks: null };
 const choose = (best, from, picks) => {
 if (picks.length === pick) {
@@ -3002,6 +3037,8 @@ return [...chosen, ...order.filter((c) => !chosen.includes(c))].slice(0, pick).m
 
 gamble: (view) => topPicks(view, (c) => c.read.stake.level, estimate(view)),
 safe: (view) => topPicks(view, (c) => -c.read.stake.level, estimate(view)),
+
+rough: (view) => topPicks(view, (c) => (Dopa.member.typeOfSections(c.sections).key === 'rough' ? 1 : 0), estimate(view)),
 random(view, draw) {
 const { pick, candidates } = view.recruit;
 return draw('recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick);
@@ -3016,6 +3053,21 @@ const policyOf = (kind, view, draw) => (policies[kind] ? policies[kind](view, dr
 
 const lineups = {
 fit: (view) => bestLineup(view.entry.fits, view.entry.sections.length),
+
+forecast(view) {
+const { fits, forecast } = view.entry;
+const { sections } = Dopa.config.race;
+const expected = {};
+for (const m of view.members.filter((m) => fits[m.id])) {
+const abilities = valuesOf(m);
+const extra = (section, slip, weather) =>
+mixSec(section, abilities, weather) + tierSec(section, abilities.nerve, null, weather) + (Dopa.race.canSlip(section, weather) ? slipSec(slip) : 0);
+expected[m.id] = fits[m.id].map(({ sec, slip }, i) => ({
+sec: forecast[sections[i].leg].odds.reduce((sum, o) => sum + (o.percent / 100) * extra(sections[i], slip, o.key), sec),
+}));
+}
+return bestLineup(expected, sections.length);
+},
 
 total(view) {
 const sorted = view.members.filter((m) => m.canRun).sort((a, b) => b.total - a.total);
@@ -3047,13 +3099,49 @@ const nerves = lineup
 const higher = nerves.filter((nerve) => nerve > nerves[0]).length;
 return nerves[0] >= push.minNerve && higher < callsLeft ? 'push' : null;
 },
+
+snow(view) {
+const { next, nextSlip, callsLeft, lineup, weather } = view.race;
+if (!nextSlip || callsLeft === 0) return null;
+const section = Dopa.config.race.sections.find((s) => s.no === next);
+const { nerve } = valuesOf(view.members.find((m) => m.id === lineup[next - 1].memberId));
+const expected = (callKey, percent) => tierSec(section, nerve, callKey, weather[section.leg].key) + slipSec(percent);
+return expected('calm', nextSlip.calm) < expected(null, nextSlip.percent) ? 'calm' : null;
+},
+};
+
+
+const swappers = {
+none: () => null,
+
+morning(view) {
+const { swap, weather, lineup } = view.race;
+if (!swap) return null;
+const expected = (id, no) => {
+const { sec, slip } = swap.fits[id].find((f) => f.section === no);
+const { nerve } = valuesOf(view.members.find((m) => m.id === id));
+return sec + tierSec(Dopa.config.race.sections.find((s) => s.no === no), nerve, null, weather[swap.leg].key) + slipSec(slip);
+};
+const { minGainSec } = Dopa.config.sim.morning;
+let best = null;
+for (const no of swap.sections) {
+const now = expected(lineup[no - 1].memberId, no);
+for (const id of swap.bench) {
+const gain = now - expected(id, no);
+if (gain >= minGainSec && (!best || gain > best.gain)) best = { gain, section: no, memberId: id };
+}
+}
+return best && { section: best.section, memberId: best.memberId };
+},
 };
 
 
 
 
-sim.choose = function (state, ai) {
-const view = Dopa.season.view(state);
+sim.choose = (state, ai) => decide(Dopa.season.view(state), state, ai);
+
+
+function decide(view, state, ai) {
 const draw = drawerOf(state, view.year);
 switch (view.phase) {
 case 'recruit':
@@ -3064,20 +3152,50 @@ case 'qualifier':
 return { type: view.qualifier.done ? 'next' : 'qualify' };
 case 'entry':
 return { type: 'enter', lineup: lineups[ai.lineup](view, draw) };
-case 'race':
-return view.race.done ? { type: 'next' } : { type: 'run', call: callers[ai.call](view) };
+case 'race': {
+if (view.race.done) return { type: 'next' };
+const swap = swappers[ai.swap || 'none'](view);
+return swap ? { type: 'swap', ...swap } : { type: 'run', call: callers[ai.call](view) };
+}
 case 'result':
 return { type: 'next' };
 default:
 return null;
 }
-};
+}
 
 
 
 
 
 const SPINS = ['train', 'qualify', 'run'];
+
+const RIVALS_ON_TOP = 3;
+
+
+function powerRank({ seed, year, members, day }) {
+const calm = (fits) => Dopa.config.race.sections.reduce((sum, section, i) => sum + Dopa.race.sectionTime(section, fits[i], 0), 0);
+const mine = day.lineup.map((id, i) => Dopa.member.fit(members.find((m) => m.id === id), Dopa.config.race.sections[i]));
+return Dopa.race.rankAmong(calm(mine), Dopa.race.drawRivals(seed, year).map((r) => calm(r.fits)));
+}
+
+
+const emptyRace = () => ({ weather: null, power: null, slips: 0, swaps: 0, rivalSlips: 0, topSlip: false });
+function countRace(count, events, state) {
+const { rivals } = Dopa.config.race;
+const top = Dopa.names.rivals.slice(rivals.count - RIVALS_ON_TOP, rivals.count);
+for (const e of events) {
+if (e.type === 'swapped') count.swaps += 1;
+if (e.type === 'accident' && e.isMine) count.slips += 1;
+if (e.type === 'accident' && !e.isMine) {
+count.rivalSlips += 1;
+count.topSlip = count.topSlip || top.includes(e.name);
+}
+if (e.type === 'raceFinished') Object.assign(count, { weather: { ...state.day.weather }, power: powerRank(state) });
+}
+}
+
+
 
 
 
@@ -3089,15 +3207,17 @@ let state = Dopa.season.create({ seed, mode, carry: { prestige } });
 const spins = {};
 const springs = {};
 const fitSec = {};
+const races = {};
 
 for (let guard = 0; guard < 10000; guard += 1) {
-const action = sim.choose(state, ai);
+const view = Dopa.season.view(state);
+const action = decide(view, state, ai);
 if (!action) break;
 const { year } = state;
 const out = Dopa.season.apply(state, action);
 if (out.state === state) break;
 if (action.type === 'recruit') {
-const { weak, candidates } = Dopa.season.view(state).recruit;
+const { weak, candidates } = view.recruit;
 const isMarked = (index) => candidates.find((c) => c.index === index).marks.length > 0;
 springs[year] = {
 picked: action.picks.map((index) => {
@@ -3109,10 +3229,12 @@ marked: candidates.filter((c) => isMarked(c.index)).length,
 };
 }
 if (action.type === 'enter') {
-const { fits } = Dopa.season.view(state).entry;
+const { fits } = view.entry;
 fitSec[year] = action.lineup.reduce((sum, id, i) => sum + fits[id][i].sec, 0);
 }
 if (SPINS.includes(action.type)) spins[year] = (spins[year] || 0) + 1;
+races[year] = races[year] || emptyRace();
+countRace(races[year], out.events, out.state);
 state = out.state;
 }
 const { phase, history, contract } = Dopa.season.view(state);
@@ -3135,6 +3257,8 @@ picked: springs[y.year].picked,
 fitSec: y.ran ? fitSec[y.year] : null,
 weak: springs[y.year].weak,
 marked: springs[y.year].marked,
+...races[y.year],
+handoffsLost: y.handoffsLost,
 })),
 spins: Object.values(spins).reduce((a, b) => a + b, 0),
 ended: phase === 'contract',

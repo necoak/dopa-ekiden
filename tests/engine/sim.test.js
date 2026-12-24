@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { play, at, deepFreeze } = require('../helpers/season.js');
+const { mixOf } = require('../helpers/naive-race.js');
 
 const BASE = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
 const create = (D, seed, mode = 'normal') => D.season.create({ seed, mode });
@@ -34,7 +35,7 @@ function chooseFrom(view, ai) {
 
 test('choose が読むのは view だけ。state から読むのは、抽選で決めるときの種（state.seed）だけで、同じ操作を選ぶ', () => {
   const D = loadEngineFast();
-  const ais = [BASE, { recruit: 'random', policy: 'random', lineup: 'random', call: 'push' }, { ...BASE, lineup: 'total', call: 'smart' }, { ...BASE, lineup: 'auto' }, { ...BASE, recruit: 'pace', policy: 'hill' }, { ...BASE, recruit: 'type' }, { ...BASE, recruit: 'mark' }, { ...BASE, recruit: 'gamble' }, { ...BASE, recruit: 'safe' }];
+  const ais = [BASE, { recruit: 'random', policy: 'random', lineup: 'random', call: 'push' }, { ...BASE, lineup: 'total', call: 'smart' }, { ...BASE, lineup: 'auto' }, { ...BASE, recruit: 'pace', policy: 'hill' }, { ...BASE, recruit: 'type' }, { ...BASE, recruit: 'mark' }, { ...BASE, recruit: 'gamble' }, { ...BASE, recruit: 'safe' }, { ...BASE, recruit: 'rough', lineup: 'forecast', call: 'snow', swap: 'morning' }];
   const phases = new Set();
   for (const ai of ais) {
     const E = loadEngineFast();
@@ -168,7 +169,14 @@ function largestTotal(rows) {
   return from(0, 0);
 }
 
-test('勧誘 type：4年目にいる部員と合わせて、4年目の適性 × 係数の合計の見積もりが、20通りの組でいちばん大きい', () => {
+// 1日の天候の割合（企画書6節の予報の表から手で計算した）：型の重み × 確率の合計
+const SHARE = {
+  hot: 0.15 * 0.6,
+  rain: 0.35 * 0.1 + 0.18 * 0.55 + 0.12 * 0.15 + 0.15 * 0.05,
+  snow: 0.2 * 0.25 + 0.18 * 0.15 + 0.12 * 0.5,
+};
+
+test('勧誘 type：4年目にいる部員と合わせて、4年目の適性（天候の割合で混ぜたもの）× 係数 − 雪の転倒の合計の見積もりが、20通りの組でいちばん大きい', () => {
   const D = loadEngineFast();
   const { abilities, types, paces } = D.config.member;
   const { growthPerYear } = D.config.sim;
@@ -183,7 +191,16 @@ test('勧誘 type：4年目にいる部員と合わせて、4年目の適性 × 
       // 4年目の春までの4つの春から、残りの練習の年を数える
       const row = (person, now) => {
         const grown = growthPerYear * (5 - view.year) * timesOf(person);
-        return D.config.race.sections.map((s) => s.secPerPoint * s.weights.reduce((sum, w) => sum + w.weight * Math.min(100, Math.max(1, now(w.ability) + grown)), 0));
+        const last = (key) => Math.min(100, Math.max(1, now(key) + grown));
+        const slip = Math.min(0.6, Math.max(0.02, 0.3 - (last('rough') - 50) * 0.01)) * 255; // 転倒の見込み × 平均の長さ
+        return D.config.race.sections.map((s, i) => {
+          const fit = s.weights.reduce((sum, w) => sum + w.weight * last(w.ability), 0);
+          const mixed = Object.entries(SHARE).reduce((sum, [weather, share]) => {
+            const [key, weight] = mixOf(i, weather);
+            return key ? sum + share * weight * (last(key) - fit) : sum;
+          }, fit);
+          return s.secPerPoint * mixed - (i === 3 || i === 4 ? SHARE.snow * slip : 0);
+        });
       };
       const stay = view.members.filter((m) => m.grade + (4 - view.year) <= 4).map((m) => row(m, (key) => m.abilities.find((a) => a.key === key).value));
       assert.equal(stay.length, 3 * (view.year - 1));
@@ -440,7 +457,7 @@ test('career：api.md の形で、数え方が合う。同じ seed なら同じ�
       assert.equal(row.bestRank, ran.length ? Math.min(...ran.map((y) => y.rank)) : null);
       assert.equal(row.spins, row.years.reduce((sum, y) => sum + y.spins, 0));
       row.years.forEach((y, i) => {
-        assert.deepEqual(Object.keys(y), ['year', 'exempt', 'passed', 'ran', 'rank', 'spins', 'picked', 'fitSec', 'weak', 'marked']);
+        assert.deepEqual(Object.keys(y), ['year', 'exempt', 'passed', 'ran', 'rank', 'spins', 'picked', 'fitSec', 'weak', 'marked', 'weather', 'power', 'slips', 'swaps', 'rivalSlips', 'topSlip', 'handoffsLost']);
         assert.equal(y.picked.length, 3);
         assert.equal(Number.isInteger(y.fitSec), y.ran, '走らなかった年は null');
         if (!y.ran) assert.equal(y.fitSec, null);
@@ -528,15 +545,15 @@ const run = (...args) => {
   return { code: r.status, out: r.stdout, err: r.stderr };
 };
 
-test('tools/sim.mjs：I1〜I14 を1行ずつ出し、最後の行は「結果: 合格数/14 合格」。結果は分担の数で変わらない', () => {
+test('tools/sim.mjs：I1〜I17 を1行ずつ出し、最後の行は「結果: 合格数/17 合格」。結果は分担の数で変わらない', () => {
   const small = run('--n', '260', '--workers', '1');
   const rows = small.out.split('\n').filter((l) => /^\| I\d/.test(l)).map((l) => l.split('|').map((c) => c.trim()));
-  assert.deepEqual(rows.map((r) => r[1]), ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I9', 'I10', 'I11', 'I12', 'I13', 'I14']);
-  assert.deepEqual(rows.map((r) => r[3]), ['10〜20%', '5〜20%', '3〜10%', '15〜35%', '3位以上', '毎年よくなる', 'どちらも 1pt以上', '35〜55%', '20pt以上', '12・11・4 ちょうど', '2pt以上', '1pt以上', '見立てに +1pt未満、総合に 0pt以上', '0pt以上']);
+  assert.deepEqual(rows.map((r) => r[1]), ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I9', 'I10', 'I11', 'I12', 'I13', 'I14', 'I15', 'I16', 'I17']);
+  assert.deepEqual(rows.map((r) => r[3]), ['10〜20%', '5〜20%', '3〜10%', '15〜35%', '3位以上', '毎年よくなる', 'どちらも 1pt以上', '35〜55%', '20pt以上', '12・11・4 ちょうど', '2pt以上', '1pt以上', '見立てに +1pt未満、総合に 0pt以上', '0pt以上', '1.4倍以上', '0.5位以上', '1.0位以内']);
   const passed = rows.filter((r) => r[5] === '合格').length;
   assert.ok(rows.every((r) => ['合格', '不合格'].includes(r[5])));
-  assert.equal(small.out.trimEnd().split('\n').pop(), `結果: ${passed}/14 合格`);
-  assert.equal(small.code, passed === 14 ? 0 : 1);
+  assert.equal(small.out.trimEnd().split('\n').pop(), `結果: ${passed}/17 合格`);
+  assert.equal(small.code, passed === 17 ? 0 : 1);
   assert.equal(rows[9][5], '合格');
   const strip = (text) => text.replace(/[\d.]+秒/, '');
   assert.equal(strip(run('--n', '260', '--workers', '3').out), strip(small.out));
@@ -582,6 +599,7 @@ async function judgeWith(groups) {
   const rows = { fit: people(40), smart: people(40), push: people(40), random: people(10), prestige: people(10), easy: people(10), ...groups() };
   rows.pace = rows.pace || rows.fit;
   for (const key of ['type', 'gamble', 'safe', 'mark']) rows[key] = rows[key] || rows.pace;
+  rows.ready = rows.fit; // I15〜I17 は sim-weather.test.js
   const stats = Object.fromEntries(Object.entries(rows).map(([key, list]) => [key, D.sim.summary(list)]));
   return Object.fromEntries(judge(rows, stats).results.map((r) => [r.id, r]));
 }

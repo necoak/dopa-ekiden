@@ -69,7 +69,7 @@
 
   // その天候の、その区間での効き方。表に書いていなければ、何も効かない
   const NO_EFFECT = { mix: null, tierTimes: {} };
-  const effectOn = (section, weather) => findWeather(weather).effects.find((e) => e.sections.includes(section.no)) || NO_EFFECT;
+  race.effectOn = (section, weather) => findWeather(weather).effects.find((e) => e.sections.includes(section.no)) || NO_EFFECT;
 
   const percentOf = (prob) => Math.round(prob * 100);
 
@@ -83,12 +83,12 @@
   }
 
   // アクシデントが起きうる所か（雪の4区と5区）
-  function canSlip(section, weather) {
+  race.canSlip = function (section, weather) {
     const { accident } = Dopa.config.race;
     return weather === accident.weather && accident.sections.includes(section.no);
-  }
+  };
 
-  // canSlip の所で、アクシデントが起きる見込み（0〜1）。rough：悪路（小数のまま）。callKey は声かけ（なしは null）
+  // race.canSlip の所で、アクシデントが起きる見込み（0〜1）。rough：悪路（小数のまま）。callKey は声かけ（なしは null）
   race.slipChance = function (rough, callKey) {
     const { base, baseRough, slope, range } = Dopa.config.race.accident;
     const chance = Dopa.util.clamp(base - (rough - baseRough) * slope, range[0], range[1]);
@@ -117,17 +117,17 @@
   };
 
   // 天候込みの適性。abilities は、天候で混ざる能力
-  function fitUnder(section, fit, abilities, weather) {
-    const { mix } = effectOn(section, weather);
+  race.fitUnder = function (section, fit, abilities, weather) {
+    const { mix } = race.effectOn(section, weather);
     return mix ? fit * (1 - mix.weight) + abilities[mix.ability] * mix.weight : fit;
-  }
+  };
 
   // 1人が、天候 weather（config.race.weathers の key）の日に、1区間を走る → { tier, accident, time }。accident は { key, label, sec } か null。
   // runner：{ fit：天候を見ない適性, abilities：本番力と、天候で混ざる能力, form：当日の出来, slip：[起きるかの数, 長さの数] }。callKey は声かけ（なしは null）
   race.outcome = function (section, runner, callKey, weather) {
-    const fit = fitUnder(section, runner.fit, runner.abilities, weather);
-    const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, effectOn(section, weather).tierTimes);
-    const slips = canSlip(section, weather) && runner.slip[0] < race.slipChance(runner.abilities.rough, callKey);
+    const fit = race.fitUnder(section, runner.fit, runner.abilities, weather);
+    const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, race.effectOn(section, weather).tierTimes);
+    const slips = race.canSlip(section, weather) && runner.slip[0] < race.slipChance(runner.abilities.rough, callKey);
     const accident = slips ? viewAccident(slipSec(runner.slip[1])) : null;
     return { tier, accident, time: race.sectionTime(section, fit, tier.sec + (accident ? accident.sec : 0)) };
   };
@@ -379,7 +379,7 @@
   // 走れる部員の id → 区間ごとの viewFit。value・rank・sec は天候を見ない。
   // slip は、その日が雪だったときにアクシデントが起きる見込み（整数の%）。forecasts（viewForecasts の戻り値）に雪がない日と、起きない区間は null
   race.viewFits = function (members, forecasts) {
-    const maySlip = (section) => forecasts[section.leg].odds.some((o) => canSlip(section, o.key));
+    const maySlip = (section) => forecasts[section.leg].odds.some((o) => race.canSlip(section, o.key));
     const out = {};
     for (const m of members.filter(Dopa.member.canRun)) {
       out[m.id] = sectionsOf().map((section) =>
@@ -484,7 +484,7 @@
   // 次に走る区間（i 番目）で、アクシデントが起きる見込み（整数の%）。calm は「落ち着け」のとき。起きない所は null
   function viewNextSlip(day, members, i) {
     const section = sectionsOf()[i];
-    if (!section || !canSlip(section, day.weather[section.leg])) return null;
+    if (!section || !race.canSlip(section, day.weather[section.leg])) return null;
     const { rough } = byId(members, day.lineup[i]).abilities;
     return { percent: percentOf(race.slipChance(rough, null)), calm: percentOf(race.slipChance(rough, 'calm')) };
   }
@@ -507,7 +507,7 @@
     for (const { id, abilities } of [...options.bench, ...runners].map((id) => byId(members, id))) {
       fits[id] = sections.map((s) => ({
         section: s.no,
-        ...viewFit(s, fitUnder(s, Dopa.member.fit({ abilities }, s), abilities, weather), canSlip(s, weather) ? race.slipChance(abilities.rough, null) : null),
+        ...viewFit(s, race.fitUnder(s, Dopa.member.fit({ abilities }, s), abilities, weather), race.canSlip(s, weather) ? race.slipChance(abilities.rough, null) : null),
       }));
     }
     return { ...options, fits };

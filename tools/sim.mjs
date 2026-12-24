@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // ドパ襷 バランス検証。
 //
-//   node tools/sim.mjs                 既定の人数で回し、不変条件 I1〜I14（企画書11節「バランス設計」）の合否を出す
-//     --n N                            I1〜I4・I6・I7・I11〜I14 の人数（ほかの組は4分の1）
+//   node tools/sim.mjs                 既定の人数で回し、不変条件 I1〜I17（企画書11節「バランス設計」）の合否を出す
+//     --n N                            I1〜I4・I6・I7・I11〜I17 の人数（ほかの組は4分の1）
 //     --quick                          少ない人数で素早く見る（形の確認用。率は当てにならない）
 //     --only I1,I3                     見たい不変条件だけ表に出す（測るのも、最後の行で数えるのも全部）
 //     --seed-from N                    シードをこの番号から順に使う（別の人たちで測りなおす）
@@ -33,6 +33,8 @@ const ENGINE_DIR = join(ROOT, 'src', 'engine');
 const DEFAULT_N = 20000; // 既定の人数。I7・I11〜I14 の差の標準誤差が MAX_SE 以下になる数
 const QUICK_N = 1200;
 const MAX_SE = 0.003; // 優勝率の差の標準誤差の上限（docs/backlog.md T-104 の5、「自動プレイの決め方（改造）」）
+const MAX_SE_TIMES = 0.03; // I15（倍）と、I16・I17（位）の標準誤差の上限（docs/backlog.md「段2の不変条件と、自動プレイ」）
+const MAX_SE_PLACE = 0.06;
 
 function loadEngine() {
   const box = {}; // エンジンに globalThis として渡す、空の入れ物
@@ -134,7 +136,7 @@ function finish(results) {
 // 測る
 // ---------------------------------------------------------------------------
 
-// 測る組。決め方の中身は docs/backlog.md「自動プレイの決め方」と「自動プレイの決め方（改造）」。
+// 測る組。決め方の中身は docs/backlog.md「自動プレイの決め方」と「自動プレイの決め方（改造）」と「段2の不変条件と、自動プレイ」。
 // どの組も同じシードを順に使うので、同じ番目どうしは、同じ部員・候補・ライバルの契約になる
 const FIT = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
 const GROUPS = {
@@ -146,6 +148,8 @@ const GROUPS = {
   gamble: { label: '合う区間・勧誘は賭けの大きい順', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, recruit: 'gamble' } },
   safe: { label: '合う区間・勧誘は賭けの小さい順', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, recruit: 'safe' } },
   mark: { label: '合う区間・勧誘は補強の印', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, recruit: 'mark' } },
+  ready: { label: '合う区間・雪に備える', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, lineup: 'forecast', call: 'snow', swap: 'morning' } },
+  rough: { label: '合う区間・勧誘は悪路型から', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, recruit: 'rough' } },
   auto: { label: 'おまかせ', mode: 'normal', prestige: 0, ai: { ...FIT, lineup: 'auto' } },
   total: { label: '総合順', mode: 'normal', prestige: 0, ai: { ...FIT, lineup: 'total' } },
   random: { label: 'でたらめ', mode: 'normal', prestige: 0, ai: { ...FIT, lineup: 'random' } },
@@ -209,9 +213,32 @@ const places = (rows) => {
 const place = (v) => (v === null ? '—' : v.toFixed(2));
 
 // ---------------------------------------------------------------------------
+// 天候ごとの正月（docs/backlog.md「段2の不変条件と、自動プレイ」）。数えるのは、正月を走った年だけ
+// ---------------------------------------------------------------------------
+const isSnowy = (y) => y.weather.out === 'snow' || y.weather.back === 'snow'; // 1日でも雪
+const isSunny = (y) => y.weather.out === 'sunny' && y.weather.back === 'sunny'; // 2日とも晴れ
+const shiftOf = (y) => Math.abs(y.rank - y.power); // 順位のずれ：本番の順位と、実力順位の差
+const rankOf = (y) => y.rank;
+
+// test に合う年の、valueOf の平均。sum・n は全体の合計と数。
+// pull は、契約（1行）ごとの「平均をどれだけ動かすか」。同じ契約の年どうしは似るので、標準誤差は年ではなく契約を単位に出す
+function racesMean(rows, test, valueOf) {
+  const parts = rows.map((r) => r.years.filter((y) => y.ran && y.weather && test(y)).map(valueOf));
+  const n = parts.reduce((x, list) => x + list.length, 0);
+  const sum = parts.reduce((x, list) => x + list.reduce((a, b) => a + b, 0), 0);
+  const mean = n ? sum / n : null;
+  return { sum, n, mean, pull: parts.map((list) => (n ? (list.reduce((a, b) => a + (b - mean), 0) * rows.length) / n : 0)) };
+}
+// 契約ごとの値（平均はほぼ0）の、平均の標準誤差
+const seOf = (pull) => Math.sqrt(pull.reduce((x, v) => x + v * v, 0) / (pull.length - 1) / pull.length);
+// 平均の差（a − b）と、平均の比（a ÷ b）。a と b は、同じ人数の契約から（同じ番目どうしは同じシード）。どちらかが0件なら null
+const meanGap = (a, b) => (a.n && b.n ? { value: a.mean - b.mean, se: seOf(a.pull.map((v, i) => v - b.pull[i])) } : null);
+const meanTimes = (a, b) => (a.n && b.sum ? { value: a.mean / b.mean, se: seOf(a.pull.map((v, i) => (v - (a.mean / b.mean) * b.pull[i]) / b.mean)) } : null);
+
+// ---------------------------------------------------------------------------
 // 不変条件（企画書「バランス設計」の表と同じ番号・同じ目標）
 // rows：組ごとの Dopa.sim.careers の結果。stats：組ごとの Dopa.sim.summary。
-// → { results: [{ id, label, ok, actual, target }], sure：I7・I11〜I14 の標準誤差が足りているか }
+// → { results: [{ id, label, ok, actual, target }], sure：I7・I11〜I17 の標準誤差が足りているか }
 // ---------------------------------------------------------------------------
 export function judge(rows, stats) {
   const { fit, random, prestige, easy } = stats;
@@ -263,7 +290,24 @@ export function judge(rows, stats) {
     '見立てに +1pt未満、総合に 0pt以上',
   );
   check('I14', '補強の印に従う − 見立てと年だけ（優勝率の差）', enough(markVsPace) && markVsPace.mean >= 0, diffText(markVsPace) + rates('mark', 'pace'), '0pt以上');
-  return { results, sure: enough(vsNone, vsPush, paceVsTotal, typeVsPace, gambleVsPace, safeVsPace, gambleVsTotal, markVsPace) };
+
+  // --- 雪（正月を走った年だけ） ---
+  const shift = { snowy: racesMean(rows.fit, isSnowy, shiftOf), sunny: racesMean(rows.fit, isSunny, shiftOf) };
+  const rank = { snowy: racesMean(rows.fit, isSnowy, rankOf), sunny: racesMean(rows.fit, isSunny, rankOf), ready: racesMean(rows.ready, isSnowy, rankOf) };
+  const upset = meanTimes(shift.snowy, shift.sunny);
+  const readiness = meanGap(rank.snowy, rank.ready);
+  const lean = meanGap(rank.snowy, rank.sunny);
+  const steady = (measured, max) => measured !== null && measured.se <= max;
+  const measuredText = (measured, unit, a, b, sign = '') =>
+    measured === null ? '0件' : (sign && measured.value >= 0 ? sign : '') + measured.value.toFixed(2) + unit + '（±' + measured.se.toFixed(3) + '）（' + place(a.mean) + ' と ' + place(b.mean) + '）';
+  // 目標ちょうどが小数の誤差で動かないように、分母を払ってから比べる（1.4 ＝ 7 ÷ 5）
+  const upsetOk = shift.snowy.sum * shift.sunny.n * 5 >= shift.sunny.sum * shift.snowy.n * 7;
+  check('I15', '雪は番狂わせ：順位のずれの平均（雪の大会 ÷ 2日とも晴れの大会）', steady(upset, MAX_SE_TIMES) && upsetOk, measuredText(upset, '倍', shift.snowy, shift.sunny), '1.4倍以上');
+  check('I16', '備えの腕：雪の大会の平均順位の差（合う区間 − 雪に備える）', steady(readiness, MAX_SE_PLACE) && gapAtLeast(rank.snowy, rank.ready, 0.5), measuredText(readiness, '位', rank.snowy, rank.ready), '0.5位以上');
+  const leansNot = gapAtLeast(rank.snowy, rank.sunny, -1) && gapAtLeast(rank.sunny, rank.snowy, -1);
+  check('I17', '雪が一方に寄らない：平均順位の差（雪の大会 − 2日とも晴れの大会）', steady(lean, MAX_SE_PLACE) && leansNot, measuredText(lean, '位', rank.snowy, rank.sunny, '+'), '1.0位以内');
+  const snowSure = steady(upset, MAX_SE_TIMES) && steady(readiness, MAX_SE_PLACE) && steady(lean, MAX_SE_PLACE);
+  return { results, sure: snowSure && enough(vsNone, vsPush, paceVsTotal, typeVsPace, gambleVsPace, safeVsPace, gambleVsTotal, markVsPace) };
 }
 
 // 勧誘で選んだ人のうちの割合。kinds：key を持つものの一覧。field：picked の 'type'・'read'・'pace'
@@ -280,7 +324,7 @@ async function measure(opts, Dopa) {
   print('ドパ襷 バランス検証（' + opts.n + '人、くらべる組は ' + Math.ceil(opts.n / 4) + '人／シード ' + opts.seedFrom + ' から／' + elapsed + '秒）');
   if (changed.length) print('一時的に替えた値（config.js は元のまま）:\n' + changed.map((line) => '  ' + line).join('\n'));
   if (opts.n < DEFAULT_N) print('注意: 人数が ' + opts.n + '人 なので、率は当てになりません（既定の ' + DEFAULT_N + '人 以上で測ってください）。');
-  if (!sure) print('注意: I7・I11〜I14 のどれかの標準誤差が ' + MAX_SE * 100 + 'pt を超えています。超えたものは合格にしません（人数を増やしてください）。');
+  if (!sure) print('注意: I7・I11〜I17 のどれかの標準誤差が、決まりの上限（優勝率は ' + MAX_SE * 100 + 'pt、倍は ' + MAX_SE_TIMES + '、順位は ' + MAX_SE_PLACE + '）を超えています。超えたものは合格にしません（人数を増やしてください）。');
   printChecks(results, opts.only);
 
   print('## 参考：組ごと（条件の合否には、上の表の値だけを使う）');
@@ -297,7 +341,7 @@ async function measure(opts, Dopa) {
   );
   // --- 勧誘の参考（docs/backlog.md T-611 の7） ---
   const { member, contract, recruit, race } = Dopa.config;
-  const recruits = { fit: '総合の高い順', pace: '見立てと年', type: '向く区間も', mark: '補強の印', gamble: '賭けの大きい順', safe: '賭けの小さい順' };
+  const recruits = { fit: '総合の高い順', pace: '見立てと年', type: '向く区間も', mark: '補強の印', gamble: '賭けの大きい順', safe: '賭けの小さい順', rough: '悪路型から' };
   const yearsOf = (key, no) => rows[key].flatMap((r) => r.years).filter((y) => no === undefined || y.year === no);
   const pickedBy = (key, no) => yearsOf(key, no).flatMap((y) => y.picked);
   const reads = member.tiers.flatMap((t) => t.reads);
@@ -363,6 +407,60 @@ async function measure(opts, Dopa) {
         ['使い分け − 声なし', 'smart', 'fit'],
         ['使い分け − いつも行け！', 'smart', 'push'],
         ['いつも行け！ − 声なし', 'push', 'fit'],
+      ].map(([label, a, b]) => {
+        const { mean, se } = winDiff(rows[a], rows[b]);
+        return [label, pct(stats[a].winRate), pct(stats[b].winRate), (mean * 100).toFixed(2) + 'pt', (se * 100).toFixed(2) + 'pt'];
+      }),
+      ['くらべるもの', '左', '右', '差', '標準誤差'],
+    ),
+  );
+  // --- 天候の参考（docs/backlog.md「段2の不変条件と、自動プレイ」） ---
+  const racesOf = (key) => rows[key].flatMap((r) => r.years).filter((y) => y.ran);
+  const meanBy = (list, valueOf) => (list.length ? place(list.reduce((sum, y) => sum + valueOf(y), 0) / list.length) : '—');
+  const share = (list, test) => (list.length ? rateOf(list, test) : '—');
+  const fitRaces = racesOf('fit');
+  const readyRaces = racesOf('ready');
+  const kindsOfRace = [
+    ['2日とも晴れ', isSunny],
+    ...race.weathers.filter((w) => w.key !== 'sunny').map((w) => ['1日でも' + w.label, (y) => y.weather.out === w.key || y.weather.back === w.key]),
+    ['1日目が雪', (y) => y.weather.out === 'snow'],
+    ['2日目が雪', (y) => y.weather.back === 'snow'],
+    ['全部', () => true],
+  ];
+  print('## 参考：天候ごとの正月（「' + GROUPS.fit.label + '」。右の2つは「' + GROUPS.ready.label + '」。1つの正月が2つの行に入ることがある）');
+  print(
+    table(
+      kindsOfRace.map(([label, test]) => {
+        const list = fitRaces.filter(test);
+        const ready = readyRaces.filter(test);
+        return [
+          label, list.length, meanBy(list, rankOf), meanBy(list, (y) => y.power), meanBy(list, shiftOf), share(list, (y) => y.rank === 1),
+          meanBy(list, (y) => y.slips), meanBy(list, (y) => y.rivalSlips), share(list, (y) => y.topSlip), share(list, (y) => y.handoffsLost > 0), meanBy(ready, rankOf), share(ready, (y) => y.rank === 1),
+        ];
+      }),
+      ['天候', '正月の数', '平均順位', '実力順位', 'ずれ', '優勝', '自校の事故', 'ライバルの事故', '上位3校のどれかに', '繰り上げ', '備え：平均順位', '備え：優勝'],
+    ),
+  );
+  const days = fitRaces.flatMap((y) => [y.weather.out, y.weather.back]);
+  print('日の数：' + race.weathers.map((w) => w.label + ' ' + days.filter((key) => key === w.key).length + '（' + share(days, (key) => key === w.key) + '）').join('、'));
+  const swapped = readyRaces.reduce((sum, y) => sum + y.swaps, 0);
+  print(
+    '雪に会った契約：' + rateOf(rows.fit, (r) => r.years.some((y) => y.ran && isSnowy(y))) +
+      ' ／ 雪の正月で自校が転んだ割合：' + share(fitRaces.filter(isSnowy), (y) => y.slips > 0) + '（備えると ' + share(readyRaces.filter(isSnowy), (y) => y.slips > 0) + '）' +
+      ' ／ 備えの朝の入れ替え：1つの正月に ' + (swapped / readyRaces.length).toFixed(2) + '回',
+  );
+  print('## 参考：勧誘と備え（同じシードどうしの優勝率の差と、差の標準誤差）');
+  print(
+    table(
+      [
+        ['見立てと年 − 総合の高い順（I11）', 'pace', 'fit'],
+        ['向く区間も − 見立てと年（I12）', 'type', 'pace'],
+        ['賭けの大きい順 − 見立てと年（I13）', 'gamble', 'pace'],
+        ['賭けの小さい順 − 見立てと年（I13）', 'safe', 'pace'],
+        ['賭けの大きい順 − 総合の高い順（I13）', 'gamble', 'fit'],
+        ['補強の印 − 見立てと年（I14）', 'mark', 'pace'],
+        ['いつも悪路型 − 見立てと年（+1pt 以上なら、正解が1つになっている）', 'rough', 'pace'],
+        ['雪に備える − 合う区間', 'ready', 'fit'],
       ].map(([label, a, b]) => {
         const { mean, se } = winDiff(rows[a], rows[b]);
         return [label, pct(stats[a].winRate), pct(stats[b].winRate), (mean * 100).toFixed(2) + 'pt', (se * 100).toFixed(2) + 'pt'];

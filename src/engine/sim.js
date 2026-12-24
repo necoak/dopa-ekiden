@@ -38,6 +38,37 @@
     return lineup;
   }
 
+  // 部員の、見えている能力 → { speed, … }
+  const valuesOf = (person) => Object.fromEntries(person.abilities.map((a) => [a.key, a.value]));
+
+  // =========================================================================
+  // 天候の見込み（docs/backlog.md「段2の不変条件と、自動プレイ」）。
+  // 使うのは config の表と、見えている能力・見込みだけ。まだ来ていない天候や、起きるかの数は読まない
+  // =========================================================================
+
+  // 役の秒数の平均。nerve：本番力、callKey：声かけ（なしは null）、weather：天候の key
+  function tierSec(section, nerve, callKey, weather) {
+    const { tierTimes } = Dopa.race.effectOn(section, weather);
+    return Dopa.slot.raceProbabilities(nerve, callKey, tierTimes).reduce((sum, { tier, prob }) => sum + prob * tier.sec, 0);
+  }
+
+  // アクシデントの秒数の平均。percent：起きる見込み（%）。起きない所は null
+  const slipSec = (percent) => (percent === null ? 0 : (percent / 100) * Dopa.util.average(Dopa.config.race.accident.sec));
+
+  // 天候で適性が変わるぶんの秒（晴れなら0）
+  function mixSec(section, abilities, weather) {
+    const fit = Dopa.member.fit({ abilities }, section);
+    return -section.secPerPoint * (Dopa.race.fitUnder(section, fit, abilities, weather) - fit);
+  }
+
+  // 1日が、それぞれの天候になる割合（予報の型の重み × その型の確率）→ [{ key, share }]
+  function weatherShares() {
+    const { forecasts, weathers } = Dopa.config.race;
+    const total = forecasts.reduce((sum, f) => sum + f.weight, 0);
+    const shareOf = (key) => forecasts.reduce((sum, f) => sum + f.weight * f.odds.filter((o) => o.key === key).reduce((x, o) => x + o.prob, 0), 0) / total;
+    return weathers.map(({ key }) => ({ key, share: shareOf(key) }));
+  }
+
   // =========================================================================
   // 勧誘
   // =========================================================================
@@ -65,11 +96,14 @@
   // 候補の見積もり：契約の最後の正月までの伸びを足した総合
   const estimate = (view) => (c) => c.total + growthLeft(view, c);
 
-  // 契約の最後の正月の、区間ごとの、適性 × 係数の見積もり（小さいほど速いように、負で返す）
-  function lastYearCosts(view, person, now) {
+  // 契約の最後の正月の、区間ごとの、適性 × 係数の見積もり（小さいほど速いように、負で返す）。
+  // 天候の平均の効きも入れる：shares（weatherShares）の割合で、天候込みの適性と、アクシデントの見込み × 平均の長さを足し合わせる
+  function lastYearCosts(view, person, now, shares) {
     const grown = growthLeft(view, person);
     const abilities = Dopa.member.perAbility((key) => Dopa.member.clampAbility(now[key] + grown));
-    return Dopa.config.race.sections.map((s) => -s.secPerPoint * Dopa.member.fit({ abilities }, s));
+    const slip = slipSec(100 * Dopa.race.slipChance(abilities.rough, null));
+    return Dopa.config.race.sections.map((s) =>
+      shares.reduce((sum, { key, share }) => sum + share * (mixSec(s, abilities, key) + (Dopa.race.canSlip(s, key) ? slip : 0)), -s.secPerPoint * Dopa.member.fit({ abilities }, s)));
   }
 
   const recruiters = {
@@ -79,14 +113,14 @@
     pace: (view) => topPicks(view, estimate(view)),
     // 向く区間も見る：契約の最後の正月に残っている部員と合わせて、区間の適性 × 係数の合計がいちばん大きくなる3人。
     // 残る部員ぶんの最適化は1回だけ済ませ、候補は1人ずつ足して、組どうしで途中の表を使い回す。
-    // 部員が足りなければ、置ける区間だけの合計になる（適性はいつも正なので、置けるだけ置くのがいちばん大きい）
+    // 部員が足りなければ、置ける区間だけの合計になる（適性の分はアクシデントの分よりずっと大きいので、置けるだけ置くのがいちばん大きい）
     type(view) {
       const { pick, candidates } = view.recruit;
       const { contract, member, race } = Dopa.config;
       const stays = view.members.filter((m) => m.grade + contract.years - view.year <= member.grades);
-      const valueOf = (m) => Object.fromEntries(m.abilities.map((a) => [a.key, a.value]));
-      const settled = stays.reduce((best, m) => Dopa.util.addPerson(best, lastYearCosts(view, m, valueOf(m))).best, Dopa.util.emptyBest(race.sections.length));
-      const costs = candidates.map((c) => lastYearCosts(view, c, Dopa.member.typical(Dopa.member.typeOfSections(c.sections), c.total)));
+      const shares = weatherShares();
+      const settled = stays.reduce((best, m) => Dopa.util.addPerson(best, lastYearCosts(view, m, valuesOf(m), shares)).best, Dopa.util.emptyBest(race.sections.length));
+      const costs = candidates.map((c) => lastYearCosts(view, c, Dopa.member.typical(Dopa.member.typeOfSections(c.sections), c.total), shares));
       let top = { sum: Infinity, picks: null };
       const choose = (best, from, picks) => {
         if (picks.length === pick) {
@@ -114,6 +148,8 @@
     // 賭けの大きい順・小さい順。同じ大きさなら、見積もりの高いほう
     gamble: (view) => topPicks(view, (c) => c.read.stake.level, estimate(view)),
     safe: (view) => topPicks(view, (c) => -c.read.stake.level, estimate(view)),
+    // 参考だけ：向く区間が悪路型の候補を先に。残りと、その中の順は、見積もりの高い順
+    rough: (view) => topPicks(view, (c) => (Dopa.member.typeOfSections(c.sections).key === 'rough' ? 1 : 0), estimate(view)),
     random(view, draw) {
       const { pick, candidates } = view.recruit;
       return draw('recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick);
@@ -128,6 +164,21 @@
 
   const lineups = {
     fit: (view) => bestLineup(view.entry.fits, view.entry.sections.length),
+    // 予報の確率での、秒の期待値（晴れのときの秒 ＋ 天候で変わる分・役の平均・アクシデントの見込み × 平均の長さ）の合計がいちばん小さい並び
+    forecast(view) {
+      const { fits, forecast } = view.entry;
+      const { sections } = Dopa.config.race;
+      const expected = {};
+      for (const m of view.members.filter((m) => fits[m.id])) {
+        const abilities = valuesOf(m);
+        const extra = (section, slip, weather) =>
+          mixSec(section, abilities, weather) + tierSec(section, abilities.nerve, null, weather) + (Dopa.race.canSlip(section, weather) ? slipSec(slip) : 0);
+        expected[m.id] = fits[m.id].map(({ sec, slip }, i) => ({
+          sec: forecast[sections[i].leg].odds.reduce((sum, o) => sum + (o.percent / 100) * extra(sections[i], slip, o.key), sec),
+        }));
+      }
+      return bestLineup(expected, sections.length);
+    },
     // 総合の高い順に、1区から。同じなら一覧の順（学年の高い順）
     total(view) {
       const sorted = view.members.filter((m) => m.canRun).sort((a, b) => b.total - a.total);
@@ -159,13 +210,49 @@
       const higher = nerves.filter((nerve) => nerve > nerves[0]).length;
       return nerves[0] >= push.minNerve && higher < callsLeft ? 'push' : null;
     },
+    // アクシデントが起きうる区間（雪の4・5区）の前だけ、秒の期待値がよくなるなら「落ち着け」
+    snow(view) {
+      const { next, nextSlip, callsLeft, lineup, weather } = view.race;
+      if (!nextSlip || callsLeft === 0) return null;
+      const section = Dopa.config.race.sections.find((s) => s.no === next);
+      const { nerve } = valuesOf(view.members.find((m) => m.id === lineup[next - 1].memberId));
+      const expected = (callKey, percent) => tierSec(section, nerve, callKey, weather[section.leg].key) + slipSec(percent);
+      return expected('calm', nextSlip.calm) < expected(null, nextSlip.percent) ? 'calm' : null;
+    },
+  };
+
+  // 朝の入れ替え → { section, memberId } か null
+  const swappers = {
+    none: () => null,
+    // 発表された天候で、秒の期待値が minGainSec 以上よくなる入れ替えのうち、いちばんよい1つ（同じなら、前の区間、一覧で先の補欠）
+    morning(view) {
+      const { swap, weather, lineup } = view.race;
+      if (!swap) return null;
+      const expected = (id, no) => {
+        const { sec, slip } = swap.fits[id].find((f) => f.section === no);
+        const { nerve } = valuesOf(view.members.find((m) => m.id === id));
+        return sec + tierSec(Dopa.config.race.sections.find((s) => s.no === no), nerve, null, weather[swap.leg].key) + slipSec(slip);
+      };
+      const { minGainSec } = Dopa.config.sim.morning;
+      let best = null;
+      for (const no of swap.sections) {
+        const now = expected(lineup[no - 1].memberId, no);
+        for (const id of swap.bench) {
+          const gain = now - expected(id, no);
+          if (gain >= minGainSec && (!best || gain > best.gain)) best = { gain, section: no, memberId: id };
+        }
+      }
+      return best && { section: best.section, memberId: best.memberId };
+    },
   };
 
   // 次の操作を1つ。終わっていれば null。
-  // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'random', policy: 'random' | 方針の key,
-  //       lineup: 'fit' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' }
-  sim.choose = function (state, ai) {
-    const view = Dopa.season.view(state);
+  // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random', policy: 'random' | 方針の key,
+  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow', swap: 'none' | 'morning'（省いたら 'none'） }
+  sim.choose = (state, ai) => decide(Dopa.season.view(state), state, ai);
+
+  // view だけから決める。state は、抽選の種にだけ使う
+  function decide(view, state, ai) {
     const draw = drawerOf(state, view.year);
     switch (view.phase) {
       case 'recruit':
@@ -176,14 +263,17 @@
         return { type: view.qualifier.done ? 'next' : 'qualify' };
       case 'entry':
         return { type: 'enter', lineup: lineups[ai.lineup](view, draw) };
-      case 'race':
-        return view.race.done ? { type: 'next' } : { type: 'run', call: callers[ai.call](view) };
+      case 'race': {
+        if (view.race.done) return { type: 'next' };
+        const swap = swappers[ai.swap || 'none'](view);
+        return swap ? { type: 'swap', ...swap } : { type: 'run', call: callers[ai.call](view) };
+      }
       case 'result':
         return { type: 'next' };
       default:
         return null;
     }
-  };
+  }
 
   // =========================================================================
   // 1つの契約、n 個の契約、まとめ
@@ -191,25 +281,54 @@
 
   const SPINS = ['train', 'qualify', 'run']; // 1スピンに数える操作（docs/api.md 5節）
 
+  const RIVALS_ON_TOP = 3; // 参考の「上位3校」（いつも力の強い順にうしろから。人数はゲームの数値ではなく、数え方）
+
+  // 実力順位：天候も役もアクシデントもないときの合計で、16校を並べた順位。まだ見せてはいけない値も使う（測るためだけ。choose には渡さない）
+  function powerRank({ seed, year, members, day }) {
+    const calm = (fits) => Dopa.config.race.sections.reduce((sum, section, i) => sum + Dopa.race.sectionTime(section, fits[i], 0), 0);
+    const mine = day.lineup.map((id, i) => Dopa.member.fit(members.find((m) => m.id === id), Dopa.config.race.sections[i]));
+    return Dopa.race.rankAmong(calm(mine), Dopa.race.drawRivals(seed, year).map((r) => calm(r.fits)));
+  }
+
+  // 正月の数え。イベントから足していく
+  const emptyRace = () => ({ weather: null, power: null, slips: 0, swaps: 0, rivalSlips: 0, topSlip: false });
+  function countRace(count, events, state) {
+    const { rivals } = Dopa.config.race;
+    const top = Dopa.names.rivals.slice(rivals.count - RIVALS_ON_TOP, rivals.count);
+    for (const e of events) {
+      if (e.type === 'swapped') count.swaps += 1;
+      if (e.type === 'accident' && e.isMine) count.slips += 1;
+      if (e.type === 'accident' && !e.isMine) {
+        count.rivalSlips += 1;
+        count.topSlip = count.topSlip || top.includes(e.name);
+      }
+      if (e.type === 'raceFinished') Object.assign(count, { weather: { ...state.day.weather }, power: powerRank(state) });
+    }
+  }
+
   // options：{ seed, mode, prestige, ai }。
   // years の passed は、予選会が免除の年は null。ended は、契約の終わりに着いたか。
   // picked は、その春に選んだ3人（pace は本当の素質。測るために state から取る。choose には渡さない）。
-  // weak はその春の弱点の区間の番号、marked は印の付いた候補の数。fitSec は、enter で渡した並びの entry.fits の sec の合計（走らなかった年は null）
+  // weak はその春の弱点の区間の番号、marked は印の付いた候補の数。fitSec は、enter で渡した並びの entry.fits の sec の合計（走らなかった年は null）。
+  // weather は2日の天候（{ out, back }）、power は実力順位（どちらも、走らなかった年は null）。slips・rivalSlips は自校・ライバルのアクシデントの数、
+  // topSlip は力の上位3校のどれかに起きたか、swaps は朝の入れ替えの数、handoffsLost は繰り上げの数
   sim.career = function (options) {
     const { seed, mode, prestige, ai } = options;
     let state = Dopa.season.create({ seed, mode, carry: { prestige } });
     const spins = {}; // 年 → スピンの数
     const springs = {}; // 年 → { picked, weak, marked }
     const fitSec = {}; // 年 → 並びの秒の合計
+    const races = {}; // 年 → 正月の数え
     // 上限は無限ループの歯止め（ゲームの数値ではない）
     for (let guard = 0; guard < 10000; guard += 1) {
-      const action = sim.choose(state, ai);
+      const view = Dopa.season.view(state);
+      const action = decide(view, state, ai);
       if (!action) break;
       const { year } = state;
       const out = Dopa.season.apply(state, action);
       if (out.state === state) break; // 断られた
       if (action.type === 'recruit') {
-        const { weak, candidates } = Dopa.season.view(state).recruit;
+        const { weak, candidates } = view.recruit;
         const isMarked = (index) => candidates.find((c) => c.index === index).marks.length > 0;
         springs[year] = {
           picked: action.picks.map((index) => {
@@ -221,10 +340,12 @@
         };
       }
       if (action.type === 'enter') {
-        const { fits } = Dopa.season.view(state).entry;
+        const { fits } = view.entry;
         fitSec[year] = action.lineup.reduce((sum, id, i) => sum + fits[id][i].sec, 0);
       }
       if (SPINS.includes(action.type)) spins[year] = (spins[year] || 0) + 1;
+      races[year] = races[year] || emptyRace();
+      countRace(races[year], out.events, out.state);
       state = out.state;
     }
     const { phase, history, contract } = Dopa.season.view(state);
@@ -247,6 +368,8 @@
         fitSec: y.ran ? fitSec[y.year] : null,
         weak: springs[y.year].weak,
         marked: springs[y.year].marked,
+        ...races[y.year],
+        handoffsLost: y.handoffsLost,
       })),
       spins: Object.values(spins).reduce((a, b) => a + b, 0),
       ended: phase === 'contract',
