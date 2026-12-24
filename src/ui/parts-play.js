@@ -1,4 +1,4 @@
-// プレイ中の共通の部品（上の帯、ランクと値、秒の見せ方、リールの窓、5つの能力、向く区間、素質の印、部員の一覧、卒業生の行）。見た目は src/styles/parts-play.css。
+// プレイ中の共通の部品（上の帯、天候の印、ランクと値、秒の見せ方、リールの窓、5つの能力、向く区間、素質の印、部員の一覧、卒業生の行）。見た目は src/styles/parts-play.css。
 // parts.js と同じく、要素を返すだけで状態を持たない。渡すのは ui.view() の中の形のまま（docs/api.md 7節）。
 (function () {
   'use strict';
@@ -51,6 +51,20 @@
   ui.time = function (sec) {
     var hours = Math.floor(sec / 3600);
     return (hours ? hours + '時間' : '') + Math.floor((sec % 3600) / 60) + '分' + (sec % 60) + '秒';
+  };
+
+  // 天候の印：「❄雪」のような、絵と名前の小さな札。w は view の Weather（key と label）。絵と色は CSS（[data-weather]）が持つ
+  parts.weather = function (w) {
+    return el('span', { class: 'sky-chip', 'data-weather': w.key, 'data-nowrap': true, text: w.label });
+  };
+
+  // アクシデントの起きる天候（{ key, label }）と、アクシデントの呼び名（いちばん軽いもの）。文字は config のもの
+  parts.hazard = function () {
+    var cfg = Dopa.config.race;
+    return {
+      weather: cfg.weathers.filter(function (w) { return w.key === cfg.accident.weather; })[0],
+      label: cfg.accident.kinds[0].label,
+    };
   };
 
   // リールの窓：{ tier: 役の key, label: 役の名前, gain: 役の下に出す文字, split }。回す前（null）は「？」

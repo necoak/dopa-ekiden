@@ -9,7 +9,7 @@
   font-size: var(--fs-head);
   line-height: 1.4;
 }
-.entry .lead p { font-size: var(--fs-label); }
+.entry .lead p { font-size: var(--fs-min); } /* 幅320 で1行 */
 
 .slots {
   display: flex;
@@ -20,6 +20,42 @@
   color: var(--accent-deep);
   font-size: var(--fs-label);
   line-height: 20px;
+}
+
+/* ---- 日ごとの見出しと予報：右に、ありうる天候の札（多くて4つ）。幅320 で1行に入る ---- */
+.day {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 38px;
+}
+.slots + .slots .day { margin-top: 4px; }
+.day-type { display: block; font-size: var(--fs-min); font-weight: 700; line-height: 17px; }
+.day-odds {
+  display: flex;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.day-odds li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 44px;
+  padding: 1px 3px 0;
+  border-radius: 7px;
+  background: var(--sky-bg);
+  color: var(--sky-ink);
+  font-size: var(--fs-min);
+  line-height: 16px;
+}
+.day-odds strong { font-size: var(--fs-lead); font-variant-numeric: tabular-nums; line-height: 20px; }
+/* 雪がありうる日：札に雪の印と、白い縁取り */
+.day-odds [data-weather="snow"] {
+  min-width: 48px;
+  background: radial-gradient(circle at 22% 14%, #ffffff 0 1.6px, transparent 2.2px), radial-gradient(circle at 12% 36%, #ffffff 0 2px, transparent 2.6px), radial-gradient(circle at 80% 30%, #ffffff 0 2px, transparent 2.6px), radial-gradient(circle at 92% 12%, #ffffff 0 1.6px, transparent 2.2px), var(--sky-bg);
 }
 
 /* ---- 行：左に区間、上の段に性格と秒、下の段に部員と能力 ---- */
@@ -89,9 +125,25 @@
 }
 .stat .rank { font-size: 19px; font-weight: 700; line-height: 24px; }
 
+/* 転倒が起きうる区間の行：名前の下に「雪なら転倒 34%」 */
+.screen .slot.risky { height: 84px; }
+.slot-left { flex: none; }
+.slot-left .slot-line { height: 30px; }
+.slot-slip {
+  display: block;
+  width: max-content;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: #1c2f57;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  line-height: 24px;
+}
+.slot-slip strong { font-size: var(--fs-lead); font-variant-numeric: tabular-nums; }
+
 /* 選んでいるあいだの「4区なら」 */
 .trial {
-  width: 108px; /* 幅320 で、7文字の名前と学年の右に入る幅 */
+  width: 113px; /* 幅320 で、7文字の名前と学年の右に入る幅 */
   padding: 0 3px;
   border-radius: 6px;
   background: #fff3cf;
@@ -119,9 +171,28 @@
   background: var(--accent);
 }
 
+/* 替えたあとの転倒の見込み：言葉の右。部員の名前のときは、高い行なので、その下の1行に */
+.trial { position: relative; }
+.trial-slip {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  padding: 0 2px;
+  border-radius: 4px;
+  background: #1c2f57;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  line-height: 15px;
+}
+.trial.own .trial-slip { position: static; display: block; margin-bottom: 2px; text-align: center; line-height: 15px; }
+
 @media (min-width: 360px) {
   .trial { width: 126px; padding: 0 5px; }
   .trial .rank { font-size: 19px; }
+  .entry .lead p { font-size: var(--fs-label); }
+  .day-odds { gap: 4px; }
+  .day-odds li { min-width: 48px; }
+  .day-odds [data-weather="snow"] { min-width: 56px; }
 }
 
 /* 選んだ行：太い枠、塗った印、「選択中」の文字（色だけに頼らない） */

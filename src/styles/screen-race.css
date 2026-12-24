@@ -1,10 +1,31 @@
 /* 本番の画面。高さ560に収める：帯58・ボタン78・順位・次の走者の高さは、何が起きても変わらない。
+   声のボタンは次の走者の札の下端にそろえる。その上の行は、転倒の見込みの帯が入ると詰まる（札の高さもボタンも動かない）。
    縦に余った分は、リールの台（と、少しだけ順位）が受け持つ。幅320・高さ560を先に組み、広い画面では字を大きくする。 */
 
 .race .body {
   gap: var(--gap-s);
   padding: var(--gap-s) var(--gap) 0;
 }
+
+/* ---- その日の天候で、画面の地と台の色が変わる（晴れと暑いは、台はいつもの青） ---- */
+.race[data-weather="cold"] { --day: #dfeaf2; }
+.race[data-weather="hot"] { --day: #ffe9d6; }
+.race[data-weather="rain"] { --day: #c9d3e0; }
+.race[data-weather="snow"] { --day: #8fa3c0; }
+.race .machine[data-weather="cold"] { background: #2f6890; }
+.race .machine[data-weather="rain"] { background: #3d5578; }
+.race .machine[data-weather="snow"] { background: #2a3f6b; }
+.race[data-weather] { background: var(--day, var(--canvas)); }
+.race[data-weather] .foot { background: none; }
+/* 雪の日は、地に雪が積もる */
+.race[data-weather="snow"] {
+  background:
+    radial-gradient(circle at 5px 9px, #ffffff 0 2px, transparent 2.6px) 0 0 / 34px 46px,
+    radial-gradient(circle at 22px 30px, #ffffff 0 1.4px, transparent 2px) 0 0 / 34px 46px,
+    var(--day);
+}
+.strip-day { display: flex; align-items: center; gap: 5px; }
+.race .machine .sky-chip { box-shadow: 0 0 0 1px rgba(255, 255, 255, .6); }
 
 /* ---- リールの台：左に窓が1つ、右に直前の区間の結果 ---- */
 .race .machine { flex: 3 0 104px; }
@@ -34,7 +55,23 @@
 }
 .run-who { font-size: var(--fs-body); font-weight: 700; }
 .run-time { font-size: var(--fs-lead); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 24px; }
-.run-place { height: 22px; }
+.run-place { height: 22px; line-height: 22px; }
+/* アクシデントのあった走者：4行になるので詰める */
+.fell { line-height: 17px; }
+.fell .run-who { line-height: 18px; }
+.fell .run-time { line-height: 19px; }
+.fell .run-place { height: 17px; line-height: 17px; }
+.run-slip {
+  align-self: flex-start;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #ffd34d;
+  color: #10233f;
+  font-weight: 800;
+}
+/* 1区の前：今日の天候と、何が効くか */
+.morning-name { font-size: 24px; font-weight: 800; line-height: 26px; }
+.morning-note { font-size: var(--fs-min); line-height: 15px; }
 .medal {
   padding: 0 4px;
   border-radius: 4px;
@@ -48,7 +85,7 @@
 
 /* ---- いまの順位：左に大きく総合順位、右に先頭・前・後ろとの差。下に推移 ---- */
 .score {
-  flex: 1 0 128px;
+  flex: 1 0 126px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -134,26 +171,31 @@
 /* ---- 次の走者と声かけ：1つのまとまり。声のボタンの下に、それぞれの一言（2行） ---- */
 .relay {
   flex: none;
-  height: 162px;
-  padding: 3px 8px 0;
+  display: flex;
+  flex-direction: column;
+  height: 170px;
+  padding: 3px 8px 2px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--card);
   overflow: hidden;
 }
 .relay-title {
-  height: 20px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
   color: var(--accent-deep);
   font-size: var(--fs-label);
   font-weight: 700;
-  line-height: 20px;
+  line-height: 22px;
 }
 .relay-title.lost {
   margin: 0 -4px;
   border-radius: 6px;
   background: var(--danger);
   color: #ffffff;
-  text-align: center;
+  justify-content: center;
 }
 .relay-section,
 .relay-runner {
@@ -162,19 +204,40 @@
   gap: 6px;
   font-size: var(--fs-label);
 }
-.relay-section { height: 20px; line-height: 20px; }
+.relay-section { height: 22px; line-height: 22px; }
 .relay-no { font-weight: 700; }
-.relay-runner { height: 26px; line-height: 26px; }
+.relay-runner { height: 34px; line-height: 34px; }
 .relay-name { font-size: var(--fs-body); font-weight: 700; }
 .relay-nerve { margin-left: auto; }
 .relay-nerve .rank { font-size: var(--fs-body); font-weight: 700; }
 .relay-nerve .rank strong { font-size: var(--fs-head); }
 
+/* 帯のあるとき：上の3行を詰めて、帯の分を空ける */
+.banded .relay-title,
+.banded .relay-section { height: 18px; line-height: 18px; }
+.banded .relay-title .sky-chip { line-height: 17px; }
+.banded .relay-runner { height: 22px; line-height: 22px; }
+.odds-band,
+.note-band { flex: none; height: 20px; line-height: 20px; text-align: center; }
+/* 転倒の見込み：雪の色の帯。声を選ぶ前はいまの見込みが、「落ち着け」を選ぶとそちらの数が、強く出る */
+.odds-band {
+  border-radius: 6px;
+  background: #1c2f57;
+  color: #ffffff;
+  font-size: var(--fs-label);
+}
+.odds-band strong { font-weight: 800; }
+.odds-band .odds-now,
+.odds-band[data-calm] .odds-calm { color: #ffd34d; font-size: var(--fs-lead); }
+.odds-band[data-calm] .odds-now { color: inherit; font-size: inherit; text-decoration: line-through; }
+.note-band { font-size: var(--fs-min); font-weight: 700; white-space: nowrap; }
+
 /* 残りの回数を、2つのボタンのあいだに置く。一言は半分ずつの幅を使う */
 .calls {
+  margin-top: auto;
   display: grid;
   grid-template-columns: 1fr 22px 22px 1fr;
-  row-gap: 4px;
+  row-gap: 2px;
 }
 .calls .action { display: contents; }
 .calls .btn {
@@ -234,6 +297,81 @@
 [data-move="wide"], [data-move="down"] { background: var(--danger); }
 [data-move="same"] { background: var(--ink-weak); }
 
+/* slip の段：順位の札と同じ場所に、暗い札。自分の大学は大きく、ほかの校は校名と秒 */
+.slips {
+  justify-content: center;
+  gap: 4px;
+  border-color: #1c2f57;
+  background: #1c2f57;
+  color: #ffffff;
+}
+.slips-mine {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 44px;
+}
+.slips-mine[data-length="4"] { gap: 6px; font-size: 27px; }
+.slips-sec { font-variant-numeric: tabular-nums; }
+.slips-mine .slips-sec { color: #ffd34d; }
+.slips-others { margin: 0; padding: 0 6px; list-style: none; }
+.slips-others li {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  border-top: 1px solid #50658f;
+  font-size: 14px;
+  line-height: 21px;
+}
+.slips-name { flex: 1; font-weight: 700; }
+.slips:not(.mine) .slips-others li { font-size: var(--fs-body); line-height: 32px; }
+
+/* sky の段：下のボタンのほかの全部を使って、その日の天候を見せる */
+.sky {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  background: var(--sky-bg);
+  color: var(--sky-ink);
+  text-align: center;
+  overflow: hidden;
+}
+.sky > * { position: relative; }
+.sky .sky-art { position: absolute; inset: 0; }
+.sky-day { font-size: var(--fs-head); font-weight: 700; line-height: 30px; }
+.sky-name { font-size: 112px; font-weight: 800; line-height: 140px; }
+.sky-note { padding: 0 var(--gap-l); font-size: var(--fs-lead); font-weight: 700; line-height: 28px; }
+.sky[data-weather="sunny"] { background: linear-gradient(#5aaef5, #c8e8ff 75%, #f4fbff); color: #0c2f5e; }
+.sky[data-weather="sunny"] .sky-art { background: radial-gradient(circle at 84% 10%, #ffffff 0 34px, rgba(255, 255, 255, .45) 36px 60px, transparent 62px); }
+.sky[data-weather="cold"] { background: linear-gradient(#a9d3ea, #eaf6fc); }
+.sky[data-weather="cold"] .sky-art { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .5) 0 14px, transparent 14px 44px); }
+.sky[data-weather="hot"] { background: linear-gradient(#ffb35c, #ffe3bd); }
+.sky[data-weather="hot"] .sky-art { background: radial-gradient(circle at 50% -8%, #ffffff 0 80px, rgba(255, 246, 205, .6) 82px 150px, rgba(255, 246, 205, .35) 152px 230px, transparent 232px); }
+.sky[data-weather="rain"] { background: linear-gradient(#8fa1bb, #ccd6e6); }
+.sky[data-weather="rain"] .sky-art { background: repeating-linear-gradient(104deg, rgba(255, 255, 255, .45) 0 2px, transparent 2px 22px); }
+.sky[data-weather="snow"] { background: linear-gradient(#0a1530, #1c2f57 60%, #3d5a92); }
+.sky[data-weather="snow"] .sky-name { font-size: 176px; line-height: 200px; }
+.sky[data-weather="snow"] .sky-art::before {
+  content: "";
+  position: absolute;
+  inset: -130px 0 0; /* 上に1回ぶん余分に描いて、そこから降らせる */
+  background:
+    radial-gradient(circle at 31px 40px, #ffffff 0 6px, transparent 7px) 0 0 / 149px 173px,
+    radial-gradient(circle at 70px 22px, #ffffff 0 4px, transparent 5px) 0 0 / 113px 97px,
+    radial-gradient(circle at 18px 61px, #c9d8f2 0 3px, transparent 4px) 0 0 / 89px 127px,
+    radial-gradient(circle at 40px 14px, #8fa9d6 0 2px, transparent 3px) 0 0 / 53px 71px,
+    radial-gradient(circle at 9px 33px, #8fa9d6 0 1.6px, transparent 2.4px) 0 0 / 37px 59px;
+}
+.sky[data-weather="snow"] > p,
+.sky[data-weather="snow"] > span { text-shadow: 0 0 5px #0a1530, 0 0 14px #0a1530; } /* 雪の粒と重なっても読める */
+
 /* rank の段：「シード権は8位以内」の場所に、いくつ動いたか */
 .place-move {
   display: flex;
@@ -257,6 +395,7 @@
   display: flex;
   justify-content: space-between;
   height: 46px;
+  margin: auto 0;
 }
 .baton-side { display: flex; flex-direction: column; font-size: var(--fs-label); line-height: 20px; }
 .baton-side + .baton-side { text-align: right; }
@@ -287,6 +426,12 @@
 /* 動き（止めた見本では動かない）。動かすのは transform と opacity だけ */
 [data-live][data-beat="gap"] .gap-new .gap-sec { animation: flip-up 160ms ease-out both; }
 [data-live][data-beat="gap"] .gap-move { animation: pop 200ms 80ms ease-out both; }
+[data-live][data-beat="slip"] .slips { animation: drop 260ms ease-in both; }
+[data-live][data-beat="slip"] .slips-others { animation: flip-up 160ms 260ms ease-out both; }
+[data-live][data-beat="sky"] .sky-day { animation: flip-up 120ms ease-out both; }
+[data-live][data-beat="sky"] .sky-name { animation: loom 260ms 160ms ease-in both; }
+[data-live][data-beat="sky"] .sky-note { animation: flip-up 120ms 420ms ease-out both; }
+[data-live][data-beat="sky"] [data-weather="snow"] .sky-art::before { animation: snowfall 700ms linear both; }
 [data-live][data-beat="rank"] .place-now strong { display: inline-block; animation: pop-big 240ms ease-out both; }
 [data-live][data-beat="rank"] .place-move[data-move="up"] { animation: flip-up 160ms ease-out both; }
 [data-live][data-beat="rank"] .place-move[data-move="down"] { animation: flip-down 160ms ease-out both; }
@@ -296,6 +441,9 @@
 [data-live][data-beat="sash"] .lost .baton-band { animation: snap 340ms ease-out both; }
 [data-live][data-beat="sash"] .lost .baton-band.torn { animation: fall 340ms ease-in both; }
 @keyframes flip-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-22px); } 60% { opacity: 1; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes loom { from { opacity: 0; transform: scale(1.5); } 70% { opacity: 1; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes snowfall { from { transform: none; } to { transform: translateY(130px); } }
 @keyframes flip-down { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { opacity: 0; transform: scale(.7); } 60% { opacity: 1; transform: scale(1.08); } to { opacity: 1; transform: none; } }
 @keyframes beat { from { transform: none; } 50% { transform: scale(1.18); } to { transform: none; } }
@@ -354,10 +502,32 @@
   .place-move { height: 26px; margin: -5px 0; border-radius: 13px; }
   .half-title { height: 26px; line-height: 26px; }
   .cell { padding: 3px 0; }
-  .relay { height: 206px; padding-top: 6px; }
-  .relay-title { height: 24px; line-height: 24px; }
-  .relay-section { height: 26px; font-size: var(--fs-body); }
-  .relay-runner { height: 34px; }
+  .relay { height: 210px; padding-top: 6px; }
+  .calls { row-gap: 4px; }
+  .banded .relay-title,
+  .banded .relay-section { height: 22px; line-height: 22px; }
+  .banded .relay-runner { height: 28px; line-height: 28px; }
+  .odds-band,
+  .note-band { height: 26px; margin-top: 2px; line-height: 26px; }
+  .odds-band { font-size: var(--fs-body); }
+  .odds-band .odds-now,
+  .odds-band[data-calm] .odds-calm { font-size: 20px; }
+  .fell,
+  .fell .run-who,
+  .fell .run-time { line-height: 22px; }
+  .fell .run-place { height: 22px; line-height: 22px; }
+  .morning-name { font-size: 30px; line-height: 32px; }
+  .morning-note { font-size: var(--fs-label); line-height: 18px; }
+  .slips { gap: 12px; }
+  .slips-mine { font-size: 42px; line-height: 60px; }
+  .slips-mine[data-length="4"] { font-size: 30px; }
+  .slips-others li { font-size: var(--fs-lead); line-height: 32px; }
+  .slips:not(.mine) .slips-others li { font-size: var(--fs-lead); line-height: 44px; }
+  .sky-day { font-size: 20px; }
+  .sky-note { font-size: 20px; line-height: 34px; }
+  .relay-title { height: 26px; line-height: 26px; }
+  .relay-section { height: 30px; line-height: 30px; font-size: var(--fs-body); }
+  .relay-runner { height: 40px; line-height: 40px; }
   .relay-name { font-size: var(--fs-lead); }
   .baton { height: 60px; }
   .baton-side { line-height: 26px; }
@@ -365,7 +535,16 @@
   .baton-track { top: 4px; height: 18px; }
   .baton-band { height: 16px; }
   .calls .btn { min-height: 54px; }
-  .calls .note { height: 40px; line-height: 19px; }
+  .calls .note { height: 38px; line-height: 19px; }
+}
+/* もっと余裕があれば、4行の結果と、今日の天候も大きくする */
+@media (min-height: 780px) {
+  .fell,
+  .fell .run-who,
+  .fell .run-time { line-height: 28px; }
+  .fell .run-place { height: 26px; line-height: 26px; }
+  .morning-name { font-size: 44px; line-height: 56px; }
+  .morning-note { font-size: 14px; line-height: 21px; }
 }
 /* 縦に長くて幅の狭いスマホ（360×800、375×812 など）：上で高さは広げるが、横に並ぶ字は幅に合わせて抑える */
 @media (min-height: 700px) and (max-width: 389px) {
@@ -377,6 +556,11 @@
   [data-move="same"] .gap-way { font-size: 16px; }
 }
 @media (min-height: 700px) and (max-width: 359px) {
+  .odds-band { font-size: 14px; }
+  .slips-mine { font-size: 34px; }
+  .slips-mine[data-length="4"] { font-size: 27px; }
+  .slips-others li,
+  .slips:not(.mine) .slips-others li { font-size: var(--fs-body); }
   .race .tier[data-length="4"] { font-size: 25px; }
   .standing { grid-template-columns: 106px 1fr; gap: 6px; }
   .place-now strong { font-size: 42px; }

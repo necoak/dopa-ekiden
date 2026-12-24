@@ -3,6 +3,7 @@
 // - 行の場所は動かない。入れ替わるのは中の部員だけ（補欠の行も、押した行に入る）
 // - 適性と秒は view.entry.fits をそのまま出す。画面でするのは、合計（sec の足し算）とおまかせの合計との差だけ（docs/api.md 7節）
 // - auto はいちばん速い並びではない（D-008）。「おまかせ」以外の呼び方をしない
+// - 天候は、日ごとの見出しの予報と、fits の slip（雪だったときの転倒の見込み。起きない区間は null）だけ。秒には混ぜない
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -48,20 +49,32 @@
     return el('span', { class: 'stat' }, [nowrap('stat-label', label), parts.rank(rank, value)]);
   }
 
-  // 選んでいるあいだ、ほかの行に出す「4区なら B 64 −1分15秒」。棒の長さは適性（0〜100）
-  function trial(label, fit) {
-    return el('span', { class: 'trial' }, [
+  // 「転倒 34%」。head：前に付ける言葉（行では「雪なら」）
+  function slip(cls, head, percent) {
+    return el('span', { class: cls, 'data-nowrap': true }, [head + parts.hazard().label + ' ', el('strong', { text: percent + '%' })]);
+  }
+
+  // 選んでいるあいだ、ほかの行に出す「4区なら B 64 −1分15秒」。棒の長さは適性（0〜100）。
+  // 転倒が起きうる区間なら、替えたあとの見込みも出す（own：部員の名前のときは、名前と並ばないので次の行に）
+  function trial(label, fit, own) {
+    return el('span', { class: own ? 'trial own' : 'trial' }, [
       nowrap('stat-label', label),
       el('span', { class: 'trial-value' }, [parts.rank(fit.rank, fit.value), nowrap('trial-sec', ui.diff(fit.sec))]),
+      fit.slip === null ? null : slip('trial-slip', '', fit.slip),
       el('span', { class: 'bar', 'aria-hidden': 'true' }, [el('span', { style: 'width:' + fit.value + '%' })]),
     ]);
   }
 
-  // o：{ key, badge, top（上の段の文字）, sec, member, right: [要素], onclick, picked, swapped }
+  // o：{ key, badge, top（上の段の文字）, sec, member, slip（転倒の見込み。なければ、行の高さも変わらない）, right: [要素], onclick, picked, swapped }
   function row(o) {
+    var tall = typeof o.slip === 'number';
+    var who = [
+      el('span', { class: 'slot-name', 'data-name': true, text: o.member.name }),
+      nowrap('slot-grade', o.member.grade + '年'),
+    ];
     return el('button', {
       type: 'button',
-      class: 'slot',
+      class: tall ? 'slot risky' : 'slot',
       'data-key': o.key,
       'data-swapped': !!o.swapped,
       'aria-pressed': o.onclick ? String(!!o.picked) : null,
@@ -71,12 +84,22 @@
       el('span', { class: 'badge' }, [nowrap('', o.badge), o.picked ? nowrap('badge-picked', '選択中') : null]),
       el('span', { class: 'slot-main' }, [
         el('span', { class: 'slot-line' }, [nowrap('slot-top', o.top), o.sec === undefined ? null : nowrap('slot-sec', ui.diff(o.sec))]),
-        el('span', { class: 'slot-line' }, [
-          el('span', { class: 'slot-name', 'data-name': true, text: o.member.name }),
-          nowrap('slot-grade', o.member.grade + '年'),
-          el('span', { class: 'slot-right' }, o.right),
-        ]),
+        el('span', { class: 'slot-line' }, (tall
+          ? [el('span', { class: 'slot-left' }, [el('span', { class: 'slot-line' }, who), slip('slot-slip', parts.hazard().weather.label + 'なら', o.slip)])]
+          : who
+        ).concat(el('span', { class: 'slot-right' }, o.right))),
       ]),
+    ]);
+  }
+
+  // ---- 日ごとの見出しと予報：ありうる天候だけを、名前と％で（アクシデントの出る天候は、CSS が濃い色と印で目立たせる） ----
+
+  function dayHead(title, forecast) {
+    return el('div', { class: 'day' }, [
+      el('div', {}, [el('h2', { 'data-nowrap': true, text: title }), nowrap('day-type', '予報 ' + forecast.label)]),
+      el('ul', { class: 'day-odds' }, forecast.odds.map(function (o) {
+        return el('li', { 'data-weather': o.key }, [nowrap('', o.label), el('strong', { 'data-nowrap': true, text: o.percent + '%' })]);
+      })),
     ]);
   }
 
@@ -115,6 +138,11 @@
     want: function (v) { return !v.entry.unavailable.length; },
   };
 
+  // 予報に、アクシデントの出る天候があるか
+  function risky(forecast) {
+    return forecast.odds.some(function (o) { return o.key === parts.hazard().weather.key; });
+  }
+
   ui.registerScreen('entry', {
     render: function (local) {
       var view = ui.view();
@@ -142,8 +170,9 @@
         o.badge = section.name;
         o.top = section.trait;
         o.sec = entry.fits[slots[i]][i].sec;
+        o.slip = entry.fits[slots[i]][i].slip;
         if (other && pickedSection) o.right = [trial(pickedSection.name + 'なら', entry.fits[slots[i]][picked])]; // この行の部員が、選んだ区間を走ったら
-        else if (other) o.right = [trial(people[slots[picked]].name.split(' ')[0] + 'なら', entry.fits[slots[picked]][i])]; // 選んだ補欠が、この区間を走ったら
+        else if (other) o.right = [trial(people[slots[picked]].name.split(' ')[0] + 'なら', entry.fits[slots[picked]][i], true)]; // 選んだ補欠が、この区間を走ったら
         else {
           o.right = section.abilities.map(function (a) {
             var have = o.member.abilities.filter(function (x) { return x.key === a.key; })[0];
@@ -162,8 +191,8 @@
       function outRow(id) {
         return row({ key: 'out-' + id, badge: '故障', top: '今年は走れない', member: people[id], right: [stat('総合', people[id].rank, people[id].total)] });
       }
-      function group(title, rows) {
-        return el('section', { class: 'slots' }, [el('h2', { text: title })].concat(rows));
+      function group(head, rows) {
+        return el('section', { class: 'slots' }, [head].concat(rows));
       }
       function leg(key) {
         return entry.sections.map(function (s, i) { return s.leg === key ? sectionRow(s, i) : null; });
@@ -176,11 +205,11 @@
         body: [
           el('div', { class: 'lead' }, [
             el('h2', { text: '走る区間を決める' }),
-            el('p', { text: '秒は、ふつうに走ったときの目安（−は速い）' }),
+            el('p', { text: '秒は、' + Dopa.config.race.weathers[0].label + 'でふつうに走ったときの目安（−は速い）' }), // 表の先頭は、何も効かない天候
           ]),
-          group('1日目（往路）', leg('out')),
-          group('2日目（復路）', leg('back')),
-          group('補欠', slots.slice(count).map(function (id, n) { return benchRow(count + n); }).concat(entry.unavailable.map(outRow))),
+          group(dayHead('1日目（往路）', entry.forecast.out), leg('out')),
+          group(dayHead('2日目（復路）', entry.forecast.back), leg('back')),
+          group(el('h2', { text: '補欠' }), slots.slice(count).map(function (id, n) { return benchRow(count + n); }).concat(entry.unavailable.map(outRow))),
         ],
         foot: [
           picked === null
@@ -190,7 +219,7 @@
               ui.redraw();
             })
             : detail(people[slots[picked]], pickedSection ? pickedSection.name : '補欠'),
-          parts.button({ label: 'この並びで走る', key: 'go', primary: true, onclick: function () { ui.act({ type: 'enter', lineup: lineup }); } }),
+          parts.button({ label: 'この並びで走る', key: 'go', primary: true, onclick: function (event) { ui.act({ type: 'enter', lineup: lineup }, event); } }),
         ],
       });
     },
@@ -202,6 +231,19 @@
         sample: SECOND_YEAR,
         open: function () { return { picked: 3 }; },
         // 低い画面でも、選んだ行が下の帯に隠れないように
+        after: function (root) { root.querySelector('.slot[aria-pressed="true"]').scrollIntoView({ block: 'nearest' }); },
+      },
+      {
+        // 2日とも雪がありうる予報。4区を選んで、ほかの部員の転倒の見込みが出ている（いちばん文字が多い）
+        preset: 'snow',
+        sample: {
+          what: '2日とも予報に雪があり、ありうる天候が2日とも4つで、補欠がいる', seed: 9, until: function (v) { return v.phase === 'entry'; },
+          want: function (v) {
+            var days = [v.entry.forecast.out, v.entry.forecast.back];
+            return days.every(function (f) { return risky(f) && f.odds.length > 3; }) && v.members.length - v.entry.unavailable.length > v.entry.sections.length;
+          },
+        },
+        open: function () { return { picked: 3 }; },
         after: function (root) { root.querySelector('.slot[aria-pressed="true"]').scrollIntoView({ block: 'nearest' }); },
       },
       {

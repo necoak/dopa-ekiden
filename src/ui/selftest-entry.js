@@ -49,17 +49,34 @@
     var got = kit.texts(ctx, '.desk-total').join();
     return got === want ? '' : '合計が「' + got + '」（「' + want + '」のはず）';
   }
+  // 雪ならの転倒の見込み。起きない区間（null）は、何も出ない。％のほかの言葉は、企画書6節の例のとおり
+  function slipText(head, fit) {
+    return fit.slip === null ? '' : head + '転倒 ' + fit.slip + '%';
+  }
+  function dayText(title, f) {
+    return title + '予報 ' + f.label + f.odds.map(function (o) { return o.label + o.percent + '%'; }).join('');
+  }
+  var DAYS = [['out', '1日目（往路）'], ['back', '2日目（復路）']];
+
   function layoutProblem(ctx) {
     var bad = ui.nowrapProblems(ctx.root).concat(ui.nameFitProblems(ctx.root));
     kit.all(ctx, '*').forEach(function (n) {
       if (n.clientWidth && n.scrollWidth > n.clientWidth + 1) bad.push(n.className + ' の中身がはみ出す');
-      if (/^(slot|desk)/.test(n.className) && n.clientHeight && n.scrollHeight > n.clientHeight + 1) bad.push(n.className + ' の中身が高さに入らない');
+      if (/^(slot|desk|trial|day)/.test(n.className) && n.clientHeight && n.scrollHeight > n.clientHeight + 1) bad.push(n.className + ' の中身が高さに入らない');
     });
-    // 行の中で、文字と文字が重ならない
-    kit.all(ctx, '.slot-line').forEach(function (line) {
+    // 行の中と、日ごとの見出しの中で、文字と文字が重ならない
+    kit.all(ctx, '.slot-line, .day, .day-odds').forEach(function (line) {
       for (var i = 1; i < line.children.length; i++) {
         if (line.children[i].getBoundingClientRect().left < line.children[i - 1].getBoundingClientRect().right - 1) bad.push('重なる: ' + line.textContent);
       }
+    });
+    // 替えたあとの転倒の見込みは、同じ枠の言葉とも、適性や秒とも重ならない
+    kit.all(ctx, '.trial-slip').forEach(function (n) {
+      var a = n.getBoundingClientRect();
+      Array.prototype.forEach.call(n.parentNode.children, function (other) {
+        var b = other.className === 'stat-label' ? kit.inkRect(other) : other.getBoundingClientRect();
+        if (other !== n && a.left < b.right && b.left < a.right && a.top < b.bottom - 1 && b.top < a.bottom - 1) bad.push('転倒の見込みが重なる: ' + n.parentNode.textContent);
+      });
     });
     return bad[0] || '';
   }
@@ -77,7 +94,7 @@
       var end = globalThis.scrollY + globalThis.innerHeight;
       return end >= document.documentElement.scrollHeight - 1 || '下まで送っていない: ' + end;
     }
-    if (ctx.params.preset === 'swap') return (picked(ctx) === '3' && trials(ctx).filter(Boolean).length === rows(ctx).length - 1) || '選んだ行 ' + picked(ctx);
+    if (ctx.params.preset === 'swap' || ctx.params.preset === 'snow') return (picked(ctx) === '3' && trials(ctx).filter(Boolean).length === rows(ctx).length - 1) || '選んだ行 ' + picked(ctx);
     if (picked(ctx)) return '選んでいる行がある: ' + picked(ctx);
     if (ctx.params.preset === 'swapped') {
       if (kit.all(ctx, '[data-swapped]').length !== 2) return '入れ替えたばかりの印が2つでない';
@@ -106,7 +123,7 @@
       var m = by[id];
       var who = m.name + m.grade + '年';
       if (i >= count()) return '補欠向く区間 ' + kit.suitsText(m.sections) + who + '総合' + m.rank + ' ' + m.total;
-      return e.sections[i].name + e.sections[i].trait + ui.diff(e.fits[id][i].sec) + who + e.sections[i].abilities.map(function (a) {
+      return e.sections[i].name + e.sections[i].trait + ui.diff(e.fits[id][i].sec) + who + slipText('雪なら', e.fits[id][i]) + e.sections[i].abilities.map(function (a) {
         var have = m.abilities.filter(function (x) { return x.key === a.key; })[0];
         return a.label + have.rank + ' ' + have.value;
       }).join('');
@@ -121,7 +138,7 @@
     var e = v.entry;
     var order = ids(ctx);
     var size = count();
-    function shown(label, fit) { return label + 'なら' + fit.rank + ' ' + fit.value + ui.diff(fit.sec); }
+    function shown(label, fit) { return label + 'なら' + fit.rank + ' ' + fit.value + ui.diff(fit.sec) + slipText('', fit); }
     for (var p = 0; p < order.length; p++) {
       press(ctx, p);
       if (picked(ctx) !== String(p)) return (p + 1) + '行目が選ばれない';
@@ -197,6 +214,85 @@
     return got.join() === lineup.join() || '渡った並び ' + got.join() + '（画面は ' + lineup.join() + '）';
   }));
 
+  // 予報の型5つ × 2日。文字は view のまま（0% の天候は view に入っていない）。雪がなければ、4区・5区の行も、高さも、ほかの区間と同じ
+  var FORECASTS = Dopa.config.race.forecasts.map(function (f) {
+    var names = {};
+    Dopa.config.race.weathers.forEach(function (w) { names[w.key] = w.label; });
+    return { key: f.key, label: f.label, odds: f.odds.map(function (o) { return { key: o.key, label: names[o.key], percent: Math.round(o.prob * 100) }; }) };
+  });
+  test('予報：日ごとに、型の名前と、ありうる天候の％だけ。雪のない日は「雪なら転倒」の行も空きもない', kit.restoring(function (ctx) {
+    var original = ui.view;
+    var base = original();
+    var size = count();
+    function snowy(f) { return f.odds.some(function (o) { return o.label === '雪'; }); }
+    try {
+      for (var n = 0; n < FORECASTS.length; n++) {
+        var v = JSON.parse(JSON.stringify(base));
+        var f = { out: FORECASTS[n], back: FORECASTS[(n + 2) % FORECASTS.length] };
+        v.entry.forecast = f;
+        Object.keys(v.entry.fits).forEach(function (id) {
+          v.entry.fits[id].forEach(function (x, i) { x.slip = (i === 3 && snowy(f.out)) || (i === 4 && snowy(f.back)) ? 60 : null; });
+        });
+        ui.view = function () { return v; };
+        ui.show('entry');
+        for (var d = 0; d < DAYS.length; d++) {
+          var got = kit.texts(ctx, '.day')[d];
+          if (got !== dayText(DAYS[d][1], f[DAYS[d][0]])) return '予報が「' + got + '」（「' + dayText(DAYS[d][1], f[DAYS[d][0]]) + '」のはず）';
+        }
+        var tall = rows(ctx).map(function (r, i) { return r.offsetHeight > rows(ctx)[0].offsetHeight ? i : -1; }).filter(function (i) { return i >= 0; }).join();
+        var want = [snowy(f.out) ? 3 : -1, snowy(f.back) ? 4 : -1].filter(function (i) { return i >= 0; }).join();
+        if (tall !== want || kit.all(ctx, '.slot-slip').length !== want.split(',').filter(Boolean).length) return f.out.label + '・' + f.back.label + '：高い行が ' + tall + '（' + want + ' のはず）';
+        for (var p = 0; p <= Math.min(size, rows(ctx).length - 1); p++) {
+          press(ctx, p);
+          if (layoutProblem(ctx)) return f.out.label + '・' + f.back.label + 'で' + (p + 1) + '行目を選ぶ：' + layoutProblem(ctx);
+          press(ctx, p);
+        }
+      }
+      return true;
+    } finally {
+      ui.view = original;
+    }
+  }));
+
+  // 雪がありうる日の札は、ほかの天候と、地の明るさがはっきり違う（色の違いだけに頼らない）
+  test('予報：雪の札は、ほかの天候より地がずっと暗い', function () {
+    var box = document.createElement('div');
+    document.body.appendChild(box);
+    var light = Dopa.config.race.weathers.map(function (w) {
+      box.setAttribute('data-weather', w.key);
+      box.style.background = 'var(--sky-bg)';
+      return { label: w.label, sum: getComputedStyle(box).backgroundColor.match(/\d+/g).slice(0, 3).reduce(function (s, x) { return s + Number(x); }, 0) / 3 };
+    });
+    box.remove();
+    var snow = light.filter(function (x) { return x.label === '雪'; })[0].sum;
+    var bad = light.filter(function (x) { return x.label !== '雪' && x.sum - snow < 100; });
+    return !bad.length || bad[0].label + 'との差が ' + (bad[0].sum - snow);
+  });
+
+  // 【動き】4区・5区の見込みは、入れ替えた部員のものに替わる。どの見本からでも、2日とも雪がありうる年で
+  test('4区・5区の部員を替えると、「雪なら転倒」が新しい部員の見込みに替わる', kit.restoring(function (ctx) {
+    ui.sample.find(kit.sampleOf('entry', 'snow'));
+    ui.show('entry');
+    var fits = ui.view().entry.fits;
+    var size = count();
+    var pairs = [[3, 0], [size, 4], [3, 4]];
+    function problem() {
+      var order = ids(ctx);
+      var want = [3, 4].map(function (i) { return '雪なら転倒 ' + fits[order[i]][i].slip + '%'; }).join('｜');
+      var got = kit.texts(ctx, '.slot-slip').join('｜');
+      return got === want ? '' : '「' + got + '」（「' + want + '」のはず）';
+    }
+    if (problem()) return problem();
+    for (var n = 0; n < pairs.length; n++) {
+      var before = ids(ctx);
+      press(ctx, pairs[n][0]);
+      press(ctx, pairs[n][1]);
+      if (ids(ctx).join() === before.join()) return '入れ替わらない';
+      if (problem()) return problem();
+    }
+    return true;
+  }));
+
   // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
   test('秒がいちばん長くても崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
@@ -204,7 +300,7 @@
     v.members.forEach(function (m) {
       Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits });
       m.abilities.forEach(function (a) { Object.assign(a, { value: 100, rank: 'S' }); });
-      if (v.entry.fits[m.id]) v.entry.fits[m.id].forEach(function (f) { Object.assign(f, { value: 100, rank: 'S', sec: -200 }); });
+      if (v.entry.fits[m.id]) v.entry.fits[m.id].forEach(function (f) { Object.assign(f, { value: 100, rank: 'S', sec: -200, slip: f.slip === null ? null : 60 }); });
     });
     var order = v.entry.auto;
     v.entry.fits[order[1]][0].sec = 200;

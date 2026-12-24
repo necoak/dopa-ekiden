@@ -29,7 +29,7 @@
     ms: {
       train: { reel: 1000, huge: 500, dopa: 1000, open: 1200, awake: 400 }, // open はその年の1回目だけ（全部そろって 3.6秒）
       qualifier: { wait: 800 },
-      race: { reel: 600, gap: 400, rank: 400, sash: 400 },
+      race: { reel: 600, slip: 700, gap: 400, rank: 400, sash: 400, sky: 700 }, // slip は、だれかにアクシデントが起きたときだけ。sky は1日に1回（いちばん長い雪の4区で 3.2秒）
       result: { regret: 800 },
       contract: { cheer: 1200 },
     },

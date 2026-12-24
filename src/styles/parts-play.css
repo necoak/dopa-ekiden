@@ -54,6 +54,40 @@
   padding-right: var(--gap);
 }
 
+/* ---- 天候：色と小さな絵は data-weather（天候の key）で決まる。雪だけは濃い地に白で、ほかの天候と形も明るさも違う ---- */
+[data-weather="sunny"] { --sky-bg: #fff0b8; --sky-ink: #5c3b00; --sky-mark: radial-gradient(circle, #e08a00 0 52%, transparent 58%); }
+[data-weather="cold"] { --sky-bg: #d3ecfa; --sky-ink: #0b4663; --sky-mark: linear-gradient(135deg, transparent 32%, #2b83ad 32% 68%, transparent 68%); }
+[data-weather="hot"] { --sky-bg: #ffd2b3; --sky-ink: #7a2100; --sky-mark: radial-gradient(circle, #d13a00 0 40%, transparent 44% 52%, #d13a00 56% 68%, transparent 72%); }
+[data-weather="rain"] { --sky-bg: #ccd6e6; --sky-ink: #24344f; --sky-mark: repeating-linear-gradient(110deg, #2f5c9e 0 2px, transparent 2px 4px); }
+[data-weather="snow"] {
+  --sky-bg: #1c2f57;
+  --sky-ink: #ffffff;
+  --sky-mark:
+    linear-gradient(transparent 43%, #ffffff 43% 57%, transparent 57%),
+    linear-gradient(60deg, transparent 44%, #ffffff 44% 56%, transparent 56%),
+    linear-gradient(120deg, transparent 44%, #ffffff 44% 56%, transparent 56%);
+}
+/* 絵と名前の札：「❄雪」 */
+.sky-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px 0 5px;
+  border-radius: 5px;
+  background: var(--sky-bg);
+  color: var(--sky-ink);
+  font-size: var(--fs-label);
+  font-weight: 800;
+  line-height: 18px;
+}
+.sky-chip::before {
+  content: "";
+  flex: none;
+  width: 11px;
+  height: 11px;
+  background: var(--sky-mark);
+}
+
 /* ---- ランクと値 ---- */
 .rank { display: inline-block; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rank strong { color: var(--accent); }

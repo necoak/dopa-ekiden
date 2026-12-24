@@ -18,6 +18,7 @@
     if (!g) return 'これ以上の並びはなかった';
     var name = function (no) { return v.race.sections[no - 1].name; };
     var head = g.kind === 'swap' ? name(g.a.section) + 'と' + name(g.b.section) + 'が逆なら、' : name(g.a.section) + 'が' + g.b.name + 'なら、';
+    if (g.avoided) head += g.avoided.label + 'がなく、';
     if (g.rank === v.result.rank) return head + ui.span(g.gainSec) + '速い（順位は同じ' + g.rank + '位）';
     return head + ui.span(g.gainSec) + '速くて' + g.rank + '位' + (g.reach === 'win' ? '＝総合優勝' : g.reach === 'seed' ? '＝シード権' : '');
   }
@@ -45,13 +46,17 @@
       '.log-row': v.race.runs.map(function (x) {
         var call = v.race.calls.filter(function (c) { return c.key === x.call; })[0];
         return name(x.section) + x.name + ui.time(x.time) + '区間' + x.sectionRank + '位' +
-          (call ? '声かけ「' + call.label + '」' : '') + (v.race.handoffsLost.indexOf(x.section) >= 0 ? '繰り上げスタート' : '') + (x.isPrize ? '区間賞' : '') + (x.isRecord ? '区間新' : '') +
+          (x.accident ? x.accident.label + ' ' + ui.diff(x.accident.sec) : '') + (call ? '声かけ「' + call.label + '」' : '') + (v.race.handoffsLost.indexOf(x.section) >= 0 ? '繰り上げスタート' : '') + (x.isPrize ? '区間賞' : '') + (x.isRecord ? '区間新' : '') +
           x.tierLabel;
       }).join('｜'),
+      '.log-day': '1日目（往路）' + v.race.weather.out.label + '｜2日目（復路）' + v.race.weather.back.label,
       '.grads li': r.graduates.map(function (m) {
         return m.name + '総合 ' + m.rank + ' ' + m.total + kit.suitsText(m.sections) + '向き在学中の区間賞 ' + (m.prizes ? m.prizes + '回' : 'なし');
       }).join('｜'),
     };
+    // 1日ごとの見出しのすぐ下に、その日の区間が並ぶ
+    var order = kit.all(ctx, '.log > li').map(function (n) { return n.className === 'log-day' ? '日' : n.querySelector('.log-no').textContent; }).join();
+    if (order !== '日,1区,2区,3区,4区,日,5区,6区,7区,8区') return '区間ごとの記録の順が ' + order;
     for (var selector in want) {
       if (one(ctx, selector) !== want[selector]) return selector + ' が「' + one(ctx, selector) + '」（「' + want[selector] + '」のはず）';
     }
@@ -88,15 +93,20 @@
   }
   var PATHS = [
     ['swap-seed', 'recruit', 20, { lineup: 'auto' }],
-    ['none', 'recruit', 10, {}],
+    ['none', 'recruit', 11, {}],
     ['bench-seed', 'contract', 31, { call: 'push' }],
-    ['bench-same', 'contract', 7, {}],
+    ['bench-same', 'contract', 5, {}],
   ].map(function (x) {
     return {
       what: '悔いが ' + x[0] + ' で、次が ' + x[1], kind: x[0], next: x[1], seed: x[2], ai: x[3], press: true,
       until: function (v) { return v.phase === 'race' && v.race.done; },
       want: function (v) { return kindOf(v.result) === x[0] && v.result.isLastYear === (x[1] === 'contract'); },
     };
+  });
+  PATHS.push({
+    what: '自分の大学が転倒し、悔いならそれがなく、次が recruit', kind: 'avoided', next: 'recruit', seed: 24, press: true,
+    until: function (v) { return v.phase === 'race' && v.race.done; },
+    want: function (v) { return !!v.result.regret && !!v.result.regret.avoided && !v.result.isLastYear; },
   });
   test('主ボタンで、翌年の春か契約の判定へ進む', kit.restoring(function (ctx) {
     for (var i = 0; i < PATHS.length; i++) {
@@ -193,7 +203,7 @@
   }));
 
   test('演出：待っても、途中で止めても、最後の見た目は演出がないときと同じ', kit.withMs('result', 40, function (ctx) {
-    return [[0, true], [1, true], [2, true], [3, false]].reduce(function (chain, x) {
+    return [[0, true], [1, true], [2, true], [3, false], [4, true]].reduce(function (chain, x) {
       return chain.then(function (bad) {
         if (bad !== true) return bad;
         ui.sample.find(PATHS[x[0]]);
@@ -235,11 +245,13 @@
           kind: g.kind, gainSec: g.gainSec, rank: g.rank, reach: g.reach,
           a: { section: 1, memberId: people[0].id, name: people[0].name },
           b: { section: g.b, memberId: people[1].id, name: people[1].name },
+          avoided: { name: people[0].name, label: '立ち往生', sec: 359 },
         };
+        v.race.weather = { out: Dopa.config.race.weathers[i], back: Dopa.config.race.weathers[4 - i] };
         v.race.legs = { out: { rank: 16, time: 1, won: true }, back: { rank: 16, time: 1, won: true } };
         v.race.handoffsLost = lost;
         v.race.runs.forEach(function (x, n) {
-          Object.assign(x, { call: v.race.calls[n % v.race.calls.length].key, tier: 'brake', tierLabel: 'ブレーキ', time: 4559, sectionRank: 16, isPrize: true, isRecord: true });
+          Object.assign(x, { call: v.race.calls[n % v.race.calls.length].key, tier: 'brake', tierLabel: 'ブレーキ', time: 4559, sectionRank: 16, isPrize: true, isRecord: true, accident: { key: 'stuck', label: '立ち往生', sec: 359 } });
         });
         v.result.graduates.forEach(function (m) { Object.assign(m, { total: 100, rank: 'S', prizes: 4, sections: kit.longSuits }); });
         ui.view = function () { return v; };

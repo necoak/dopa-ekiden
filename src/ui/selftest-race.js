@@ -31,13 +31,60 @@
     });
   }
 
+  // ---- 天候とアクシデント（見せ方は企画書6節・10節、docs/api.md 11.2節） ----
+
+  // いちばん新しく走った区間で起きた、ほかの校のアクシデント
+  function rivalSlips(r) {
+    var last = r.runs[r.runs.length - 1];
+    return last ? r.accidents.filter(function (a) { return a.section === last.section && !a.isMine; }) : [];
+  }
+  // 台の左上：ふつうは大会の名前。直前の区間でほかの校に起きていれば、呼び名ごとの数
+  function stripText(v, told) {
+    var list = told ? rivalSlips(v.race) : [];
+    if (!list.length) return v.raceName;
+    var labels = list.map(function (a) { return a.label; }).filter(function (l, i, all) { return all.indexOf(l) === i; });
+    return '他校 ' + labels.map(function (l) { return l + list.filter(function (a) { return a.label === l; }).length; }).join('・');
+  }
+  function oddsText(slip) {
+    return slip ? '転倒 ' + slip.percent + '%（落ち着けなら ' + slip.calm + '%）' : '';
+  }
+  function fallText(x) {
+    return x.accident ? x.accident.label + ' ' + ui.diff(x.accident.sec) : '';
+  }
+  // 画面の地と台の色の印が、見せてよい天候のものか
+  function tintProblem(ctx, screen, machine) {
+    var got = [ctx.root.querySelector('.screen'), ctx.root.querySelector('.machine')].map(function (n) { return n && n.getAttribute('data-weather'); }).join();
+    var want = [screen, machine].join();
+    return got === want ? '' : '天候の印が ' + got + '（' + want + ' のはず）';
+  }
+
+  // 天候の発表の段。台も順位も声かけもなく、天候だけ
+  function skyProblem(ctx) {
+    var v = ui.view();
+    var r = v.race;
+    var leg = r.sections[r.next - 1].leg;
+    var w = r.weather[leg];
+    var want = (leg === 'out' ? '1日目（往路）' : '2日目（復路）') + 'の天候' + w.label + w.note;
+    if (one(ctx, '.body') !== want) return '発表が「' + one(ctx, '.body') + '」（「' + want + '」のはず）';
+    if (kit.all(ctx, '.sky')[0].getAttribute('data-weather') !== w.key) return '発表の色が違う';
+    return tintProblem(ctx, w.key, '') || kit.hudProblem(ctx) || kit.primaryProblem(ctx, ui.motion.skipLabel) || layoutProblem(ctx);
+  }
+
   // 演出の途中の画面が、その段までの値だけで描かれているか。前の値は cue.before（走る前の view）、あとの値は今回の run
   function beatProblem(ctx, cue) {
+    if (ctx.root.getAttribute('data-beat') !== cue.name) return 'data-beat が ' + ctx.root.getAttribute('data-beat');
+    if (cue.name === 'sky') return skyProblem(ctx);
     var v = ui.view();
     var r = v.race;
     var run = r.runs[r.runs.length - 1];
     var beat = cue.name;
     var spin = beat === 'reel' && cue.step < 2;
+    var odds = cue.before.race.nextSlip;
+    var hidden = spin || (beat === 'reel' && !!odds); // 転倒が起きうる区間では、役が止まっても、タイムはまだ
+    var told = beat !== 'reel'; // アクシデントを言ってよい
+    var mine = r.accidents.filter(function (a) { return a.section === run.section && a.isMine; });
+    var rivals = rivalSlips(r);
+    var day = r.weather[r.sections[run.section - 1].leg];
     var placed = beat === 'rank' || beat === 'sash' ? r : cue.before.race;
     var none = placed.rank === null ? '—' : 'なし';
     var up = run.rankAfter < (cue.before.race.rank || 0);
@@ -52,24 +99,29 @@
     var second = r.sections[run.section - 1].leg === 'back';
     var newDay = !r.done && r.sections[r.next - 1].leg !== r.sections[run.section - 1].leg;
     var want = {
-      '.strip': v.raceName + (second ? '2日目（復路）' : '1日目（往路）'),
+      '.strip': stripText(v, told) + (second ? '2日目（復路）' : '1日目（往路）') + day.label,
       '.window': spin ? '' : run.tierLabel + ui.diff(run.tierSec),
-      '.run': who + (spin
+      '.run': who + (hidden
         ? (run.call ? '「' + r.calls.filter(function (c) { return c.key === run.call; })[0].label + '」' : '') + '走っている'
-        : ui.time(run.time) + '区間' + run.sectionRank + '位' + (run.isPrize ? '区間賞' : '') + (run.isRecord ? '区間新' : '')),
-      '.place': '総合' + (placed.rank === null ? '—' : placed.rank + '位') +
+        : fallText(run) + ui.time(run.time) + '区間' + run.sectionRank + '位' + (run.isPrize ? '区間賞' : '') + (run.isRecord ? '区間新' : '')),
+      '.slips-mine': beat === 'slip' && mine.length ? mine[0].label + ui.diff(mine[0].sec) : '',
+      '.slips-others li': beat === 'slip'
+        ? rivals.slice(0, 2).map(function (a) { return a.name + a.label + ui.diff(a.sec); }).concat(rivals.length > 2 ? 'ほか' + (rivals.length - 2) + '校' : []).join('｜') : '',
+      '.odds-band': beat === 'sash' ? '' : oddsText(odds),
+      '.note-band': '',
+      '.place': beat === 'slip' ? '' : '総合' + (placed.rank === null ? '—' : placed.rank + '位') +
         (beat === 'rank' && cue.before.race.rank !== null ? (up ? '▲' : '▼') + moved + cue.before.race.rank + '位から' : 'シード権は' + Dopa.config.race.seedRank + '位以内'),
-      '.gap': (beat === 'gap'
+      '.gap': beat === 'slip' ? '' : (beat === 'gap'
         ? ['先頭との差' + ui.span(run.gapAfter)].concat(before === null ? neighbors : [])
         : ['先頭との差' + (placed.rank === null ? '—' : placed.rank === 1 ? 'なし（首位）' : ui.span(placed.leaderGap))].concat(neighbors)).join('｜'),
       '.gap-move': beat === 'gap' && before !== null
         ? ui.span(before) + 'から' + (run.gapAfter > before ? '広がった' : run.gapAfter < before ? '縮んだ' : '変わらない') : '',
-      '.half-title': [['out', '往路'], ['back', '復路']].map(function (x) {
+      '.half-title': beat === 'slip' ? '' : [['out', '往路'], ['back', '復路']].map(function (x) {
         var leg = placed.legs[x[0]];
         return x[1] + ' ' + (leg ? leg.rank + '位' + (leg.won ? x[1] + '優勝' : '') : '—');
       }).join('｜'),
-      '.cell': r.sections.map(function (s, i) { return s.name + (i < placed.rankHistory.length ? placed.rankHistory[i] + '位' : '—'); }).join('｜'),
-      '.relay-title': beat !== 'sash' ? (spin ? 'いま走っている' : '走り終えた') : r.nextHandoffLost ? '襷がつながらない（繰り上げスタート）' : '襷をつなぐ' + (newDay ? '（ここから2日目の復路）' : ''),
+      '.cell': beat === 'slip' ? '' : r.sections.map(function (s, i) { return s.name + (i < placed.rankHistory.length ? placed.rankHistory[i] + '位' : '—'); }).join('｜'),
+      '.relay-title': beat !== 'sash' ? (hidden || beat === 'slip' ? 'いま走っている' : '走り終えた') : r.nextHandoffLost ? '襷がつながらない（繰り上げスタート）' : '襷をつなぐ' + (newDay ? '（ここから2日目の復路）' : ''),
       '.relay-section': beat === 'sash' ? '' : r.sections[run.section - 1].name + r.sections[run.section - 1].trait,
       '.relay-runner': beat === 'sash' ? '' : m.name + m.grade + '年本番力 ' + nerve.rank + ' ' + nerve.value,
       '.baton-side': beat === 'sash' ? who + '｜' + r.sections[r.next - 1].name + r.lineup[r.next - 1].name : '',
@@ -80,7 +132,7 @@
     for (var selector in want) {
       if (one(ctx, selector) !== want[selector]) return beat + '：' + selector + ' が「' + one(ctx, selector) + '」（「' + want[selector] + '」のはず）';
     }
-    if (ctx.root.getAttribute('data-beat') !== beat) return 'data-beat が ' + ctx.root.getAttribute('data-beat');
+    if (tintProblem(ctx, day.key, day.key)) return beat + '：' + tintProblem(ctx, day.key, day.key);
     if (kit.all(ctx, '.baton-band').length !== (beat !== 'sash' ? 0 : r.nextHandoffLost ? 2 : 1)) return '襷の帯の数が違う';
     if (beat === 'sash' && kit.all(ctx, '.baton')[0].getAttribute('data-sash') !== v.school.color) return '渡る襷の色が違う';
     // disabled のボタンは、押しても演出を飛ばせない
@@ -92,19 +144,23 @@
   function problem(ctx, call) {
     if (ui.app.cue) return beatProblem(ctx, ui.app.cue);
     if (ctx.root.hasAttribute('data-beat') || ctx.root.hasAttribute('data-live') || ctx.root.hasAttribute('aria-busy')) return '演出の印が残っている';
-    if (one(ctx, '.baton, .gap-move, .place-move, .spin, [data-hit], [aria-disabled]')) return '演出の要素が残っている';
+    if (one(ctx, '.baton, .gap-move, .place-move, .spin, .slips, .sky, [data-hit], [aria-disabled]')) return '演出の要素が残っている';
     var v = ui.view();
     var r = v.race;
     var last = r.runs[r.runs.length - 1];
     var section = r.sections[(r.next || last.section) - 1];
     var shown = last ? r.sections[last.section - 1] : section; // 台に出ている結果の区間（往路の最後の区間のあとも1日目）
     var none = last ? 'なし' : '—';
+    var today = r.weather[section.leg]; // 次に走る日の天候
+    var newDay = !r.done && !!last && shown.leg !== section.leg;
     var want = {
-      '.strip': v.raceName + (shown.leg === 'out' ? '1日目（往路）' : '2日目（復路）'),
+      '.strip': stripText(v, true) + (shown.leg === 'out' ? '1日目（往路）' : '2日目（復路）') + r.weather[shown.leg].label,
       '.window': last ? last.tierLabel + ui.diff(last.tierSec) : '？',
       '.run': last
-        ? r.sections[last.section - 1].name + last.name + ui.time(last.time) + '区間' + last.sectionRank + '位' + (last.isPrize ? '区間賞' : '') + (last.isRecord ? '区間新' : '')
-        : 'これからスタート1スピンで1区間を走る',
+        ? r.sections[last.section - 1].name + last.name + fallText(last) + ui.time(last.time) + '区間' + last.sectionRank + '位' + (last.isPrize ? '区間賞' : '') + (last.isRecord ? '区間新' : '')
+        : today.label + today.note,
+      '.odds-band': oddsText(r.nextSlip),
+      '.note-band': newDay && !r.nextSlip ? today.note : '',
       '.place': '総合' + (last ? r.rank + '位' : '—') + 'シード権は' + Dopa.config.race.seedRank + '位以内',
       '.gap': [
         '先頭との差' + (!last ? '—' : r.rank === 1 ? 'なし（首位）' : ui.span(r.leaderGap)),
@@ -124,7 +180,7 @@
     } else {
       var m = runnerOf(v);
       var nerve = m.abilities.filter(function (a) { return a.key === 'nerve'; })[0];
-      want['.relay-title'] = r.nextHandoffLost ? '襷がつながらない（繰り上げスタート）' : shown.leg !== section.leg ? '次の走者（ここから2日目の復路）' : '次の走者';
+      want['.relay-title'] = r.nextHandoffLost ? '襷がつながらない（繰り上げスタート）' : newDay ? '次の走者（2日目）' + today.label : '次の走者';
       want['.relay-section'] = section.name + section.trait;
       want['.relay-runner'] = m.name + m.grade + '年本番力 ' + nerve.rank + ' ' + nerve.value;
       want['.calls .note'] = r.calls.map(function (c) { return c.note; }).join('｜');
@@ -138,7 +194,9 @@
     for (var selector in want) {
       if (one(ctx, selector) !== want[selector]) return selector + ' が「' + one(ctx, selector) + '」（「' + want[selector] + '」のはず）';
     }
-    return kit.hudProblem(ctx) || kit.primaryProblem(ctx, next) || layoutProblem(ctx);
+    var band = kit.all(ctx, '.odds-band')[0];
+    if (band && band.hasAttribute('data-calm') !== (call === 'calm')) return '「落ち着け」のときの見込みが、選んだとおりに強調されていない';
+    return tintProblem(ctx, today.key, r.weather[shown.leg].key) || kit.hudProblem(ctx) || kit.primaryProblem(ctx, next) || layoutProblem(ctx);
   }
 
   function layoutProblem(ctx) {
@@ -146,8 +204,13 @@
     kit.all(ctx, '*').forEach(function (n) {
       if (n.clientWidth && n.scrollWidth > n.clientWidth + 1) bad.push(n.className + ' の中身が横にはみ出す: ' + n.textContent);
     });
-    kit.all(ctx, '.machine, .lane, .run, .score, .standing, .gaps, .relay, .baton, .calls .note').forEach(function (n) {
+    kit.all(ctx, '.machine, .lane, .run, .score, .standing, .gaps, .relay, .baton, .calls .note, .slips, .sky').forEach(function (n) {
       if (n.scrollHeight > n.clientHeight + 1) bad.push(n.className + ' の中身が縦にはみ出す');
+    });
+    // 次の走者の札の中は、上から順に、重ならずに並ぶ
+    kit.all(ctx, '.relay:not(.finish) > *').forEach(function (n) {
+      var next = n.nextElementSibling;
+      if (next && next.getBoundingClientRect().top < n.getBoundingClientRect().bottom - 0.5) bad.push(n.className + ' と ' + next.className + ' が重なる');
     });
     // 一言は、自分のボタンの真下にあること
     kit.all(ctx, '.calls .action').forEach(function (n) {
@@ -183,6 +246,12 @@
       case 'sash':
       case 'lost':
         return cue.name === 'sash' || '襷を渡している所でない';
+      case 'slip':
+        return cue.name === 'slip' || 'アクシデントを見せている所でない';
+      case 'sky':
+        return cue.name === 'sky' || '天候を発表している所でない';
+      case 'snow':
+        return pressed(ctx) === '' || '声を選んでいる';
       case 'mid':
         return pressed(ctx) === 'push' || '「行け！」を選んでいない';
       case 'top':
@@ -249,6 +318,17 @@
     },
     { what: '声を使い、最後の区間が区間賞の大会', seed: 4, ai: { call: 'smart' }, until: done, want: function (v) { return v.race.callsLeft < v.race.callsMax && v.race.runs[v.race.runs.length - 1].isPrize; } },
   ];
+  // 2日とも雪で、4区では自分の大学とほかの校が、5区ではだれも転ばないか、だれかが転ぶ大会。と、雪の4区でだれも転ばなかった大会
+  function snowy(w) { return w.key === 'snow'; }
+  var SNOWY = {
+    what: '2日とも雪で、4区で自分の大学もほかの校も転倒した大会', seed: 28, ai: { call: 'none' }, until: done,
+    want: function (v) { return snowy(v.race.weather.out) && snowy(v.race.weather.back) && !!v.race.runs[3].accident && v.race.accidents.some(function (a) { return a.section === 4 && !a.isMine; }); },
+  };
+  var CALM_SNOW = {
+    what: '雪の4区で、自分の大学だけが無事だった大会', seed: 1, until: done,
+    want: function (v) { return snowy(v.race.weather.out) && !v.race.runs[3].accident && v.race.accidents.some(function (a) { return a.section === 4; }); },
+  };
+  RACES.push(SNOWY, CALM_SNOW);
   // race の at 区を走る前まで進める
   function reach(race, at) {
     if (!race.found) race.found = { seed: ui.sample.find(race)[0], year: ui.view().year };
@@ -280,10 +360,15 @@
   function callOf(race) {
     return race.ai ? race.ai.call : 'none';
   }
-  // 1区間走った、いまの view で、通るはずの段（順位が変わらなければ rank はなく、最後の区間のあとは sash がない）
+  // 1区間走った、いまの view で、通るはずの段（順位が変わらなければ rank はなく、最後の区間のあとは sash がない。
+  // slip はその区間でだれかに起きたときだけ、sky は往路の最後の区間のあとだけ）
   function beatsNow() {
     var h = ui.view().race.rankHistory;
-    return 'reel,gap' + (h[h.length - 1] === h[h.length - 2] ? '' : ',rank') + (ui.view().race.done ? '' : ',sash');
+    var r = ui.view().race;
+    var last = r.runs[r.runs.length - 1];
+    var slip = r.accidents.some(function (a) { return a.section === last.section; });
+    var newDay = !r.done && r.sections[r.next - 1].leg !== r.sections[last.section - 1].leg;
+    return 'reel' + (slip ? ',slip' : '') + ',gap' + (h[h.length - 1] === h[h.length - 2] ? '' : ',rank') + (r.done ? '' : ',sash') + (newDay ? ',sky' : '');
   }
   // race の at 区を走る前まで進め、1区間走らせて、そのときの（走る前の view とイベント）を返す
   function spinAt(race, at) {
@@ -312,8 +397,9 @@
   test('演出：段の順と、段ごとの長さの合計', function () {
     var ms = ui.motion.ms.race;
     var sum = ms.reel + ms.gap + ms.rank + ms.sash;
-    if (Object.keys(ms).join() !== 'reel,gap,rank,sash') return '段の順が ' + Object.keys(ms).join();
-    return sum <= 1800 && sum - ms.rank <= 1400 || '合計が ' + sum;
+    if (Object.keys(ms).join() !== 'reel,slip,gap,rank,sash,sky') return '段の順が ' + Object.keys(ms).join();
+    if (ms.slip > 700 || ms.sky > 700) return 'アクシデントか天候の発表が長い: ' + ms.slip + '・' + ms.sky;
+    return sum <= 1800 && sum - ms.rank <= 1400 && sum + ms.slip + ms.sky <= 3200 || '合計が ' + sum;
   });
 
   test('演出：どの区間のどの段も、その段までの値だけで描かれ、主ボタンと声のボタンが動かない', kit.restoring(function (ctx) {
@@ -327,7 +413,7 @@
         var bad = eachBeat(RACES[i], n, function (cue) {
           beats = cue.beats.join();
           at = at || places(ctx);
-          return beatProblem(ctx, cue) || (places(ctx) === at ? '' : cue.name + 'でボタンが動いた: ' + at + ' → ' + places(ctx));
+          return beatProblem(ctx, cue) || (places(ctx) === (cue.name === 'sky' ? at.split(',')[0] : at) ? '' : cue.name + 'でボタンが動いた: ' + at + ' → ' + places(ctx));
         });
         if (bad) return where + bad;
         if (beats !== beatsNow()) return where + '段が ' + beats + '（' + beatsNow() + ' のはず）';
@@ -346,24 +432,34 @@
     var sections = original().race.sections;
     var size = sections.length;
     var outward = sections.filter(function (s) { return s.leg === 'out'; }).length; // 往路の最後の区間
-    var plans = [[RACES[0], 1], [RACES[0], 3], [RACES[1], outward], [RACES[2], size - 1], [RACES[3], size]];
-    function fake(v, beat, spin) {
+    var plans = [[RACES[0], 1], [RACES[0], 3], [RACES[1], outward], [RACES[2], size - 1], [RACES[3], size], [SNOWY, outward], [SNOWY, outward + 1], [CALM_SNOW, outward]];
+    function fake(v, beat, spin, veiled) {
       var r = v.race;
       var run = r.runs[r.runs.length - 1];
-      if (spin) Object.assign(run, { tier: 'x', tierLabel: '別の役', tierSec: 7, time: 1, sectionRank: 9, isPrize: !run.isPrize, isRecord: !run.isRecord });
-      if (beat === 'reel') Object.assign(run, { gapAfter: 7 });
-      if (beat === 'reel' || beat === 'gap') {
+      if (spin) Object.assign(run, { tier: 'x', tierLabel: '別の役', tierSec: 7 });
+      // 転倒が起きうる区間：起きた・起きないも、秒も、タイムも、まだ分からない
+      if (veiled) {
+        run.accident = run.accident ? null : { key: 'fall', label: '転倒', sec: 200 };
+        r.accidents = r.accidents.length ? [] : [{ section: run.section, name: '別の大学', isMine: false, key: 'fall', label: '転倒', sec: 200 }];
+      }
+      if (beat !== 'sky' && run.section === outward) {
+        r.weather.back = { key: 'x', label: '別の天候', note: '別の一言' };
+        r.nextSlip = r.nextSlip ? null : { percent: 99, calm: 49 };
+      }
+      if (spin || veiled) Object.assign(run, { time: 1, sectionRank: 9, isPrize: !run.isPrize, isRecord: !run.isRecord });
+      if (beat === 'reel' || beat === 'slip') Object.assign(run, { gapAfter: 7 });
+      if (beat === 'reel' || beat === 'slip' || beat === 'gap') {
         Object.assign(run, { rankAfter: 99 });
         Object.assign(r, { rank: 99, leaderGap: 7, ahead: null, behind: null, standings: [], rankHistory: [99], legs: { out: null, back: null } });
       }
-      if (beat !== 'sash') Object.assign(r, { nextHandoffLost: !r.nextHandoffLost, handoffsLost: [] });
+      if (beat !== 'sash' && beat !== 'sky') Object.assign(r, { nextHandoffLost: !r.nextHandoffLost, handoffsLost: [] });
       return v;
     }
     try {
       for (var i = 0; i < plans.length; i++) {
         var bad = eachBeat(plans[i][0], plans[i][1], function (cue) {
           var shown = ctx.root.cloneNode(true);
-          var other = fake(JSON.parse(JSON.stringify(original())), cue.name, cue.name === 'reel' && cue.step < 2);
+          var other = fake(JSON.parse(JSON.stringify(original())), cue.name, cue.name === 'reel' && cue.step < 2, cue.name === 'reel' && !!cue.before.race.nextSlip);
           var run = other.race.runs[other.race.runs.length - 1];
           var events = cue.events;
           // イベントの側も同じだけ書き換える（段の順は、もう決まっている）
@@ -389,7 +485,8 @@
   function withMs(ms, fn) {
     return kit.restoring(function (ctx) {
       var original = ui.motion.ms.race;
-      ui.motion.ms.race = { reel: ms, gap: ms, rank: ms, sash: ms };
+      ui.motion.ms.race = {};
+      Object.keys(original).forEach(function (k) { ui.motion.ms.race[k] = ms; });
       function back() { ui.motion.ms.race = original; }
       return kit.lastly(function () { return fn(ctx); }, back);
     });
@@ -405,8 +502,8 @@
       if (beat && beat !== seen[seen.length - 1]) seen.push(beat);
     });
     watch.observe(ctx.root, { attributes: true });
-    function run(n, wait) {
-      var spun = spinAt(RACES[2], n);
+    function run(n, wait, race) {
+      var spun = spinAt(race || RACES[2], n);
       ui.show('race');
       plain = ctx.root.cloneNode(true);
       seen = [];
@@ -420,6 +517,7 @@
       });
     }
     return run(1, 400).then(function (bad) { return bad || run(size - 1, 400); }).then(function (bad) { return bad || run(size, 400); })
+      .then(function (bad) { return bad || run(4, 400, SNOWY); }).then(function (bad) { return bad || run(5, 400, SNOWY); })
       .then(function (bad) { return bad || run(1, 40); }).then(function (bad) { watch.disconnect(); return bad || true; });
   }));
 
@@ -441,6 +539,59 @@
     });
   }));
 
+  // 【動き】区間エントリーを出ると、1日目の天候の発表だけを通って、1区の前になる
+  test('天候の発表：区間エントリーから入ると、発表 → 1区の前。発表の前の画面に、その日の天候はない', withMs(40, function (ctx) {
+    ui.sample.find({ what: '区間エントリー', seed: 1, until: function (v) { return v.phase === 'entry'; } });
+    var before = ui.view();
+    if (before.race) return Promise.resolve('走る前から、大会の値がある');
+    var events = ui.step(Dopa.sim.choose(ui.app.state, { lineup: 'fit' }));
+    ui.show('race');
+    var plain = ctx.root.cloneNode(true);
+    ui.motion.start(before, events);
+    var cue = ui.app.cue;
+    if (!cue || cue.beats.join() !== 'sky' || problem(ctx, null)) return Promise.resolve('発表の段：' + (cue ? cue.beats.join() + ' ' + problem(ctx, null) : '始まらない'));
+    return sleep(200).then(function () {
+      return !ui.app.cue && ctx.root.isEqualNode(plain) && problem(ctx, null) === '' || '発表のあとが、1区の前でない ' + problem(ctx, null);
+    });
+  }));
+
+  test('天候とアクシデントの動きは、どれも1回で、段のうちに終わる', kit.restoring(function (ctx) {
+    var spun = spinAt(SNOWY, 4);
+    ui.motion.start(spun.before, spun.events);
+    var beats = ['slip', 'sky'];
+    for (var i = 0; i < beats.length; i++) {
+      ui.app.cue.name = beats[i];
+      ui.app.cue.step = 0;
+      ui.redraw();
+      if (!document.getAnimations().length && !matchMedia('(prefers-reduced-motion: reduce)').matches) return beats[i] + '：動いていない';
+      if (kit.liveProblem(ctx, ui.motion.ms.race[beats[i]])) return beats[i] + '：' + kit.liveProblem(ctx, ui.motion.ms.race[beats[i]]);
+    }
+    ui.motion.finish();
+    return true;
+  }));
+
+  test('雪の4区・5区の前：「落ち着け」を選ぶと、そちらの見込みが強く出て、ボタンは動かない', kit.restoring(function (ctx) {
+    var near = [];
+    for (var n = 4; n <= 5; n++) {
+      reach(SNOWY, n);
+      ui.show('race');
+      if (one(ctx, '.odds-band') !== oddsText(ui.view().race.nextSlip) || !ui.view().race.nextSlip) return n + '区の前の帯が「' + one(ctx, '.odds-band') + '」';
+      var at = places(ctx);
+      var size = function (c) { return parseFloat(getComputedStyle(ctx.root.querySelector(c)).fontSize); };
+      if (size('.odds-now') <= size('.odds-calm')) return '選ぶ前に、いまの見込みが強くない';
+      callButton(ctx, 'calm').click();
+      if (problem(ctx, 'calm')) return problem(ctx, 'calm');
+      if (size('.odds-now') >= size('.odds-calm')) return '選んだあとに、「落ち着け」の見込みが強くない';
+      callButton(ctx, 'push').click();
+      if (problem(ctx, 'push') || places(ctx) !== at) return problem(ctx, 'push') || 'ボタンが動いた';
+      near.push(ctx.root.querySelector('.calls').getBoundingClientRect().top - ctx.root.querySelector('.odds-band').getBoundingClientRect().bottom);
+    }
+    reach(SNOWY, 6);
+    ui.show('race');
+    if (one(ctx, '.odds-band, .note-band')) return '6区の前に帯がある';
+    return near.every(function (d) { return d >= 0 && d < 16; }) || '帯が声かけのそばにない: ' + near.join();
+  }));
+
   // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
   test('文字がいちばん長くても崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
@@ -454,11 +605,21 @@
     if (!ui.longName.on()) base = ui.longName.apply(base);
     var tiers = [['brake', 'ブレーキ', 90], ['hold', '粘り', 20], ['good', '好走', 0], ['fast', '快走', -30], ['blaze', '激走', -60]];
     try {
-      for (var i = 0; i < tiers.length * 2; i++) {
+      for (var i = 0; i < tiers.length * 3; i++) {
         var v = JSON.parse(JSON.stringify(base));
         var r = v.race;
         var t = tiers[i % tiers.length];
-        var done = i >= tiers.length;
+        var done = i >= tiers.length * 2;
+        // 5つの天候を順に。2日目の朝の札には、どの天候の一言も出る
+        var w = Dopa.config.race.weathers[(i >> 1) % Dopa.config.race.weathers.length];
+        r.weather = { out: { key: w.key, label: w.label, note: w.note }, back: { key: w.key, label: w.label, note: w.note } };
+        r.nextSlip = !done && (i % 4 === 0 || snowy(w)) ? { percent: 60, calm: 30 } : null;
+        // 自分の大学と、ほかの4校に、いちばん長いアクシデント
+        var falls = ['夜明け前星雲大学', '海鳴国際大学', '朧月文化大学', '遠雷工科大学', '帆影大学'].map(function (name, k) {
+          return { section: at + 1, name: name, isMine: k === 0, key: 'stuck', label: k === 4 ? '転倒' : '立ち往生', sec: 359 };
+        });
+        r.accidents = i % 3 === 2 ? falls.slice(1) : falls;
+        r.runs[at].accident = i % 3 === 2 ? null : { key: 'stuck', label: '立ち往生', sec: 359 };
         v.members.forEach(function (m) { m.abilities.forEach(function (a) { Object.assign(a, { value: 100, rank: 'S' }); }); });
         Object.assign(r.runs[at], { tier: t[0], tierLabel: t[1], tierSec: t[2], time: 4559, sectionRank: 1, isPrize: true, isRecord: true });
         r.next = 1 + (i * 2) % size; // 奇数の区間を順に
@@ -485,11 +646,14 @@
         var gapBefore = [1139, 1259, 1319][i % 3];
         Object.assign(before.race, { rank: 10, leaderGap: gapBefore });
         var event = { type: 'sectionRun', run: r.runs[at], rankBefore: 10, rankAfter: 16, gapBefore: gapBefore, gapAfter: 1259 };
-        for (var b = 0; b < 6; b++) {
-          var name = ['reel', 'reel', 'reel', 'gap', 'rank', 'sash'][b];
+        // 走る前に出ていた見込み（転倒の帯）は、あるときとないときの両方で
+        before.race.nextSlip = i % 2 ? { percent: 60, calm: 30 } : null;
+        var order = ['reel', 'slip', 'gap', 'rank', 'sash', 'sky'];
+        for (var b = 0; b < 8; b++) {
+          var name = ['reel', 'reel', 'reel', 'slip', 'gap', 'rank', 'sash', 'sky'][b];
           ui.show('race', null, {
             name: name, step: b < 3 ? b : 0, before: before, live: false,
-            reached: function (x) { return ['reel', 'gap', 'rank', 'sash'].indexOf(x) <= ['reel', 'gap', 'rank', 'sash'].indexOf(name); },
+            reached: function (x) { return order.indexOf(x) <= order.indexOf(name); },
             find: function () { return event; },
           });
           if (problem(ctx, null)) return (i + 1) + 'の' + problem(ctx, null);

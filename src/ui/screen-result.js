@@ -51,6 +51,8 @@
       regret.kind === 'swap'
         ? text('regret-if', section + 'と' + sectionName(view, regret.b.section) + 'が逆なら、')
         : el('span', { class: 'regret-if' }, [section + 'が', el('span', { 'data-name': true, text: regret.b.name }), 'なら、']),
+      // 実際に起きたアクシデントが、この入れ替えならなかったとき
+      regret.avoided ? el('span', { class: 'regret-avoided', 'data-nowrap': true }, [el('strong', { text: regret.avoided.label }), 'がなく、']) : null,
       el('span', { class: 'regret-sec', 'data-nowrap': true }, [
         // 数だけを大きくする
         el('strong', {}, ui.span(regret.gainSec).match(/\d+|\D+/g).map(function (t) { return /\d/.test(t) ? el('span', { class: 'digits', text: t }) : t; })),
@@ -99,7 +101,7 @@
     }
     var a = regret.a;
     var b = regret.b;
-    return el('section', { class: 'regret' }, [
+    return el('section', { class: regret.avoided ? 'regret avoided' : 'regret' }, [
       el('h2', { text: '悔いの1区間' }),
       el('p', { class: 'regret-lead', 'data-nowrap': true, text: 'その日の出来のまま、1か所だけ替えると' }),
       sentence(view, regret),
@@ -115,6 +117,7 @@
   function runRow(view, run) {
     var call = run.call && view.race.calls.filter(function (c) { return c.key === run.call; })[0];
     var notes = [
+      run.accident ? text('log-slip', run.accident.label + ' ' + ui.diff(run.accident.sec)) : null,
       call ? text('log-call', '声かけ「' + call.label + '」') : null,
       view.race.handoffsLost.indexOf(run.section) >= 0 ? text('log-lost', '繰り上げスタート') : null,
       run.isPrize ? text('medal', '区間賞') : null,
@@ -129,6 +132,13 @@
       ]),
       el('span', { class: 'log-tier', 'data-tier': run.tier, 'data-nowrap': true, text: run.tierLabel }),
     ]);
+  }
+
+  // 1日ごとに、見出しと天候を1回ずつ
+  function dayRows(view, key, label) {
+    var nos = view.race.sections.filter(function (s) { return s.leg === key; }).map(function (s) { return s.no; });
+    return [el('li', { class: 'log-day' }, [text('', label), parts.weather(view.race.weather[key])])]
+      .concat(view.race.runs.filter(function (run) { return nos.indexOf(run.section) >= 0; }).map(function (run) { return runRow(view, run); }));
   }
 
   function graduates(list) {
@@ -166,7 +176,7 @@
         body: [
           outcome(view),
           cue && cue.step === 0 ? waitingCard() : regretCard(view),
-          parts.card('区間ごとの記録', [el('ul', { class: 'log' }, view.race.runs.map(function (run) { return runRow(view, run); }))]),
+          parts.card('区間ごとの記録', [el('ul', { class: 'log' }, dayRows(view, 'out', '1日目（往路）').concat(dayRows(view, 'back', '2日目（復路）')))]),
           graduates(view.result.graduates),
         ],
         foot: [parts.button({
@@ -200,6 +210,17 @@
           want: function (v) { return v.result.isLastYear && v.race.runs.some(function (x) { return x.call; }) && v.race.handoffsLost.length > 0; },
         },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
+      },
+      {
+        // 自分の大学が転倒した大会。悔いが「転倒がなく」と言う
+        preset: 'slip',
+        sample: {
+          what: '自分の大学が転倒し、悔いの1区間ならそれがなく、順位も上がっていた', seed: 24, until: ended,
+          want: function (v) {
+            var g = v.result.regret;
+            return !!g && !!g.avoided && g.avoided.label === parts.hazard().label && g.rank < v.result.rank && v.race.runs.some(function (x) { return x.accident; });
+          },
+        },
       },
       {
         // 総合順位は見えていて、悔いの文と秒がまだない所で止めたもの（見本なしの result の途中）

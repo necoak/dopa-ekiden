@@ -82,6 +82,13 @@
 .regret-sec,
 .regret-then { display: block; }
 .regret-if { margin-top: 4px; font-size: var(--fs-head); line-height: 28px; }
+.regret-avoided {
+  display: block;
+  color: #ffd34d;
+  font-size: var(--fs-lead);
+  line-height: 24px;
+}
+.regret-avoided strong { font-weight: 800; }
 /* 大きい数の行は、数の下に行の余りが出るので、その分を詰める */
 .regret-sec { margin-bottom: -8px; font-size: 20px; line-height: 58px; }
 .regret-sec strong { margin-right: 4px; color: #ffd34d; font-size: 30px; font-weight: 800; }
@@ -137,6 +144,10 @@
 [data-live][data-beat="regret"] .regret-none + .regret-lead { animation: flip-up 120ms 270ms ease-out both; }
 /* 悔いなしの札は、空けておいた場所より低い。下の札が急に跳ばないように、すべらせる */
 [data-live][data-beat="regret"] .perfect ~ .card { animation: settle 200ms ease-out both; }
+/* 「転倒がなく」の1行ぶん、空けておいた場所より高い。下の札は、上からすべらせる */
+[data-live][data-beat="regret"] .regret-avoided { animation: flip-up 110ms ease-out both; }
+[data-live][data-beat="regret"] .avoided ~ .card { animation: settle-down 200ms ease-out both; }
+@keyframes settle-down { from { transform: translateY(-24px); } to { transform: none; } }
 @keyframes settle { from { transform: translateY(72px); } to { transform: none; } }
 @keyframes slam { from { opacity: 0; transform: scale(1.9); } 55% { opacity: 1; transform: scale(.9); } 78% { transform: scale(1.05); } to { opacity: 1; transform: none; } }
 @keyframes thud { from { transform: none; } 35% { transform: translateY(6px); } to { transform: none; } }
@@ -147,6 +158,25 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.log-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  color: var(--accent-deep);
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.log-row + .log-day { margin-top: 6px; border-top: 1px solid var(--line); }
+.log-slip {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #1c2f57;
+  color: #ffd34d;
+  font-size: var(--fs-label);
+  font-weight: 800;
+  line-height: 20px;
 }
 .log-row {
   display: grid;
@@ -232,6 +262,7 @@
   .regret h2 { font-size: var(--fs-lead); line-height: 26px; }
   .regret-lead { line-height: 22px; }
   .regret-if { margin-top: 10px; font-size: 20px; line-height: 32px; }
+  .regret-avoided { font-size: 20px; line-height: 30px; }
   .regret-sec { margin-bottom: -14px; line-height: 84px; }
   .regret-sec strong { font-size: 36px; }
   .regret-sec .digits { font-size: 80px; }
