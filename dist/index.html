@@ -4394,9 +4394,8 @@ return [m.read.label + ' → ', el('span', { class: 'talent', 'data-mood': m.moo
 
 function resultLines(train) {
 var last = train.last;
-
 function lines(list, kind, tag, detail) {
-return list.map(function (m) { return { id: m.memberId, node: line(kind, tag, m.name, detail(m)) }; });
+return list.map(function (m) { return line(kind, tag, m.name, detail(m)); });
 }
 function always(t) { return function () { return t; }; }
 
@@ -4410,11 +4409,10 @@ if (!rest.length && top.length === last.opened.length) more = [el('li', { class:
 var room = NEWS_LINES - top.length;
 if (rest.length > room) {
 
-var hidden = rest.splice(Math.max(0, room - 1)).map(function (x) { return x.id; });
-var people = hidden.filter(function (id, i) { return hidden.indexOf(id) === i; }).length;
-more = [el('li', { class: 'news-line quiet', 'data-news': 'more', text: 'ほか' + people + '人' })];
+var hidden = rest.splice(Math.max(0, room - 1));
+more = [el('li', { class: 'news-line quiet', 'data-news': 'more', text: 'ほか' + hidden.length + '件' })];
 }
-return top.concat(rest).map(function (x) { return x.node; }).concat(more);
+return top.concat(rest, more);
 }
 
 function rookieLines(view) {

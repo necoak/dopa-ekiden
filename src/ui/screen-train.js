@@ -83,7 +83,7 @@
     ]);
   }
 
-  // ---- 知らせ：1人1行。入りきらない分は「ほか○人」。「今年は走れない」は先頭に、必ず全員 ----
+  // ---- 知らせ：1人1行。入りきらない分は「ほか○件」。「今年は走れない」は先頭に、必ず全員 ----
 
   function line(kind, tag, name, detail) {
     return el('li', { class: 'news-line', 'data-news': kind }, [
@@ -101,9 +101,8 @@
   // 並びは、走れない → 素質 → 改心 → 覚醒 → 故障 → 回復（改心した人は必ず覚醒もしているので、めずらしいほうを先に）
   function resultLines(train) {
     var last = train.last;
-    // 1行ずつ：{ id: だれの知らせか, node: 行 }
     function lines(list, kind, tag, detail) {
-      return list.map(function (m) { return { id: m.memberId, node: line(kind, tag, m.name, detail(m)) }; });
+      return list.map(function (m) { return line(kind, tag, m.name, detail(m)); });
     }
     function always(t) { return function () { return t; }; }
     // 「今年は走れない」と、開いた素質は、必ず全員
@@ -116,12 +115,11 @@
     if (!rest.length && top.length === last.opened.length) more = [el('li', { class: 'news-line quiet', text: '覚醒も故障もなかった' })];
     var room = NEWS_LINES - top.length;
     if (rest.length > room) {
-      // 改心と覚醒のように、1人に2つの知らせがあることもあるので、行でなく人を数える
-      var hidden = rest.splice(Math.max(0, room - 1)).map(function (x) { return x.id; });
-      var people = hidden.filter(function (id, i) { return hidden.indexOf(id) === i; }).length;
-      more = [el('li', { class: 'news-line quiet', 'data-news': 'more', text: 'ほか' + people + '人' })];
+      // 1人に2つの知らせ（素質と覚醒、改心と覚醒）があることもあるので、人でなく知らせの件数を出す
+      var hidden = rest.splice(Math.max(0, room - 1));
+      more = [el('li', { class: 'news-line quiet', 'data-news': 'more', text: 'ほか' + hidden.length + '件' })];
     }
-    return top.concat(rest).map(function (x) { return x.node; }).concat(more);
+    return top.concat(rest, more);
   }
 
   function rookieLines(view) {
