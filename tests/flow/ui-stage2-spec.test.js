@@ -388,7 +388,11 @@ test('T-627 の1・2：朝の入れ替えの札の秒と転倒の見込みは、
         assert.equal(cellText(`swap-in-${id}`), cell(`${no}区なら`, id, no), `${weather} ${no}区`);
         const d = secUnder(member(state, id).abilities, no, weather) - now;
         const way = d < 0 ? 'faster' : d > 0 ? 'slower' : 'same';
-        assert.equal(byClass(byKey(env.root, `swap-in-${id}`), 'swap-sec')[0].attrs['data-way'], way);
+        // 補欠の秒に、速い・遅いの色の印がない（PO、2026-12-24：「−9秒」が赤いと読み違える）。走者の秒と同じ class と属性だけ
+        const secOf = (key) => byClass(byKey(env.root, key), 'swap-sec');
+        assert.equal(secOf(`swap-in-${id}`).length, 1);
+        assert.deepEqual([secOf(`swap-in-${id}`)[0].className, secOf(`swap-in-${id}`)[0].attrs], ['swap-sec', secOf(`swap-out-${no}`)[0].attrs]);
+        assert.deepEqual(Object.keys(secOf(`swap-in-${id}`)[0].attrs), ['data-nowrap']);
         click(env, byKey(env.root, `swap-in-${id}`), true);
         assert.deepEqual(texts(env.root, 'swap-guide'), [d ? `いまより ${span(d)}${d < 0 ? '速い' : '遅い'}` : 'いまと同じ速さ']);
         assert.ok(!('disabled' in byKey(env.root, 'swap').attrs));
@@ -402,6 +406,15 @@ test('T-627 の1・2：朝の入れ替えの札の秒と転倒の見込みは、
     ui.app.state = null;
   }
   assert.ok(seen.cells > 1000 && seen.faster > 0 && seen.slower > 0 && seen.slip > 50 && seen.back > 0 && seen.out > 0, JSON.stringify(seen));
+});
+
+test('T-627 の2：CSS は、入れ替えの秒に色を付けない（走者も補欠も、札の字の色のまま。速い・遅いは見出しの言葉だけ）', () => {
+  const dir = path.join(ROOT, 'src', 'styles');
+  const rules = fs.readdirSync(dir).filter((f) => f.endsWith('.css'))
+    .flatMap((f) => [...fs.readFileSync(path.join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)])
+    .filter((m) => /\.swap-sec(?![\w-])/.test(m[1]));
+  assert.ok(rules.length > 0, '.swap-sec の決まりが見つからない');
+  for (const m of rules) assert.doesNotMatch(m[2], /(^|[;\s])(color|-webkit-text-fill-color|background(-color)?|filter|opacity)\s*:/, m[1].trim());
 });
 
 test('T-627 の2・3・4：4タップで決まる。「やめる」は何も変えない。決めたあと「入れ替えた：」が残り、その部員が走る。二度押しで走らない', () => {
