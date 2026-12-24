@@ -216,7 +216,7 @@ const DESIGN = {
       { sections: [4], mix: { ability: 'rough', weight: 0.15 }, tierTimes: {} },
       { sections: [5], mix: { ability: 'rough', weight: 0.15 }, tierTimes: { brake: 2 } },
     ]],
-    ['snow', '雪', '悪路が効く。4区と5区で転倒が出る', [
+    ['snow', '雪', '悪路が効く。峠で転倒が出る', [
       { sections: [1, 2, 3, 6, 7, 8], mix: { ability: 'rough', weight: 0.2 }, tierTimes: { brake: 1.5, fast: 1.5, blaze: 1.5 } },
       { sections: [4, 5], mix: { ability: 'rough', weight: 0.35 }, tierTimes: { brake: 1.5, fast: 1.5, blaze: 1.5 } },
     ]],
