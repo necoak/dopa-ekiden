@@ -305,7 +305,6 @@ test('T-613 の2・10：「いまの弱点」の行は view の弱点のとお�
 test('T-202 の1・5〜10：練習の画面と上の帯の数が view と合う（delta は画面に出た値の増え方とも合う）', () => {
   const { D, ui } = loadUi();
   const seen = { spins: 0, camp: 0, exempt: 0, warned: 0, out: 0, overflow: 0, twoLines: 0, opened: 0, reformed: 0, quiet: 0, done: 0, rookies: 0 };
-  const shownAlready = []; // 「ほか○人」の中に、上の行にもう出ている人がいた回
   for (let seed = 1; seed <= SEEDS * 3; seed += 1) {
     let previous = null; // 直前に描いた練習の画面の平均（同じ年）
     walk(D, seed, seed % 3 ? 'normal' : 'easy', (state) => {
@@ -361,7 +360,7 @@ test('T-202 の1・5〜10：練習の画面と上の帯の数が view と合う�
           }), '1回目の練習で、3人の素質が分かる'], where);
         seen.rookies += 1;
       } else {
-        // T-614 の3・7：走れない → 素質 → 改心 → 覚醒 → 故障 → 回復。走れないと素質は全員。5行に入らなければ「ほか○人」（人の数）
+        // T-614 の3・7：走れない → 素質 → 改心 → 覚醒 → 故障 → 回復。走れないと素質は全員。5行に入らなければ「ほか○件」（隠れた知らせの行の数。人の数ではない）
         const label = (key) => t.reels.find((r) => r.key === key).label;
         const member = (id) => state.members.find((m) => m.id === id);
         // 素質が開くのは、その年の1回目の結果だけ（新入生3人ぶん）
@@ -382,12 +381,12 @@ test('T-202 の1・5〜10：練習の画面と上の帯の数が view と合う�
           const keep = 4 - top.length;
           assert.ok(keep >= 0, `${where}：走れないと素質だけで5行を超える`);
           const hidden = rest.slice(keep).map((x) => x[0]);
-          const visible = [...top, ...rest.slice(0, keep)].map((x) => x[0]);
-          const people = new Set(hidden);
-          want = [...top, ...rest.slice(0, keep)].map((x) => x[1]).concat(`ほか${people.size}人`);
+          want = [...top, ...rest.slice(0, keep)].map((x) => x[1]).concat(`ほか${hidden.length}件`);
+          // 件と人が違う回（1人の知らせが2つ隠れる）を通っていないと、どちらで数えても同じになってしまう
+          if (new Set(hidden).size !== hidden.length) seen.twoLines += 1;
+          // 出ている知らせの行＋「ほか○件」の数＝知らせの全部
+          assert.equal(shown.length - 1 + Number((shown.at(-1).match(/^ほか(\d+)件$/) || [])[1]), top.length + rest.length, `${where}：件数が合わない`);
           seen.overflow += 1;
-          if (people.size !== hidden.length) seen.twoLines += 1;
-          if ([...people].some((id) => visible.includes(id))) shownAlready.push(where);
         }
         assert.ok(items.length <= 5, `${where}：知らせが ${items.length} 行`);
         assert.deepEqual(shown, want, where);
@@ -417,7 +416,7 @@ test('T-202 の1・5〜10：練習の画面と上の帯の数が view と合う�
     });
   }
   for (const key of Object.keys(seen)) assert.ok(seen[key] > 0, `${key} の場面が出ていない`);
-  console.log(`練習の画面：${JSON.stringify(seen)}、「ほか○人」に上の行の人も数えた回 ${shownAlready.length}：${shownAlready.slice(0, 3).join('、')}`);
+  console.log(`練習の画面：${JSON.stringify(seen)}`);
 });
 
 test('T-606 の1：本番の1枚に、なくした見せ方の字（★・☆・噂・得意）がない', () => {
