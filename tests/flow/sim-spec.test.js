@@ -1,9 +1,9 @@
 'use strict';
-// 自動プレイとバランス検証（持ち主：qa）。企画書11節、docs/backlog.md「自動プレイの決め方」と「自動プレイの決め方（改造）」、
-// docs/api.md 9.5節・11.1節から書く。
+// 自動プレイとバランス検証（持ち主：qa）。企画書11節、docs/backlog.md「自動プレイの決め方」「自動プレイの決め方（改造）」
+// 「段2の不変条件と、自動プレイ」、docs/api.md 9.5節・11.2節から書く。
 //
 // - 決め方：Dopa.sim.choose の操作を、このファイルで決め方の表から書いた選びと1手ずつ突き合わせる
-// - 数え方：tools/sim.mjs の I1〜I14 の表の値と合否を、少ない人数でイベントから別に数えて突き合わせる
+// - 数え方：tools/sim.mjs の I1〜I17 の表の値と合否を、少ない人数でイベントから別に数えて突き合わせる
 // - 合否の線：tools/sim.mjs の judge の番号・目標・境目を、企画書11節の表の「目標」の列から読んで確かめる
 //   （平均どうしの差で決める I5・I9 は、BigInt の分数で数えた答えと突き合わせる）
 
@@ -24,6 +24,38 @@ const SECTIONS = [
   [{ mountain: 0.5, rough: 0.5 }, 2.5], [{ speed: 0.6, rough: 0.4 }, 1.5], [{ stamina: 1 }, 2.5], [{ nerve: 0.5, stamina: 0.5 }, 2.0],
 ];
 const BASE = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+// 企画書6節の予報の表（型の重みと天候の％）と天候の表（混ぜる能力と割合、役の重みの倍率）
+const FORECASTS = [
+  [35, { sunny: 70, cold: 20, rain: 10 }], [20, { sunny: 30, cold: 45, snow: 25 }], [18, { sunny: 20, cold: 10, rain: 55, snow: 15 }],
+  [12, { sunny: 10, cold: 25, rain: 15, snow: 50 }], [15, { sunny: 35, hot: 60, rain: 5 }],
+];
+// 1日がその天候になる割合（backlog：晴れ 41%・寒い 21%・雨 16%・雪 14%・暑い 9%）
+const SHARES = Object.fromEntries(['sunny', 'cold', 'hot', 'rain', 'snow'].map((k) => [k, FORECASTS.reduce((a, [w, o]) => a + w * (o[k] || 0), 0) / 10000]));
+function effectOf(weather, no) {
+  if (weather === 'cold') return { times: no === 1 || no === 5 ? { brake: 2 } : {} };
+  if (weather === 'hot') return [2, 7, 8].includes(no) ? { mix: ['stamina', 0.3], times: { brake: 1.5 } } : { times: {} };
+  if (weather === 'rain') return { mix: ['rough', no === 4 || no === 5 ? 0.15 : 0.1], times: no === 5 ? { brake: 2 } : {} };
+  if (weather === 'snow') return { mix: ['rough', no === 4 || no === 5 ? 0.35 : 0.2], times: { brake: 1.5, fast: 1.5, blaze: 1.5 } };
+  return { times: {} };
+}
+// 天候で適性が混ざるぶんの秒（晴れなら0）
+function mixSec(no, abilities, weather) {
+  const [weights, coef] = SECTIONS[no - 1];
+  const fit = sum(Object.entries(weights).map(([k, w]) => abilities[k] * w));
+  const { mix } = effectOf(weather, no);
+  return mix ? -coef * ((fit * (1 - mix[1]) + abilities[mix[0]] * mix[1]) - fit) : 0;
+}
+// 5節の役の表と、本番力・声かけ・天候の重み → 役の秒数の平均
+function tierSec(no, nerve, call, weather) {
+  const { times } = effectOf(weather, no);
+  const w = { brake: 5 * Math.max(0, 3.5 - (nerve / 100) * 5), hold: 25, good: 45, fast: 21, blaze: 4 };
+  if (call === 'calm') { w.brake = 0; w.fast *= 0.5; w.blaze *= 0.5; }
+  for (const [k, t] of Object.entries(times)) w[k] *= t;
+  const sec = { brake: 90, hold: 20, good: 0, fast: -30, blaze: -60 };
+  return sum(Object.keys(w).map((k) => w[k] * sec[k])) / sum(Object.values(w));
+}
+const MEAN_SLIP = (150 + 360) / 2; // 6節「アクシデント」の長さの平均
+const slipChance = (rough) => Math.min(0.6, Math.max(0.02, 0.3 - (rough - 50) * 0.01));
 // 企画書3節の型の表（足す数と向く区間）と、素質の表の倍率
 const TYPES = {
   sprint: [['speed'], 28], distance: [['speed', 'stamina'], 16], marathon: [['stamina'], 28], mountain: [['mountain'], 28], rough: [['rough', 'nerve'], 16],
@@ -115,10 +147,10 @@ test('決め方の表のとおり：勧誘・並べ方（fit は別の解き方�
       const v = game.view(state);
       const action = D.sim.choose(state, ai);
       if (v.phase === 'recruit') {
-        // 勧誘 total：見えている総合の高い順に3人。同じなら番号の小さいほう。rumor は同じ動きの別名
+        // 勧誘 total：見えている総合の高い順に3人。同じなら番号の小さいほう
         const top = v.recruit.candidates.slice().sort((a, b) => b.total - a.total || a.index - b.index).slice(0, 3);
         assert.deepEqual(action.picks.slice().sort(), top.map((c) => c.index).sort());
-        assert.deepEqual(D.sim.choose(state, { ...ai, recruit: 'rumor' }), action);
+        assert.throws(() => D.sim.choose(state, { ...ai, recruit: 'rumor' }), '段1の別名の AI は T-621 で消した');
       }
       if (v.phase === 'entry') {
         const able = v.members.filter((m) => m.canRun);
@@ -158,12 +190,25 @@ test('決め方の表のとおり：勧誘・並べ方（fit は別の解き方�
   assert.ok(seen.fit > 80 && seen.push > 100 && seen.calm > 5 && seen.waited > 50, JSON.stringify(seen));
 });
 
+// 実力順位（backlog「段2の不変条件と、自動プレイ」）：天候も役もアクシデントもないときの合計で、16校を並べた順位
+const BASE_SEC = [3750, 4080, 3690, 4350, 3600, 3780, 4380, 4140];
+function powerRank(state) {
+  const total = (fits) => sum(fits.map((fit, s) => Math.round(BASE_SEC[s] - SECTIONS[s][1] * (fit - 50))));
+  const mine = total(state.day.lineup.map((id, s) => {
+    const person = state.members.find((m) => m.id === id);
+    return sum(Object.entries(SECTIONS[s][0]).map(([k, w]) => person.abilities[k] * w));
+  }));
+  return 1 + D.race.drawRivals(state.seed, state.year).filter((r) => total(r.fits) < mine).length;
+}
+
 // 1契約を、イベントだけから数える
 function count(seed, mode, prestige, ai) {
   let state = game.create({ seed, mode, carry: { prestige } });
   const row = { win: false, seeded: false, dismissed: false, failedFirst: false, ranks: [], years: [] };
   let spins = { train: 0, qualify: 0, run: 0, exempt: false, failed: false };
   const close = () => row.years.push(spins);
+  const sky = {}; // いまの年に発表された天候
+  row.races = []; // 正月ごと：{ out, back, rank, power }
   while (state.phase !== 'contract') {
     const out = game.apply(state, D.sim.choose(state, ai));
     assert.notEqual(out.state, state);
@@ -176,7 +221,9 @@ function count(seed, mode, prestige, ai) {
         spins.failed = !e.passed;
         if (!e.passed && row.years.length === 0) row.failedFirst = true;
       }
+      if (e.type === 'weatherSet') sky[e.leg] = e.weather.key;
       if (e.type === 'raceFinished') {
+        row.races.push({ out: sky.out, back: sky.back, rank: e.rank, power: powerRank(state) });
         row.win = row.win || e.rank === 1;
         row.seeded = row.seeded || e.rank <= 8;
         row.ranks.push({ year: row.years.length + 1, rank: e.rank });
@@ -195,10 +242,12 @@ function count(seed, mode, prestige, ai) {
 }
 
 // 勧誘 type の見積もり（backlog「自動プレイの決め方（改造）」）を、このファイルで組み直す。
-// 4年目の8区間の適性 × 係数の合計の最大。人が8人に満たなければ、置ける区間だけ
+// 4年目の8区間の適性 × 係数の合計の最大。人が8人に満たなければ、置ける区間だけ。
+// 段2：区間ごとの適性を予報の表から出した天候の割合で混ぜ、雪の4・5区の転倒の見込み × 平均の長さも足す（値の向きは「大きいほど速い」）
 function bestValue(people) {
   if (!people.length) return 0;
-  const cost = SECTIONS.map(([weights, k]) => people.map((a) => -k * sum(Object.entries(weights).map(([key, w]) => a[key] * w))));
+  const cost = SECTIONS.map(([weights, k], s) => people.map((a) => -k * sum(Object.entries(weights).map(([key, w]) => a[key] * w))
+    + sum(Object.entries(SHARES).map(([weather, share]) => share * (mixSec(s + 1, a, weather) + (weather === 'snow' && (s === 3 || s === 4) ? slipChance(a.rough) * MEAN_SLIP : 0))))));
   const table = people.length >= SECTIONS.length ? cost : people.map((_, j) => cost.map((row) => row[j]));
   return -cheapest(table);
 }
@@ -214,6 +263,69 @@ function guess(candidate) {
 }
 const triples = [];
 for (let a = 0; a < 6; a += 1) for (let b = a + 1; b < 6; b += 1) for (let c = b + 1; c < 6; c += 1) triples.push([a, b, c]);
+
+test('段2の決め方：並べ方 forecast（予報での秒の期待値が最小）・声 snow・入れ替え morning（1秒以上よくなるいちばんの1つ）。160契約', () => {
+  assert.deepEqual(Object.values(SHARES).map((x) => Math.round(x * 100)), [41, 21, 9, 16, 14]);
+  const seen = { lineup: 0, differs: 0, snowCalm: 0, snowNone: 0, swap: 0, stay: 0 };
+  for (let seed = 1; seed <= 160; seed += 1) {
+    // 並べ方を forecast にすると朝の入れ替えはまれなので、半分は おまかせ（天候も秒も見ない）の並びで入れ替えを多く出す
+    const ai = { ...BASE, lineup: seed <= 60 ? 'forecast' : 'auto', call: 'snow', swap: 'morning' };
+    let state = game.create({ seed: 8100 + seed, mode: 'normal' });
+    while (state.phase !== 'contract') {
+      const v = game.view(state);
+      const action = D.sim.choose(state, ai);
+      const person = (id) => Object.fromEntries(v.members.find((m) => m.id === id).abilities.map((a) => [a.key, a.value]));
+      if (v.phase === 'entry' && ai.lineup === 'forecast') {
+        const able = v.members.filter((m) => m.canRun);
+        const expected = (id, s) => {
+          const a = person(id);
+          const { sec, slip } = v.entry.fits[id][s];
+          return sec + sum(v.entry.forecast[s < 4 ? 'out' : 'back'].odds.map((o) => (o.percent / 100) *
+            (mixSec(s + 1, a, o.key) + tierSec(s + 1, a.nerve, null, o.key) + (o.key === 'snow' && (s === 3 || s === 4) ? (slip / 100) * MEAN_SLIP : 0))));
+        };
+        const least = cheapest(SECTIONS.map((_, s) => able.map((m) => expected(m.id, s))));
+        const got = sum(action.lineup.map((id, s) => expected(id, s)));
+        assert.ok(Math.abs(got - least) < 1e-6, `seed ${seed}：forecast の並び ${got}、最小は ${least}`);
+        seen.lineup += 1;
+        if (action.lineup.join() !== D.sim.choose(state, { ...ai, lineup: 'fit' }).lineup.join()) seen.differs += 1;
+      }
+      if (v.phase === 'race' && !v.race.done) {
+        const { next, lineup, swap, weather, nextSlip, callsLeft } = v.race;
+        const leg = next <= 4 ? 'out' : 'back';
+        let want = null;
+        if (swap) {
+          const value = (id, no) => {
+            const f = swap.fits[id].find((x) => x.section === no);
+            return f.sec + tierSec(no, person(id).nerve, null, weather[swap.leg].key) + (f.slip === null ? 0 : (f.slip / 100) * MEAN_SLIP);
+          };
+          let best = 0;
+          for (const no of swap.sections) {
+            for (const id of swap.bench) {
+              const gain = value(lineup[no - 1].memberId, no) - value(id, no);
+              if (gain >= 1 && gain > best) [best, want] = [gain, { type: 'swap', section: no, memberId: id }];
+            }
+          }
+        }
+        if (want) {
+          assert.deepEqual(action, want, `seed ${seed} ${v.year}年目 ${next}区の前の入れ替え`);
+          seen.swap += 1;
+        } else {
+          if (swap) seen.stay += 1;
+          let call = null;
+          const snowy = weather[leg].key === 'snow' && (next === 4 || next === 5);
+          if (snowy && callsLeft > 0) {
+            const { nerve } = person(lineup[next - 1].memberId);
+            if (tierSec(next, nerve, 'calm', 'snow') + (nextSlip.calm / 100) * MEAN_SLIP < tierSec(next, nerve, null, 'snow') + (nextSlip.percent / 100) * MEAN_SLIP) call = 'calm';
+            seen[call ? 'snowCalm' : 'snowNone'] += 1;
+          }
+          assert.deepEqual(action, { type: 'run', call }, `seed ${seed} ${v.year}年目 ${next}区`);
+        }
+      }
+      state = game.apply(state, action).state;
+    }
+  }
+  assert.ok(seen.lineup > 80 && seen.differs > 40 && seen.swap > 30 && seen.stay > 50 && seen.snowCalm > 5 && seen.snowNone > 5, JSON.stringify(seen));
+});
 
 test('決め方の表のとおり：勧誘 pace・mark・gamble・safe・type。方針は key を渡すといつもそれ。40契約', () => {
   const seen = { years: new Set(), differ: 0, typeDiffers: 0, mark: 0, gamble: 0, safe: 0 };
@@ -289,7 +401,7 @@ test('決め方の表のとおり（手で作った view）：見立ての期待
   assert.deepEqual(ask(1, marked({}), [])('mark'), [0, 3, 4]);
 });
 
-test('api.md 11.1節：sim.career の years に、その春に選んだ3人（型・見立て・本当の素質・印）と、弱点・印の数・並びの秒の合計が付く', () => {
+test('api.md 9.5節：sim.career の years に、その春に選んだ3人（型・見立て・本当の素質・印）と、弱点・印の数・並びの秒の合計が付く', () => {
   let ran = 0;
   let notRan = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
@@ -328,7 +440,7 @@ test('api.md 11.1節：sim.career の years に、その春に選んだ3人（�
   assert.ok(ran > 50 && notRan > 0, `${ran} ${notRan}`);
 });
 
-test('tools/sim.mjs の I1〜I14 の実測と合否が、イベントから別に数えた値と合う（80人、ほかの組は20人）', () => {
+test('tools/sim.mjs の I1〜I17 の実測と合否が、イベントから別に数えた値と合う（80人、ほかの組は20人）', () => {
   const N = 80;
   const FROM = 2000;
   const run = (n, over = {}) => Array.from({ length: n }, (_, i) => count(FROM + i, over.mode || 'normal', over.prestige || 0, { ...BASE, ...over.ai }));
@@ -340,6 +452,7 @@ test('tools/sim.mjs の I1〜I14 の実測と合否が、イベントから別�
   const gambleAi = run(N, { ai: { recruit: 'gamble' } });
   const safeAi = run(N, { ai: { recruit: 'safe' } });
   const markAi = run(N, { ai: { recruit: 'mark' } });
+  const ready = run(N, { ai: { lineup: 'forecast', call: 'snow', swap: 'morning' } });
   const random = run(N / 4, { ai: { lineup: 'random' } });
   const famous = run(N / 4, { prestige: 100 });
   const easy = run(N / 4, { mode: 'easy' });
@@ -375,7 +488,30 @@ test('tools/sim.mjs の I1〜I14 の実測と合否が、イベントから別�
   const skillOk = anyRankSum * fitRuns - fitRankSum * anyRuns >= 3 * fitRuns * anyRuns; // でたらめの平均 − 合う区間の平均 ≧ 3位
   const winners = (rows) => rows.filter((r) => r.win).length;
   const gapOk = 5 * (winners(easy) * fit.length - winners(fit) * easy.length) >= fit.length * easy.length; // 差 ≧ 20pt ＝ 1/5
-  const groups = [fit, smart, push, paceAi, typeAi, gambleAi, safeAi, markAi, random, famous, easy];
+  const groups = [fit, smart, push, paceAi, typeAi, gambleAi, safeAi, markAi, ready, random, famous, easy];
+
+  // I15〜I17。雪の大会＝1日でも雪、晴れの大会＝2日とも晴れ。同じ契約の年どうしは似るので、標準誤差は契約を単位に出す
+  const snowy = (y) => y.out === 'snow' || y.back === 'snow';
+  const sunny = (y) => y.out === 'sunny' && y.back === 'sunny';
+  const measure = (rows, test, value) => {
+    const per = rows.map((r) => r.races.filter(test).map(value));
+    const all = per.flat();
+    const m = mean(all);
+    return { m, sum: sum(all), n: all.length, pull: per.map((list) => (sum(list) - list.length * m) * (rows.length / all.length)) };
+  };
+  const seOf = (xs) => Math.sqrt(sum(xs.map((x) => x * x)) / (xs.length - 1) / xs.length);
+  const shiftSnow = measure(fit, snowy, (y) => Math.abs(y.rank - y.power));
+  const shiftSun = measure(fit, sunny, (y) => Math.abs(y.rank - y.power));
+  const rankSnow = measure(fit, snowy, (y) => y.rank);
+  const rankSun = measure(fit, sunny, (y) => y.rank);
+  const rankReady = measure(ready, snowy, (y) => y.rank);
+  const times = shiftSnow.m / shiftSun.m;
+  const timesSe = seOf(shiftSnow.pull.map((v, i) => (v - times * shiftSun.pull[i]) / shiftSun.m));
+  const gain = rankSnow.m - rankReady.m;
+  const gainSe = seOf(rankSnow.pull.map((v, i) => v - rankReady.pull[i]));
+  const lean = rankSnow.m - rankSun.m;
+  const leanSe = seOf(rankSnow.pull.map((v, i) => v - rankSun.pull[i]));
+  assert.ok(shiftSnow.n > 10 && shiftSun.n > 10 && rankReady.n > 10, '雪と晴れの大会がある');
   const years = groups.flat().flatMap((r) => r.years);
   for (const y of years) {
     const total = y.train + y.qualify + y.run;
@@ -399,12 +535,19 @@ test('tools/sim.mjs の I1〜I14 の実測と合否が、イベントから別�
       Math.max(gambleVsPace.se, safeVsPace.se, gambleVsTotal.se) <= 0.003 && gambleVsPace.m < 0.01 && safeVsPace.m < 0.01 && gambleVsTotal.m >= 0,
     ],
     I14: [`${diff(markVsPace)}（${pct(rate(markAi, 'win'))} と ${pct(rate(paceAi, 'win'))}）`, markVsPace.se <= 0.003 && markVsPace.m >= 0],
+    I15: [`${times.toFixed(2)}倍（±${timesSe.toFixed(3)}）（${shiftSnow.m.toFixed(2)} と ${shiftSun.m.toFixed(2)}）`, timesSe <= 0.03 && times >= 1.4],
+    I16: [`${gain.toFixed(2)}位（±${gainSe.toFixed(3)}）（${rankSnow.m.toFixed(2)} と ${rankReady.m.toFixed(2)}）`, gainSe <= 0.06 && gain >= 0.5],
+    I17: [`${lean >= 0 ? '+' : ''}${lean.toFixed(2)}位（±${leanSe.toFixed(3)}）（${rankSnow.m.toFixed(2)} と ${rankSun.m.toFixed(2)}）`, leanSe <= 0.06 && Math.abs(lean) <= 1],
   };
 
   const out = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'sim.mjs'), '--n', String(N), '--seed-from', String(FROM)], { encoding: 'utf8' }).stdout;
   const table = new Map(out.split('\n').filter((l) => /^\| I\d/.test(l)).map((l) => l.split('|').map((c) => c.trim())).map((c) => [c[1], c]));
-  assert.deepEqual([...table.keys()], Array.from({ length: 14 }, (_, i) => `I${i + 1}`));
-  assert.match(out, new RegExp(`結果: ${[...Object.values(want).map(([, ok]) => ok), true].filter(Boolean).length}/14 合格\n$`));
+  assert.deepEqual([...table.keys()], Array.from({ length: 17 }, (_, i) => `I${i + 1}`));
+  assert.match(out, new RegExp(`結果: ${[...Object.values(want).map(([, ok]) => ok), true].filter(Boolean).length}/17 合格\n$`));
+  // 参考の表（合否にしない）：天候ごと、アクシデント、繰り上げ、雪に会った契約、悪路型の近道、いつも同じ方針
+  for (const text of ['参考：天候ごとの正月', '自校の事故', 'ライバルの事故', '上位3校のどれかに', '繰り上げ', '雪に会った契約', 'いつも悪路型 − 見立てと年', 'いつも方針「スピード」', 'いつも方針「距離」', 'いつも方針「山」']) {
+    assert.ok(out.includes(text), `参考の表に「${text}」がない`);
+  }
   for (const [id, [actual, ok]] of Object.entries(want)) {
     assert.equal(table.get(id)[4], actual, `${id} の実測`);
     assert.equal(table.get(id)[5], ok ? '合格' : '不合格', `${id} の合否`);
@@ -438,6 +581,7 @@ function material(over = {}) {
   const rows = {
     fit: over.fit || full(), smart: over.smart || full(), push: over.push || full(), pace: over.pace || full(), type: over.type || full(),
     gamble: over.gamble || over.pace || full(), safe: over.safe || over.pace || full(), mark: over.mark || over.pace || full(),
+    ready: over.ready || over.fit || full(), rough: over.rough || over.pace || full(),
     random: over.random || [person({ ranks: [null, 9, 7, 6] })], prestige: over.prestige || [person()], easy: over.easy || [person()],
   };
   const base = { winRate: 0.15, noSeedRate: 0.1, dismissedRate: 0.05, firstQualifierFailRate: 0.25, meanRank: 6, meanRankByYear: [7, 6, 5, 4], unfinished: 0, spinsOk: true };
@@ -446,12 +590,12 @@ function material(over = {}) {
   return { rows, stats };
 }
 
-test('I1〜I14 の番号と目標の文字は、企画書11節の表と同じ', async () => {
+test('I1〜I17 の番号と目標の文字は、企画書11節の表と同じ', async () => {
   const { judge } = await judgeTool();
   const { rows, stats } = material();
   const got = judge(rows, stats).results;
   const want = docRows();
-  assert.deepEqual(want.map((r) => r.id), Array.from({ length: 14 }, (_, i) => `I${i + 1}`));
+  assert.deepEqual(want.map((r) => r.id), Array.from({ length: 17 }, (_, i) => `I${i + 1}`));
   assert.deepEqual(got.map((r) => r.id), want.map((r) => r.id));
   for (let i = 0; i < 9; i += 1) assert.equal(got[i].target, want[i].target, got[i].id);
   // I10 は、表の目標が「ちょうど」で、数は条件の文にある
@@ -464,7 +608,47 @@ test('I1〜I14 の番号と目標の文字は、企画書11節の表と同じ', 
   assert.equal(want[12].target, '3つとも');
   assert.match(want[12].condition, /1pt以上は上回らない。賭けの大きい順は、総合の高い順に負けない/);
   assert.equal(got[12].target, '見立てに +1pt未満、総合に 0pt以上');
-  assert.equal(got[13].target, want[13].target);
+  for (let i = 13; i < 17; i += 1) assert.equal(got[i].target, want[i].target, got[i].id);
+});
+
+test('I15〜I17：1.4倍・0.5位・±1.0位ちょうどは合格、足りなければ不合格。標準誤差が 0.03倍・0.06位を超えたら不合格。どちらかの大会が0件なら不合格', async () => {
+  const { judge } = await judgeTool();
+  // 1契約＝雪の大会1つと晴れの大会1つ。ranks と実力順位（power）を、契約ごとに指定する
+  const year = (weather, rank, power) => ({ year: 1, exempt: false, passed: true, ran: true, rank, spins: 12, weather, power });
+  const contract = ({ snowRank = 12, snowPower = 5, sunRank = 11, sunPower = 6, snowDay = 'back' }) => ({
+    wins: 0,
+    years: [
+      year(snowDay === 'out' ? { out: 'snow', back: 'rain' } : { out: 'sunny', back: 'snow' }, snowRank, snowPower),
+      year({ out: 'sunny', back: 'sunny' }, sunRank, sunPower),
+      year({ out: 'sunny', back: 'cold' }, 1, 16), // 雪でも晴れの大会でもない正月は、どちらにも数えない
+    ],
+  });
+  const make = (n, f) => Array.from({ length: n }, (_, i) => contract(f(i)));
+  const judged = (fit, ready) => {
+    const { rows, stats } = material({ fit, smart: fit, push: fit, pace: fit, type: fit, ready });
+    return Object.fromEntries(judge(rows, stats).results.slice(14).map((r) => [r.id, r.ok]));
+  };
+  // I15：雪のずれ 7、晴れのずれ 5 → ちょうど 1.4倍
+  const fit = make(100, () => ({}));
+  const ready = (rank, odd = 0) => make(100, (i) => ({ snowRank: i < odd ? rank - 1 : rank }));
+  assert.equal(judged(fit, ready(11)).I15, true, 'ちょうど 1.4倍');
+  assert.equal(judged(make(100, (i) => ({ snowRank: i === 0 ? 11 : 12, snowDay: 'out' })), ready(11)).I15, false, '1.398倍');
+  // I16：雪に備える組の雪の大会が、ちょうど 0.5位よい
+  assert.equal(judged(fit, ready(12, 50)).I16, true, 'ちょうど 0.5位');
+  assert.equal(judged(fit, ready(12, 49)).I16, false, '0.49位');
+  assert.equal(judged(fit, ready(13)).I16, false, '備えると悪くなる');
+  // I17：雪の大会 12位、晴れの大会 11位 → ちょうど +1.0位。−1.0位も合格
+  assert.equal(judged(fit, ready(11)).I17, true, '+1.0位');
+  assert.equal(judged(make(100, (i) => ({ sunRank: i === 0 ? 10 : 11 })), ready(11)).I17, false, '+1.01位');
+  assert.equal(judged(make(100, () => ({ sunRank: 13 })), ready(11)).I17, true, '−1.0位');
+  assert.equal(judged(make(100, (i) => ({ sunRank: i === 0 ? 14 : 13 })), ready(11)).I17, false, '−1.01位');
+  // 標準誤差：平均は線の内側でも、ばらつきが大きくて人が少なければ不合格
+  const wild = make(10, (i) => ({ snowRank: i % 2 ? 16 : 8, sunRank: 11, snowPower: 1, sunPower: 9 }));
+  const far = make(10, () => ({ snowRank: 8, snowPower: 1 }));
+  assert.deepEqual(judged(wild, far), { I15: false, I16: false, I17: false });
+  // 雪の大会も晴れの大会も0件
+  const none = [person()];
+  assert.deepEqual(judged(none, none), { I15: false, I16: false, I17: false });
 });
 
 test('I13・I14：賭けの大きい順・小さい順は +1pt ちょうどで不合格、大きい順は総合と同じまで合格。印は見立てと同じまで合格', async () => {
@@ -589,7 +773,7 @@ test('I10：3種類の年がどれも1件以上で 12・11・4 ちょうど、�
   const { judge } = await judgeTool();
   const run = (random, stat = {}) => {
     const only = (ranks) => [person({ ranks })];
-    const rows = { fit: only([9, 9]), smart: only([9, 9]), push: only([9, 9]), pace: only([9, 9]), type: only([9, 9]), gamble: only([9, 9]), safe: only([9, 9]), mark: only([9, 9]), random, prestige: only([9, 9]), easy: only([9, 9]) };
+    const rows = { fit: only([9, 9]), smart: only([9, 9]), push: only([9, 9]), pace: only([9, 9]), type: only([9, 9]), gamble: only([9, 9]), safe: only([9, 9]), mark: only([9, 9]), ready: only([9, 9]), rough: only([9, 9]), random, prestige: only([9, 9]), easy: only([9, 9]) };
     const { stats } = material();
     Object.assign(stats.easy, stat);
     return judge(rows, stats).results[9].ok;
@@ -607,7 +791,7 @@ test('I10：3種類の年がどれも1件以上で 12・11・4 ちょうど、�
   assert.equal(run(all(), { spinsOk: false }), false, '数え上げた側でスピンの数が合わない');
 });
 
-// ---- H-012：AI の抽選は名前に依らない（api.md 9.5節・11.1節、backlog の T-603 の4） ----
+// ---- H-012：AI の抽選は名前に依らない（api.md 9.5節、backlog の T-603 の4） ----
 
 const LOTTERY = { recruit: 'random', policy: 'random', lineup: 'random', call: 'none' };
 

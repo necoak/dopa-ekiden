@@ -14,7 +14,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-race.js'];
 
 // 企画書5・6節、api.md 9節、backlog の M4 から写した値
-const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '朝の峠の下り', '海風の平地', 'いちばん長い区間', 'アンカー。シード権争い'];
+const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '朝の峠の下り。凍りやすい', '海風の平地', 'いちばん長い区間', 'アンカー。シード権争い'];
 const TIERS = { brake: ['ブレーキ', 90], hold: ['粘り', 20], good: ['好走', 0], fast: ['快走', -30], blaze: ['激走', -60] };
 const CALLS = [
   { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい' },
@@ -534,7 +534,7 @@ test('T-401：段の長さは1か所にだけ書かれ、どの画面の合計�
     result: { regret: 800 },
     contract: { cheer: 1200 },
   });
-  // 段の順は表の並びで決まる（api.md 11.1節「演出」）：素質が開くのは、大当たりのあと・覚醒の前
+  // 段の順は表の並びで決まる（api.md 9節「演出」）：素質が開くのは、大当たりのあと・覚醒の前
   assert.deepEqual(Object.keys(ms.train), ['reel', 'huge', 'dopa', 'open', 'awake']);
   // D-024 の上限は 2.4秒。その年の1回目だけ、素質が開くぶん +1.2秒まで（D-036 (7)）
   assert.ok(ms.train.open <= 1200);

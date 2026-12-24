@@ -139,7 +139,7 @@ test('T-202 の2・api 7節：候補の隠し値（能力）を変えても、�
         return dump(ui.findScreen('recruit').render(local));
       };
       const before = render(state);
-      // 総合は見せてよい（docs/api.md 11.1節）。総合を変えずに、5つの能力の中身だけを替える：平らにする／大きくばらす
+      // 総合は見せてよい（docs/api.md 7節）。総合を変えずに、5つの能力の中身だけを替える：平らにする／大きくばらす
       const shapes = {
         平ら: (mean) => [mean, mean, mean, mean, mean],
         ばらばら: (mean) => { const d = Math.min(mean - 1, 100 - mean); return [mean + d, mean - d, mean + d, mean - d, mean]; },
@@ -438,39 +438,16 @@ test('T-613 の1・4：src/ui の画面のコードに、素質・見立て・�
   assert.ok(files > 15, `${files} ファイル`);
 });
 
-// T-613 の9：乗り換えのあいだの別名（docs/api.md 11.1節の表）を、画面が1つも読まない。view から別名を抜いても、画面が1文字も変わらない
-test('T-613 の9：別名（型・specialty・stars・候補の pace・openings）を view から抜いても、どの画面も変わらない', () => {
-  const { D, ui } = loadUi(['screen-qualifier.js', 'screen-entry.js', 'screen-race.js', 'screen-result.js', 'screen-contract.js']);
-  let removed = 0;
-  const strip = (view) => {
-    const v = structuredClone(view);
-    const drop = (o, keys) => keys.forEach((k) => { if (k in o) { delete o[k]; removed += 1; } });
-    const aliases = ['type', 'specialty', 'stars', 'starsMax', 'starsLabel'];
-    v.members.forEach((m) => drop(m, aliases));
-    if (v.recruit) { v.recruit.candidates.forEach((c) => drop(c, [...aliases, 'pace'])); drop(v.recruit, ['openings']); }
-    if (v.contract) v.contract.alumni.forEach((m) => drop(m, aliases));
-    return v;
-  };
-  const real = ui.view;
-  const seen = {};
-  for (let seed = 1; seed <= 60; seed += 1) {
-    walk(D, seed, seed % 3 ? 'normal' : 'easy', (state) => {
-      ui.app.state = state;
-      const screen = ui.findScreen(state.phase);
-      const local = () => ({ open: Object.fromEntries(D.engine.view(state).members.map((m) => [m.id, true])) });
-      ui.view = real;
-      const before = dump(screen.render(local()));
-      const stripped = strip(real());
-      ui.view = () => stripped;
-      try {
-        assert.equal(dump(screen.render(local())), before, `seed ${seed}：${state.phase}`);
-      } finally {
-        ui.view = real;
-      }
-      seen[state.phase] = (seen[state.phase] || 0) + 1;
-    });
+// T-613 の9 → T-621：段1の別名（型・specialty・stars・openings）は view から消えた（view に無いことは spec.test.js）。
+// 画面のコードが、消えた項目を読んだままだと undefined が出るので、読んでいないことを見る。
+// 前にあった「view から別名を抜いても画面が変わらない」は、抜く別名がなくなったので、この形に置きかえた
+test('T-621：src/ui の画面のコードは、段1の別名（specialty・stars・openings・rumor）を読まない', () => {
+  const dir = path.join(ROOT, 'src', 'ui');
+  let files = 0;
+  for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !f.startsWith('selftest'))) {
+    const code = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/.*$/gm, '$1');
+    assert.doesNotMatch(code, /\.(specialty|stars|starsMax|starsLabel|openings)\b|rumor/, name);
+    files += 1;
   }
-  // 別名は T-621 で消す。消したら、この行は要らなくなる
-  assert.ok(removed > 0, '抜く別名がなかった');
-  for (const phase of ['recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract']) assert.ok(seen[phase] > 0, `${phase} を通っていない`);
+  assert.ok(files > 15, `${files} ファイル`);
 });

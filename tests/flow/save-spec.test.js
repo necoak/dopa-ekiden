@@ -50,10 +50,12 @@ function expected(seed, events) {
   const prizes = new Map();
   const out = { ending: null, wins: 0, ranks: [], records: [], alumni: [] };
   let year = 1;
+  const sky = {}; // 発表された天候（1〜4区は1日目、5〜8区は2日目）。区間賞の1件には、その日の天候が付く（api.md 11.2節）
   for (const e of events.flat()) {
+    if (e.type === 'weatherSet') sky[e.leg] = e.weather.key;
     if (e.type === 'sectionRun' && e.run.isPrize) {
       const { memberId, section, time, isRecord } = e.run;
-      prizes.set(memberId, [...(prizes.get(memberId) || []), { year, section, time, isRecord }]);
+      prizes.set(memberId, [...(prizes.get(memberId) || []), { year, section, time, isRecord, weather: sky[section <= 4 ? 'out' : 'back'] }]);
     }
     if (e.type === 'sectionRecord') out.records.push({ section: e.section, time: e.time, previous: e.previous });
     if (e.type === 'raceFinished') {
@@ -114,6 +116,7 @@ test('61契約を1つの保存データで続ける：名門度・回数・優�
     assert.deepStrictEqual(D.save.settle(reread.profile, done.state), profile, `契約${n} の二重`);
     assert.deepStrictEqual(D.save.settle(D.save.settle(reread.profile, done.state), done.state), profile);
   }
+  assert.ok(alumni.some((a) => a.prizes.some((p) => p.weather === 'snow')), '雪の日の区間賞がある名鑑');
   assert.deepEqual([...endings].sort(), ['dismissed', 'expired', 'legend', 'renewal']);
   assert.ok(cut > 5 && newRecords > 3 && prestige === 100, `消えた名鑑 ${cut}、区間新 ${newRecords}、名門度 ${prestige}`);
 });
@@ -185,7 +188,7 @@ test('profileView と runView：api.md の形。まだ何もないときと、�
   assert.deepEqual(D.save.runView(run), { school: { name: '白波', color: 'indigo' }, mode: { key: 'easy', label: '接待' }, year: 1, years: 4, exempt: false });
 });
 
-// 改造の前（版1。能力は上り・下り）の試遊版の保存は、引き継がない（企画書7節、api.md 11.1節「保存」）
+// 改造の前（版1。能力は上り・下り）の試遊版の保存は、引き継がない（企画書7節、api.md 8節）
 test('版1の保存データ（改造の前の形）は、例外を出さず、名鑑も続きも空になって broken', () => {
   let disk = null;
   for (let n = 1; n <= 6; n += 1) disk = career(disk, 64000 + n, 'easy').disk;
@@ -200,7 +203,7 @@ test('版1の保存データ（改造の前の形）は、例外を出さず、�
   assert.deepStrictEqual(D.save.unpack(JSON.stringify(old)), { profile: D.save.emptyProfile(), run: null, broken: true });
 });
 
-// 版3（素質と見立てがない形。api.md 11.1節「保存」、T-610 の8）：途中の契約は捨て、名門度・名鑑・記録は残る
+// 版3（素質と見立てがない形。api.md 8節、T-610 の8）：途中の契約は捨て、名門度・名鑑・記録は残る
 test('版3の途中の契約は読めず（run は null、broken）、名門度・名鑑・記録は残る。版4の run は、見立てや素質の key が知らないものなら捨てる', () => {
   let disk = null;
   for (let n = 1; n <= 6; n += 1) disk = career(disk, 64000 + n, 'easy').disk;

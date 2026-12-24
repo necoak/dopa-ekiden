@@ -114,6 +114,8 @@ function runAll(day, members, calls) {
   return { day, events };
 }
 const byId = (members) => new Map(members.map((m) => [m.id, m]));
+// 2日とも晴れしかない予報（企画書6節：予報に雪がなければ、「雪なら転倒」は出ない）
+const SUNNY = { out: { odds: [{ key: 'sunny', percent: 100 }] }, back: { odds: [{ key: 'sunny', percent: 100 }] } };
 const rankOf = (mine, others) => 1 + others.filter((t) => t < mine).length; // 同じ秒なら自分が上
 
 test('qa 5節：役の確率の境目が、本番力と声かけの重みのとおり。「計算した値」の表を perform で再現する', () => {
@@ -174,6 +176,7 @@ test('qa 6節：ランダムな300大会で、区間のタイム・順位・前�
         tier: run.tier, tierLabel: TIERS[tier], tierSec: TIER_SEC[tier], time: times[s], sectionRank,
         isPrize: sectionRank === 1, isRecord: sectionRank === 1 && times[s] < record,
         rankAfter: rankOf(mine, others), gapAfter: gap,
+        weather: 'sunny', accident: null, // このファイルは晴れの日。天候とアクシデントは stage2-spec.test.js
       };
       assert.deepEqual(run, want, `シード${seed} ${s + 1}区`);
       assert.equal(events[s][0].type, 'sectionRun');
@@ -333,7 +336,7 @@ test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準
 
 test('qa 6節：8区間の適性と秒の手計算（スピード80・スタミナ60・山70・悪路30・本番力50の部員）', () => {
   const m = person(1, { speed: 80, stamina: 60, mountain: 70, rough: 30, nerve: 50 });
-  const fits = plain(race.viewFits([m]))[m.id];
+  const fits = plain(race.viewFits([m], SUNNY))[m.id];
   // 1区 本番力50×0.6＋スピード80×0.4＝62（係数1.0）   2区 (80＋60)÷2＝70（2.5）
   // 3区 スピード80×0.6＋悪路30×0.4＝60（1.5）         4区 山70（4.0）
   // 5区 (山70＋悪路30)÷2＝50（2.5）                   6区 3区と同じ 60（1.5）
@@ -366,13 +369,13 @@ test('qa 6節・論点11：おまかせは1区から順の貪欲（同点は総�
       return rest.shift().id;
     });
     assert.deepEqual(plain(race.autoLineup(rnd.shuffle(members))), want);
-    const fits = plain(race.viewFits(members));
+    const fits = plain(race.viewFits(members, SUNNY));
     assert.deepEqual(Object.keys(fits).sort(), members.filter((m) => m.rest === 0).map((m) => m.id));
     for (const m of members.filter((x) => x.rest === 0)) {
       SECTIONS.forEach(([base, coef, fit], s) => {
         const value = Math.floor(fit(m.abilities));
         assert.deepEqual(fits[m.id][s], {
-          value, rank: RANKS.find(([min]) => value >= min)[1], sec: Math.round(base - coef * (fit(m.abilities) - 50)) - base,
+          value, rank: RANKS.find(([min]) => value >= min)[1], sec: Math.round(base - coef * (fit(m.abilities) - 50)) - base, slip: null,
         });
       });
     }
@@ -451,6 +454,7 @@ test('qa 6節：悔いの1区間が、総当たりと一致する（自然な120
         gainSec: actual - best.total,
         rank: to,
         reach,
+        avoided: null, // 晴れの日はアクシデントがない
       },
       `大会${k}`,
     );
@@ -502,7 +506,14 @@ test('qa api 1節・7節：並びと声かけを変えてもライバルと出�
     for (const m of members) if (!day.lineup.slice(0, n).includes(m.id)) other.forms[m.id] = (other.forms[m.id] + 0.5) % 1;
     const view = plain(race.viewRace(day, members, 'x'));
     assert.deepEqual(plain(race.viewRace(other, members, 'x')), view, `${n}区まで`);
-    assert.ok(!/"(forms|fits|power|regret|seed)":/.test(JSON.stringify(view)));
+    // 朝の入れ替え（api.md 11.2節）の fits は見せる値。1区と5区の前にだけ入り、その日の区間だけ。ほかの所に、中の値の名前はない
+    assert.equal(view.swap !== null, n === 0 || n === 4, `${n}区まで`);
+    if (view.swap) {
+      for (const rows of Object.values(view.swap.fits)) {
+        assert.deepEqual(rows.map((r) => Object.keys(r).join()), Array(4).fill('section,value,rank,sec,slip'));
+      }
+    }
+    assert.ok(!/"(forms|slips|fits|power|rough|stamina|regret|seed)":/.test(JSON.stringify({ ...view, swap: null })));
     if (n < 8) day = race.run(day, members, null).day;
   }
 });

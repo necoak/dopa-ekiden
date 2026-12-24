@@ -14,14 +14,14 @@ const { D, game } = load();
 // ---- 企画書から写した表 ----
 const ABILITIES = [['speed', 'スピード'], ['stamina', 'スタミナ'], ['mountain', '山'], ['rough', '悪路'], ['nerve', '本番力']]; // 4節
 const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]]; // 4節
-const TYPES = { // 3節の型の表（key は docs/api.md 11.1節）：名前と、高い能力
+const TYPES = { // 3節の型の表（key は docs/api.md 7節・9.5節）：名前と、高い能力
   sprint: ['短距離型', ['speed']],
   distance: ['長距離型', ['speed', 'stamina']],
   marathon: ['マラソン型', ['stamina']],
   mountain: ['山型', ['mountain']],
   rough: ['悪路型', ['rough', 'nerve']],
 };
-const PACES = { // 3節の素質の表（key は docs/api.md 11.1節）：名前と説明
+const PACES = { // 3節の素質の表（key は docs/api.md 7節・9.5節）：名前と説明
   genius: ['天才', 'はじめから強く、まだ伸びる'],
   early: ['早熟', 'はじめから強いが、伸びは小さい'],
   normal: ['凡才', '強さも伸びも、ふつう'],
@@ -37,7 +37,7 @@ const READS = { // 3節の段と見立ての表：名前、賭け、素質の確
   upside: ['伸びしろ', 'mid', { late: 45, normal: 40, lazy: 15 }, 'low'],
   gamble: ['大ばくち', 'big', { late: 50, lazy: 50 }, 'low'],
 };
-// 見立ての見せる形（api.md 11.1節）：ありうる素質だけを、素質の表の順で。percent は整数で合計100
+// 見立ての見せる形（api.md 7節）：ありうる素質だけを、素質の表の順で。percent は整数で合計100
 const readView = (key) => {
   const [label, stake, odds] = READS[key];
   return {
@@ -47,13 +47,16 @@ const readView = (key) => {
     odds: Object.keys(PACES).filter((p) => p in odds).map((p) => ({ ...paceView(p), percent: odds[p] })),
   };
 };
-// 乗り換えのあいだの別名（api.md 11.1節）：候補の pace は、段だけから決めた値
-const OLD_PACE = { high: 'early', mid: 'normal', low: 'late' };
+// 6節の天候の表のうち、適性に混ぜる能力（書いていない区間は晴れと同じ）
+const MIX = {
+  hot: { 2: ['stamina', 0.3], 7: ['stamina', 0.3], 8: ['stamina', 0.3] },
+  rain: { 1: ['rough', 0.1], 2: ['rough', 0.1], 3: ['rough', 0.1], 4: ['rough', 0.15], 5: ['rough', 0.15], 6: ['rough', 0.1], 7: ['rough', 0.1], 8: ['rough', 0.1] },
+  snow: { 1: ['rough', 0.2], 2: ['rough', 0.2], 3: ['rough', 0.2], 4: ['rough', 0.35], 5: ['rough', 0.35], 6: ['rough', 0.2], 7: ['rough', 0.2], 8: ['rough', 0.2] },
+};
 const SUITS = { sprint: [2, 3, 6], distance: [2, 7], marathon: [7], mountain: [4], rough: [1, 5, 8] }; // 3節の型の表の「向く区間」
 const SHORTS = ['集団走', 'エース区間', '海風のつなぎ', '峠の上り', '朝の峠の下り', '海風の平地', 'いちばん長い区間', 'アンカー']; // 6節の性格の、最初の「。」まで
 const sectionRef = (no) => ({ no, name: `${no}区`, short: SHORTS[no - 1] });
 const suitsView = (type) => SUITS[type].map(sectionRef);
-const typeView = (key) => ({ key, label: TYPES[key][0], abilities: TYPES[key][1].map((k) => ({ key: k, label: Object.fromEntries(ABILITIES)[k] })) });
 const GROWTH = { none: [0, 0], small: [1, 2], mid: [3, 4], big: [5, 6], huge: [8, 10], dopa: [14, 16] }; // 5節
 const POLICIES = [ // 5節
   ['speed', 'スピード', { speed: 2 }, 1],
@@ -129,9 +132,23 @@ const CAREERS = Array.from({ length: 120 }, (_, i) => career(i + 1));
 
 test('2節：1年は 春（勧誘・練習）→夏→秋（練習・予選会）→12月（エントリー）→正月（8区間・結果）。シード権があれば予選会を飛ばし、落ちたら結果を飛ばす', () => {
   const seen = new Set();
+  let swapped = 0;
   for (const c of CAREERS) {
     const years = [];
-    for (const s of c.steps) (years[s.before.year - 1] ||= []).push(`${s.action.type}@${game.view(s.before).season}`);
+    // 朝の入れ替え（6節）は使わなくてよい操作で、1区の前と5区の前に1日1回まで。流れの並びからは外して、別に見る
+    const swaps = {};
+    for (const s of c.steps) {
+      if (s.action.type === 'swap') {
+        const ran = s.before.day.calls.length;
+        assert.ok(ran === 0 || ran === 4, `seed ${c.seed}：${ran}区のあとの入れ替え`);
+        const key = `${s.before.year}-${ran}`;
+        assert.ok(!swaps[key], `seed ${c.seed}：同じ日に2回`);
+        swaps[key] = true;
+        swapped += 1;
+        continue;
+      }
+      (years[s.before.year - 1] ||= []).push(`${s.action.type}@${game.view(s.before).season}`);
+    }
     assert.ok(years.length >= 2 && years.length <= 4);
     years.forEach((got, i) => {
       const y = c.view.history[i];
@@ -143,6 +160,7 @@ test('2節：1年は 春（勧誘・練習）→夏→秋（練習・予選会�
     });
   }
   assert.deepEqual([...seen].sort(), ['false/false', 'false/true', 'true/true']);
+  assert.ok(swapped > 100, `入れ替えた回数 ${swapped}`);
 });
 
 test('2・5節：最初の方針は「スピード」。回した方針が次も選ばれたままで、年が変わっても持ち越す', () => {
@@ -171,31 +189,22 @@ test('2・3節：1年目は2〜4年生が各3人の9人で、シード権はな�
         assert.ok(before.recruit.weak.length <= 2);
         for (const cand of before.recruit.candidates) {
           // 見えるのは向く区間・総合・見立て・印（企画書3節「勧誘」）。5つの能力と素質は入部するまで分からない。
-          // type・specialty・pace・stars* は、画面が使わなくなるまでの別名（docs/api.md 11.1節。T-621 で消す）
-          assert.deepEqual(Object.keys(cand).sort(), ['id', 'index', 'marks', 'name', 'pace', 'rank', 'read', 'sections', 'specialty', 'stars', 'starsLabel', 'starsMax', 'total', 'type']);
+          assert.deepEqual(Object.keys(cand).sort(), ['id', 'index', 'marks', 'name', 'rank', 'read', 'sections', 'total']);
           const raw = s.before.candidates.find((x) => x.index === cand.index);
           assert.deepEqual([cand.id, cand.name, cand.total, cand.rank], [raw.id, raw.name, Math.floor(totalOf(raw)), rankOf(totalOf(raw))]);
           assert.deepEqual(cand.sections, suitsView(raw.type));
           assert.deepEqual(cand.read, readView(raw.read));
           assert.equal(cand.read.odds.reduce((a, o) => a + o.percent, 0), 100);
           assert.deepEqual(cand.marks, before.recruit.weak.filter((w) => SUITS[raw.type].includes(w.no)), '印は、向く区間と弱点の重なり（弱点の順）');
-          assert.deepEqual(cand.type, typeView(raw.type));
-          assert.deepEqual(cand.specialty, cand.type);
-          assert.deepEqual(cand.pace, paceView(OLD_PACE[READS[raw.read][3]]), '別名の pace は段から。素質ではない');
-          assert.ok(cand.stars >= 1 && cand.stars <= 5 && cand.starsMax === 5 && cand.starsLabel === ['素材', 'まずまず', '有望', '逸材', '大物'][cand.stars - 1]);
-        }
-        // 別名の★は総合から決まる（噂のずれはない）：総合が高い候補の★が、低い候補より少ないことはない
-        for (const a of before.recruit.candidates) {
-          for (const b of before.recruit.candidates) if (a.total >= b.total) assert.ok(a.stars >= b.stars, `総合 ${a.total} が★${a.stars}、${b.total} が★${b.stars}`);
         }
         assert.deepEqual([1, 2, 3, 4].map((g) => s.view.members.filter((m) => m.grade === g).length), [3, 3, 3, 3]);
         for (const j of s.out.events.find((e) => e.type === 'joined').members) {
           const person = s.out.state.members.find((m) => m.id === j.id);
           const shown = before.recruit.candidates.find((c) => c.id === j.id);
-          // joined に素質は入れない（api.md 11.1節。別名の pace も付かない）
-          assert.deepEqual(Object.keys(j).sort(), ['id', 'marks', 'name', 'rank', 'read', 'sections', 'specialty', 'stars', 'starsLabel', 'starsMax', 'total', 'type']);
+          // joined に素質は入れない（api.md 7節「見せてはいけない値」）
+          assert.deepEqual(Object.keys(j).sort(), ['id', 'marks', 'name', 'rank', 'read', 'sections', 'total']);
           assert.equal(j.total, Math.floor(totalOf(person)));
-          assert.deepEqual([j.total, j.rank, j.type, j.sections, j.read, j.marks, j.stars], [shown.total, shown.rank, shown.type, shown.sections, shown.read, shown.marks, shown.stars], '札に見えた値のまま入る');
+          assert.deepEqual([j.total, j.rank, j.sections, j.read, j.marks], [shown.total, shown.rank, shown.sections, shown.read, shown.marks], '札に見えた値のまま入る');
         }
       }
       if (s.view.phase === 'recruit' && s.view.year > before.year) {
@@ -317,8 +326,10 @@ test('5節：声かけは1大会に3回まで。「落ち着け」はブレー�
   assert.ok(calm > 100);
 });
 
-test('6節：区間のタイム＝基準のタイム−係数×（適性−50）＋役の秒数（整数の秒）。順位は16校の合計。区間賞・区間新・往路・復路・シード権', () => {
+test('6節：区間のタイム＝基準のタイム−係数×（天候込みの適性−50）＋役の秒数＋アクシデントの秒数（整数の秒）。順位は16校の合計。区間賞・区間新・往路・復路・シード権', () => {
   let records = 0;
+  const skies = {};
+  let fallen = 0;
   for (const c of CAREERS) {
     const best = SECTIONS.map((x) => hms(x[3])); // この契約の区間の記録（最初の値から）
     for (const s of c.steps) {
@@ -328,7 +339,20 @@ test('6節：区間のタイム＝基準のタイム−係数×（適性−50）
       const run = race.runs.at(-1);
       const i = n - 1;
       const who = s.out.state.members.find((m) => m.id === run.memberId);
-      assert.equal(run.time, Math.round(hms(SECTIONS[i][2]) - SECTIONS[i][1] * (fitOf(who, i) - 50) + run.tierSec), `seed ${c.seed} ${n}区`);
+      const leg = i < 4 ? 'out' : 'back';
+      const sky = s.out.state.day.weather[leg];
+      assert.deepEqual([run.weather, race.weather[leg].key], [sky, sky], `seed ${c.seed} ${n}区の天候`);
+      skies[sky] = (skies[sky] || 0) + 1;
+      const [ability, weight] = (MIX[sky] || {})[i + 1] || [null, 0];
+      const fit = ability ? fitOf(who, i) * (1 - weight) + who.abilities[ability] * weight : fitOf(who, i);
+      // アクシデント：雪の4区と5区だけ。起きる見込み＝30% −（悪路 − 50）× 1.0%（2〜60%）、「落ち着け」で半分。長さは 150〜360秒の整数
+      const [luck, length] = s.out.state.day.slips[who.id];
+      const chance = Math.min(0.6, Math.max(0.02, 0.3 - (who.abilities.rough - 50) * 0.01)) * (run.call === 'calm' ? 0.5 : 1);
+      const slips = sky === 'snow' && (i === 3 || i === 4) && luck < chance;
+      const sec = slips ? 150 + Math.floor(length * 211) : 0;
+      assert.deepEqual(run.accident, slips ? { key: sec >= 270 ? 'stuck' : 'fall', label: sec >= 270 ? '立ち往生' : '転倒', sec } : null, `seed ${c.seed} ${n}区のアクシデント`);
+      fallen += slips ? 1 : 0;
+      assert.equal(run.time, Math.round(hms(SECTIONS[i][2]) - SECTIONS[i][1] * (fit - 50) + run.tierSec + sec), `seed ${c.seed} ${n}区`);
       // 順位表：16校、合計の小さい順、同じ秒なら自分が上
       const table = race.standings;
       assert.equal(table.length, 16);
@@ -375,6 +399,7 @@ test('6節：区間のタイム＝基準のタイム−係数×（適性−50）
     }
   }
   assert.ok(records > 0);
+  assert.ok(['sunny', 'cold', 'hot', 'rain', 'snow'].every((k) => skies[k] > 50) && fallen > 10, `${JSON.stringify(skies)}／アクシデント ${fallen}`);
 });
 
 test('6節：おまかせの並びは、1区から順に、残っている走れる部員の中で適性がいちばん高い人', () => {
@@ -603,40 +628,32 @@ test('1・2節（乱数の約束3）：並び方と声かけを変えても、�
   assert.ok(compared > 300);
 });
 
-test('3節・docs/api.md 11.1節：卒業で空く区間は、去年の正月に卒業した4年生が走った区間（区間の順。0〜3つ）。1年目と、去年走らなかった年は null', () => {
-  const seen = { first: 0, notRan: 0, empty: 0, some: [0, 0, 0] };
+// view の openings（卒業で空く区間）は段1の別名の表にあり、T-621 で消した。state の lastLineup は段4で使うので残る（api.md 11節）
+test('3節・T-621：state の lastLineup は、直前に終わった年の正月の並び（朝の入れ替えのあとのもの。走らなかった年のあとと1年目は null）。view に openings はない', () => {
+  const seen = { first: 0, notRan: 0, ran: 0 };
   for (const c of CAREERS) {
     let lineup = null; // 今年の正月の並び
     let last = null; // 去年の正月の並び（走らなかった年のあとは null）
-    let gone = []; // 去年卒業した4年生
     for (const s of c.steps) {
       if (s.action.type === 'recruit') {
         const before = game.view(s.before);
-        const got = before.recruit.openings;
-        if (!last) {
-          assert.equal(got, null, `seed ${c.seed} ${before.year}年目`);
-          seen[before.year === 1 ? 'first' : 'notRan'] += 1;
-          continue;
-        }
-        const want = SECTIONS.map((x, i) => ({ section: i + 1, name: `${i + 1}区`, abilities: Object.keys(x[0]).map((k) => ({ key: k, label: Object.fromEntries(ABILITIES)[k] })) }))
-          .filter((x, i) => gone.includes(last[i]));
-        assert.deepEqual(got, want, `seed ${c.seed} ${before.year}年目`);
-        assert.ok(got.length <= 3);
-        if (got.length) seen.some[got.length - 1] += 1;
-        else seen.empty += 1;
+        assert.ok(!('openings' in before.recruit));
+        assert.deepEqual(s.before.lastLineup, last, `seed ${c.seed} ${before.year}年目`);
+        if (last) seen.ran += 1;
+        else seen[before.year === 1 ? 'first' : 'notRan'] += 1;
       }
-      if (s.action.type === 'enter') lineup = s.action.lineup;
+      if (s.action.type === 'enter') lineup = s.action.lineup.slice();
+      if (s.action.type === 'swap') lineup[s.action.section - 1] = s.action.memberId;
       if (s.out.events.some((e) => e.type === 'graduated')) {
-        gone = game.view(s.before).members.filter((m) => m.grade === 4).map((m) => m.id);
         last = lineup;
         lineup = null;
       }
     }
   }
-  assert.ok(seen.first === CAREERS.length && seen.notRan > 5 && seen.empty > 0 && seen.some.every((n) => n > 5), JSON.stringify(seen));
+  assert.ok(seen.first === CAREERS.length && seen.notRan > 5 && seen.ran > 100, JSON.stringify(seen));
 });
 
-test('3節・docs/api.md 11.1節：部員の向く区間・素質・見立てと、名鑑の形は表のとおり。古い項目の別名は view と profileView だけで、state と保存には持たない', () => {
+test('3節・7節・T-621：部員の向く区間・素質・見立てと、名鑑の形は表のとおり。段1の別名は view にも profileView にも state にも保存にもない', () => {
   let alumni = 0;
   let closed = 0;
   let open = 0;
@@ -645,8 +662,7 @@ test('3節・docs/api.md 11.1節：部員の向く区間・素質・見立てと
     for (const s of c.steps) {
       for (const m of s.view.members) {
         const raw = s.out.state.members.find((x) => x.id === m.id);
-        assert.deepEqual(m.type, typeView(raw.type));
-        assert.deepEqual(m.specialty, m.type);
+        assert.ok(!('type' in m) && !('specialty' in m), '段1の別名');
         assert.deepEqual(m.sections, suitsView(raw.type));
         // 閉じているのは、その年に入った部員で、今年の練習が0回のあいだだけ。pace と read は、いつも片方だけが null
         const hidden = raw.grade === 1 && s.out.state.train.done === 0;
@@ -654,7 +670,9 @@ test('3節・docs/api.md 11.1節：部員の向く区間・素質・見立てと
         if (hidden) closed += 1;
         else if (raw.grade === 1) open += 1;
       }
-      assert.ok(!/"(specialty|stars|starsMax|starsLabel)"/.test(JSON.stringify(s.out.state)), 'state に古い項目がある');
+      assert.ok(!/"(specialty|stars|starsMax|starsLabel|openings)"/.test(JSON.stringify(s.out.state)), 'state に古い項目がある');
+      assert.ok(!/"(type|specialty|stars|starsMax|starsLabel|openings)"/.test(JSON.stringify(s.view)), 'view に段1の別名がある');
+      assert.ok(!/"(type|specialty|stars|starsMax|starsLabel)"/.test(JSON.stringify(s.out.events.filter((e) => e.type === 'joined').map((e) => e.members))), 'joined に段1の別名がある');
       // 部員と候補が state に持つのは key と数だけ（見せる形の sections・marks・odds は持たない）
       const PERSON = ['abilities', 'delta', 'grade', 'id', 'name', 'pace', 'prizes', 'read', 'rest', 'type'];
       for (const m of s.out.state.members) assert.deepEqual(Object.keys(m).sort(), PERSON);
@@ -662,26 +680,24 @@ test('3節・docs/api.md 11.1節：部員の向く区間・素質・見立てと
     }
     profile = D.save.settle(profile, c.end);
     for (const a of c.view.contract.alumni) {
-      assert.deepEqual(a.type, typeView(a.type.key));
-      assert.deepEqual(a.specialty, a.type);
-      assert.deepEqual(a.sections, suitsView(a.type.key));
-      assert.deepEqual(Object.keys(a).sort(), ['id', 'mode', 'name', 'prizes', 'rank', 'school', 'sections', 'specialty', 'total', 'type'], '名鑑に素質は入れない');
+      const raw = c.end.alumni.find((x) => x.id === a.id);
+      assert.deepEqual(a.sections, suitsView(raw.type.key));
+      assert.deepEqual(Object.keys(a).sort(), ['id', 'mode', 'name', 'prizes', 'rank', 'school', 'sections', 'titles', 'total'], '名鑑に素質は入れない');
       alumni += 1;
     }
   }
   assert.ok(closed > 100 && open > 100, `閉じている ${closed}、開いた ${open}`);
   const disk = D.save.pack({ profile, run: null });
-  assert.ok(!/"(specialty|stars|starsMax|starsLabel|sections|pace|read)"/.test(disk), '保存の名鑑に、古い項目か素質がある');
+  // 称号は保存しない（7節）。向く区間も保存しない
+  assert.ok(!/"(specialty|stars|starsMax|starsLabel|sections|pace|read|titles)"/.test(disk), '保存の名鑑に、古い項目か素質か称号がある');
   const read = D.save.unpack(disk);
   assert.equal(read.broken, false);
   const shown = D.save.profileView(read.profile).alumni;
   assert.ok(alumni > 0 && shown.length > 0);
   for (const a of shown) {
-    assert.ok(Object.hasOwn(TYPES, a.type.key), a.type.key);
-    assert.deepEqual(a.type, typeView(a.type.key));
-    assert.deepEqual(a.specialty, a.type);
-    assert.deepEqual(a.sections, suitsView(a.type.key));
-    assert.ok(!('pace' in a) && !('read' in a));
+    const kept = read.profile.alumni.find((x) => x.id === a.id);
+    assert.deepEqual(a.sections, suitsView(kept.type.key));
+    assert.ok(!('type' in a) && !('specialty' in a) && !('pace' in a) && !('read' in a));
   }
   assert.ok(read.profile.alumni.every((a) => Object.hasOwn(TYPES, a.type.key)), '保存の名鑑の1件に型がある');
 });

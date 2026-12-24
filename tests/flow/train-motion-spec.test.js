@@ -1,6 +1,6 @@
 'use strict';
 // 練習と予選会の演出（T-402）のうち、ブラウザなしで確かめられる所（持ち主：qa）。
-// 正は docs/game-design.md 3節・5節・10節、docs/api.md 9節「演出」と11.1節、D-024・D-036、docs/backlog.md の M4（E1・E2・E5〜E7、T-402 の1〜6）と T-614。
+// 正は docs/game-design.md 3節・5節・10節、docs/api.md 9節「演出」、D-024・D-036、docs/backlog.md の M4（E1・E2・E5〜E7、T-402 の1〜6）と T-614。
 // 段ごとの値は、エンジンが返すイベントと、押す前の view・画面から組み立てて、画面の全部の文字と比べる。
 // 時間は偽の時計で進める（実際のブラウザでの押し方は tests/e2e/motion.e2e.mjs、見え方は自己テストと基準画像）。
 
@@ -12,9 +12,9 @@ const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js'];
-const LENGTH = { reel: 1000, huge: 500, dopa: 1000, open: 1200, awake: 400, wait: 800 }; // open は 1200 以下（api.md 11.1節）
+const LENGTH = { reel: 1000, huge: 500, dopa: 1000, open: 1200, awake: 400, wait: 800 }; // open は 1200 以下（api.md 9節「演出」）
 const STEPS = { reel: 7, open: 3 }; // 段の区切りの数（素質は1人ずつ）
-// 3節の素質の表と見立ての表。mood は api.md 11.1節（天才・晩成が当たり、早熟・凡才がふつう、サボり癖がはずれ）
+// 3節の素質の表と見立ての表。mood は api.md 9.5節（天才・晩成が当たり、早熟・凡才がふつう、サボり癖がはずれ）
 const PACE_LABEL = { genius: '天才', early: '早熟', normal: '凡才', late: '晩成', lazy: 'サボり癖' };
 const MOOD = { genius: 'hit', late: 'hit', early: 'even', normal: 'even', lazy: 'miss' };
 const READ_LABEL = { finished: '完成型', promising: '大器かも', steady: '堅実', upside: '伸びしろ', gamble: '大ばくち' };

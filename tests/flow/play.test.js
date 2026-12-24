@@ -223,7 +223,7 @@ test('見せてはいけない値：候補の能力、これからの出来・�
   const poisoned = (s) => {
     const x = structuredClone(s);
     x.seed = 4123456789;
-    // 候補の5つの能力は見せないが、総合は札に出る（docs/api.md 11.1節）。総合を変えずに、能力だけを目立つ値にする
+    // 候補の5つの能力は見せないが、総合は札に出る（docs/api.md 7節）。総合を変えずに、能力だけを目立つ値にする
     (x.candidates || []).forEach((c, i) => {
       const before = D.member.total(c);
       const keys = Object.keys(c.abilities);

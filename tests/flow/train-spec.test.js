@@ -2,7 +2,7 @@
 // 練習のスピンを、企画書の文から確かめる（持ち主：qa。T-101 の検証で足した）。
 //
 // 期待値は docs/game-design.md 3節（素質の表、開く瞬間、改心）・5節（役の表、方針の表、合宿・覚醒・故障・処理の順）と8節（接待）、
-// docs/api.md 1節（乱数の約束）と11.1節（開く・改心のイベントの形と順）から写した数。config.js の値は期待値に使わない。
+// docs/api.md 1節（乱数の約束）と6節（開く・改心のイベントの形と順）から写した数。config.js の値は期待値に使わない。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -314,14 +314,14 @@ test('qa api.md 6節と PO の読み方：gain は部員全員の平均の伸び
     assert.deepEqual(of('rankUp'), ups);
     const groups = [['reelStopped', result.reels], ['opened', result.opened], ['awakened', result.awakened], ['reformed', result.reformed], ['injured', result.injured], ['recovered', result.recovered]];
     for (const [type, rows] of groups) assert.deepEqual(of(type), rows.map((row) => ({ type, ...row })));
-    // 順は reelStopped → opened → awakened → reformed → injured → recovered → rankUp（api.md 11.1節）
+    // 順は reelStopped → opened → awakened → reformed → injured → recovered → rankUp（api.md 6節）
     assert.deepEqual(events.map((e) => e.type), [...groups.flatMap(([type, rows]) => rows.map(() => type)), ...ups.map(() => 'rankUp')]);
     assert.deepEqual(JSON.parse(JSON.stringify(out)), out);
   }
   assert.ok(rankUps > 100);
 });
 
-// 企画書3節「開く瞬間」と docs/api.md 11.1節。素質の言葉は素質の表、見立ての言葉と賭けは段と見立ての表から写す
+// 企画書3節「開く瞬間」と docs/api.md 6・7節。素質の言葉は素質の表、見立ての言葉と賭けは段と見立ての表から写す
 const PACE_TEXT = {
   genius: ['天才', 'はじめから強く、まだ伸びる', 'hit'],
   early: ['早熟', 'はじめから強いが、伸びは小さい', 'even'],
@@ -332,7 +332,7 @@ const PACE_TEXT = {
 const paceView = (key) => ({ key, label: PACE_TEXT[key][0], note: PACE_TEXT[key][1] });
 const READ_TEXT = { finished: ['完成型', ['small', '小', 1]], promising: ['大器かも', ['mid', '中', 2]], steady: ['堅実', ['small', '小', 1]], upside: ['伸びしろ', ['mid', '中', 2]], gamble: ['大ばくち', ['big', '大', 3]] };
 
-test('qa 3節・api 11.1節：開くのは、その年の1回目の練習の1年生だけ。素質・当たり外れ・見立て・賭けが、members の順に1人1つ', () => {
+test('qa 3節・api 6節：開くのは、その年の1回目の練習の1年生だけ。素質・当たり外れ・見立て・賭けが、members の順に1人1つ', () => {
   const moods = new Set();
   for (let seed = 1; seed <= 300; seed += 1) {
     const members = squad(30);

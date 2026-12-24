@@ -26,7 +26,7 @@ const SECTION_ROWS = [
   ['エース区間', { speed: 0.5, stamina: 0.5 }, 2.5, '1:08:00', '1:05:45'],
   ['海風のつなぎ', { speed: 0.6, rough: 0.4 }, 1.5, '1:01:30', '0:59:45'],
   ['峠の上り。いちばん差がつく', { mountain: 1 }, 4.0, '1:12:30', '1:09:30'],
-  ['朝の峠の下り', { mountain: 0.5, rough: 0.5 }, 2.5, '1:00:00', '0:57:45'],
+  ['朝の峠の下り。凍りやすい', { mountain: 0.5, rough: 0.5 }, 2.5, '1:00:00', '0:57:45'],
   ['海風の平地', { speed: 0.6, rough: 0.4 }, 1.5, '1:03:00', '1:01:15'],
   ['いちばん長い区間', { stamina: 1 }, 2.5, '1:13:00', '1:10:45'],
   ['アンカー。シード権争い', { nerve: 0.5, stamina: 0.5 }, 2.0, '1:09:00', '1:07:00'],
@@ -62,8 +62,8 @@ function actual() {
       候補の段: c.recruit.tiers,
       向く区間の割合: c.recruit.suitFrom,
       弱点: c.recruit.weak,
-      // ★の表は企画書にない仮のもの（docs/api.md 11.1節。T-621 で消す）。噂のずれの確率は消えていること
-      噂の項目: Object.keys(c.recruit.rumor),
+      // 勧誘の項目は、これで全部（段1の仮の★の表 rumor は T-621 で消えた）
+      項目: Object.keys(c.recruit),
     },
     練習の役: c.reel.tiers.map((t) => [t.label, ...t.growth, t.prob]),
     特大以上の境目: c.reel.tiers.find((t) => t.key === c.reel.hugeTierFrom).label,
@@ -103,11 +103,16 @@ function actual() {
     本番の役: c.race.tiers.map((t) => [t.label, t.sec, t.weight]),
     本番力の式: c.race.nerveEffect,
     ライバル: c.race.rivals,
+    天候: c.race.weathers.map((w) => [w.key, w.label, w.note, w.effects]),
+    予報: c.race.forecasts.map((f) => [f.key, f.label, f.weight, byKey(f.odds, (o) => o.prob)]),
+    アクシデント: c.race.accident,
+    朝の入れ替えの回数: c.race.swapsPerDay,
+    称号: [c.title.nerveGain, c.title.kinds],
     シード権の順位: c.race.seedRank,
     繰り上げ: c.race.handoff,
     記録の最初: c.race.firstRecord,
     声かけの回数: c.call.max,
-    声かけ: c.call.kinds.map((k) => [k.label, k.note, byKey(c.race.tiers.map((t) => ({ key: t.key })), (t) => k.weightTimes[t.key] ?? 1)]),
+    声かけ: c.call.kinds.map((k) => [k.label, k.note, byKey(c.race.tiers.map((t) => ({ key: t.key })), (t) => k.weightTimes[t.key] ?? 1), k.accidentTimes]),
     自動プレイ: c.sim,
     モード: c.modes.map((m) => [m.key, m.label, m.hugeMultiplier, m.recruitBonus, m.injuryTimes]),
   };
@@ -124,7 +129,7 @@ const DESIGN = {
     学年の人数: 3,
     新入生: { mean: 24, abilitySpread: 3, personSpread: 2 },
     学年ごとの加算: 8,
-    // 企画書3節の型の表（どの型も同じ確率）と素質の表、段と見立ての表。key は docs/api.md 11.1節
+    // 企画書3節の型の表（どの型も同じ確率）と素質の表、段と見立ての表。key は docs/api.md 7節・9.5節
     型: [
       ['sprint', '短距離型', ['speed'], 28],
       ['distance', '長距離型', ['speed', 'stamina'], 16],
@@ -153,7 +158,7 @@ const DESIGN = {
     候補の段: ['high', 'high', 'mid', 'mid', 'low', 'low'],
     向く区間の割合: 0.8,
     弱点: { max: 2, secondFrom: 0.5 },
-    噂の項目: ['stars'],
+    項目: ['candidates', 'pick', 'tiers', 'suitFrom', 'weak'],
   },
   練習の役: [
     ['伸びなし', 0, 0, 0.2],
@@ -200,18 +205,58 @@ const DESIGN = {
   基準の適性: 50,
   本番の役: [['ブレーキ', 90, 5], ['粘り', 20, 25], ['好走', 0, 45], ['快走', -30, 21], ['激走', -60, 4]],
   本番力の式: { tier: 'brake', base: 3.5, slope: 5, per: 100 },
-  ライバル: { count: 15, weakest: 55, step: 2.1, yearSpread: 3, sectionSpread: 7, nerve: 50 },
+  ライバル: { count: 15, weakest: 55, step: 2.1, yearSpread: 3, sectionSpread: 7, nerve: 50, rough: { base: 50, pull: 0.5, spread: 10 }, staminaSpread: 7 },
+  // 企画書6節の天候の表。key は docs/api.md 11.2節。effects は「どの区間に、何を混ぜ、どの役の重みを何倍にするか」
+  天候: [
+    ['sunny', '晴れ', '力どおりの日', []],
+    ['cold', '寒い', '1区と5区で大失速しやすい', [{ sections: [1, 5], mix: null, tierTimes: { brake: 2 } }]],
+    ['hot', '暑い', 'スタミナが効く。2・7・8区で大失速しやすい', [{ sections: [2, 7, 8], mix: { ability: 'stamina', weight: 0.3 }, tierTimes: { brake: 1.5 } }]],
+    ['rain', '雨', '悪路が効く。5区で大失速しやすい', [
+      { sections: [1, 2, 3, 6, 7, 8], mix: { ability: 'rough', weight: 0.1 }, tierTimes: {} },
+      { sections: [4], mix: { ability: 'rough', weight: 0.15 }, tierTimes: {} },
+      { sections: [5], mix: { ability: 'rough', weight: 0.15 }, tierTimes: { brake: 2 } },
+    ]],
+    ['snow', '雪', '悪路が効く。4区と5区で転倒が出る', [
+      { sections: [1, 2, 3, 6, 7, 8], mix: { ability: 'rough', weight: 0.2 }, tierTimes: { brake: 1.5, fast: 1.5, blaze: 1.5 } },
+      { sections: [4, 5], mix: { ability: 'rough', weight: 0.35 }, tierTimes: { brake: 1.5, fast: 1.5, blaze: 1.5 } },
+    ]],
+  ],
+  // 企画書6節の予報の表
+  予報: [
+    ['clear', '冬晴れ', 35, { sunny: 0.7, cold: 0.2, rain: 0.1 }],
+    ['chill', '冷え込み', 20, { sunny: 0.3, cold: 0.45, snow: 0.25 }],
+    ['wet', '雨模様', 18, { sunny: 0.2, cold: 0.1, rain: 0.55, snow: 0.15 }],
+    ['snowy', '雪雲', 12, { sunny: 0.1, cold: 0.25, rain: 0.15, snow: 0.5 }],
+    ['warm', '季節外れの陽気', 15, { sunny: 0.35, hot: 0.6, rain: 0.05 }],
+  ],
+  // 企画書6節「アクシデント」
+  アクシデント: {
+    weather: 'snow', sections: [4, 5], base: 0.3, baseRough: 50, slope: 0.01, range: [0.02, 0.6], sec: [150, 360],
+    kinds: [{ key: 'fall', label: '転倒', from: 150 }, { key: 'stuck', label: '立ち往生', from: 270 }],
+  },
+  朝の入れ替えの回数: 1,
+  // 企画書7節「称号」（名前の横に出す順）
+  称号: [3, [
+    { key: 'face', suffix: 'の顔', years: 2 },
+    { key: 'snow', label: '雪将軍', weather: 'snow' },
+    { key: 'rain', label: '雨将軍', weather: 'rain' },
+    { key: 'record', label: '記録破り' },
+    { key: 'all', label: '万能', sections: 2 },
+    { key: 'section', labels: ['号砲の一番槍', '大黒柱', '海風切り', '峠の特急', '朝駆けの疾風', 'つなぎの名人', '鉄の脚', '締めの鬼'] },
+  ]],
   シード権の順位: 8,
   繰り上げ: { limitSec: 480, exemptSections: [5] },
   記録の最初: { fit: 80, tier: 'blaze' },
   声かけの回数: 3,
   声かけ: [
     // ボタンに添える一言は、企画書5節のとおり（下の別のテストで、本文の文とも突き合わせる）
-    ['行け！', '本番力A以上に。低いと大失速しやすい', { brake: 14, hold: 1, good: 1, fast: 3, blaze: 3 }],
-    ['落ち着け', '大失速しない。本番力D以下に', { brake: 0, hold: 1, good: 1, fast: 0.5, blaze: 0.5 }],
+    // 最後の数は、アクシデントの見込みの倍率（5節「落ち着け」は雪の4・5区で半分）
+    ['行け！', '本番力A以上に。低いと大失速しやすい', { brake: 14, hold: 1, good: 1, fast: 3, blaze: 3 }, 1],
+    ['落ち着け', '大失速しない。本番力D以下に', { brake: 0, hold: 1, good: 1, fast: 0.5, blaze: 0.5 }, 0.5],
   ],
   // growthPerYear は docs/backlog.md「自動プレイの決め方（改造）」の「1年の伸びの目安（10。config.sim）」
-  自動プレイ: { growthPerYear: 10, push: { fromSection: 1 }, smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } } },
+  // morning は backlog「段2の不変条件と、自動プレイ」の「期待値が1秒以上よくなる入れ替え」
+  自動プレイ: { growthPerYear: 10, push: { fromSection: 1 }, smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } }, morning: { minGainSec: 1 } },
   モード: [['normal', '通常', 1, 0, 1], ['easy', '接待', 3, 6, 0.5]],
 };
 
@@ -289,7 +334,7 @@ test('写し間違いの自己点検：区間の2つの時刻の行と確率の�
 });
 
 // 企画書4節の能力の表（名前とリールの順）と、6節の区間の表（性格の文、効く能力の順と重み、係数）を、本文から読む。
-// 上の DESIGN の写し間違いと、「順は企画書の表の順」（docs/api.md 11.1節）の両方を見る
+// 上の DESIGN の写し間違いと、「順は企画書の表の順」（docs/api.md 7節）の両方を見る
 test('企画書4・6節の表を本文から読んで、能力の名前と順、区間の性格の文・効く能力の順と重み・係数が config と合う', () => {
   const part = (from, to) => DOC.split(from)[1].split(to)[0];
   const cells = (line) => line.split('|').slice(1, -1).map((c) => c.trim());
@@ -308,7 +353,7 @@ test('企画書4・6節の表を本文から読んで、能力の名前と順、
   assert.deepEqual(got, want);
 });
 
-test('企画書7節：保存の形の版は本文の数（2）。state の版は 4（docs/api.md 11.1節の「保存」、T-610）', () => {
+test('企画書7節：保存の形の版は本文の数（2）。state の版は 4（docs/api.md 8節、T-610）', () => {
   const D = loadEngineFast();
   const version = Number(DOC.match(/保存の形の版は (\d+)/)[1]);
   const run = D.engine.create({ seed: 1, mode: 'normal' });
@@ -356,4 +401,53 @@ test('企画書3節の型・素質・段の表を本文から読んで、config 
     rows('| 段 | 各能力の初期値 | 見立て | 段の中の割合 | 素質の確率 | 賭け |'),
   );
   assert.ok(part.includes('どの型も同じ確率'));
+});
+
+test('企画書6節の予報の表と天候の表を本文から読んで、型の名前・重み・確率、天候の名前・混ぜる割合・役の重み・一言が config と合う', () => {
+  const part = DOC.split('### 天候と予報')[1].split('### アクシデント')[0];
+  const rows = (head) => {
+    assert.ok(part.includes(head), head);
+    return part.split(head)[1].split('\n\n')[0].split('\n').slice(1).filter((l) => l.startsWith('|') && !/^\| ---/.test(l))
+      .map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
+  };
+  const NAMES = ['晴れ', '寒い', '暑い', '雨', '雪'];
+  const label = Object.fromEntries(config.race.weathers.map((w) => [w.key, w.label]));
+  assert.deepEqual(config.race.weathers.map((w) => w.label), NAMES, '天候の順は表のとおり');
+  // 予報の表：型・重み・5つの天候の％（— は、ありえない）
+  const forecasts = rows('| 予報の型 | 重み | 晴れ | 寒い | 暑い | 雨 | 雪 |');
+  assert.deepEqual(
+    config.race.forecasts.map((f) => [
+      f.label,
+      String(f.weight),
+      ...NAMES.map((name) => {
+        const o = f.odds.find((x) => label[x.key] === name);
+        return o ? `${Math.round(o.prob * 100)}%` : '—';
+      }),
+    ]),
+    forecasts,
+  );
+  for (const row of forecasts) assert.equal(row.slice(2).reduce((a, x) => a + (x === '—' ? 0 : parseInt(x, 10)), 0), 100, row[0]);
+  // 天候の表：一言は本文のとおり。混ぜる能力・割合・役の重みは、本文の文をこのテストで読み替えた表と突き合わせる
+  const weathers = rows('| 天候 | 適性に混ぜる能力 | 役の重み | 画面の一言 |');
+  assert.deepEqual(weathers.map((r) => [r[0], r[3]]), config.race.weathers.map((w) => [w.label, w.note]));
+  assert.deepEqual(weathers.map((r) => [r[0], r[1], r[2]]), [
+    ['晴れ', '—', '—'],
+    ['寒い', '—', '1・5区でブレーキ 2倍'],
+    ['暑い', '2・7・8区でスタミナ 0.3', '2・7・8区でブレーキ 1.5倍'],
+    ['雨', '悪路 0.1（4・5区は 0.15）', '5区でブレーキ 2倍'],
+    ['雪', '悪路 0.2（4・5区は 0.35）', '全区間でブレーキ・快走・激走 1.5倍'],
+  ]);
+});
+
+test('企画書6・7節の文にある数（アクシデント・ライバル・称号）が、本文にそのままあり、config の称号の名前は本文の表のとおり', () => {
+  for (const text of [
+    '起きる見込み＝30% −（悪路 − 50）× 1.0%（2〜60%）。「落ち着け」で半分',
+    '起きると +2分半〜6分（150〜360秒）。4分半（270秒）以上は「立ち往生」、それより短ければ「転倒」と呼ぶ',
+    'ライバルの悪路＝50 ＋ 0.5 ×（その年の力 − 50）＋ 標準偏差10のぶれ、スタミナ＝力 ＋ 標準偏差7のぶれ',
+    '○区の顔 → 雪将軍 → 雨将軍 → 記録破り → 万能 → 区間の称号（新しいもの）',
+    '初めて区間賞を取った部員は、年の終わりに本番力 +3',
+    '1日1回、取り消しなし',
+  ]) assert.ok(DOC.includes(text), text);
+  const [names] = DOC.split('\n').find((l) => l.startsWith('| 号砲の一番槍／')).split('|').slice(1).map((c) => c.trim());
+  assert.deepEqual(config.title.kinds.find((k) => k.key === 'section').labels, names.split('／'));
 });

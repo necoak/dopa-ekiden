@@ -18,6 +18,7 @@
 
 const assert = require('node:assert/strict');
 const { load } = require('./entry.js');
+const { titlesOf } = require('./titles.js');
 
 // 企画書3・4・6・7節と、docs/api.md 8節
 const ABILITY = [1, 100];
@@ -26,10 +27,12 @@ const SEEDED = 8; // 総合8位以内がシード権
 const PRESTIGE = { legend: 20, renewal: 8, expired: 3, dismissed: -5 };
 const MAX_ALUMNI = 20;
 const SPINS = { exempt: 11, passed: 12, failed: 4 };
+const NERVE_GAIN = 3; // 初めての区間賞で、年の終わりに増える本番力（7節「称号」）
+const WEATHERS = ['sunny', 'cold', 'hot', 'rain', 'snow'];
 
 const BLOCK = 25; // この数の契約ごとに、空の profile から始め直す
 const COVER = 100; // この数以上を回したら、「ぜんぶの場合が出たか」も見る
-const MAX_STEPS = 100; // 4年で72手ほど。年の途中で開き直すと、その年のぶんが増える
+const MAX_STEPS = 100; // 4年で72手ほど（朝の入れ替えで最大8手増える）。年の途中で開き直すと、その年のぶんが増える
 const DISCARD_OFFSET = 1000000000; // 途中で捨てる契約のシード（遊び切る契約のシードと重ねない）
 const FIXED_PRESTIGE = [0, 100]; // 1つ目・2つ目の区切りが始める名門度
 
@@ -44,10 +47,11 @@ function checkAbility(x, what) {
 function chooser(D, seed, style) {
   const rng = D.rng.stream(seed, 'qa-long-choose');
   const ai = {
-    recruit: rng.pick(['total', 'pace', 'type', 'mark', 'gamble', 'safe', 'random']),
+    recruit: rng.pick(['total', 'pace', 'type', 'mark', 'gamble', 'safe', 'rough', 'random']),
     policy: 'random',
-    lineup: rng.pick(['fit', 'fit', 'total', 'random', 'auto']),
-    call: rng.pick(['none', 'smart', 'push']),
+    lineup: rng.pick(['fit', 'fit', 'forecast', 'total', 'random', 'auto']),
+    call: rng.pick(['none', 'smart', 'push', 'snow']),
+    swap: rng.pick(['none', 'morning']),
   };
   const random = (state) => {
     const action = rng.pick(D.engine.actions(state));
@@ -61,8 +65,81 @@ function chooser(D, seed, style) {
   return (state) => (rng.next() < 0.5 ? random(state) : auto(state));
 }
 
-// 1手ごと：能力、人数と学年、順位
-function checkStep(D, state, action, events) {
+// 天候・予報・アクシデント・朝の入れ替え（企画書6節）
+function checkSky(D, before, state, view, action, events) {
+  if (view.phase === 'entry') {
+    for (const leg of ['out', 'back']) {
+      const { odds } = view.entry.forecast[leg];
+      assert.equal(odds.reduce((sum, o) => sum + o.percent, 0), 100, '予報の確率の合計');
+      assert.ok(odds.every((o) => Number.isInteger(o.percent) && o.percent > 0 && WEATHERS.includes(o.key)), '予報の中身');
+    }
+    const snowy = (leg) => view.entry.forecast[leg].odds.some((o) => o.key === 'snow');
+    for (const rows of Object.values(view.entry.fits)) {
+      rows.forEach((f, i) => assert.equal(f.slip !== null, (i === 3 && snowy('out')) || (i === 4 && snowy('back')), `${i + 1}区の「雪なら転倒」`));
+    }
+  }
+  if (view.phase !== 'race') return;
+  const { race } = view;
+  const ran = race.runs.length;
+  assert.deepStrictEqual([race.weather.out !== null, race.weather.back !== null], [true, ran >= 4], `${ran}区のあとの天候の発表`);
+  // 予報にない天候は降らない（予報に雪がなければ、雪は降らない）
+  for (const leg of ['out', 'back']) {
+    if (race.weather[leg]) {
+      const forecast = D.race.viewForecasts(state.sky)[leg];
+      assert.ok(forecast.odds.some((o) => o.key === race.weather[leg].key), `予報「${forecast.label}」にない天候 ${race.weather[leg].key}`);
+    }
+  }
+  const seen = new Set();
+  for (const a of race.accidents) {
+    assert.ok(a.section === 4 || a.section === 5, `${a.section}区のアクシデント`);
+    assert.equal(race.weather[a.section === 4 ? 'out' : 'back'].key, 'snow', '雪でない日のアクシデント');
+    assert.ok(Number.isInteger(a.sec) && a.sec >= 150 && a.sec <= 360, `アクシデント ${a.sec}秒`);
+    assert.deepStrictEqual([a.key, a.label], a.sec >= 270 ? ['stuck', '立ち往生'] : ['fall', '転倒']);
+    assert.equal(a.isMine, a.name === view.school.name);
+    assert.ok(!seen.has(`${a.name} ${a.section}`), '1校が同じ区間で2回');
+    seen.add(`${a.name} ${a.section}`);
+  }
+  for (const r of race.runs) assert.equal(r.accident !== null, race.accidents.some((a) => a.isMine && a.section === r.section), `${r.section}区の自校のアクシデント`);
+  // 朝の入れ替え：1区の前と5区の前、1日1回、走れる補欠がいるときだけ
+  const bench = state.members.filter((m) => m.rest === 0 && !state.day.lineup.includes(m.id));
+  const done = (leg) => race.swaps.some((s) => s.leg === leg);
+  const open = (ran === 0 && !done('out')) || (ran === 4 && !done('back'));
+  assert.equal(race.swap !== null, open && bench.length > 0, `${ran}区のあとの入れ替えの口`);
+  assert.ok(race.swaps.length <= 2 && new Set(race.swaps.map((s) => s.leg)).size === race.swaps.length, '1日に2回入れ替えた');
+  assert.equal(new Set(state.day.lineup).size, 8, '並びに同じ部員');
+  if (action.type === 'swap') {
+    assert.equal(state.day.calls.length, before.day.calls.length, '入れ替えで区間が進んだ');
+    const changed = state.day.lineup.map((id, i) => (id === before.day.lineup[i] ? null : i + 1)).filter(Boolean);
+    assert.deepStrictEqual(changed, [action.section], '入れ替えで替わる区間は1つ');
+    assert.deepStrictEqual([state.day.forms, state.day.slips, state.day.rivals, state.day.weather], [before.day.forms, before.day.slips, before.day.rivals, before.day.weather], '入れ替えで運が動いた');
+    assert.equal(events.filter((e) => e.type === 'swapped').length, 1);
+  }
+}
+
+// 称号と本番力（企画書7節）
+function checkTitles(before, state, view, events) {
+  for (const m of view.members) {
+    const raw = state.members.find((x) => x.id === m.id);
+    assert.deepStrictEqual(m.titles, titlesOf(raw.prizes), `${m.id} の称号`);
+  }
+  // 能力が動くのは、練習のときと、年の終わりの本番力だけ
+  if (events.some((e) => e.type === 'reelStopped')) return 0;
+  const yearEnd = events.some((e) => e.type === 'graduated');
+  const turned = events.some((e) => e.type === 'yearStarted');
+  let gained = 0;
+  for (const old of before.members) {
+    const now = state.members.find((x) => x.id === old.id);
+    if (!now) continue;
+    const first = old.prizes.length > 0 && old.prizes.every((p) => p.year === before.year);
+    const want = yearEnd && turned && first ? Math.min(100, old.abilities.nerve + NERVE_GAIN) : old.abilities.nerve;
+    assert.deepStrictEqual(now.abilities, { ...old.abilities, nerve: want }, `${old.id} の能力（年の終わりの本番力）`);
+    if (want !== old.abilities.nerve) gained += 1;
+  }
+  return gained;
+}
+
+// 1手ごと：能力、人数と学年、順位、天候、称号
+function checkStep(D, before, state, action, events, tally) {
   const view = D.engine.view(state);
   for (const m of state.members) for (const x of Object.values(m.abilities)) checkAbility(x, `部員 ${m.id}`);
   for (const m of state.candidates || []) for (const x of Object.values(m.abilities)) checkAbility(x, `候補 ${m.id}`);
@@ -110,6 +187,26 @@ function checkStep(D, state, action, events) {
     assert.deepStrictEqual([rank, run.rankAfter, run.gapAfter], [mine.rank, mine.rank, mine.gapSec], '自分の順位と秒差');
     assert.equal(mine.total, runs.reduce((sum, r) => sum + r.time, 0), '自分の合計が、区間のタイムの和でない');
   }
+  checkSky(D, before, state, view, action, events);
+  tally.gains += checkTitles(before, state, view, events);
+  if (action.type === 'swap') tally.swaps += 1;
+  for (const e of events) {
+    if (e.type === 'weatherSet' && e.weather.key === 'snow') tally.snowDays += 1;
+    if (e.type === 'accident') tally[e.isMine ? 'mySlips' : 'rivalSlips'] += 1;
+  }
+  if (view.phase === 'result') {
+    const { honors } = view.result;
+    assert.deepStrictEqual(honors.map((h) => h.section), view.race.runs.filter((r) => r.isPrize).map((r) => r.section), '今年の称号の札は、区間賞の部員（区間の順）');
+    for (const h of honors) {
+      const prizes = state.members.find((m) => m.id === h.memberId).prizes;
+      const had = titlesOf(prizes.filter((p) => p.year !== state.year)).map((t) => t.key);
+      assert.deepStrictEqual(h.titles, titlesOf(prizes).filter((t) => !had.includes(t.key)), '今年新しく付いた称号');
+      const member = view.members.find((m) => m.id === h.memberId);
+      const first = prizes.every((p) => p.year === state.year);
+      assert.equal(h.nerveGain, first && member.grade < 4 && state.year < 4 ? NERVE_GAIN : 0, `${h.memberId} の nerveGain`);
+    }
+    tally.faces += view.members.filter((m) => m.titles.some((t) => t.key.startsWith('face'))).length;
+  }
   return view;
 }
 
@@ -136,8 +233,9 @@ function discard(D, box, seed, at) {
     const action = choose(state);
     const out = D.engine.apply(state, action);
     assert.notEqual(out.state, state, `断られた ${JSON.stringify(action)}`);
+    const before = state;
     state = out.state;
-    checkStep(D, state, action, out.events);
+    checkStep(D, before, state, action, out.events, box.tally);
     if (state.phase === 'recruit') box.disk = saveSpring(D, profile, state).disk;
     if (state.phase === 'contract') return; // 終わりまで行った契約は、捨てる契約に数えない（保存しないで手放す）
   }
@@ -160,10 +258,12 @@ function settle(D, box, before, state, view, events) {
   const first = D.race.firstRecords();
   const ranks = [];
   let year = 1;
+  const sky = {}; // 発表された天候（1〜4区は1日目、5〜8区は2日目）
   for (const e of events) {
+    if (e.type === 'weatherSet') sky[e.leg] = e.weather.key;
     if (e.type === 'sectionRun' && e.run.isPrize) {
       const { memberId, section, time, isRecord } = e.run;
-      prizes.set(memberId, [...(prizes.get(memberId) || []), { year, section, time, isRecord }]);
+      prizes.set(memberId, [...(prizes.get(memberId) || []), { year, section, time, isRecord, weather: sky[section <= 4 ? 'out' : 'back'] }]);
     }
     if (e.type === 'sectionRecord') {
       const i = e.section - 1;
@@ -191,6 +291,10 @@ function settle(D, box, before, state, view, events) {
   assert.ok(after.alumni.length <= MAX_ALUMNI, `名鑑が ${after.alumni.length} 人`);
   assert.equal(new Set(after.alumni.map((a) => a.id)).size, after.alumni.length, '名鑑の id が重なる');
   assert.deepStrictEqual(after.alumni.map(({ id, name, prizes: p }) => ({ id, name, prizes: p })), all.slice(-MAX_ALUMNI), '名鑑');
+
+  // 名鑑の称号は保存せず、区間賞から数える（7節）。結果カードと名鑑の画面の形の両方で合う
+  for (const a of [...contract.alumni, ...D.save.profileView(after).alumni]) assert.deepStrictEqual(a.titles, titlesOf(a.prizes), `${a.id} の称号`);
+  assert.ok(after.alumni.every((a) => !('titles' in a)), '称号は保存しない');
 
   // 二重に足さない：そのままもう一度、書いて読み戻してからもう一度
   assert.deepStrictEqual(D.save.settle(after, state), after, '同じ契約が2回足された');
@@ -240,10 +344,11 @@ function career(D, box, seed, at) {
     const year = state.year;
     const out = D.engine.apply(state, action);
     assert.ok(out.state !== state && !out.events.some((e) => e.type === 'rejected'), `断られた ${JSON.stringify(action)}`);
+    const prev = state;
     state = out.state;
     events.push(...out.events);
     if (action.type === 'train' || action.type === 'qualify' || action.type === 'run') inYear += 1;
-    view = checkStep(D, state, action, out.events);
+    view = checkStep(D, prev, state, action, out.events, box.tally);
     if (state.year !== year || view.phase === 'contract') {
       spins.push(inYear);
       inYear = 0;
@@ -320,6 +425,7 @@ function longPlay({ n = 10000, from = 1, D = load().D } = {}) {
     reopened: 0,
     discarded: 0,
     cut: 0,
+    tally: { swaps: 0, snowDays: 0, mySlips: 0, rivalSlips: 0, gains: 0, faces: 0 },
   };
   const failures = [];
   let passed = 0;
@@ -358,6 +464,8 @@ function longPlay({ n = 10000, from = 1, D = load().D } = {}) {
     if (!box.reopened) missing.push('年の途中で閉じて開き直す場面');
     if (!box.discarded) missing.push('途中で捨てる契約');
     if (!box.cut) missing.push('名鑑が20人を超える場面');
+    const names = { swaps: '朝の入れ替え', snowDays: '雪の日', mySlips: '自校のアクシデント', rivalSlips: 'ライバルのアクシデント', gains: '区間賞で本番力が増える場面', faces: '○区の顔' };
+    for (const [key, label] of Object.entries(names)) if (!box.tally[key]) missing.push(label);
   }
   delete box.disk;
   return { n, from, passed, failures, missing, ok: !failures.length && !missing.length, stats: box };
@@ -386,6 +494,8 @@ function main(argv) {
     `春の保存の往復 ${stats.springs} 回、読み戻して続けた ${stats.resumed} 契約（うち年の途中で開き直した ${stats.reopened}）、途中で捨てた ${stats.discarded} 契約、` +
       `名鑑から押し出された ${stats.cut} 人、始めの名門度 ${stats.prestiges.size} 通り`,
   );
+  const t = stats.tally;
+  console.log(`雪の日 ${t.snowDays}、アクシデント 自校 ${t.mySlips}・ライバル ${t.rivalSlips}、朝の入れ替え ${t.swaps} 回、本番力が増えた部員 ${t.gains}、結果の画面の「○区の顔」 ${t.faces}`);
   console.log(`時間：${((Date.now() - started) / 1000).toFixed(1)} 秒`);
   for (const f of failures.slice(0, 10)) {
     console.log(`\n不合格：シード ${f.seed}、${f.step} 手目（${f.part}、${f.mode || '-'}、${f.style || '-'}）`);

@@ -13,7 +13,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-qualifier.js', 'screen-entry.js'];
 const SEEDS = 400;
 
-// 企画書3節の型の表の「向く区間」（key は docs/api.md 11.1節）。卒業生と補欠は、型の代わりに向く区間だけ（T-613 の5）
+// 企画書3節の型の表の「向く区間」（key は docs/api.md 7節・9.5節）。卒業生と補欠は、型の代わりに向く区間だけ（T-613 の5）
 const SUITS = { sprint: '2・3・6区', distance: '2・7区', marathon: '7区', mountain: '4区', rough: '1・5・8区' };
 
 function fakeDocument() {

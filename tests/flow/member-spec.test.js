@@ -2,7 +2,7 @@
 // 部員と勧誘を、企画書の文から確かめる（持ち主：qa。T-101 の検証で足し、T-604・T-605 の検証で型に、T-610 の検証で素質と段に書き直した）。
 //
 // 期待値は docs/game-design.md の3節（部員と勧誘、型・素質・段と見立ての表）・4節（能力）・7節（名門度）・8節（接待）から
-// 写した数と、その数から手で計算した分布。型・素質・見立ての key は docs/api.md 11.1節。config.js の値は期待値に使わない。
+// 写した数と、その数から手で計算した分布。型・素質・見立ての key は docs/api.md 7節・9.5節。config.js の値は期待値に使わない。
 //
 // 分布の計算（名門度0・通常）：
 //   能力＝ 24 ＋ 型の分（型の能力だけ）＋ 段の分 ＋ 候補ごとの差（標準偏差2）＋ 能力ごとのぶれ（標準偏差3）。
@@ -19,7 +19,7 @@ const Dopa = loadEngineFast();
 const { member, names } = Dopa;
 const [NORMAL, EASY] = Dopa.config.modes;
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve']; // 企画書4節の表の順
-// 企画書3節の型の表、素質の表（練習の伸び）、段と見立ての表（key は docs/api.md 11.1節）
+// 企画書3節の型の表、素質の表（練習の伸び）、段と見立ての表（key は docs/api.md 7節・9.5節）
 const TYPES = {
   sprint: { high: ['speed'], bonus: 28 },
   distance: { high: ['speed', 'stamina'], bonus: 16 },
@@ -222,7 +222,7 @@ test('qa T-604 の7：型で足す数は型ごと。1つの型の数だけを替
   assert.ok(moved > 500);
 });
 
-test('qa api.md 11.1節：見立てと素質は別の流れから引く。段の初期値と素質の確率を替えても、型と、能力のほかの部分は動かない', () => {
+test('qa api.md 1節：見立てと素質は別の流れから引く。段の初期値と素質の確率を替えても、型と、能力のほかの部分は動かない', () => {
   const E = loadEngineFast();
   for (const tier of E.config.member.tiers) {
     tier.initial = 0;
@@ -237,15 +237,10 @@ test('qa api.md 11.1節：見立てと素質は別の流れから引く。段の
   }
 });
 
-// ★は企画書からなくなった。画面が使わなくなるまでの別名（docs/api.md 11.1節「乗り換えのあいだだけ」）で、T-621 で消す
-test('qa 古い項目の別名の★：総合から決め（ずれなし）、境は改造の前の表のまま 20・24・28・32', () => {
-  const LABELS = ['素材', 'まずまず', '有望', '逸材', '大物'];
-  const starsByTable = (total) => (total < 20 ? 1 : total < 24 ? 2 : total < 28 ? 3 : total < 32 ? 4 : 5);
-  for (let tenth = 10; tenth <= 1000; tenth += 1) {
-    const t = tenth / 10;
-    assert.equal(member.starsOf(t), starsByTable(Math.floor(t)), `総合 ${t}`);
-  }
-  for (let s = 1; s <= 5; s += 1) assert.equal(member.starsLabel(s), LABELS[s - 1]);
+// ★（仮の見せ方）は企画書にない。段1の別名は T-621 で消した（docs/api.md 11節）。作る側の関数にも残っていない
+test('qa T-621：★の関数と rumor の表は、エンジンに残っていない', () => {
+  const E = loadEngineFast();
+  assert.deepEqual([typeof E.member.starsOf, typeof E.member.starsLabel, 'rumor' in E.config.recruit], ['undefined', 'undefined', false]);
 });
 
 test('qa 4節：能力は 1〜100（ぶれと底上げを大げさにした写しでも、はみ出さない）', () => {

@@ -18,7 +18,8 @@ const BROKEN = '前の記録の一部が読めませんでした。読めた分�
 const UNSAVED = 'この端末では保存できません。遊べますが、閉じると消えます';
 const SAVED = 'この年の春まで保存しました。';
 const MOVES = { legend: 20, renewal: 8, expired: 3, dismissed: -5 }; // 企画書7節
-// 企画書3節の型の表の「向く区間」（key は docs/api.md 11.1節）。名鑑の卒業生は、型の代わりに向く区間だけ（T-613 の5）
+// 企画書3節の型の表の「向く区間」（key は docs/api.md 7節・9.5節）。名鑑の卒業生は、型の代わりに向く区間だけ（T-613 の5）
+// 企画書3節の型の表の「向く区間」
 const SUITS = { sprint: '2・3・6区', distance: '2・7区', marathon: '7区', mountain: '4区', rough: '1・5・8区' };
 
 const UI_DIR = path.join(ROOT, 'src', 'ui');
@@ -476,7 +477,7 @@ const clock = (sec) => `${sec >= 3600 ? `${Math.floor(sec / 3600)}時間` : ''}$
 const squash = (text) => text.replace(/\s+/g, '');
 const byClass = (node, name) => find(node, (n) => String(n.className || '').split(' ').includes(name));
 const gradLine = (m, school, mode) => squash(
-  `${m.name}${SUITS[m.type.key]}向き総合${m.rank}${m.total}${school.name}${mode === 'easy' ? '接待' : ''}区間賞`
+  `${m.name}${m.sections.map((s) => s.no).join('・')}区向き総合${m.rank}${m.total}${school.name}${mode === 'easy' ? '接待' : ''}区間賞`
   + m.prizes.map((p) => `${p.year}年目の${p.section}区${p.isRecord ? '区間新' : ''}`).join(''),
 ) + `/${school.color}`;
 
@@ -532,6 +533,11 @@ function enter(book, page) {
   page.ui.app.state.records.forEach((r, i) => {
     if (r && r.time < book.sections[i].time) book.sections[i] = { name: book.sections[i].name, time: r.time, holder: r.holder };
   });
+  // 向く区間は、state が持つ型から企画書3節の表で出したものと合う（画面の文字は view の sections から組み立てる）
+  for (const m of c.alumni) {
+    const kept = page.ui.app.state.alumni.find((a) => a.id === m.id);
+    assert.equal(`${m.sections.map((s) => s.no).join('・')}区`, SUITS[kept.type.key], `${m.id} の向く区間`);
+  }
   book.grads.unshift(c.alumni.map((m) => gradLine(m, view.school, view.mode.key)));
 }
 
