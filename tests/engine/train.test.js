@@ -311,7 +311,7 @@ test('delta は見える数（切り捨て）の増えた分。gain は部員全
   for (const r of spin({ seed: 3 }, alwaysInjured()).result.reels) if (r.base === 0) assert.equal(r.gain, 0);
 });
 
-test('イベント：リール5つ → 素質が開く → 覚醒 → 改心 → 故障 → 復帰 → ランクの順。中身は docs/api.md 6節・11.1節の項目だけ', () => {
+test('イベント：リール5つ → 素質が開く → 覚醒 → 改心 → 故障 → 復帰 → ランクの順。中身は docs/api.md 6節の項目だけ', () => {
   const fields = {
     reelStopped: ['ability', 'tier', 'tierLabel', 'base', 'gain'],
     opened: ['memberId', 'name', 'pace', 'mood', 'read', 'stake'],

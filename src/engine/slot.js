@@ -38,9 +38,10 @@
 
   // --- 本番のスピン（企画書5節「本番のスピン」「声かけ」「当日の出来」） ---
 
-  // 役ごとの確率（悪い順）。重み × 本番力（ブレーキだけ）× 声かけ を、合計が1になるように割り戻す。
-  // nerve：本番力。callKey：声かけ（config.call.kinds の key）。使わなければ null
-  slot.raceProbabilities = function (nerve, callKey) {
+  // 役ごとの確率（悪い順）。重み × 本番力（ブレーキだけ）× 声かけ × 天候 を、合計が1になるように割り戻す。
+  // nerve：本番力。callKey：声かけ（config.call.kinds の key）。使わなければ null。
+  // skyTimes：天候の倍率（役の key → 倍率。書いていない役は1倍）。省いたら、どの役も1倍
+  slot.raceProbabilities = function (nerve, callKey, skyTimes = {}) {
     const race = Dopa.config.race;
     const effect = race.nerveEffect;
     const call = callKey === null ? null : Dopa.util.find(Dopa.config.call.kinds, callKey);
@@ -48,6 +49,7 @@
       let weight = tier.weight;
       if (tier.key === effect.tier) weight *= Math.max(0, effect.base - (nerve / effect.per) * effect.slope);
       if (call && call.weightTimes[tier.key] !== undefined) weight *= call.weightTimes[tier.key];
+      if (skyTimes[tier.key] !== undefined) weight *= skyTimes[tier.key];
       return { tier, weight };
     });
     let sum = 0;
@@ -56,10 +58,10 @@
   };
 
   // 当日の出来（0以上1未満）→ 役。0に近いほど悪い役、1に近いほどよい役
-  slot.raceTier = function (form, nerve, callKey) {
+  slot.raceTier = function (form, nerve, callKey, skyTimes) {
     let edge = 0;
     let tier = null;
-    for (const row of slot.raceProbabilities(nerve, callKey)) {
+    for (const row of slot.raceProbabilities(nerve, callKey, skyTimes)) {
       if (row.prob <= 0) continue; // 起きない役（「落ち着け」のブレーキ）
       tier = row.tier;
       edge += row.prob;

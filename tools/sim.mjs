@@ -9,7 +9,7 @@
 //     --set 道=値                      数値を一時的に替えて測る。何回でも書ける。config.js は書き換えない
 //                                      例：--set qualifier.line=51.5  --set reel.tiers.mid.growth=[3,5]
 //                                          --set call.kinds.push.weightTimes.brake=4  --set race.sections.0.secPerPoint=1.2
-//                                      配列の中は key の名前か、0から数えた番号で指す。見立ての割合と素質の確率は、合計が1のままになるように2つ同時に替える：
+//                                      配列の中は key の名前か、0から数えた番号で指す。見立ての割合・素質の確率・天候の確率は、合計が1のままになるように2つ同時に替える：
 //                                          --set member.tiers.low.reads.gamble.paces.late.prob=0.55 --set member.tiers.low.reads.gamble.paces.lazy.prob=0.45
 //     --workers N                      同時に動かす数（結果は変わらない。省くと CPU の数）
 //

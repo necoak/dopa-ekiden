@@ -230,13 +230,6 @@ test('足す数は型ごと：1つの型の数だけを替えると、その型�
   assert.ok(moved > 100);
 });
 
-test('★の表（仮のもの）：20未満 1、20〜23 2、24〜27 3、28〜31 4、32以上 5', () => {
-  for (const [total, stars] of [[1, 1], [19.99, 1], [20, 2], [23.99, 2], [24, 3], [27.99, 3], [28, 4], [31.99, 4], [32, 5], [100, 5]]) {
-    assert.equal(member.starsOf(total), stars, `総合 ${total}`);
-  }
-  assert.deepEqual([1, 2, 3, 4, 5].map(member.starsLabel), ['素材', 'まずまず', '有望', '逸材', '大物']);
-});
-
 // 端に当たらない候補なら、足した分だけがちょうど違う（抽選は動かない）
 function assertShifted(over, bonus) {
   for (let seed = 1; seed <= 50; seed += 1) {

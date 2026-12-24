@@ -259,7 +259,9 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
     rankUp: ['train', 'memberId name rank'],
     qualified: ['qualify', 'passed marginSec'],
     raceStarted: ['enter', 'lineup'],
+    weatherSet: ['enter run', 'leg weather'],
     sectionRun: ['run', 'run rankBefore rankAfter gapBefore gapAfter'],
+    accident: ['run', 'section name isMine key label sec'],
     sectionRecord: ['run', 'section time previous'],
     legFinished: ['run', 'leg rank won'],
     handoffLost: ['run', 'section'],
@@ -274,14 +276,14 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
       visit: (s, a, { state, events }) => {
         for (const e of events) {
           assert.ok(fields[e.type], e.type);
-          assert.equal(a.type, fields[e.type][0], e.type);
+          assert.ok(fields[e.type][0].split(' ').includes(a.type), e.type);
           assert.deepEqual(Object.keys(e), ['type', ...fields[e.type][1].split(' ')], e.type);
           seen.add(e.type);
           if (e.type === 'joined') {
             assert.deepEqual(e.members, a.picks.map((i) => s.candidates[i]).map((c) => {
               const total = Dopa.member.total(c);
-              const { sections, marks, type, specialty, read, stars, starsMax, starsLabel } = Dopa.season.view(s).recruit.candidates[c.index]; // type・specialty・★は古い項目の別名
-              return { id: c.id, name: c.name, sections, marks, type, specialty, read, total: Math.floor(total), rank: Dopa.util.rankOf(total), stars, starsMax, starsLabel };
+              const { sections, marks, read } = Dopa.season.view(s).recruit.candidates[c.index];
+              return { id: c.id, name: c.name, sections, marks, read, total: Math.floor(total), rank: Dopa.util.rankOf(total) };
             }));
           }
           if (e.type === 'graduated') {

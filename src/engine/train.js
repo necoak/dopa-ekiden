@@ -45,7 +45,7 @@
   // 練習1回。渡された members は書き換えない。
   // options：{ seed, year（1から）, index（その年の何回目か。1から）, mode（config.modes の1つ）, policy（方針の key）, members }
   // 戻り値：{ members, result, events }
-  //   result：docs/api.md 7節 view.train.last の形。events：11.1節の順（リール → 素質が開く → 覚醒 → 改心 → 故障 → 復帰 → ランク）
+  //   result：docs/api.md 7節 view.train.last の形。events：6節の順（リール → 素質が開く → 覚醒 → 改心 → 故障 → 復帰 → ランク）
   train.spin = function (options) {
     const { seed, year, index, mode } = options;
     const util = Dopa.util;

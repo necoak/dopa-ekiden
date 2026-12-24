@@ -90,7 +90,7 @@
       { key: 'mountain', label: '山型', abilities: ['mountain'], bonus: 28 },
       { key: 'rough', label: '悪路型', abilities: ['rough', 'nerve'], bonus: 16 },
     ],
-    // 企画書3節の素質の表。1人に1つ。入部のときは隠し、最初の春の練習で開く（docs/api.md 11.1節）
+    // 企画書3節の素質の表。1人に1つ。入部のときは隠し、最初の春の練習で開く（docs/api.md 7節 Pace）
     //   growthTimes：練習の役の伸びの倍率（覚醒には掛けない）。note：意味を伝える1文（画面がそのまま出す）
     //   mood：開いたときの当たり外れ（'hit'・'even'・'miss'）。awakenTo：開いたあとに覚醒したら変わる先（改心。サボり癖だけ）
     paces: [
@@ -147,17 +147,6 @@
     suitFrom: 0.8, // 企画書3節「向く区間」：向き度が、その型のいちばん大きい向き度のこの割合以上の区間
     // 企画書3節「いまの弱点」：max つまで。2つ目からは、伸びしろがいちばん大きい区間の secondFrom 倍以上あるときだけ
     weak: { max: 2, secondFrom: 0.5 },
-    rumor: {
-      // ★の表。仮のもので、企画書にはない。画面が古い項目（stars・starsLabel）を使わなくなるまでの別名に使い、
-      // T-621 で消す（docs/api.md 11.1節「乗り換えのあいだだけ」）。総合が min 以上になるもののうち、いちばん上
-      stars: [
-        { stars: 1, label: '素材', min: 0 },
-        { stars: 2, label: 'まずまず', min: 20 },
-        { stars: 3, label: '有望', min: 24 },
-        { stars: 4, label: '逸材', min: 28 },
-        { stars: 5, label: '大物', min: 32 },
-      ],
-    },
   };
 
   // =========================================================================
@@ -263,12 +252,12 @@
       { no: 2, name: '2区', leg: 'out', trait: 'エース区間', weights: [{ ability: 'speed', weight: 0.5 }, { ability: 'stamina', weight: 0.5 }], secPerPoint: 2.5, baseSec: hms(1, 8, 0) },
       { no: 3, name: '3区', leg: 'out', trait: '海風のつなぎ', weights: [{ ability: 'speed', weight: 0.6 }, { ability: 'rough', weight: 0.4 }], secPerPoint: 1.5, baseSec: hms(1, 1, 30) },
       { no: 4, name: '4区', leg: 'out', trait: '峠の上り。いちばん差がつく', weights: [{ ability: 'mountain', weight: 1 }], secPerPoint: 4.0, baseSec: hms(1, 12, 30) },
-      { no: 5, name: '5区', leg: 'back', trait: '朝の峠の下り', weights: [{ ability: 'mountain', weight: 0.5 }, { ability: 'rough', weight: 0.5 }], secPerPoint: 2.5, baseSec: hms(1, 0, 0) },
+      { no: 5, name: '5区', leg: 'back', trait: '朝の峠の下り。凍りやすい', weights: [{ ability: 'mountain', weight: 0.5 }, { ability: 'rough', weight: 0.5 }], secPerPoint: 2.5, baseSec: hms(1, 0, 0) },
       { no: 6, name: '6区', leg: 'back', trait: '海風の平地', weights: [{ ability: 'speed', weight: 0.6 }, { ability: 'rough', weight: 0.4 }], secPerPoint: 1.5, baseSec: hms(1, 3, 0) },
       { no: 7, name: '7区', leg: 'back', trait: 'いちばん長い区間', weights: [{ ability: 'stamina', weight: 1 }], secPerPoint: 2.5, baseSec: hms(1, 13, 0) },
       { no: 8, name: '8区', leg: 'back', trait: 'アンカー。シード権争い', weights: [{ ability: 'nerve', weight: 0.5 }, { ability: 'stamina', weight: 0.5 }], secPerPoint: 2.0, baseSec: hms(1, 9, 0) },
     ],
-    baseFit: 50, // 区間の差（秒）＝ −係数 ×（適性 − これ）＋ 役の秒数
+    baseFit: 50, // 区間の差（秒）＝ −係数 ×（天候込みの適性 − これ）＋ 役の秒数 ＋ アクシデントの秒数
     // 企画書5節「本番のスピン」の表。悪い順（当日の出来を、この順に当てはめる）。sec はタイムへの影響
     tiers: [
       { key: 'brake', label: 'ブレーキ', sec: 90, weight: 5 },
@@ -287,6 +276,60 @@
       yearSpread: 3, // 校の力の、毎年のぶれ（標準偏差。前の年は引きずらない）
       sectionSpread: 7, // 区間の適性の、校の力からのぶれ（標準偏差）
       nerve: 50, // 役のスピンで使う本番力（声なし）
+      // 企画書6節「天候と予報」。悪路 ＝ base ＋ pull ×（その年の力 − base）＋ ぶれ（標準偏差 spread）。スタミナ ＝ その年の力 ＋ ぶれ
+      rough: { base: 50, pull: 0.5, spread: 10 },
+      staminaSpread: 7,
+    },
+    // 企画書6節の天候の表。effects：効く区間ごとに、混ぜる能力と割合（mix。天候込みの適性 ＝ 適性 ×（1 − weight）＋ 能力 × weight）と、
+    // 役の重みの倍率（tierTimes。書いていない役は1倍）。書いていない区間は、晴れと同じ。note は画面の一言
+    weathers: [
+      { key: 'sunny', label: '晴れ', note: '力どおりの日', effects: [] },
+      { key: 'cold', label: '寒い', note: '1区と5区で大失速しやすい', effects: [{ sections: [1, 5], mix: null, tierTimes: { brake: 2 } }] },
+      { key: 'hot', label: '暑い', note: 'スタミナが効く。2・7・8区で大失速しやすい', effects: [{ sections: [2, 7, 8], mix: { ability: 'stamina', weight: 0.3 }, tierTimes: { brake: 1.5 } }] },
+      {
+        key: 'rain',
+        label: '雨',
+        note: '悪路が効く。5区で大失速しやすい',
+        effects: [
+          { sections: [1, 2, 3, 6, 7, 8], mix: { ability: 'rough', weight: 0.1 }, tierTimes: {} },
+          { sections: [4], mix: { ability: 'rough', weight: 0.15 }, tierTimes: {} },
+          { sections: [5], mix: { ability: 'rough', weight: 0.15 }, tierTimes: { brake: 2 } },
+        ],
+      },
+      {
+        key: 'snow',
+        label: '雪',
+        note: '悪路が効く。4区と5区で転倒が出る',
+        effects: [
+          { sections: [1, 2, 3, 6, 7, 8], mix: { ability: 'rough', weight: 0.2 }, tierTimes: { brake: 1.5, fast: 1.5, blaze: 1.5 } },
+          { sections: [4, 5], mix: { ability: 'rough', weight: 0.35 }, tierTimes: { brake: 1.5, fast: 1.5, blaze: 1.5 } },
+        ],
+      },
+    ],
+    // 企画書6節の予報の表。1日ごとに、型を weight の重みで引き、その型の確率で天候を引く。
+    // odds の prob は合計 1、どれも 0.01 の倍数（画面に整数の％で出すため。合わなければ Dopa.race が例外を投げる）。ありえない天候は書かない
+    forecasts: [
+      { key: 'clear', label: '冬晴れ', weight: 35, odds: [{ key: 'sunny', prob: 0.7 }, { key: 'cold', prob: 0.2 }, { key: 'rain', prob: 0.1 }] },
+      { key: 'chill', label: '冷え込み', weight: 20, odds: [{ key: 'sunny', prob: 0.3 }, { key: 'cold', prob: 0.45 }, { key: 'snow', prob: 0.25 }] },
+      { key: 'wet', label: '雨模様', weight: 18, odds: [{ key: 'sunny', prob: 0.2 }, { key: 'cold', prob: 0.1 }, { key: 'rain', prob: 0.55 }, { key: 'snow', prob: 0.15 }] },
+      { key: 'snowy', label: '雪雲', weight: 12, odds: [{ key: 'sunny', prob: 0.1 }, { key: 'cold', prob: 0.25 }, { key: 'rain', prob: 0.15 }, { key: 'snow', prob: 0.5 }] },
+      { key: 'warm', label: '季節外れの陽気', weight: 15, odds: [{ key: 'sunny', prob: 0.35 }, { key: 'hot', prob: 0.6 }, { key: 'rain', prob: 0.05 }] },
+    ],
+    // 企画書6節「アクシデント」。weather の日の sections だけで起きる。
+    // 見込み ＝ base −（悪路 − baseRough）× slope を range に収めたもの（声かけの accidentTimes を、そのあとに掛ける）。
+    // sec：長さの幅（秒。両端を含む整数）。kinds：長さが from 以上のときの呼び名（短い順。いちばん下のものが勝つ）
+    accident: {
+      weather: 'snow',
+      sections: [4, 5],
+      base: 0.3,
+      baseRough: 50,
+      slope: 0.01,
+      range: [0.02, 0.6],
+      sec: [150, 360],
+      kinds: [
+        { key: 'fall', label: '転倒', from: 150 },
+        { key: 'stuck', label: '立ち往生', from: 270 },
+      ],
     },
     seedRank: 8, // シード権：総合がこの順位以内
     // 繰り上げスタート：襷を渡すときに先頭から limitSec 以上遅れていたら、次の区間に付く。
@@ -297,12 +340,13 @@
     firstRecord: { fit: 80, tier: 'blaze' },
   };
 
-  // 声かけ（企画書5節「声かけ」の表）。weightTimes は役の重みの倍率（書いていない役は1倍。key は race.tiers）
+  // 声かけ（企画書5節「声かけ」の表）。weightTimes は役の重みの倍率（書いていない役は1倍。key は race.tiers）。
+  // accidentTimes はアクシデントの見込みの倍率
   const call = {
     max: 3, // 1大会に使える回数
     kinds: [
-      { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 } },
-      { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 } },
+      { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 }, accidentTimes: 1 },
+      { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 }, accidentTimes: 0.5 },
     ],
   };
 

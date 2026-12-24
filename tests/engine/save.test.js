@@ -95,7 +95,7 @@ test('settle：名鑑は20人まで。古い順に消える。id は契約どう
     const state = toEnd(D, create(D, seed));
     const alumni = D.season.view(state).contract.alumni;
     assert.ok(alumni.length > 5 && alumni.every((a) => /^m\d+$/.test(a.id)), '契約の画面の id は部員の id');
-    const { alumni: kept } = state; // 保存するのは、古い項目の別名と、型の高い能力が付いていない形
+    const { alumni: kept } = state; // 保存するのは、向く区間の代わりに型を持つ形
     assert.deepEqual(alumni.map((a) => a.id), kept.map((a) => a.id));
     all.push(...kept.map((a) => ({ ...a, id: `c${seed}-${a.id}` })));
     profile = D.save.settle(profile, state);
@@ -371,18 +371,16 @@ test('profileView：api.md の形。記録のない区間は最初の値で hold
   const view = D.save.profileView(deepFreeze(profile));
   assert.deepEqual(Object.keys(view), Object.keys(empty));
   assert.deepEqual([view.prestige, view.contracts, view.wins, view.bestRank], [40, 2, 8, 1]);
-  assert.deepEqual(view.alumni, profile.alumni.slice().reverse().map((a) => ({ ...a, type: D.member.viewType(a.type.key), specialty: D.member.viewType(a.type.key), sections: D.member.viewSuits(a.type.key) })));
+  assert.deepEqual(view.alumni, profile.alumni.slice().reverse().map(({ type, ...a }) => ({ ...a, sections: D.member.viewSuits(type.key) })));
   profile.records.forEach((r, i) => assert.deepEqual([view.sections[i].time, view.sections[i].holder], r ? [r.time, r.holder] : [first[i], null]));
   assert.ok(profile.records.some(Boolean) && !('lastSeed' in view));
 });
 
-test('保存する中身に、古い項目（specialty・stars）と型の高い能力はない。名鑑の1件は型の key と label を持つ', () => {
+test('保存する中身：名鑑の1件は型の key と label を持つ。見せるときに作るもの（向く区間など）は入れない', () => {
   const { D, profile, run } = richSave();
   assert.ok(profile.alumni.length > 0);
   for (const a of [...profile.alumni, ...run.alumni]) assert.deepEqual(a.type, { key: a.type.key, label: D.config.member.types.find((t) => t.key === a.type.key).label });
-  assert.ok(!/specialty|stars|rumor/.test(D.save.pack({ profile, run })));
   assert.ok(!/sections|marks|weak|odds/.test(D.save.pack({ profile, run })), '向く区間・弱点・印・確率は、見せるときに作る');
-  play(D, run, { choose: chooser(D), visit: (s, a, { state }) => assert.ok(!/specialty|stars|rumor/.test(JSON.stringify(state)), state.phase) });
 });
 
 test('runView：続きからの1行。なければ null', () => {

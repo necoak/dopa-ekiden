@@ -49,7 +49,7 @@
   }
   const topPicks = (view, ...scores) => ranked(view, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
 
-  // 素質の伸びの倍率。開いていなければ、見立ての確率からの期待値（候補の pace は古い項目の別名なので、読まない）
+  // 素質の伸びの倍率。開いていなければ、見立ての確率からの期待値
   function growthTimes(person) {
     const timesOf = (key) => Dopa.util.find(Dopa.config.member.paces, key).growthTimes;
     if (!person.read) return timesOf(person.pace.key);
@@ -119,8 +119,6 @@
       return draw('recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick);
     },
   };
-
-  recruiters.rumor = recruiters.total; // 古い名前。画面の見本が使わなくなったら消す（T-621）
 
   // 方針の抽選。ほかに方針の key も受け取り、いつもその方針を選ぶ
   const policies = {

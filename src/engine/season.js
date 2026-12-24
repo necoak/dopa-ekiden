@@ -16,6 +16,7 @@
 //     train,                { done：今年の練習を終えた回数, policy：前回の方針, last：view.train.last, teamDelta：チームの平均の delta }
 //     qualifier,            今年の予選会 { passed, marginSec }（まだなら null）
 //     lastLineup,           直前に終わった年の、正月の並び（1区から順に部員の id）。走らなかった年のあとと、1年目は null
+//     sky,                  ★ 今年の予報と天候（形は race.js の drawSky。entry に着いてから年が終わるまで。ほかは null）
 //     day,                  ★ 今年の大会（形は race.js。entry を決めてから年が終わるまで。ほかは null）
 //     history,              終わった年（docs/api.md 7節の Year）
 //     alumni,               この契約で卒業した、区間賞のある部員（7節の Alumnus）。名鑑に足すのは契約の終わり（save.js）
@@ -76,6 +77,7 @@
       train: { done: 0, policy: config.train.defaultPolicy, last: null, teamDelta: null },
       qualifier: null,
       lastLineup: null,
+      sky: null,
       day: null,
       history: [],
       alumni: [],
@@ -97,6 +99,7 @@
     state.exempt = exempt;
     state.train = { done: 0, policy: state.train.policy, last: null, teamDelta: Dopa.member.perAbility(() => 0) };
     state.qualifier = null;
+    state.sky = null;
     state.day = null;
     state.candidates = Dopa.member.createCandidates({
       seed: state.seed,
@@ -148,7 +151,7 @@
       name: m.name,
       school: copy(state.school),
       mode: state.mode,
-      type: labelOf(Dopa.config.member.types, m.type), // 高い能力は、見せるときに足す（member.viewAlumnus）
+      type: labelOf(Dopa.config.member.types, m.type), // 画面には、向く区間に替えて見せる（member.viewAlumnus）
       total: Dopa.util.show(total),
       rank: Dopa.util.rankOf(total),
       prizes: copy(m.prizes),
@@ -180,6 +183,7 @@
 
     if (isDismissed(state) || isLastYear(state)) {
       state.phase = 'contract';
+      state.sky = null;
       state.day = null;
       state.ending = endingOf(state);
       events.push({ type: 'contractEnded', ending: state.ending, cleared: Dopa.util.find(Dopa.config.contract.endings, state.ending).cleared });
@@ -297,9 +301,10 @@
           members: state.members,
           lineup: action.lineup,
           records: state.records.map((r) => (r ? r.time : null)),
+          weather: { out: state.sky.out.weather, back: state.sky.back.weather },
         });
         state.phase = 'race';
-        events.push({ type: 'raceStarted', lineup: action.lineup.slice() });
+        events.push({ type: 'raceStarted', lineup: action.lineup.slice() }, Dopa.race.weatherEvent(state.day, 'out'));
       },
     },
 
@@ -311,7 +316,7 @@
         return Dopa.race.callsLeft(state.day) > 0 ? null : '声かけの残りがない';
       },
       act(state, action, events) {
-        const ran = Dopa.race.run(state.day, state.members, callOf(action));
+        const ran = Dopa.race.run(state.day, state.members, callOf(action), state.school.name);
         state.day = ran.day;
         events.push(...ran.events);
         // 区間賞は部員に、区間新は記録に残す（この大会の判定に使う記録は day が持っているので、変わらない）
@@ -330,8 +335,11 @@
     next: {
       refuse: () => null,
       act(state, action, events) {
-        if (state.phase === 'train') state.phase = state.exempt ? 'entry' : 'qualifier';
-        else if (state.phase === 'qualifier' && state.qualifier.passed) state.phase = 'entry';
+        if (state.phase === 'train' && !state.exempt) state.phase = 'qualifier';
+        else if (state.phase === 'train' || (state.phase === 'qualifier' && state.qualifier.passed)) {
+          state.phase = 'entry';
+          state.sky = Dopa.race.drawSky(state.seed, state.year);
+        }
         else if (state.phase === 'race') state.phase = 'result';
         else finishYear(state, events); // result か、予選会に落ちた年
       },
@@ -404,7 +412,7 @@
   const viewWeak = (state) => Dopa.race.weakSections(state.members).map(Dopa.member.viewSection);
 
   // 勧誘のときに見える部員の形（候補の札と、イベント joined）。5つの能力は入れない
-  // 素質（pace）は、ここに足さない（docs/api.md 11.1節「素質を漏らさない」）
+  // 素質（pace）は、ここに足さない（docs/api.md 7節「見せてはいけない値」）
   // weak：いまの弱点（viewWeak）
   function viewRecruit(m, weak) {
     const total = Dopa.member.total(m);
@@ -414,23 +422,10 @@
       name: m.name,
       sections,
       marks: copy(weak.filter((w) => sections.some((s) => s.no === w.no))), // 補強の区間（弱点の順）
-      type: Dopa.member.viewType(m.type), // type・specialty と★は古い項目の別名（T-621 で消す）
-      specialty: Dopa.member.viewType(m.type),
       read: Dopa.member.viewRead(m.read),
       total: Dopa.util.show(total),
       rank: Dopa.util.rankOf(total),
-      ...Dopa.member.oldStars(total),
     };
-  }
-
-  // 卒業で空いた区間：去年の正月に、卒業した4年生が走った区間。去年走っていなければ null
-  function viewOpenings(state) {
-    if (!state.lastLineup) return null;
-    const stays = (id) => state.members.some((m) => m.id === id);
-    return Dopa.race
-      .viewSections()
-      .filter((s, i) => !stays(state.lastLineup[i]))
-      .map((s) => ({ section: s.no, name: s.name, abilities: s.abilities }));
   }
 
   function viewMember(state, m) {
@@ -441,8 +436,6 @@
       name: m.name,
       grade: m.grade,
       sections: Dopa.member.viewSuits(m.type),
-      type: Dopa.member.viewType(m.type), // type・specialty は古い項目の別名（T-621 で消す）
-      specialty: Dopa.member.viewType(m.type),
       pace: closed ? null : Dopa.member.viewPace(m.pace),
       read: closed ? Dopa.member.viewRead(m.read) : null, // 開くまでは、素質の代わりに見立て
       total: Dopa.util.show(total),
@@ -492,8 +485,7 @@
       return {
         pick: Dopa.config.recruit.pick,
         weak,
-        candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak), pace: Dopa.member.oldPace(c) })), // pace は古い項目の別名（段から作る。素質ではない。T-621 で消す）
-        openings: viewOpenings(state),
+        candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak) })),
       };
     },
 
@@ -525,9 +517,11 @@
     },
 
     entry(state) {
+      const forecast = Dopa.race.viewForecasts(state.sky);
       return {
         sections: Dopa.race.viewSections(),
-        fits: Dopa.race.viewFits(state.members),
+        forecast,
+        fits: Dopa.race.viewFits(state.members, forecast),
         auto: Dopa.race.autoLineup(state.members),
         unavailable: state.members.filter((m) => !Dopa.member.canRun(m)).map((m) => m.id),
       };

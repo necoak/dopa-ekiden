@@ -13,7 +13,7 @@ const BASE = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' }
 const create = (D, seed, mode = 'normal') => D.season.create({ seed, mode });
 const walk = (D, seed, ai, visit, until) => play(D, create(D, seed), { choose: (_, s) => D.sim.choose(s, ai), visit, until });
 
-// 触ったら落ちる state。seed を渡したときだけ、抽選の種の state.seed は読める（docs/api.md 11.1節「自動プレイ」）
+// 触ったら落ちる state。seed を渡したときだけ、抽選の種の state.seed は読める（docs/api.md 9.5節）
 const guarded = (seed) => new Proxy({}, {
   get(_, key) {
     if (key === 'seed' && seed !== undefined) return seed;
@@ -54,14 +54,12 @@ test('choose が読むのは view だけ。state から読むのは、抽選で�
   assert.equal(D.sim.choose(end, BASE), null, '契約が終わっていれば null');
 });
 
-test('勧誘 total：見えている総合の高い順に3人。同じなら番号の小さいほう。rumor はその別名。random：重なりなしの3人を、かたよりなく', () => {
+test('勧誘 total：見えている総合の高い順に3人。同じなら番号の小さいほう。random：重なりなしの3人を、かたよりなく', () => {
   const view = (totals) => ({ phase: 'recruit', year: 1, members: [], recruit: { pick: 3, candidates: totals.map((total, index) => ({ index, total })) } });
-  for (const recruit of ['total', 'rumor']) {
-    const picks = (totals) => chooseFrom(view(totals), { recruit }).picks;
-    assert.deepEqual(picks([21, 33, 22, 45, 33, 33]), [3, 1, 4]);
-    assert.deepEqual(picks([22, 22, 22, 22, 22, 22]), [0, 1, 2]);
-    assert.deepEqual(picks([9, 20, 30, 40, 100, 100]), [4, 5, 3]);
-  }
+  const picks = (totals) => chooseFrom(view(totals), { recruit: 'total' }).picks;
+  assert.deepEqual(picks([21, 33, 22, 45, 33, 33]), [3, 1, 4]);
+  assert.deepEqual(picks([22, 22, 22, 22, 22, 22]), [0, 1, 2]);
+  assert.deepEqual(picks([9, 20, 30, 40, 100, 100]), [4, 5, 3]);
 
   const D = loadEngineFast();
   const n = 3000;
@@ -94,7 +92,7 @@ test('方針 random：4つから毎回抽選。年と時期が変われば引き
   assert.ok(Math.abs(same / 1000 - 0.25) < 0.05, '春と夏は別の抽選');
 });
 
-// 勧誘の場面の view。list：候補の [総合, 見立て, 型]。weak：弱点の区間の番号。古い項目の別名（type・pace）は入れない（読んだら落ちる）
+// 勧誘の場面の view。list：候補の [総合, 見立て, 型]。weak：弱点の区間の番号
 const recruitView = (year, list, { members = [], weak = [] } = {}) => {
   const { member } = loadEngineFast();
   return {

@@ -202,17 +202,6 @@ tiers: ['high', 'high', 'mid', 'mid', 'low', 'low'],
 suitFrom: 0.8,
 
 weak: { max: 2, secondFrom: 0.5 },
-rumor: {
-
-
-stars: [
-{ stars: 1, label: '素材', min: 0 },
-{ stars: 2, label: 'まずまず', min: 20 },
-{ stars: 3, label: '有望', min: 24 },
-{ stars: 4, label: '逸材', min: 28 },
-{ stars: 5, label: '大物', min: 32 },
-],
-},
 };
 
 
@@ -318,7 +307,7 @@ sections: [
 { no: 2, name: '2区', leg: 'out', trait: 'エース区間', weights: [{ ability: 'speed', weight: 0.5 }, { ability: 'stamina', weight: 0.5 }], secPerPoint: 2.5, baseSec: hms(1, 8, 0) },
 { no: 3, name: '3区', leg: 'out', trait: '海風のつなぎ', weights: [{ ability: 'speed', weight: 0.6 }, { ability: 'rough', weight: 0.4 }], secPerPoint: 1.5, baseSec: hms(1, 1, 30) },
 { no: 4, name: '4区', leg: 'out', trait: '峠の上り。いちばん差がつく', weights: [{ ability: 'mountain', weight: 1 }], secPerPoint: 4.0, baseSec: hms(1, 12, 30) },
-{ no: 5, name: '5区', leg: 'back', trait: '朝の峠の下り', weights: [{ ability: 'mountain', weight: 0.5 }, { ability: 'rough', weight: 0.5 }], secPerPoint: 2.5, baseSec: hms(1, 0, 0) },
+{ no: 5, name: '5区', leg: 'back', trait: '朝の峠の下り。凍りやすい', weights: [{ ability: 'mountain', weight: 0.5 }, { ability: 'rough', weight: 0.5 }], secPerPoint: 2.5, baseSec: hms(1, 0, 0) },
 { no: 6, name: '6区', leg: 'back', trait: '海風の平地', weights: [{ ability: 'speed', weight: 0.6 }, { ability: 'rough', weight: 0.4 }], secPerPoint: 1.5, baseSec: hms(1, 3, 0) },
 { no: 7, name: '7区', leg: 'back', trait: 'いちばん長い区間', weights: [{ ability: 'stamina', weight: 1 }], secPerPoint: 2.5, baseSec: hms(1, 13, 0) },
 { no: 8, name: '8区', leg: 'back', trait: 'アンカー。シード権争い', weights: [{ ability: 'nerve', weight: 0.5 }, { ability: 'stamina', weight: 0.5 }], secPerPoint: 2.0, baseSec: hms(1, 9, 0) },
@@ -342,6 +331,60 @@ step: 2.1,
 yearSpread: 3,
 sectionSpread: 7,
 nerve: 50,
+
+rough: { base: 50, pull: 0.5, spread: 10 },
+staminaSpread: 7,
+},
+
+
+weathers: [
+{ key: 'sunny', label: '晴れ', note: '力どおりの日', effects: [] },
+{ key: 'cold', label: '寒い', note: '1区と5区で大失速しやすい', effects: [{ sections: [1, 5], mix: null, tierTimes: { brake: 2 } }] },
+{ key: 'hot', label: '暑い', note: 'スタミナが効く。2・7・8区で大失速しやすい', effects: [{ sections: [2, 7, 8], mix: { ability: 'stamina', weight: 0.3 }, tierTimes: { brake: 1.5 } }] },
+{
+key: 'rain',
+label: '雨',
+note: '悪路が効く。5区で大失速しやすい',
+effects: [
+{ sections: [1, 2, 3, 6, 7, 8], mix: { ability: 'rough', weight: 0.1 }, tierTimes: {} },
+{ sections: [4], mix: { ability: 'rough', weight: 0.15 }, tierTimes: {} },
+{ sections: [5], mix: { ability: 'rough', weight: 0.15 }, tierTimes: { brake: 2 } },
+],
+},
+{
+key: 'snow',
+label: '雪',
+note: '悪路が効く。4区と5区で転倒が出る',
+effects: [
+{ sections: [1, 2, 3, 6, 7, 8], mix: { ability: 'rough', weight: 0.2 }, tierTimes: { brake: 1.5, fast: 1.5, blaze: 1.5 } },
+{ sections: [4, 5], mix: { ability: 'rough', weight: 0.35 }, tierTimes: { brake: 1.5, fast: 1.5, blaze: 1.5 } },
+],
+},
+],
+
+
+forecasts: [
+{ key: 'clear', label: '冬晴れ', weight: 35, odds: [{ key: 'sunny', prob: 0.7 }, { key: 'cold', prob: 0.2 }, { key: 'rain', prob: 0.1 }] },
+{ key: 'chill', label: '冷え込み', weight: 20, odds: [{ key: 'sunny', prob: 0.3 }, { key: 'cold', prob: 0.45 }, { key: 'snow', prob: 0.25 }] },
+{ key: 'wet', label: '雨模様', weight: 18, odds: [{ key: 'sunny', prob: 0.2 }, { key: 'cold', prob: 0.1 }, { key: 'rain', prob: 0.55 }, { key: 'snow', prob: 0.15 }] },
+{ key: 'snowy', label: '雪雲', weight: 12, odds: [{ key: 'sunny', prob: 0.1 }, { key: 'cold', prob: 0.25 }, { key: 'rain', prob: 0.15 }, { key: 'snow', prob: 0.5 }] },
+{ key: 'warm', label: '季節外れの陽気', weight: 15, odds: [{ key: 'sunny', prob: 0.35 }, { key: 'hot', prob: 0.6 }, { key: 'rain', prob: 0.05 }] },
+],
+
+
+
+accident: {
+weather: 'snow',
+sections: [4, 5],
+base: 0.3,
+baseRough: 50,
+slope: 0.01,
+range: [0.02, 0.6],
+sec: [150, 360],
+kinds: [
+{ key: 'fall', label: '転倒', from: 150 },
+{ key: 'stuck', label: '立ち往生', from: 270 },
+],
 },
 seedRank: 8,
 
@@ -353,11 +396,12 @@ firstRecord: { fit: 80, tier: 'blaze' },
 };
 
 
+
 const call = {
 max: 3,
 kinds: [
-{ key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 } },
-{ key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 } },
+{ key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 }, accidentTimes: 1 },
+{ key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 }, accidentTimes: 0.5 },
 ],
 };
 
@@ -664,7 +708,8 @@ return rng.between(tier.growth[0], tier.growth[1]);
 
 
 
-slot.raceProbabilities = function (nerve, callKey) {
+
+slot.raceProbabilities = function (nerve, callKey, skyTimes = {}) {
 const race = Dopa.config.race;
 const effect = race.nerveEffect;
 const call = callKey === null ? null : Dopa.util.find(Dopa.config.call.kinds, callKey);
@@ -672,6 +717,7 @@ const raw = race.tiers.map((tier) => {
 let weight = tier.weight;
 if (tier.key === effect.tier) weight *= Math.max(0, effect.base - (nerve / effect.per) * effect.slope);
 if (call && call.weightTimes[tier.key] !== undefined) weight *= call.weightTimes[tier.key];
+if (skyTimes[tier.key] !== undefined) weight *= skyTimes[tier.key];
 return { tier, weight };
 });
 let sum = 0;
@@ -680,10 +726,10 @@ return raw.map((row) => ({ tier: row.tier, prob: row.weight / sum }));
 };
 
 
-slot.raceTier = function (form, nerve, callKey) {
+slot.raceTier = function (form, nerve, callKey, skyTimes) {
 let edge = 0;
 let tier = null;
-for (const row of slot.raceProbabilities(nerve, callKey)) {
+for (const row of slot.raceProbabilities(nerve, callKey, skyTimes)) {
 if (row.prob <= 0) continue;
 tier = row.tier;
 edge += row.prob;
@@ -957,17 +1003,6 @@ return (Dopa.util.clamp(prestige, cfg.range[0], cfg.range[1]) / cfg.range[1]) * 
 };
 
 
-member.starsOf = function (total) {
-let stars = 0;
-for (const s of Dopa.config.recruit.rumor.stars) if (total >= s.min) stars = s.stars;
-return stars;
-};
-
-member.starsLabel = function (stars) {
-return Dopa.config.recruit.rumor.stars.find((s) => s.stars === stars).label;
-};
-
-
 
 member.createCandidates = function (options) {
 checkTiers();
@@ -996,13 +1031,6 @@ return person;
 
 
 
-
-
-member.viewType = function (key) {
-const { types, abilities } = Dopa.config.member;
-const type = Dopa.util.find(types, key);
-return { key, label: type.label, abilities: type.abilities.map((ability) => ({ key: ability, label: Dopa.util.find(abilities, ability).label })) };
-};
 
 
 member.viewSection = function (section) {
@@ -1034,21 +1062,8 @@ odds: Dopa.config.member.paces.filter((p) => percents.get(p.key) > 0).map((p) =>
 
 
 member.viewAlumnus = function (alumnus) {
-const { key } = alumnus.type;
-return Object.assign(Dopa.util.clone(alumnus), { type: member.viewType(key), specialty: member.viewType(key), sections: member.viewSuits(key) });
-};
-
-
-
-member.oldStars = function (total) {
-const stars = member.starsOf(total);
-return { stars, starsMax: Dopa.config.recruit.rumor.stars.length, starsLabel: member.starsLabel(stars) };
-};
-
-
-const OLD_PACE_OF_TIER = { high: 'early', mid: 'normal', low: 'late' };
-member.oldPace = function (person) {
-return member.viewPace(OLD_PACE_OF_TIER[findRead(person.read).tier.key]);
+const { type, ...shown } = Dopa.util.clone(alumnus);
+return { ...shown, sections: member.viewSuits(type.key) };
 };
 
 Dopa.member = member;
@@ -1213,6 +1228,8 @@ Dopa.train = train;
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -1258,14 +1275,74 @@ return Dopa.util.clamp(Math.round(chance * 100), cfg.chanceRange[0], cfg.chanceR
 
 
 
-race.sectionTime = function (section, fit, tierSec) {
-return Math.round(section.baseSec - section.secPerPoint * (fit - Dopa.config.race.baseFit) + tierSec);
+const perLeg = (fn) => Object.fromEntries([...new Set(sectionsOf().map((s) => s.leg))].map((leg) => [leg, fn(leg)]));
+
+const fine = () => Dopa.config.race.weathers[0].key;
+const findWeather = (key) => Dopa.util.find(Dopa.config.race.weathers, key);
+
+
+const NO_EFFECT = { mix: null, tierTimes: {} };
+const effectOn = (section, weather) => findWeather(weather).effects.find((e) => e.sections.includes(section.no)) || NO_EFFECT;
+
+const percentOf = (prob) => Math.round(prob * 100);
+
+
+function checkForecasts() {
+for (const { key, odds } of Dopa.config.race.forecasts) {
+if (Math.abs(sum(odds.map((o) => o.prob)) - 1) > 1e-9) throw new Error('天候の確率の合計が 1 でない：' + key);
+if (odds.some((o) => o.prob < 0 || Math.abs(o.prob * 100 - percentOf(o.prob)) > 1e-9)) throw new Error('天候の確率が 0.01 の倍数でない：' + key);
+if (odds.some((o) => !findWeather(o.key))) throw new Error('知らない天候：' + key);
+}
+}
+
+
+function canSlip(section, weather) {
+const { accident } = Dopa.config.race;
+return weather === accident.weather && accident.sections.includes(section.no);
+}
+
+
+race.slipChance = function (rough, callKey) {
+const { base, baseRough, slope, range } = Dopa.config.race.accident;
+const chance = Dopa.util.clamp(base - (rough - baseRough) * slope, range[0], range[1]);
+return callKey === null ? chance : chance * Dopa.util.find(Dopa.config.call.kinds, callKey).accidentTimes;
 };
 
 
-race.perform = function (section, person, form, callKey) {
-const tier = Dopa.slot.raceTier(form, person.abilities.nerve, callKey);
-return { tier, time: race.sectionTime(section, Dopa.member.fit(person, section), tier.sec) };
+function slipSec(luck) {
+const [min, max] = Dopa.config.race.accident.sec;
+return min + Math.floor(luck * (max - min + 1));
+}
+
+
+function viewAccident(sec) {
+const { key, label } = Dopa.config.race.accident.kinds.filter((k) => sec >= k.from).pop();
+return { key, label, sec };
+}
+
+
+
+
+
+
+race.sectionTime = function (section, fit, addSec) {
+return Math.round(section.baseSec - section.secPerPoint * (fit - Dopa.config.race.baseFit) + addSec);
+};
+
+
+
+race.outcome = function (section, runner, callKey, weather) {
+const { mix, tierTimes } = effectOn(section, weather);
+const fit = mix ? runner.fit * (1 - mix.weight) + runner.abilities[mix.ability] * mix.weight : runner.fit;
+const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, tierTimes);
+const slips = canSlip(section, weather) && runner.slip[0] < race.slipChance(runner.abilities.rough, callKey);
+const accident = slips ? viewAccident(slipSec(runner.slip[1])) : null;
+return { tier, accident, time: race.sectionTime(section, fit, tier.sec + (accident ? accident.sec : 0)) };
+};
+
+
+race.perform = function (section, person, form, callKey, weather = fine(), slip = null) {
+return race.outcome(section, { fit: Dopa.member.fit(person, section), abilities: person.abilities, form, slip }, callKey, weather);
 };
 
 
@@ -1280,15 +1357,42 @@ return cfg.sections.map((section) => race.sectionTime(section, cfg.firstRecord.f
 
 
 
-race.drawRivals = function (seed, year) {
+
+race.drawSky = function (seed, year) {
+checkForecasts();
+return perLeg((leg) => {
+const rng = Dopa.rng.stream(seed, 'weather', year, leg);
+const forecast = rng.weighted(Dopa.config.race.forecasts, (f) => f.weight);
+return { forecast: forecast.key, weather: rng.weighted(forecast.odds).key };
+});
+};
+
+
+
+race.drawRivals = function (seed, year, weather = perLeg(fine)) {
 const cfg = Dopa.config.race;
 return Dopa.names.rivals.slice(0, cfg.rivals.count).map((name, i) => {
 const rng = Dopa.rng.stream(seed, 'rival', year, i);
 const power = cfg.rivals.weakest + cfg.rivals.step * i + rng.normal(0, cfg.rivals.yearSpread);
 const fits = cfg.sections.map(() => power + rng.normal(0, cfg.rivals.sectionSpread));
-const tiers = cfg.sections.map(() => Dopa.slot.raceTier(rng.next(), cfg.rivals.nerve, null));
-const times = cfg.sections.map((section, s) => race.sectionTime(section, fits[s], tiers[s].sec));
-return { name, power, fits, tiers: tiers.map((t) => t.key), times };
+const forms = cfg.sections.map(() => rng.next());
+
+const sky = Dopa.rng.stream(seed, 'rival-weather', year, i);
+const { base, pull, spread } = cfg.rivals.rough;
+const rough = base + pull * (power - base) + sky.normal(0, spread);
+const stamina = power + sky.normal(0, cfg.rivals.staminaSpread);
+const slips = {};
+for (const no of cfg.accident.sections) slips[no] = [sky.next(), sky.next()];
+
+const abilities = { nerve: cfg.rivals.nerve, rough, stamina };
+const runs = cfg.sections.map((section, s) =>
+race.outcome(section, { fit: fits[s], abilities, form: forms[s], slip: slips[section.no] }, null, weather[section.leg]));
+return {
+name, power, fits, rough, stamina,
+tiers: runs.map((r) => r.tier.key),
+times: runs.map((r) => r.time),
+accidents: runs.flatMap((r, s) => (r.accident ? [{ section: cfg.sections[s].no, sec: r.accident.sec }] : [])),
+};
 });
 };
 
@@ -1300,14 +1404,27 @@ return forms;
 };
 
 
+race.drawSlips = function (seed, year, members) {
+const slips = {};
+for (const m of members) {
+const rng = Dopa.rng.stream(seed, 'accident', year, m.id);
+slips[m.id] = [rng.next(), rng.next()];
+}
+return slips;
+};
+
+
+
 
 race.start = function (options) {
-const { seed, year, members, lineup, records } = options;
+const { seed, year, members, lineup, records, weather = perLeg(fine) } = options;
 return {
 lineup: lineup.slice(),
 calls: [],
+weather: { ...weather },
 forms: race.drawForms(seed, year, members),
-rivals: race.drawRivals(seed, year).map((r) => ({ name: r.name, times: r.times })),
+slips: race.drawSlips(seed, year, members),
+rivals: race.drawRivals(seed, year, weather).map(({ name, times, accidents }) => ({ name, times, accidents })),
 records: race.firstRecords().map((first, i) => (records && records[i] ? records[i] : first)),
 };
 };
@@ -1350,7 +1467,7 @@ return Dopa.config.call.max - day.calls.filter((c) => c !== null).length;
 
 
 
-race.run = function (day, members, callKey) {
+race.run = function (day, members, callKey, schoolName) {
 const next = Object.assign({}, day, { calls: day.calls.concat([callKey]) });
 const n = next.calls.length;
 const runs = race.viewRuns(next, members);
@@ -1366,15 +1483,54 @@ gapBefore: before ? before.gapAfter : null,
 gapAfter: run.gapAfter,
 },
 ];
+events.push(...race.viewAccidents(next, runs, schoolName).filter((a) => a.section === run.section).map((a) => ({ type: 'accident', ...a })));
 if (run.isRecord) events.push({ type: 'sectionRecord', section: run.section, time: run.time, previous: day.records[n - 1] });
 const { leg } = sectionsOf()[n - 1];
 const finished = race.viewLegs(next, runs)[leg];
 if (finished) events.push({ type: 'legFinished', leg, rank: finished.rank, won: finished.won });
 const lost = race.viewHandoffsLost(runs);
 if (lost.includes(run.section + 1)) events.push({ type: 'handoffLost', section: run.section + 1 });
+const following = sectionsOf()[n];
+if (following && following.leg !== leg) events.push(race.weatherEvent(next, following.leg));
 if (race.isDone(next)) events.push({ type: 'raceFinished', rank: run.rankAfter, seeded: race.isSeeded(run.rankAfter), won: run.rankAfter === 1 });
 return { day: next, events };
 };
+
+
+race.weatherEvent = function (day, leg) {
+return { type: 'weatherSet', leg, weather: viewWeather(day.weather[leg]) };
+};
+
+
+
+
+
+
+function viewWeather(key) {
+const { label, note } = findWeather(key);
+return { key, label, note };
+}
+
+
+function viewForecast(key) {
+const { label, odds } = Dopa.util.find(Dopa.config.race.forecasts, key);
+const percents = new Map(odds.map((o) => [o.key, percentOf(o.prob)]));
+return {
+key,
+label,
+odds: Dopa.config.race.weathers.filter((w) => percents.get(w.key) > 0).map((w) => ({ key: w.key, label: w.label, percent: percents.get(w.key) })),
+};
+}
+
+
+race.viewForecasts = function (sky) {
+return perLeg((leg) => viewForecast(sky[leg].forecast));
+};
+
+
+function viewWeathers(day) {
+return perLeg((leg) => (day.calls.length >= sectionsOf().findIndex((s) => s.leg === leg) ? viewWeather(day.weather[leg]) : null));
+}
 
 
 
@@ -1394,12 +1550,19 @@ secPerPoint: s.secPerPoint,
 };
 
 
-race.viewFits = function (members) {
+
+race.viewFits = function (members, forecasts) {
+const maySlip = (section) => forecasts[section.leg].odds.some((o) => canSlip(section, o.key));
 const out = {};
 for (const m of members.filter(Dopa.member.canRun)) {
 out[m.id] = sectionsOf().map((section) => {
 const fit = Dopa.member.fit(m, section);
-return { value: Dopa.util.show(fit), rank: Dopa.util.rankOf(fit), sec: race.sectionTime(section, fit, 0) - section.baseSec };
+return {
+value: Dopa.util.show(fit),
+rank: Dopa.util.rankOf(fit),
+sec: race.sectionTime(section, fit, 0) - section.baseSec,
+slip: maySlip(section) ? percentOf(race.slipChance(m.abilities.rough, null)) : null,
+};
 });
 }
 return out;
@@ -1451,12 +1614,18 @@ return gains.filter((g) => g.sec > 0 && (g === gains[0] || g.sec >= gains[0].sec
 
 
 
+function performIn(day, person, i) {
+const section = sectionsOf()[i];
+return race.perform(section, person, day.forms[person.id], day.calls[i], day.weather[section.leg], day.slips[person.id]);
+}
+
+
 race.viewRuns = function (day, members) {
 const times = [];
 return day.calls.map((call, i) => {
 const section = sectionsOf()[i];
 const person = byId(members, day.lineup[i]);
-const { tier, time } = race.perform(section, person, day.forms[person.id], call);
+const { tier, accident, time } = performIn(day, person, i);
 times.push(time);
 const place = placeOf(day, times, 0, i + 1);
 const sectionRank = placeOf(day, times, i, i + 1).rank;
@@ -1476,9 +1645,29 @@ isPrize,
 isRecord: isPrize && time < day.records[i],
 rankAfter: place.rank,
 gapAfter: place.gap,
+weather: day.weather[section.leg],
+accident,
 };
 });
 };
+
+
+race.viewAccidents = function (day, runs, schoolName) {
+return runs.flatMap((run) => {
+const mine = run.accident ? [{ section: run.section, name: schoolName, isMine: true, ...run.accident }] : [];
+const rivals = day.rivals.flatMap((r) =>
+r.accidents.filter((a) => a.section === run.section).map((a) => ({ section: a.section, name: r.name, isMine: false, ...viewAccident(a.sec) })));
+return [...mine, ...rivals];
+});
+};
+
+
+function viewNextSlip(day, members, i) {
+const section = sectionsOf()[i];
+if (!section || !canSlip(section, day.weather[section.leg])) return null;
+const { rough } = byId(members, day.lineup[i]).abilities;
+return { percent: percentOf(race.slipChance(rough, null)), calm: percentOf(race.slipChance(rough, 'calm')) };
+}
 
 
 race.viewLegs = function (day, runs) {
@@ -1550,8 +1739,12 @@ standings,
 rankHistory: runs.map((r) => r.rankAfter),
 legs: race.viewLegs(day, runs),
 handoffsLost,
+weather: viewWeathers(day),
+nextSlip: viewNextSlip(day, members, n),
+accidents: race.viewAccidents(day, runs, schoolName),
 };
 };
+
 
 
 
@@ -1563,7 +1756,7 @@ race.regret = function (day, members) {
 const sections = sectionsOf();
 const runners = day.lineup.map((id) => byId(members, id));
 const bench = members.filter((m) => Dopa.member.canRun(m) && !day.lineup.includes(m.id)).sort(compareId);
-const timeOf = (person, i) => race.perform(sections[i], person, day.forms[person.id], day.calls[i]).time;
+const timeOf = (person, i) => performIn(day, person, i).time;
 const times = runners.map(timeOf);
 
 let best = null;
@@ -1595,8 +1788,19 @@ b: { section: best.j === null ? null : sections[best.j].no, memberId: best.perso
 gainSec: best.gainSec,
 rank,
 reach,
+avoided: avoidedBy(day, runners, best),
 };
 };
+
+
+
+function avoidedBy(day, runners, { i, person, j }) {
+const accidentOf = (who, at) => performIn(day, who, at).accident;
+if (accidentOf(person, i) || (j !== null && accidentOf(runners[i], j))) return null;
+const gone = [i, j].filter((at) => at !== null).map((at) => ({ name: runners[at].name, ...accidentOf(runners[at], at) }));
+const longest = gone.filter((a) => a.sec).sort((a, b) => b.sec - a.sec)[0];
+return longest ? { name: longest.name, label: longest.label, sec: longest.sec } : null;
+}
 
 
 race.viewResult = function (day, members) {
@@ -1612,6 +1816,7 @@ Dopa.race = race;
 <script>
 /* ---- src/engine/season.js ---- */
 'use strict';
+
 
 
 
@@ -1689,6 +1894,7 @@ candidates: null,
 train: { done: 0, policy: config.train.defaultPolicy, last: null, teamDelta: null },
 qualifier: null,
 lastLineup: null,
+sky: null,
 day: null,
 history: [],
 alumni: [],
@@ -1710,6 +1916,7 @@ state.phase = 'recruit';
 state.exempt = exempt;
 state.train = { done: 0, policy: state.train.policy, last: null, teamDelta: Dopa.member.perAbility(() => 0) };
 state.qualifier = null;
+state.sky = null;
 state.day = null;
 state.candidates = Dopa.member.createCandidates({
 seed: state.seed,
@@ -1793,6 +2000,7 @@ events.push({ type: 'graduated', members: graduates.map((m) => ({ id: m.id, name
 
 if (isDismissed(state) || isLastYear(state)) {
 state.phase = 'contract';
+state.sky = null;
 state.day = null;
 state.ending = endingOf(state);
 events.push({ type: 'contractEnded', ending: state.ending, cleared: Dopa.util.find(Dopa.config.contract.endings, state.ending).cleared });
@@ -1910,9 +2118,10 @@ year: state.year,
 members: state.members,
 lineup: action.lineup,
 records: state.records.map((r) => (r ? r.time : null)),
+weather: { out: state.sky.out.weather, back: state.sky.back.weather },
 });
 state.phase = 'race';
-events.push({ type: 'raceStarted', lineup: action.lineup.slice() });
+events.push({ type: 'raceStarted', lineup: action.lineup.slice() }, Dopa.race.weatherEvent(state.day, 'out'));
 },
 },
 
@@ -1924,7 +2133,7 @@ if (!Dopa.util.find(Dopa.config.call.kinds, call)) return '知らない声かけ
 return Dopa.race.callsLeft(state.day) > 0 ? null : '声かけの残りがない';
 },
 act(state, action, events) {
-const ran = Dopa.race.run(state.day, state.members, callOf(action));
+const ran = Dopa.race.run(state.day, state.members, callOf(action), state.school.name);
 state.day = ran.day;
 events.push(...ran.events);
 
@@ -1943,8 +2152,11 @@ state.records = state.records.map((r, i) => (i === section - 1 ? record : r));
 next: {
 refuse: () => null,
 act(state, action, events) {
-if (state.phase === 'train') state.phase = state.exempt ? 'entry' : 'qualifier';
-else if (state.phase === 'qualifier' && state.qualifier.passed) state.phase = 'entry';
+if (state.phase === 'train' && !state.exempt) state.phase = 'qualifier';
+else if (state.phase === 'train' || (state.phase === 'qualifier' && state.qualifier.passed)) {
+state.phase = 'entry';
+state.sky = Dopa.race.drawSky(state.seed, state.year);
+}
 else if (state.phase === 'race') state.phase = 'result';
 else finishYear(state, events);
 },
@@ -2027,23 +2239,10 @@ id: m.id,
 name: m.name,
 sections,
 marks: copy(weak.filter((w) => sections.some((s) => s.no === w.no))),
-type: Dopa.member.viewType(m.type),
-specialty: Dopa.member.viewType(m.type),
 read: Dopa.member.viewRead(m.read),
 total: Dopa.util.show(total),
 rank: Dopa.util.rankOf(total),
-...Dopa.member.oldStars(total),
 };
-}
-
-
-function viewOpenings(state) {
-if (!state.lastLineup) return null;
-const stays = (id) => state.members.some((m) => m.id === id);
-return Dopa.race
-.viewSections()
-.filter((s, i) => !stays(state.lastLineup[i]))
-.map((s) => ({ section: s.no, name: s.name, abilities: s.abilities }));
 }
 
 function viewMember(state, m) {
@@ -2054,8 +2253,6 @@ id: m.id,
 name: m.name,
 grade: m.grade,
 sections: Dopa.member.viewSuits(m.type),
-type: Dopa.member.viewType(m.type),
-specialty: Dopa.member.viewType(m.type),
 pace: closed ? null : Dopa.member.viewPace(m.pace),
 read: closed ? Dopa.member.viewRead(m.read) : null,
 total: Dopa.util.show(total),
@@ -2105,8 +2302,7 @@ const weak = viewWeak(state);
 return {
 pick: Dopa.config.recruit.pick,
 weak,
-candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak), pace: Dopa.member.oldPace(c) })),
-openings: viewOpenings(state),
+candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak) })),
 };
 },
 
@@ -2138,9 +2334,11 @@ graduates: failed ? viewGraduates(state) : null,
 },
 
 entry(state) {
+const forecast = Dopa.race.viewForecasts(state.sky);
 return {
 sections: Dopa.race.viewSections(),
-fits: Dopa.race.viewFits(state.members),
+forecast,
+fits: Dopa.race.viewFits(state.members, forecast),
 auto: Dopa.race.autoLineup(state.members),
 unavailable: state.members.filter((m) => !Dopa.member.canRun(m)).map((m) => m.id),
 };
@@ -2649,8 +2847,6 @@ const { pick, candidates } = view.recruit;
 return draw('recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick);
 },
 };
-
-recruiters.rumor = recruiters.total;
 
 
 const policies = {
@@ -5566,6 +5762,7 @@ text(m.prizes ? 'grad-prizes' : '', '在学中の区間賞 ' + (m.prizes ? m.pri
 
 
 function ended(v) { return v.phase === 'result'; }
+function goesOn(v) { return !v.result.isLastYear; }
 function nearMiss(v) {
 var g = v.result.regret;
 return !v.result.seeded && !!g && g.kind === 'swap' && g.reach === 'seed';
@@ -5595,8 +5792,8 @@ onclick: function (event) { ui.act({ type: 'next' }, event); },
 beats: function (cue) { return cue.before.phase === 'race' ? ['regret'] : []; },
 steps: { regret: 2 },
 sample: {
-what: 'シード権を逃し、部員どうしの入れ替えで届いていた', seed: 6, ai: { lineup: 'auto' },
-until: ended, want: nearMiss,
+what: '最後の年でなく、シード権を逃し、部員どうしの入れ替えで届いていた', seed: 6, ai: { lineup: 'auto' },
+until: ended, want: function (v) { return goesOn(v) && nearMiss(v); },
 },
 presets: [
 {
@@ -5605,7 +5802,7 @@ sample: { what: '最後の年に総合優勝', seed: 4, until: ended, want: func
 },
 {
 preset: 'perfect',
-sample: { what: '悔いなし', seed: 3, until: ended, want: function (v) { return v.result.regret === null; } },
+sample: { what: '最後の年でなく、悔いなし', seed: 11, until: ended, want: function (v) { return goesOn(v) && v.result.regret === null; } },
 },
 {
 

@@ -127,18 +127,10 @@ test('企画書3節：向く区間は8割以上。いまの弱点は2つまで�
   assert.deepEqual(config.recruit.weak, { max: 2, secondFrom: 0.5 });
 });
 
-test('企画書3節：勧誘の人数。★の表は、古い項目の別名のためだけの仮のもの（T-621 で消す）', () => {
+test('企画書3節：勧誘の人数', () => {
   const r = config.recruit;
   assert.equal(r.candidates, 6);
   assert.equal(r.pick, 3);
-  assert.deepEqual(r.rumor.stars.map((x) => [x.stars, x.label, x.min]), [
-    [1, '素材', 0],
-    [2, 'まずまず', 20],
-    [3, '有望', 24],
-    [4, '逸材', 28],
-    [5, '大物', 32],
-  ]);
-  assert.deepEqual(Object.keys(r.rumor), ['stars'], 'ずれの確率はない');
 });
 
 test('企画書5節：練習の役の伸びと確率', () => {
@@ -227,7 +219,7 @@ const SECTIONS = [
   ['2区', 'エース区間', [0.5, 0.5, 0, 0, 0], 2.5, '1:08:00', '1:05:45'],
   ['3区', '海風のつなぎ', [0.6, 0, 0, 0.4, 0], 1.5, '1:01:30', '0:59:45'],
   ['4区', '峠の上り。いちばん差がつく', [0, 0, 1, 0, 0], 4.0, '1:12:30', '1:09:30'],
-  ['5区', '朝の峠の下り', [0, 0, 0.5, 0.5, 0], 2.5, '1:00:00', '0:57:45'],
+  ['5区', '朝の峠の下り。凍りやすい', [0, 0, 0.5, 0.5, 0], 2.5, '1:00:00', '0:57:45'],
   ['6区', '海風の平地', [0.6, 0, 0, 0.4, 0], 1.5, '1:03:00', '1:01:15'],
   ['7区', 'いちばん長い区間', [0, 1, 0, 0, 0], 2.5, '1:13:00', '1:10:45'],
   ['8区', 'アンカー。シード権争い', [0, 0.5, 0, 0, 0.5], 2.0, '1:09:00', '1:07:00'],
@@ -293,6 +285,66 @@ test('企画書6節：ライバル15校の力とぶれ', () => {
   assert.equal(r.yearSpread, 3);
   assert.equal(r.sectionSpread, 7);
   assert.equal(r.nerve, 50);
+  assert.deepEqual(r.rough, { base: 50, pull: 0.5, spread: 10 });
+  assert.equal(r.staminaSpread, 7);
+});
+
+test('企画書6節：予報の型の重みと、天候の確率（%）', () => {
+  const WEATHERS = ['晴れ', '寒い', '暑い', '雨', '雪'];
+  const { weathers, forecasts } = config.race;
+  assert.deepEqual(weathers.map((w) => w.label), WEATHERS);
+  const table = forecasts.map((f) => [f.key, f.label, f.weight, ...WEATHERS.map((label) => {
+    const odds = f.odds.find((o) => weathers.find((w) => w.key === o.key).label === label);
+    return odds ? Math.round(odds.prob * 100) : 0;
+  })]);
+  assert.deepEqual(table, [
+    ['clear', '冬晴れ', 35, 70, 20, 0, 10, 0],
+    ['chill', '冷え込み', 20, 30, 45, 0, 0, 25],
+    ['wet', '雨模様', 18, 20, 10, 0, 55, 15],
+    ['snowy', '雪雲', 12, 10, 25, 0, 15, 50],
+    ['warm', '季節外れの陽気', 15, 35, 0, 60, 5, 0],
+  ]);
+  assert.equal(sumOf(forecasts, (f) => f.weight), 100);
+});
+
+test('企画書6節：天候の表（混ぜる能力と割合、役の重みの倍率、一言）', () => {
+  const { weathers } = config.race;
+  assert.deepEqual(weathers.map((w) => [w.key, w.note]), [
+    ['sunny', '力どおりの日'],
+    ['cold', '1区と5区で大失速しやすい'],
+    ['hot', 'スタミナが効く。2・7・8区で大失速しやすい'],
+    ['rain', '悪路が効く。5区で大失速しやすい'],
+    ['snow', '悪路が効く。4区と5区で転倒が出る'],
+  ]);
+  // 区間ごとの [混ぜる能力, 割合, 倍率]。書いていない区間は null
+  const none = null;
+  const cold = [null, 0, { brake: 2 }];
+  const hot = ['stamina', 0.3, { brake: 1.5 }];
+  const rain = ['rough', 0.1, {}];
+  const snow = { brake: 1.5, fast: 1.5, blaze: 1.5 };
+  const want = {
+    sunny: [none, none, none, none, none, none, none, none],
+    cold: [cold, none, none, none, cold, none, none, none],
+    hot: [none, hot, none, none, none, none, hot, hot],
+    rain: [rain, rain, rain, ['rough', 0.15, {}], ['rough', 0.15, { brake: 2 }], rain, rain, rain],
+    snow: [1, 2, 3, 4, 5, 6, 7, 8].map((no) => ['rough', no === 4 || no === 5 ? 0.35 : 0.2, snow]),
+  };
+  for (const { key, effects } of weathers) {
+    const got = config.race.sections.map(({ no }) => {
+      const found = effects.filter((e) => e.sections.includes(no));
+      assert.ok(found.length <= 1, `${key} の ${no}区が2回書いてある`);
+      return found.length ? [found[0].mix && found[0].mix.ability, found[0].mix ? found[0].mix.weight : 0, found[0].tierTimes] : none;
+    });
+    assert.deepEqual(got, want[key], key);
+  }
+});
+
+test('企画書6節：アクシデントの数。「落ち着け」で見込みが半分', () => {
+  assert.deepEqual(config.race.accident, {
+    weather: 'snow', sections: [4, 5], base: 0.3, baseRough: 50, slope: 0.01, range: [0.02, 0.6], sec: [150, 360],
+    kinds: [{ key: 'fall', label: '転倒', from: 150 }, { key: 'stuck', label: '立ち往生', from: 270 }],
+  });
+  assert.deepEqual(config.call.kinds.map((k) => [k.key, k.accidentTimes]), [['push', 1], ['calm', 0.5]]);
 });
 
 test('企画書6節：シード権と繰り上げ。数えないのは、往路から復路に変わる区間だけ', () => {

@@ -34,6 +34,8 @@ function flatDay(rival, records) {
   day.rivals.forEach((r, i) => (r.times = BASE.map((b, s) => b + rival(i, s))));
   return { members, day };
 }
+// 冬晴れ（1日目）と雪雲（2日目）の予報
+const FORECASTS = race.viewForecasts({ out: { forecast: 'clear' }, back: { forecast: 'snowy' } });
 function runAll(day, members, calls = []) {
   const events = [];
   for (let i = 0; i < 8; i += 1) {
@@ -277,14 +279,15 @@ test('おまかせ：適性が同じなら総合の高いほう、それも同�
 test('故障の部員は、おまかせの並びにも適性の一覧にも入らない', () => {
   const members = team(40).map((m, i) => (i < 4 ? person(i + 1, 95, {}, 1) : m));
   assert.deepEqual(plain(race.autoLineup(members)).sort(), ['m005', 'm006', 'm007', 'm008', 'm009', 'm010', 'm011', 'm012']);
-  assert.deepEqual(Object.keys(race.viewFits(members)), ['m005', 'm006', 'm007', 'm008', 'm009', 'm010', 'm011', 'm012']);
+  assert.deepEqual(Object.keys(race.viewFits(members, FORECASTS)), ['m005', 'm006', 'm007', 'm008', 'm009', 'm010', 'm011', 'm012']);
 });
 
-test('適性の一覧：value は切り捨て、sec は適性50との差（負が速い）。Section に係数と能力の名前', () => {
+test('適性の一覧：value は切り捨て、sec は適性50との差（負が速い。天候は見ない）。slip は雪がありうる日の4区・5区だけ。Section に係数と能力の名前', () => {
   const p = person(1, 0, { speed: 62.4, stamina: 57.3, mountain: 71.3, rough: 44.5, nerve: 50 });
-  assert.deepEqual(plain(race.viewFits([p])).m001, [
-    { value: 54, rank: 'C', sec: -5 }, { value: 59, rank: 'C', sec: -25 }, { value: 55, rank: 'C', sec: -8 }, { value: 71, rank: 'A', sec: -85 },
-    { value: 57, rank: 'C', sec: -20 }, { value: 55, rank: 'C', sec: -8 }, { value: 57, rank: 'C', sec: -18 }, { value: 53, rank: 'C', sec: -7 },
+  assert.deepEqual(plain(race.viewFits([p], FORECASTS)).m001, [
+    { value: 54, rank: 'C', sec: -5, slip: null }, { value: 59, rank: 'C', sec: -25, slip: null }, { value: 55, rank: 'C', sec: -8, slip: null }, { value: 71, rank: 'A', sec: -85, slip: null },
+    // 悪路44.5：30 ＋ 5.5 ＝ 35.5%
+    { value: 57, rank: 'C', sec: -20, slip: 36 }, { value: 55, rank: 'C', sec: -8, slip: null }, { value: 57, rank: 'C', sec: -18, slip: null }, { value: 53, rank: 'C', sec: -7, slip: null },
   ]);
   const sections = plain(race.viewSections());
   assert.deepEqual(sections[1], {
@@ -395,7 +398,7 @@ test('1区間ずつ進む：Run とイベントの形、声かけの残り、8�
   assert.deepEqual(plain({ day, members }), before);
   const run = {
     section: 1, memberId: 'm001', name: '部員 1', grade: 2, call: 'push', tier: 'good', tierLabel: '好走', tierSec: 0, time: 3750,
-    sectionRank: 1, isPrize: true, isRecord: false, rankAfter: 1, gapAfter: 0,
+    sectionRank: 1, isPrize: true, isRecord: false, rankAfter: 1, gapAfter: 0, weather: 'sunny', accident: null,
   };
   assert.deepEqual(plain(one.events), [{ type: 'sectionRun', run, rankBefore: null, rankAfter: 1, gapBefore: null, gapAfter: 0 }]);
   assert.equal(race.callsLeft(one.day), 2);
@@ -417,7 +420,7 @@ test('見せてはいけない値：まだ走っていない区間のライバ�
     for (const m of members.slice(n)) other.forms[m.id] = 1 - other.forms[m.id] / 2;
     const text = JSON.stringify(race.viewRace(day, members, 'x'));
     assert.equal(JSON.stringify(race.viewRace(other, members, 'x')), text, `${n}区間のあと`);
-    assert.ok(!/"(forms|form|power|fits|regret|seed)"/.test(text));
+    assert.ok(!/"(forms|form|slips|power|rough|fits|regret|seed)":/.test(text));
     if (n < 8) day = race.run(day, members, null).day;
   }
   assert.deepEqual(Object.keys(race.qualify({ seed: 1, year: 1, members })), ['passed', 'marginSec']);

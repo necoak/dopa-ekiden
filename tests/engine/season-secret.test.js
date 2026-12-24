@@ -6,12 +6,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
-const { step, randomChooser, play, at } = require('../helpers/season.js');
+const { step, randomChooser, play, at, force } = require('../helpers/season.js');
 
 const Dopa = loadEngineFast();
 const { season } = Dopa;
 const newGame = (seed, over = {}) => season.create({ seed, mode: 'normal', school: { name: '青空大学', color: 'gold' }, ...over });
-const RECRUITERS = ['total', 'pace', 'type', 'mark', 'gamble', 'safe', 'random', 'rumor'];
+const RECRUITERS = ['total', 'pace', 'type', 'mark', 'gamble', 'safe', 'random'];
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const sameView = (a, b, label) => assert.deepEqual(season.view(b), season.view(a), label);
 
@@ -162,13 +162,16 @@ test('当日の出来と役：その区間を走るまで出ない。補欠の�
   assert.ok(regretMoved > 0, '補欠の出来は、悔いを変えることがある');
 });
 
-test('ライバルの力・適性・役：state にもタイムしか持たない', () => {
+test('ライバルの力・適性・役・悪路・スタミナ・見込み：state にも、タイムと起きたアクシデントしか持たない', () => {
   let races = 0;
   walk(6, (s) => {
     if (!s.day) return;
     races += 1;
     assert.equal(s.day.rivals.length, 15);
-    for (const r of s.day.rivals) assert.deepEqual(Object.keys(r), ['name', 'times']);
+    for (const r of s.day.rivals) {
+      assert.deepEqual(Object.keys(r), ['name', 'times', 'accidents']);
+      for (const a of r.accidents) assert.deepEqual(Object.keys(a), ['section', 'sec']);
+    }
   });
   assert.ok(races > 0);
 });
@@ -190,6 +193,87 @@ test('まだ走っていない区間のライバルのタイム：走るまで�
       assert.notDeepEqual(step(Dopa, change(n), { type: 'run', call: null }).events, step(Dopa, s, { type: 'run', call: null }).events);
     }
   });
+});
+
+test('決まった天候：1日目は enter まで、2日目は4区を走り終えるまで、view・actions・イベントに出ない', () => {
+  const seen = { entry: 0, before: 0, after: 0 };
+  walk(12, (s) => {
+    if (s.phase === 'entry') {
+      for (const weather of ['sunny', 'snow']) {
+        const other = copy(s);
+        other.sky.out.weather = weather;
+        other.sky.back.weather = weather;
+        sameView(s, other, '区間エントリー');
+        assert.deepEqual(season.actions(other), season.actions(s));
+        assert.deepEqual(season.apply(other, { type: 'enter', lineup: [] }).events, season.apply(s, { type: 'enter', lineup: [] }).events);
+        // enter で出るのは、1日目の天候だけ
+        other.sky.out.weather = s.sky.out.weather;
+        const [a, b] = [s, other].map((x) => step(Dopa, x, season.actions(x)[0]));
+        assert.deepEqual(b.events, a.events);
+        sameView(a.state, b.state, '1区の前');
+      }
+      seen.entry += 1;
+    }
+    if (s.phase !== 'race') return;
+    const n = s.day.calls.length;
+    for (const weather of ['sunny', 'cold', 'hot', 'rain', 'snow']) {
+      if (weather === s.day.weather.back) continue;
+      const other = copy(s);
+      other.day.weather.back = weather;
+      other.sky.back.weather = weather;
+      if (n < 4) {
+        seen.before += 1;
+        sameView(s, other, `${n}区まで走った`);
+        assert.deepEqual(season.actions(other), season.actions(s));
+        const [a, b] = [s, other].map((x) => step(Dopa, x, { type: 'run', call: null }).events);
+        if (n < 3) assert.deepEqual(b, a);
+        else {
+          assert.deepEqual(b.slice(0, -1), a.slice(0, -1), '4区のイベントで変わるのは、最後の発表だけ');
+          assert.notDeepEqual(b.at(-1), a.at(-1));
+        }
+      } else {
+        seen.after += 1;
+        assert.notDeepEqual(season.view(other), season.view(s), '発表のあとは見える');
+      }
+    }
+  });
+  assert.ok(seen.entry > 10 && seen.before > 100 && seen.after > 100, JSON.stringify(seen));
+});
+
+test('アクシデントの数と、起きるかどうか：その区間を走るまで出ない（部員もライバルも）。走らなかった部員のぶんは、結果でも悔いだけ', () => {
+  const D = loadEngineFast();
+  force.weather(D, 'snow');
+  const see = (x) => JSON.stringify([D.season.view(x), D.season.actions(x)]);
+  const seen = { hidden: 0, shown: 0, regret: 0 };
+  for (let seed = 0; seed < 12; seed += 1) {
+    play(D, D.season.create({ seed }), {
+      choose: randomChooser(D, seed),
+      visit: (_, action, { state: s }) => {
+        if (s.phase !== 'race' && s.phase !== 'result') return;
+        const n = s.day.calls.length;
+        const ran = s.day.lineup.slice(0, n);
+        for (const slip of [[0, 0.99], [0.999, 0]]) {
+          const other = copy(s);
+          for (const id of Object.keys(other.day.slips)) if (!ran.includes(id)) other.day.slips[id] = slip;
+          for (const r of other.day.rivals) r.accidents = [...r.accidents.filter((a) => a.section <= n), ...(slip[0] ? [] : [4, 5].filter((no) => no > n).map((section) => ({ section, sec: 299 })))];
+          if (s.phase === 'result') {
+            const [a, b] = [D.season.view(s), D.season.view(other)];
+            if (JSON.stringify(a.result.regret) !== JSON.stringify(b.result.regret)) seen.regret += 1;
+            assert.deepEqual({ ...b, result: { ...b.result, regret: null } }, { ...a, result: { ...a.result, regret: null } });
+            continue;
+          }
+          assert.equal(see(other), see(s), `${n}区まで走った`);
+          seen.hidden += 1;
+          if (n === 8) continue;
+          // 走った区間でだけ、違いが見える
+          const [a, b] = [s, other].map((x) => D.season.apply(x, { type: 'run', call: null }).events);
+          if (n !== 3 && n !== 4) assert.deepEqual(b, a, `${n + 1}区のイベント`);
+          else if (JSON.stringify(a) !== JSON.stringify(b)) seen.shown += 1;
+        }
+      },
+    });
+  }
+  assert.ok(seen.hidden > 200 && seen.shown > 40 && seen.regret > 0, JSON.stringify(seen));
 });
 
 test('これからの区間で破ることになる記録も、走るまで出ない', () => {

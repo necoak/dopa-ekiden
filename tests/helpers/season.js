@@ -46,12 +46,14 @@ function deepFreeze(value) {
   return value;
 }
 
-// 結果を決め打ちにする：自分が必ず勝つ・必ず最下位・予選会に必ず通る・必ず落ちる（D は専用のエンジンにすること）
+// 結果を決め打ちにする：自分が必ず勝つ・必ず最下位・予選会に必ず通る・必ず落ちる・天候を決める（D は専用のエンジンにすること）
 const force = {
   win: (D) => (D.config.race.rivals.weakest = -1000),
   lose: (D) => (D.config.race.rivals.weakest = 1000),
   pass: (D) => (D.config.qualifier.line = -1000),
   fail: (D) => (D.config.qualifier.line = 1000),
+  // どの予報でも、天候は必ず key（'sunny' など）になる
+  weather: (D, key) => D.config.race.forecasts.forEach((f) => (f.odds = [{ key, prob: 1 }])),
 };
 
 module.exports = { step, first, randomChooser, play, at, deepFreeze, force };

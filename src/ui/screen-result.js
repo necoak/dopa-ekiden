@@ -150,6 +150,7 @@
 
   // 見本の条件
   function ended(v) { return v.phase === 'result'; }
+  function goesOn(v) { return !v.result.isLastYear; } // 来年がある（主ボタンが「来年の春へ」）
   function nearMiss(v) {
     var g = v.result.regret;
     return !v.result.seeded && !!g && g.kind === 'swap' && g.reach === 'seed';
@@ -179,8 +180,8 @@
     beats: function (cue) { return cue.before.phase === 'race' ? ['regret'] : []; },
     steps: { regret: 2 },
     sample: {
-      what: 'シード権を逃し、部員どうしの入れ替えで届いていた', seed: 6, ai: { lineup: 'auto' },
-      until: ended, want: nearMiss,
+      what: '最後の年でなく、シード権を逃し、部員どうしの入れ替えで届いていた', seed: 6, ai: { lineup: 'auto' },
+      until: ended, want: function (v) { return goesOn(v) && nearMiss(v); },
     },
     presets: [
       {
@@ -189,7 +190,7 @@
       },
       {
         preset: 'perfect',
-        sample: { what: '悔いなし', seed: 3, until: ended, want: function (v) { return v.result.regret === null; } },
+        sample: { what: '最後の年でなく、悔いなし', seed: 11, until: ended, want: function (v) { return goesOn(v) && v.result.regret === null; } },
       },
       {
         // いちばん下まで送った

@@ -159,17 +159,6 @@
     return (Dopa.util.clamp(prestige, cfg.range[0], cfg.range[1]) / cfg.range[1]) * cfg.rookieBonusMax;
   };
 
-  // 総合 → ★（仮のもの。config.recruit.rumor）
-  member.starsOf = function (total) {
-    let stars = 0;
-    for (const s of Dopa.config.recruit.rumor.stars) if (total >= s.min) stars = s.stars;
-    return stars;
-  };
-
-  member.starsLabel = function (stars) {
-    return Dopa.config.recruit.rumor.stars.find((s) => s.stars === stars).label;
-  };
-
   // その年の勧誘の候補。
   // options：{ seed, year（1から）, mode（config.modes の1つ）, prestige, members（いまいる部員。名前の重なりを避ける） }
   member.createCandidates = function (options) {
@@ -197,15 +186,8 @@
   };
 
   // =========================================================================
-  // 画面が読む形（docs/api.md 7節・11.1節）
+  // 画面が読む形（docs/api.md 7節）
   // =========================================================================
-
-  // 型の key → { key, label, abilities: [{ key, label }] }。abilities は、その型の高い能力（リールの順）
-  member.viewType = function (key) {
-    const { types, abilities } = Dopa.config.member;
-    const type = Dopa.util.find(types, key);
-    return { key, label: type.label, abilities: type.abilities.map((ability) => ({ key: ability, label: Dopa.util.find(abilities, ability).label })) };
-  };
 
   // 区間（config.race.sections の1つ）→ { no, name, short }。short は、性格の文の最初の「。」より前
   member.viewSection = function (section) {
@@ -235,23 +217,10 @@
     };
   };
 
-  // 名鑑の1件（保存する形）→ 画面が読む形
+  // 名鑑の1件（保存する形）→ 画面が読む形。型の代わりに、向く区間を付ける
   member.viewAlumnus = function (alumnus) {
-    const { key } = alumnus.type;
-    return Object.assign(Dopa.util.clone(alumnus), { type: member.viewType(key), specialty: member.viewType(key), sections: member.viewSuits(key) }); // type・specialty は古い項目の別名（T-621 で消す）
-  };
-
-  // 古い項目の別名：候補とイベント joined の★（総合から決めた値。ずれなし）。
-  // 画面が使わなくなったら、specialty の別名と一緒に消す（T-621）。state と profile には入れない
-  member.oldStars = function (total) {
-    const stars = member.starsOf(total);
-    return { stars, starsMax: Dopa.config.recruit.rumor.stars.length, starsLabel: member.starsLabel(stars) };
-  };
-
-  // 古い項目の別名：候補の伸び方。段だけから決める（本当の素質から作ると、隠したものが漏れる）。T-621 で消す
-  const OLD_PACE_OF_TIER = { high: 'early', mid: 'normal', low: 'late' };
-  member.oldPace = function (person) {
-    return member.viewPace(OLD_PACE_OF_TIER[findRead(person.read).tier.key]);
+    const { type, ...shown } = Dopa.util.clone(alumnus);
+    return { ...shown, sections: member.viewSuits(type.key) };
   };
 
   Dopa.member = member;
