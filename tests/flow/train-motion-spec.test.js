@@ -1,6 +1,6 @@
 'use strict';
 // 練習と予選会の演出（T-402）のうち、ブラウザなしで確かめられる所（持ち主：qa）。
-// 正は docs/game-design.md 5節・10節、docs/api.md 9節「演出」、D-024、docs/backlog.md の M4（E1・E2・E5〜E7、T-402 の1〜6）。
+// 正は docs/game-design.md 3節・5節・10節、docs/api.md 9節「演出」と11.1節、D-024・D-036、docs/backlog.md の M4（E1・E2・E5〜E7、T-402 の1〜6）と T-614。
 // 段ごとの値は、エンジンが返すイベントと、押す前の view・画面から組み立てて、画面の全部の文字と比べる。
 // 時間は偽の時計で進める（実際のブラウザでの押し方は tests/e2e/motion.e2e.mjs、見え方は自己テストと基準画像）。
 
@@ -12,7 +12,12 @@ const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js'];
-const LENGTH = { reel: 1000, huge: 500, dopa: 1000, awake: 400, wait: 800 };
+const LENGTH = { reel: 1000, huge: 500, dopa: 1000, open: 1200, awake: 400, wait: 800 }; // open は 1200 以下（api.md 11.1節）
+const STEPS = { reel: 7, open: 3 }; // 段の区切りの数（素質は1人ずつ）
+// 3節の素質の表と見立ての表。mood は api.md 11.1節（天才・晩成が当たり、早熟・凡才がふつう、サボり癖がはずれ）
+const PACE_LABEL = { genius: '天才', early: '早熟', normal: '凡才', late: '晩成', lazy: 'サボり癖' };
+const MOOD = { genius: 'hit', late: 'hit', early: 'even', normal: 'even', lazy: 'miss' };
+const READ_LABEL = { finished: '完成型', promising: '大器かも', steady: '堅実', upside: '伸びしろ', gamble: '大ばくち' };
 const SKIP = 'タップで飛ばす';
 const GUARD = 400; // ミリ秒。D-024
 const SEASONS = { spring: '春', summer: '夏', autumn: '秋', winter: '12月', newyear: '正月' };
@@ -121,7 +126,8 @@ function watch(ui, env) {
 // 練習と予選会の前まで画面の操作と同じエンジンで進め、そのたびに fn を呼ぶ（fn は state を進めない。進めるのはここ）
 function eachSpin(D, ui, env, seeds, fn) {
   for (const seed of seeds) {
-    const ai = { recruit: seed % 2 ? 'total' : 'random', policy: 'random', lineup: 'fit', call: 'none' };
+    // 総合の順（total）は低い段をほとんど選ばないので、大ばくち（gamble）も混ぜて、当たりとはずれを出す
+    const ai = { recruit: ['random', 'total', 'gamble'][seed % 3], policy: 'random', lineup: 'fit', call: 'none' };
     const mode = seed % 3 ? 'normal' : 'easy';
     ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed) });
     for (let guard = 0; D.engine.actions(ui.app.state).length; guard += 1) {
@@ -129,8 +135,9 @@ function eachSpin(D, ui, env, seeds, fn) {
       const state = ui.app.state;
       const first = D.engine.actions(state)[0];
       const next = D.engine.apply(state, D.sim.choose(state, ai)).state;
+      // 偽の時計の小数（1000/7 の足し算）で「ちょうど 0.4秒」が 0.39999… にならないように、整数のミリ秒から始める
       if (first.type === 'train' || first.type === 'qualify') {
-        env.now += 5000;
+        env.now = Math.ceil(env.now) + 5000;
         ui.show(state.phase);
         advance(env, GUARD);
         fn({ seed, state, type: first.type, where: `seed ${seed}・${state.year}年目・${first.type === 'train' ? `${D.engine.view(state).train.index}回目` : '予選会'}` });
@@ -147,7 +154,8 @@ function hud(view) {
 
 test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、段の順と長さが決まりのとおりで、画面の文字はその段までの値だけ、終わると演出のない画面と同じ', () => {
   const { D, ui, env } = load();
-  const seen = { train: 0, plain: 0, huge: 0, dopa: 0, dopaAndHuge: 0, awake: 0, three: 0, more: 0, camp: 0, third: 0, passed: 0, failed: 0, dismissed: 0, graduates: 0, injured: 0, hadDelta: 0, policies: new Set() };
+  const seen = { open: 0, noOpen: 0, openHuge: 0, openAwake: 0, hit: 0, even: 0, miss: 0, train: 0, plain: 0, huge: 0, dopa: 0, dopaAndHuge: 0, awake: 0, three: 0, more: 0, camp: 0, third: 0, passed: 0, failed: 0, dismissed: 0, graduates: 0, injured: 0, hadDelta: 0, policies: new Set() };
+  const shouts = {}; // mood ごとの掛け声（画面の言葉）。同じ mood はいつも同じで、3つは違う
   eachSpin(D, ui, env, range(1, 700), ({ state, type, where }) => {
     const view0 = D.engine.view(state);
     let policy = null;
@@ -166,17 +174,23 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
     const tiers = of('reelStopped').map((e) => e.tier);
     const awakened = of('awakened');
     const big = tiers.includes('dopa') ? 'dopa' : tiers.includes('huge') ? 'huge' : null;
-    const beats = type === 'qualify' ? ['wait'] : ['reel', ...(big ? [big] : []), ...(awakened.length ? ['awake'] : [])];
+    // 素質が開くのは、その年の1回目の練習だけ（回す前の回の番号で決まる。イベントからは決めない）
+    const first = type === 'train' && view0.train.index === 1;
+    const rookies = first ? view0.members.filter((m) => m.isNew) : [];
+    if (first) assert.equal(rookies.length, 3, where);
+    const beats = type === 'qualify' ? ['wait'] : ['reel', ...(big ? [big] : []), ...(first ? ['open'] : []), ...(awakened.length ? ['awake'] : [])];
 
     const got = watch(ui, env);
     assert.deepEqual(copy(ui.app.state), copy(done.state), `${where}：エンジンへの渡し方`);
     // 段の順と長さ（E1・E2）。reel は7つの区切り
-    const want = beats.flatMap((b) => Array.from({ length: b === 'reel' ? 7 : 1 }, (_, k) => `${b}${k}`));
+    const want = beats.flatMap((b) => Array.from({ length: STEPS[b] || 1 }, (_, k) => `${b}${k}`));
     assert.deepEqual(got.stages.map((s) => `${s.beat}${s.step}`), want, `${where}：段の順`);
     const ats = got.stages.map((s) => s.at).concat(got.end);
     const lengths = {};
     got.stages.forEach((s, k) => { lengths[s.beat] = (lengths[s.beat] || 0) + ats[k + 1] - ats[k]; });
     for (const b of beats) assert.ok(Math.abs(lengths[b] - LENGTH[b]) < 1e-6, `${where}：${b} が ${lengths[b]}`);
+    // 上限（D-024・D-036 (7)）：その年の1回目は 3.6秒、そのほかは 2.4秒
+    assert.ok(got.end <= (first ? 3600 : 2400) + 1e-6, `${where}：合計 ${got.end}`);
     // 5本が同じ間で止まる
     if (type === 'train') for (let k = 0; k < 7; k += 1) assert.ok(Math.abs(ats[k + 1] - ats[k] - LENGTH.reel / 7) < 1e-6, `${where}：区切り ${k} の長さ`);
 
@@ -213,7 +227,7 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
       assert.deepEqual([byClass(s.tree, 'delta').map((n) => n.textContent), byClass(s.tree, 'up').length], [view0.team.abilities.map(() => '−'), 0], at);
       // 当たりの印：止まったばかりの1本か、大当たりの段の当たった窓だけ
       const hits = byClass(s.tree, 'reel').map((n) => n.attrs['data-hit'] || '-');
-      assert.deepEqual(hits, tiers.map((t, i) => (s.beat === 'reel' ? (i === stopped - 1 ? t : '-') : s.beat !== 'awake' && (t === 'huge' || t === 'dopa') ? t : '-')), at);
+      assert.deepEqual(hits, tiers.map((t, i) => (s.beat === 'reel' ? (i === stopped - 1 ? t : '-') : (s.beat === 'huge' || s.beat === 'dopa') && (t === 'huge' || t === 'dopa') ? t : '-')), at);
       // 知らせの場所：reel は前の知らせのまま、そのあとは見せ場
       const news = byClass(s.tree, 'news');
       const stage = byClass(s.tree, 'stage');
@@ -224,7 +238,22 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
         assert.deepEqual([news.length, stage.length], [0, 1], at);
         assert.equal(stage[0].attrs['data-stage'], s.beat, at);
         let text;
-        if (s.beat === 'awake') {
+        if (s.beat === 'open') {
+          // 1人ずつ：区切り k で k 人目まで開く。まだの人は「？」と見立てだけ（素質も当たり外れの印もない）
+          const inner = rookies.map((r) => done.state.members.find((m) => m.id === r.id));
+          const rows = find(stage[0], (x) => x.tag === 'li');
+          assert.deepEqual(rows.map((n) => n.textContent),
+            inner.map((m, i) => `${m.name}${i <= s.step ? PACE_LABEL[m.pace] : '？'}${READ_LABEL[m.read]}`), at);
+          assert.deepEqual(rows.map((n) => n.attrs['data-mood'] || null), inner.map((m, i) => (i <= s.step ? MOOD[m.pace] : null)), at);
+          // 掛け声は、いま開いた人の mood で決まる
+          const title = byClass(stage[0], 'stage-title')[0];
+          const mood = MOOD[inner[s.step].pace];
+          assert.equal(title.attrs['data-mood'], mood, at);
+          if (!shouts[mood]) shouts[mood] = title.textContent;
+          assert.equal(title.textContent, shouts[mood], `${at}：同じ当たり外れで言葉が違う`);
+          seen[mood] += 1;
+          text = byClass(stage[0], 'stage-sub')[0].textContent + title.textContent + rows.map((n) => n.textContent).join('');
+        } else if (s.beat === 'awake') {
           const shown = awakened.length > 4 ? awakened.slice(0, 3) : awakened;
           text = `${awakened.length > 1 ? `${awakened.length}人が` : ''}覚醒！` +
             shown.map((m) => `${m.name}${m.abilities.map(label).join('・')}+${m.gain}`).join('') +
@@ -255,7 +284,11 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
       return;
     }
     seen.train += 1;
-    if (!big && !awakened.length) seen.plain += 1;
+    if (first) seen.open += 1;
+    else seen.noOpen += 1;
+    if (first && big) seen.openHuge += 1;
+    if (first && awakened.length) seen.openAwake += 1;
+    if (!big && !awakened.length && !first) seen.plain += 1;
     if (big) seen[big] += 1;
     if (tiers.includes('dopa') && tiers.includes('huge')) seen.dopaAndHuge += 1;
     if (awakened.length) seen.awake += 1;
@@ -268,6 +301,8 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
     if (view0.train.last && view0.team.abilities.some((a) => a.delta > 0)) seen.hadDelta += 1;
   });
   seen.policies = seen.policies.size;
+  assert.deepEqual(Object.keys(shouts).sort(), ['even', 'hit', 'miss']);
+  assert.equal(new Set(Object.values(shouts)).size, 3, `当たりとはずれの言葉が同じ：${JSON.stringify(shouts)}`);
   assert.ok(seen.train > 3000, `${seen.train} 回`);
   assert.equal(seen.policies, 4);
   // 覚醒5人以上（「ほか○人」）は、このシードの範囲ではほぼ出ない。出なければ、自己テストの多い人数の見本に任せる
@@ -277,7 +312,7 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
 test('T-402 の E7：あとの段の値を何に変えても、前の段の画面は1文字も1属性も変わらない（エンジンの返し方を差し替えて確かめる）', () => {
   const { D, ui, env } = load();
   const real = D.engine.apply;
-  const count = { reel: 0, team: 0, wait: 0 };
+  const count = { reel: 0, team: 0, wait: 0, open: 0 };
   eachSpin(D, ui, env, range(1001, 1040), ({ state, type, where }) => {
     const start = copy(state);
     const base = watch(ui, env);
@@ -321,7 +356,23 @@ test('T-402 の E7：あとの段の値を何に変えても、前の段の画�
       assert.deepEqual(stagesOf(got, keep), stagesOf(base, keep), `${where}：${k + 1}本目が止まる前に出ている`);
       count.reel += 1;
     }
-    // 2) 覚醒・故障・治った・部員と平均：覚醒より前の段には出ない
+    // 2) まだ開いていない素質：k 人目から先の素質を、ほかのどれに替えても、その人が開く前の段と区切りは1文字も1属性も変わらない
+    if (base.stages.some((s) => s.beat === 'open')) {
+      for (const k of [0, 1, 2]) {
+        for (const pace of ['genius', 'early', 'lazy']) {
+          const got = rerun((s, events) => {
+            const swap = (m) => Object.assign(m, { pace: { key: pace, label: PACE_LABEL[pace], note: '別' }, mood: MOOD[pace] });
+            s.train.last.opened.slice(k).forEach(swap);
+            s.train.last.opened.slice(k).forEach((o) => { s.members.find((m) => m.id === o.memberId).pace = pace; });
+            events.filter((e) => e.type === 'opened').slice(k).forEach(swap);
+          });
+          const keep = (s) => s.beat === 'reel' || s.beat === 'huge' || s.beat === 'dopa' || (s.beat === 'open' && s.step < k);
+          assert.deepEqual(stagesOf(got, keep), stagesOf(base, keep), `${where}：${k + 1}人目が開く前に、素質が出ている`);
+          count.open += 1;
+        }
+      }
+    }
+    // 3) 覚醒・故障・治った・部員と平均：覚醒より前の段には出ない
     const got = rerun((s) => {
       const m = s.members[0];
       s.train.last.awakened = s.train.last.awakened.length ? s.train.last.awakened.map((a) => Object.assign({}, a, { name: '別 人', gain: 99 })) : [{ memberId: m.id, name: m.name, abilities: ['speed', 'nerve'], gain: 99 }];
@@ -351,7 +402,7 @@ test('T-402 の E3・E4：始まって0.4秒は何も起きない→どこを押
     const whole = watch(ui, env);
     const restart = () => {
       ui.app.state = copy(start);
-      env.now += 5000;
+      env.now = Math.ceil(env.now) + 5000;
       ui.show(start.phase);
       advance(env, GUARD);
       click(env, byKey(env.root, 'go'), true);

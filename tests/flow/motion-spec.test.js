@@ -528,13 +528,18 @@ test('T-401：段の長さは1か所にだけ書かれ、どの画面の合計�
   const { ui } = load();
   const ms = ui.motion.ms;
   assert.deepEqual(JSON.parse(JSON.stringify(ms)), {
-    train: { reel: 1000, huge: 500, dopa: 1000, awake: 400 },
+    train: { reel: 1000, huge: 500, dopa: 1000, open: 1200, awake: 400 },
     qualifier: { wait: 800 },
     race: { reel: 600, gap: 400, rank: 400, sash: 400 },
     result: { regret: 800 },
     contract: { cheer: 1200 },
   });
+  // 段の順は表の並びで決まる（api.md 11.1節「演出」）：素質が開くのは、大当たりのあと・覚醒の前
+  assert.deepEqual(Object.keys(ms.train), ['reel', 'huge', 'dopa', 'open', 'awake']);
+  // D-024 の上限は 2.4秒。その年の1回目だけ、素質が開くぶん +1.2秒まで（D-036 (7)）
+  assert.ok(ms.train.open <= 1200);
   assert.ok(ms.train.reel + ms.train.dopa + ms.train.awake <= 2400 && ms.train.reel + ms.train.huge <= 1500);
+  assert.ok(ms.train.reel + ms.train.dopa + ms.train.open + ms.train.awake <= 3600);
   assert.equal(ui.tapGuard.ms, GUARD);
   // 時間を扱う所が、ほかのファイルにない（演出のタイマーは motion.js だけ）
   const dir = path.join(ROOT, 'src', 'ui');

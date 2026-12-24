@@ -191,6 +191,14 @@ test('qa 3節：1年目に残っている部員は2〜4年生の9人。段は3�
     }
   }
   assert.equal(seen, 3 * 6, '段と素質の組は6通り × 3学年'); // 高い×(天才・早熟)、ふつう×凡才、低い×(晩成・凡才・サボり癖)
+  // ぶれ：学年 × 素質ごと。段の初期値と学年の伸びを引いた残りは、新入生と同じ（能力ごとのぶれ3と、候補ごとの差2）
+  for (const grade of [2, 3, 4]) {
+    for (const [pace, growth] of Object.entries(GROWTH)) {
+      const of = all.filter((m) => m.grade === grade && m.pace === pace);
+      assert.ok(of.length > 500, `${grade}年生・${pace} が ${of.length} 人`);
+      near(sd(of.flatMap((m) => rest(m).map((k) => m.abilities[k] - initialOf(m) - 8 * (grade - 1) * growth))), PLAIN_SD, 0.2, `${grade}年生・${pace} の型でない能力の標準偏差`);
+    }
+  }
 });
 
 test('qa T-604 の7：型で足す数は型ごと。1つの型の数だけを替えると、その型の能力だけが動く', () => {
