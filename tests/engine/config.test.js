@@ -87,15 +87,44 @@ test('企画書3節：型の表。高い能力はリールの順で、足す数�
   for (const t of types) assert.deepEqual(t.abilities, order.filter((k) => t.abilities.includes(k)), t.label);
 });
 
-test('企画書3節：伸び方の表。確率の合計は1で、説明の1文がある', () => {
+test('企画書3節：素質の表。サボり癖だけに改心の先（凡才）がある', () => {
   const { paces } = config.member;
-  assert.deepEqual(paces.map((p) => [p.key, p.label, p.prob, p.initial, p.growthTimes]), [
-    ['early', '早熟', 0.25, 9, 0.75],
-    ['normal', 'ふつう', 0.5, 0, 1],
-    ['late', '晩成', 0.25, -8, 1.35],
+  assert.deepEqual(paces.map((p) => [p.key, p.label, p.growthTimes, p.note, p.mood, p.awakenTo]), [
+    ['genius', '天才', 1.25, 'はじめから強く、まだ伸びる', 'hit', undefined],
+    ['early', '早熟', 0.7, 'はじめから強いが、伸びは小さい', 'even', undefined],
+    ['normal', '凡才', 1, '強さも伸びも、ふつう', 'even', undefined],
+    ['late', '晩成', 1.8, 'はじめは弱いが、大きく化ける', 'hit', undefined],
+    ['lazy', 'サボり癖', 0.4, 'ほとんど伸びない', 'miss', 'normal'],
   ]);
-  assert.equal(paces.reduce((sum, p) => sum + p.prob, 0), 1);
-  for (const p of paces) assert.ok(typeof p.note === 'string' && p.note.length > 0, p.label);
+  for (const p of paces) assert.ok(!('prob' in p) && !('initial' in p), '確率は見立てが、初期値は段が持つ');
+});
+
+test('企画書3節：段と見立ての表。割合と確率の合計は1で、確率は 0.01 の倍数。見立ての key は1つずつ', () => {
+  const { tiers, stakes, paces } = config.member;
+  const label = (list, key) => list.find((x) => x.key === key).label;
+  assert.deepEqual(stakes.map((s) => [s.key, s.label, s.level]), [['small', '小', 1], ['mid', '中', 2], ['big', '大', 3]]);
+  assert.deepEqual(tiers.map((t) => [t.key, t.initial]), [['high', 9], ['mid', 0], ['low', -8]]);
+  const rows = tiers.flatMap((t) => t.reads.map((r) => [t.key, r.key, r.label, r.share, label(stakes, r.stake), Object.fromEntries(r.paces.map((p) => [label(paces, p.key), p.prob]))]));
+  assert.deepEqual(rows, [
+    ['high', 'finished', '完成型', 0.6, '小', { 早熟: 0.9, 天才: 0.1 }],
+    ['high', 'promising', '大器かも', 0.4, '中', { 早熟: 0.7, 天才: 0.3 }],
+    ['mid', 'steady', '堅実', 1, '小', { 凡才: 1 }],
+    ['low', 'upside', '伸びしろ', 0.6, '中', { 晩成: 0.45, 凡才: 0.4, サボり癖: 0.15 }],
+    ['low', 'gamble', '大ばくち', 0.4, '大', { 晩成: 0.5, サボり癖: 0.5 }],
+  ]);
+  for (const t of tiers) {
+    near(sumOf(t.reads, (r) => r.share), 1, t.key);
+    for (const r of t.reads) {
+      near(sumOf(r.paces, (p) => p.prob), 1, r.label);
+      for (const p of r.paces) near(p.prob * 100, Math.round(p.prob * 100), r.label);
+    }
+  }
+  assert.deepEqual(config.recruit.tiers.slice().sort(), ['high', 'high', 'low', 'low', 'mid', 'mid']);
+});
+
+test('企画書3節：向く区間は8割以上。いまの弱点は2つまでで、2つ目は半分以上', () => {
+  assert.equal(config.recruit.suitFrom, 0.8);
+  assert.deepEqual(config.recruit.weak, { max: 2, secondFrom: 0.5 });
 });
 
 test('企画書3節：勧誘の人数。★の表は、古い項目の別名のためだけの仮のもの（T-621 で消す）', () => {

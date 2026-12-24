@@ -288,7 +288,7 @@ test('適性の一覧：value は切り捨て、sec は適性50との差（負�
   ]);
   const sections = plain(race.viewSections());
   assert.deepEqual(sections[1], {
-    no: 2, name: '2区', leg: 'out', trait: 'エース区間', abilities: [{ key: 'speed', label: 'スピード' }, { key: 'stamina', label: 'スタミナ' }], secPerPoint: 2.5,
+    no: 2, name: '2区', leg: 'out', trait: 'エース区間', short: 'エース区間', abilities: [{ key: 'speed', label: 'スピード' }, { key: 'stamina', label: 'スタミナ' }], secPerPoint: 2.5,
   });
   assert.deepEqual(sections.map((s) => s.leg), ['out', 'out', 'out', 'out', 'back', 'back', 'back', 'back']);
 });

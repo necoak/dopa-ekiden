@@ -34,7 +34,7 @@ function chooseFrom(view, ai) {
 
 test('choose が読むのは view だけ。state から読むのは、抽選で決めるときの種（state.seed）だけで、同じ操作を選ぶ', () => {
   const D = loadEngineFast();
-  const ais = [BASE, { recruit: 'random', policy: 'random', lineup: 'random', call: 'push' }, { ...BASE, lineup: 'total', call: 'smart' }, { ...BASE, lineup: 'auto' }, { ...BASE, recruit: 'pace', policy: 'hill' }, { ...BASE, recruit: 'type' }];
+  const ais = [BASE, { recruit: 'random', policy: 'random', lineup: 'random', call: 'push' }, { ...BASE, lineup: 'total', call: 'smart' }, { ...BASE, lineup: 'auto' }, { ...BASE, recruit: 'pace', policy: 'hill' }, { ...BASE, recruit: 'type' }, { ...BASE, recruit: 'mark' }, { ...BASE, recruit: 'gamble' }, { ...BASE, recruit: 'safe' }];
   const phases = new Set();
   for (const ai of ais) {
     const E = loadEngineFast();
@@ -94,23 +94,62 @@ test('方針 random：4つから毎回抽選。年と時期が変われば引き
   assert.ok(Math.abs(same / 1000 - 0.25) < 0.05, '春と夏は別の抽選');
 });
 
-// 勧誘の場面の view。list：候補の [総合, 伸び方, 型]
-const recruitView = (year, list, members = []) => ({
-  phase: 'recruit', year, members,
-  recruit: { pick: 3, candidates: list.map(([total, pace = 'normal', type = 'sprint'], index) => ({ index, total, pace: { key: pace }, type: { key: type } })) },
-});
+// 勧誘の場面の view。list：候補の [総合, 見立て, 型]。weak：弱点の区間の番号。古い項目の別名（type・pace）は入れない（読んだら落ちる）
+const recruitView = (year, list, { members = [], weak = [] } = {}) => {
+  const { member } = loadEngineFast();
+  return {
+    phase: 'recruit', year, members,
+    recruit: {
+      pick: 3, weak: weak.map((no) => ({ no })),
+      candidates: list.map(([total, read = 'steady', type = 'sprint'], index) => {
+        const sections = member.viewSuits(type);
+        return { index, total, read: member.viewRead(read), sections, marks: weak.filter((no) => sections.some((x) => x.no === no)).map((no) => ({ no })) };
+      }),
+    },
+  };
+};
+// 見立てごとの、素質の倍率の期待値（企画書3節の2つの表から手で計算した）
+const EXPECTED = { finished: 0.9 * 0.7 + 0.1 * 1.25, promising: 0.7 * 0.7 + 0.3 * 1.25, steady: 1, upside: 0.45 * 1.8 + 0.4 + 0.15 * 0.4, gamble: 0.5 * 1.8 + 0.5 * 0.4 };
 
-test('勧誘 pace：総合 ＋ 1年の伸びの目安 × 残りの年 × 伸び方の倍率 の高い順。同じなら番号の小さいほう', () => {
+test('勧誘 pace：総合 ＋ 1年の伸びの目安 × 残りの年 × 素質の倍率の期待値 の高い順。同じなら番号の小さいほう', () => {
   const { growthPerYear } = loadEngineFast().config.sim;
-  const times = Object.fromEntries(loadEngineFast().config.member.paces.map((p) => [p.key, p.growthTimes]));
-  // 残りの年は、1年目の春なら4、4年目の春なら1。早熟と晩成の見積もりが並ぶ点の、上と下を見る
+  // 残りの年は、1年目の春なら4、4年目の春なら1。ほかの見立てが、堅実の50と並ぶ点の、上と下を見る
   for (const [year, left] of [[1, 4], [2, 3], [3, 2], [4, 1]]) {
-    const even = 50 + growthPerYear * left * (times.late - times.early); // 晩成50と並ぶ、早熟の総合
-    const picks = (early) => chooseFrom(recruitView(year, [[early, 'early'], [50, 'late'], [0], [0], [99], [99]]), { recruit: 'pace' }).picks;
-    assert.deepEqual(picks(even + 0.5), [4, 5, 0], `${year}年目`);
-    assert.deepEqual(picks(even - 0.5), [4, 5, 1], `${year}年目`);
+    for (const read of ['finished', 'promising', 'upside', 'gamble']) {
+      const even = 50 + growthPerYear * left * (1 - EXPECTED[read]);
+      const picks = (total) => chooseFrom(recruitView(year, [[50], [total, read], [0], [0], [99], [99]]), { recruit: 'pace' }).picks;
+      assert.deepEqual(picks(even + 0.5), [4, 5, 1], `${year}年目 ${read}`);
+      assert.deepEqual(picks(even - 0.5), [4, 5, 0], `${year}年目 ${read}`);
+    }
   }
   assert.deepEqual(chooseFrom(recruitView(2, [[30], [31], [31], [31], [31], [30]]), { recruit: 'pace' }).picks, [1, 2, 3]);
+});
+
+test('勧誘 gamble・safe：賭けの大きい順・小さい順に3人。同じ大きさなら見積もりの高いほう、それも同じなら番号の小さいほう', () => {
+  const picks = (recruit, list, year = 4) => chooseFrom(recruitView(year, list), { recruit }).picks;
+  const list = [[30, 'steady'], [10, 'gamble'], [40, 'finished'], [20, 'upside'], [35, 'promising'], [12, 'gamble']];
+  assert.deepEqual(picks('gamble', list), [5, 1, 4]);
+  assert.deepEqual(picks('safe', list), [2, 0, 4]);
+  // 中どうし：4年目は大器かも（総合が高い）、1年目は伸びしろ（化ける）が上になる差
+  const mids = [[30, 'steady'], [31, 'promising'], [25, 'upside'], [31, 'steady'], [32, 'steady'], [10, 'gamble']];
+  assert.deepEqual([picks('gamble', mids, 4), picks('gamble', mids, 1)], [[5, 1, 2], [5, 2, 1]]);
+  assert.deepEqual(picks('gamble', new Array(6).fill([20, 'gamble'])), [0, 1, 2]);
+  assert.deepEqual(picks('safe', new Array(6).fill([20, 'steady'])), [0, 1, 2]);
+});
+
+test('勧誘 mark：弱点の順に、印の付いた候補の中で見積もりがいちばん高い1人。もう取った人が持っていれば次へ。残りは見積もりの順', () => {
+  const picks = (weak, list) => chooseFrom(recruitView(4, list, { weak }), { recruit: 'mark' }).picks;
+  const list = [[50, 'steady', 'rough'], [49, 'steady', 'rough'], [20, 'steady', 'mountain'], [21, 'steady', 'mountain'], [19, 'steady', 'marathon'], [48, 'steady', 'rough']];
+  assert.deepEqual(picks([], list), [0, 1, 5], '弱点がなければ pace と同じ');
+  assert.deepEqual(picks([4], list), [3, 0, 1]);
+  assert.deepEqual(picks([4, 7], list), [3, 4, 0]);
+  assert.deepEqual(picks([7, 4], list), [4, 3, 0], '弱点の順');
+  assert.deepEqual(picks([3, 4], list), [3, 0, 1], '印の付いた候補がいない弱点は飛ばす');
+  // 2区と7区の両方に向く長距離型を取ったら、もう1つの弱点は飛ばす
+  const both = [[30, 'steady', 'distance'], [25, 'steady', 'marathon'], [50, 'steady', 'mountain'], [49, 'steady', 'mountain'], [10, 'steady', 'sprint'], [48, 'steady', 'mountain']];
+  assert.deepEqual(picks([7, 2], both), [0, 2, 3]);
+  // 見積もりは素質の期待値も入れる：総合が同じなら、伸びしろ（1.27倍）が完成型（0.755倍）より上
+  assert.deepEqual(picks([4], [[60], [59], [58], [30, 'finished', 'mountain'], [30, 'upside', 'mountain'], [57]]), [4, 0, 1]);
 });
 
 // 人（区間ごとの値の表）を区間に1人ずつ置いたときの、値の合計の最大。置かない人も、空く区間もあってよい
@@ -135,6 +174,8 @@ test('勧誘 type：4年目にいる部員と合わせて、4年目の適性 × 
   const D = loadEngineFast();
   const { abilities, types, paces } = D.config.member;
   const { growthPerYear } = D.config.sim;
+  // 開いている部員は本当の倍率、候補は見立ての期待値
+  const timesOf = (person) => (person.read ? EXPECTED[person.read.key] : paces.find((p) => p.key === person.pace.key).growthTimes);
   const seen = [0, 0, 0, 0];
   let differs = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
@@ -143,13 +184,13 @@ test('勧誘 type：4年目にいる部員と合わせて、4年目の適性 × 
       const view = D.season.view(state);
       // 4年目の春までの4つの春から、残りの練習の年を数える
       const row = (person, now) => {
-        const grown = growthPerYear * (5 - view.year) * paces.find((p) => p.key === person.pace.key).growthTimes;
+        const grown = growthPerYear * (5 - view.year) * timesOf(person);
         return D.config.race.sections.map((s) => s.secPerPoint * s.weights.reduce((sum, w) => sum + w.weight * Math.min(100, Math.max(1, now(w.ability) + grown)), 0));
       };
       const stay = view.members.filter((m) => m.grade + (4 - view.year) <= 4).map((m) => row(m, (key) => m.abilities.find((a) => a.key === key).value));
       assert.equal(stay.length, 3 * (view.year - 1));
       const rookies = view.recruit.candidates.map((c) => {
-        const type = types.find((t) => t.key === c.type.key);
+        const type = types.find((t) => t.key === state.candidates[c.index].type);
         const base = c.total - (type.bonus * type.abilities.length) / abilities.length;
         return row(c, (key) => base + (type.abilities.includes(key) ? type.bonus : 0));
       });
@@ -164,33 +205,21 @@ test('勧誘 type：4年目にいる部員と合わせて、4年目の適性 × 
     });
   }
   assert.ok(seen.every((n) => n >= 8), seen.join());
-  assert.ok(differs > 10, '伸び方だけで選ぶのとは違う組になる');
+  assert.ok(differs > 10, '見積もりだけで選ぶのとは違う組になる');
 });
 
-test('勧誘 type：総合と伸び方が同じなら、型で足りない所を埋める。いる部員が変われば、選ぶ型も変わる', () => {
+test('勧誘 type：総合と見立てが同じなら、型で足りない所を埋める。いる部員が変われば、選ぶ型も変わる', () => {
   const abilitiesOf = (high) => ['speed', 'stamina', 'mountain', 'rough', 'nerve'].map((key) => ({ key, value: high.includes(key) ? 80 : 50 }));
-  const member = (high, i) => ({ id: `m${i}`, grade: 3, pace: { key: 'normal' }, abilities: abilitiesOf(high) });
+  const member = (high, i) => ({ id: `m${i}`, grade: 3, pace: { key: 'normal' }, read: null, abilities: abilitiesOf(high) });
   // 4年目の春。残る9人は、山か、山以外が高い
   const pickedTypes = (high) => {
-    const list = ['sprint', 'mountain', 'marathon', 'mountain', 'sprint', 'marathon'].map((type) => [45, 'normal', type]);
-    const { picks } = chooseFrom(recruitView(4, list, Array.from({ length: 9 }, (_, i) => member(high, i))), { recruit: 'type' });
+    const list = ['sprint', 'mountain', 'marathon', 'mountain', 'sprint', 'marathon'].map((type) => [45, 'steady', type]);
+    const { picks } = chooseFrom(recruitView(4, list, { members: Array.from({ length: 9 }, (_, i) => member(high, i)) }), { recruit: 'type' });
     return new Set(picks.map((i) => list[i][2]));
   };
   assert.ok(pickedTypes(['speed', 'stamina', 'rough', 'nerve']).has('mountain'), '山に強い人がいないので、山型を入れる');
   const others = pickedTypes(['mountain', 'rough']);
   assert.ok(others.has('sprint') && others.has('marathon'), '山は足りているので、スピードとスタミナを入れる');
-});
-
-test('伸び方の値：平均的な早熟と晩成を pace の見積もりで比べると、1年目の春は晩成が上で、2年目か3年目の春に早熟が上になる', () => {
-  const { member, contract, sim } = loadEngineFast().config;
-  const guess = (key, year) => {
-    const pace = member.paces.find((p) => p.key === key);
-    return pace.initial + sim.growthPerYear * (contract.years - year + 1) * pace.growthTimes;
-  };
-  const better = [1, 2, 3, 4].map((year) => guess('early', year) > guess('late', year));
-  assert.ok(guess('late', 1) > guess('early', 1));
-  assert.ok([1, 2].includes(better.indexOf(true)), better.join());
-  assert.ok(better.slice(better.indexOf(true)).every(Boolean), '入れ替わったら戻らない');
 });
 
 test('方針：key を渡すと、いつもその方針を選ぶ', () => {
@@ -318,7 +347,7 @@ test('同じ seed なら、どの AI でもライバル・リール・当日の�
     const out = {};
     walk(D, seed, ai, (state, action, { state: next }) => {
       const key = (what) => `${what}${state.year}`;
-      if (action.type === 'recruit') out[key('候補')] = state.candidates.map((c) => [c.type, c.pace, c.abilities]);
+      if (action.type === 'recruit') out[key('候補')] = state.candidates.map((c) => [c.type, c.read, c.pace, c.abilities]);
       if (action.type === 'train') out[key('リール') + next.train.done] = next.train.last.reels.map((r) => [r.tier, r.base]);
       if (action.type === 'enter') {
         out[key('ライバル')] = next.day.rivals;
@@ -412,7 +441,7 @@ test('career：api.md の形で、数え方が合う。同じ seed なら同じ�
       assert.equal(row.bestRank, ran.length ? Math.min(...ran.map((y) => y.rank)) : null);
       assert.equal(row.spins, row.years.reduce((sum, y) => sum + y.spins, 0));
       row.years.forEach((y, i) => {
-        assert.deepEqual(Object.keys(y), ['year', 'exempt', 'passed', 'ran', 'rank', 'spins', 'picked', 'fitSec']);
+        assert.deepEqual(Object.keys(y), ['year', 'exempt', 'passed', 'ran', 'rank', 'spins', 'picked', 'fitSec', 'weak', 'marked']);
         assert.equal(y.picked.length, 3);
         assert.equal(Number.isInteger(y.fitSec), y.ran, '走らなかった年は null');
         if (!y.ran) assert.equal(y.fitSec, null);
@@ -430,28 +459,38 @@ test('career：api.md の形で、数え方が合う。同じ seed なら同じ�
   assert.equal(D.sim.careers({ n: 1, mode: 'normal', prestige: 0, ai: BASE })[0].seed, 1, 'seedFrom を省いたら1から');
 });
 
-test('career：picked は春に選んだ3人の型と伸び方、fitSec は渡した並びの sec の合計', () => {
+test('career：picked は春に選んだ3人の型・見立て・本当の素質・印の有無、weak と marked はその春の弱点と印の付いた候補の数、fitSec は渡した並びの sec の合計', () => {
   const D = loadEngineFast();
-  for (let seed = 1; seed <= 15; seed += 1) {
-    const picked = [];
-    const fitSec = [];
-    const ai = { ...BASE, recruit: ['total', 'pace', 'type', 'random'][seed % 4], lineup: seed % 2 ? 'auto' : 'fit' };
+  const recruits = ['total', 'pace', 'type', 'mark', 'gamble', 'safe', 'random'];
+  const paces = new Set();
+  for (let seed = 1; seed <= 28; seed += 1) {
+    const rows = [];
+    const ai = { ...BASE, recruit: recruits[seed % 7], lineup: seed % 2 ? 'auto' : 'fit' };
     walk(D, seed, ai, (state, action) => {
+      const view = D.season.view(state);
       if (action.type === 'recruit') {
-        picked.push(action.picks.map((i) => ({ type: state.candidates[i].type, pace: state.candidates[i].pace })));
-        fitSec.push(null);
+        const { weak, candidates } = view.recruit;
+        rows.push({
+          picked: action.picks.map((i) => {
+            const { type, read, pace } = state.candidates[i];
+            paces.add(pace);
+            return { type, read, pace, marked: candidates[i].sections.some((x) => weak.some((w) => w.no === x.no)) };
+          }),
+          weak: weak.map((w) => w.no),
+          marked: candidates.filter((c) => c.marks.length).length,
+          fitSec: null,
+        });
       }
       if (action.type === 'enter') {
-        const { fits } = D.season.view(state).entry;
         let sum = 0;
-        action.lineup.forEach((id, i) => (sum += fits[id][i].sec));
-        fitSec[fitSec.length - 1] = sum;
+        action.lineup.forEach((id, i) => (sum += view.entry.fits[id][i].sec));
+        rows[rows.length - 1].fitSec = sum;
       }
     });
     const { years } = D.sim.career({ seed, mode: 'normal', prestige: 0, ai });
-    assert.deepEqual(years.map((y) => y.fitSec), fitSec);
-    assert.deepEqual(years.map((y) => y.picked), picked);
+    assert.deepEqual(years.map(({ picked, weak, marked, fitSec }) => ({ picked, weak, marked, fitSec })), rows);
   }
+  assert.equal(paces.size, 5);
 });
 
 test('career：名門度が候補の能力に効く', () => {
@@ -490,15 +529,15 @@ const run = (...args) => {
   return { code: r.status, out: r.stdout, err: r.stderr };
 };
 
-test('tools/sim.mjs：I1〜I12 を1行ずつ出し、最後の行は「結果: 合格数/12 合格」。結果は分担の数で変わらない', () => {
+test('tools/sim.mjs：I1〜I14 を1行ずつ出し、最後の行は「結果: 合格数/14 合格」。結果は分担の数で変わらない', () => {
   const small = run('--n', '260', '--workers', '1');
   const rows = small.out.split('\n').filter((l) => /^\| I\d/.test(l)).map((l) => l.split('|').map((c) => c.trim()));
-  assert.deepEqual(rows.map((r) => r[1]), ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I9', 'I10', 'I11', 'I12']);
-  assert.deepEqual(rows.map((r) => r[3]), ['10〜20%', '5〜20%', '3〜10%', '15〜35%', '3位以上', '毎年よくなる', 'どちらも 1pt以上', '35〜55%', '20pt以上', '12・11・4 ちょうど', '2pt以上', '1pt以上']);
+  assert.deepEqual(rows.map((r) => r[1]), ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I9', 'I10', 'I11', 'I12', 'I13', 'I14']);
+  assert.deepEqual(rows.map((r) => r[3]), ['10〜20%', '5〜20%', '3〜10%', '15〜35%', '3位以上', '毎年よくなる', 'どちらも 1pt以上', '35〜55%', '20pt以上', '12・11・4 ちょうど', '2pt以上', '1pt以上', '見立てに +1pt未満、総合に 0pt以上', '0pt以上']);
   const passed = rows.filter((r) => r[5] === '合格').length;
   assert.ok(rows.every((r) => ['合格', '不合格'].includes(r[5])));
-  assert.equal(small.out.trimEnd().split('\n').pop(), `結果: ${passed}/12 合格`);
-  assert.equal(small.code, passed === 12 ? 0 : 1);
+  assert.equal(small.out.trimEnd().split('\n').pop(), `結果: ${passed}/14 合格`);
+  assert.equal(small.code, passed === 14 ? 0 : 1);
   assert.equal(rows[9][5], '合格');
   const strip = (text) => text.replace(/[\d.]+秒/, '');
   assert.equal(strip(run('--n', '260', '--workers', '3').out), strip(small.out));
@@ -518,6 +557,13 @@ test('tools/sim.mjs：--set で値を替え、--seed-from で別の人たちを�
     assert.equal(r.code, 2, bad);
     assert.ok(r.err.length > 0);
   }
+  // 素質の確率は、2つ同時に替える（片方だけだと合計が1でなくなるので、測らない）
+  const late = ['--set', 'member.tiers.low.reads.gamble.paces.late.prob=0.55'];
+  const both = run(...few, ...late, '--set', 'member.tiers.low.reads.gamble.paces.lazy.prob=0.45');
+  assert.match(both.out, /gamble\.paces\.late\.prob：0\.5 → 0\.55/);
+  const half = run(...few, ...late);
+  assert.equal(half.code, 2);
+  assert.match(half.err, /合計が 1 でない/);
   // 予選落ちが1件もないと、その年のスピンの数を確かめていないので、I10 は合格にしない
   assert.match(line(all, 'I10'), /予選落ち 0件 .*\| 不合格 \|$/);
 });
@@ -536,7 +582,7 @@ async function judgeWith(groups) {
   const { judge } = await import(pathToFileURL(path.join(ROOT, 'tools', 'sim.mjs')).href);
   const rows = { fit: people(40), smart: people(40), push: people(40), random: people(10), prestige: people(10), easy: people(10), ...groups() };
   rows.pace = rows.pace || rows.fit;
-  rows.type = rows.type || rows.pace;
+  for (const key of ['type', 'gamble', 'safe', 'mark']) rows[key] = rows[key] || rows.pace;
   const stats = Object.fromEntries(Object.entries(rows).map(([key, list]) => [key, D.sim.summary(list)]));
   return Object.fromEntries(judge(rows, stats).results.map((r) => [r.id, r]));
 }
@@ -594,4 +640,21 @@ test('I11・I12：差が目標ちょうどで合格、1人ぶん足りなけれ�
   };
   assert.deepEqual(await wide(800, 960, 1040), [true, true]);
   assert.deepEqual(await wide(800, 959, 1038), [false, false]);
+});
+
+test('I13・I14：賭けの大きい順・小さい順は pace に +1pt 未満、大きい順は総合の順に 0pt 以上。印の AI は pace に 0pt 以上。標準誤差も見る', async () => {
+  const n = 8000;
+  const at = async (wins) => {
+    const rows = Object.fromEntries(Object.entries({ smart: 0, push: 0, fit: 800, pace: 960, type: 1040, ...wins }).map(([key, w]) => [key, people(n, { wins: w })]));
+    const got = await judgeWith(() => rows);
+    return [got.I13.ok, got.I14.ok];
+  };
+  assert.deepEqual(await at({ gamble: 1039, safe: 700, mark: 960 }), [true, true], '線のすぐ内側');
+  assert.deepEqual(await at({ gamble: 1040, safe: 700, mark: 959 }), [false, false], 'ちょうど +1pt は上回っている。印は1人ぶん負けている');
+  assert.deepEqual(await at({ gamble: 900, safe: 1040 }), [false, true], '小さい順が上回る');
+  assert.deepEqual(await at({ gamble: 800, safe: 900 }), [true, true], '総合の順と同じなら負けていない');
+  assert.deepEqual(await at({ gamble: 799, safe: 900 }), [false, true], '総合の順に負ける');
+  // 差が足りていても、標準誤差が 0.3pt を超えたら合格にしない
+  const few = await judgeWith(() => ({ fit: people(500), smart: people(500), push: people(500), pace: people(500, { wins: 50 }), type: people(500), gamble: people(500, { wins: 50 }), safe: people(500, { wins: 50 }), mark: people(500, { wins: 53 }) }));
+  assert.deepEqual([few.I13.ok, few.I14.ok], [false, false]);
 });

@@ -223,10 +223,10 @@ function oldSave({ profile, run }) {
   return text.replaceAll('"mountain"', '"climb"').replaceAll('"rough"', '"descent"');
 }
 
-test('形の版は、保存データが 2、state が 3。版1（改造の前）のデータは、例外なく空になり broken: true', () => {
+test('形の版は、保存データが 2、state が 4。版1（改造の前）のデータは、例外なく空になり broken: true', () => {
   const { D, profile, run } = richSave();
   const data = JSON.parse(D.save.pack({ profile, run }));
-  assert.deepEqual([data.format, data.run.v, create(D, 1).v], [2, 3, 3]);
+  assert.deepEqual([data.format, data.run.v, create(D, 1).v], [2, 4, 4]);
   const empty = { profile: D.save.emptyProfile(), run: null, broken: true };
   const old = oldSave({ profile, run });
   assert.ok(old.includes('"climb"') && !old.includes('"mountain"'));
@@ -241,6 +241,11 @@ test('形の版は、保存データが 2、state が 3。版1（改造の前）
   assert.deepEqual(D.save.unpack(D.save.pack({ profile: { ...profile, alumni }, run: { ...run, v: 2 } })), {
     profile: { ...profile, alumni: profile.alumni.slice(2) }, run: null, broken: true,
   });
+  // 伸び方のころの途中の契約（state の版3。見立てがない）は捨て、名門度・名鑑・記録は残す。版の数だけを直しても読まない
+  const strip = (list) => list.map(({ read, ...m }) => ({ ...m, pace: ['early', 'normal', 'late'].includes(m.pace) ? m.pace : 'normal' }));
+  const version3 = { ...run, v: 3, members: strip(run.members), candidates: strip(run.candidates) };
+  for (const v of [3, 4]) assert.deepEqual(D.save.unpack(D.save.pack({ profile, run: { ...version3, v } })), { profile, run: null, broken: true });
+  assert.deepEqual(D.save.unpack(D.save.pack({ profile, run: { ...run, v: 3 } })), { profile, run: null, broken: true });
   assert.equal(D.save.profileView(D.save.unpack(old).profile).contracts, 0, '空から遊べる');
 });
 
@@ -259,7 +264,10 @@ test('unpack：run だけが壊れていたら、profile を生かして run は
     落ちた数が合わない: { failStreak: run.failStreak ? 0 : 1 },
     能力が文字列: { members: run.members.map((m) => ({ ...m, abilities: { ...m.abilities, speed: '30' } })) },
     知らない型: { members: run.members.map((m) => ({ ...m, type: 'speed' })) },
-    候補の伸び方がない: { candidates: run.candidates.map(({ pace, ...c }) => c) },
+    候補の素質がない: { candidates: run.candidates.map(({ pace, ...c }) => c) },
+    知らない素質: { members: run.members.map((m) => ({ ...m, pace: 'x' })) },
+    候補の見立てがない: { candidates: run.candidates.map(({ read, ...c }) => c) },
+    知らない見立て: { members: run.members.map((m) => ({ ...m, read: 'high' })) },
     去年の並びがない: { lastLineup: null },
     去年の並びが足りない: { lastLineup: run.lastLineup.slice(1) },
     去年の並びの重なり: { lastLineup: [run.lastLineup[1], ...run.lastLineup.slice(1)] },
@@ -363,7 +371,7 @@ test('profileView：api.md の形。記録のない区間は最初の値で hold
   const view = D.save.profileView(deepFreeze(profile));
   assert.deepEqual(Object.keys(view), Object.keys(empty));
   assert.deepEqual([view.prestige, view.contracts, view.wins, view.bestRank], [40, 2, 8, 1]);
-  assert.deepEqual(view.alumni, profile.alumni.slice().reverse().map((a) => ({ ...a, type: D.member.viewType(a.type.key), specialty: D.member.viewType(a.type.key) })));
+  assert.deepEqual(view.alumni, profile.alumni.slice().reverse().map((a) => ({ ...a, type: D.member.viewType(a.type.key), specialty: D.member.viewType(a.type.key), sections: D.member.viewSuits(a.type.key) })));
   profile.records.forEach((r, i) => assert.deepEqual([view.sections[i].time, view.sections[i].holder], r ? [r.time, r.holder] : [first[i], null]));
   assert.ok(profile.records.some(Boolean) && !('lastSeed' in view));
 });
@@ -373,6 +381,7 @@ test('保存する中身に、古い項目（specialty・stars）と型の高い
   assert.ok(profile.alumni.length > 0);
   for (const a of [...profile.alumni, ...run.alumni]) assert.deepEqual(a.type, { key: a.type.key, label: D.config.member.types.find((t) => t.key === a.type.key).label });
   assert.ok(!/specialty|stars|rumor/.test(D.save.pack({ profile, run })));
+  assert.ok(!/sections|marks|weak|odds/.test(D.save.pack({ profile, run })), '向く区間・弱点・印・確率は、見せるときに作る');
   play(D, run, { choose: chooser(D), visit: (s, a, { state }) => assert.ok(!/specialty|stars|rumor/.test(JSON.stringify(state)), state.phase) });
 });
 

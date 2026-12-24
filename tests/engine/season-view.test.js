@@ -41,16 +41,20 @@ const Rank = oneOf('S', 'A', 'B', 'C', 'D', 'E', 'F', 'G');
 const Named = { key: text, label: text };
 const Ability = { key: oneOf(...KEYS), label: oneOf(...LABELS), value: int, rank: Rank, delta: int };
 const Type = { key: oneOf('sprint', 'distance', 'marathon', 'mountain', 'rough'), label: text, abilities: [Named] };
-const Pace = { key: oneOf('early', 'normal', 'late'), label: oneOf('早熟', 'ふつう', '晩成'), note: text };
+const Pace = { key: oneOf('genius', 'early', 'normal', 'late', 'lazy'), label: oneOf('天才', '早熟', '凡才', '晩成', 'サボり癖'), note: text };
+const Stake = { key: oneOf('small', 'mid', 'big'), label: oneOf('小', '中', '大'), level: oneOf(1, 2, 3) };
+const ReadName = { key: oneOf('finished', 'promising', 'steady', 'upside', 'gamble'), label: oneOf('完成型', '大器かも', '堅実', '伸びしろ', '大ばくち') };
+const Read = { ...ReadName, stake: Stake, odds: [{ ...Pace, percent: (v) => int(v) && v >= 1 && v <= 100 }] };
+const SectionRef = { no: oneOf(1, 2, 3, 4, 5, 6, 7, 8), name: text, short: text };
 const OldType = { specialty: Type }; // 古い項目の別名（docs/api.md 11.1節「乗り換えのあいだだけ」）
 const OldStars = { stars: oneOf(1, 2, 3, 4, 5), starsMax: oneOf(5), starsLabel: text };
-const Member = { id: text, name: text, grade: oneOf(1, 2, 3, 4), type: Type, ...OldType, pace: Pace, total: int, rank: Rank, abilities: [Ability], isNew: bool, injured: bool, canRun: bool, prizes: int };
+const Member = { id: text, name: text, grade: oneOf(1, 2, 3, 4), sections: [SectionRef], type: Type, ...OldType, pace: orNull(Pace), read: orNull(Read), total: int, rank: Rank, abilities: [Ability], isNew: bool, injured: bool, canRun: bool, prizes: int };
 const Margin = { passed: bool, marginSec: (v) => int(v) && v !== 0 };
 const Year = {
   year: int, exempt: bool, qualifier: orNull(Margin), ran: bool, rank: orNull(int), outRank: orNull(int), backRank: orNull(int),
   seeded: bool, won: bool, prizes: int, records: int, handoffsLost: int,
 };
-const Section = { no: int, name: text, leg: oneOf('out', 'back'), trait: text, abilities: [Named], secPerPoint: num };
+const Section = { no: int, name: text, leg: oneOf('out', 'back'), trait: text, short: text, abilities: [Named], secPerPoint: num };
 const Run = {
   section: int, memberId: text, name: text, grade: int, call: orNull(text), tier: text, tierLabel: text, tierSec: int, time: int,
   sectionRank: int, isPrize: bool, isRecord: bool, rankAfter: int, gapAfter: int,
@@ -59,12 +63,12 @@ const Leg = { rank: int, time: int, won: bool };
 const Near = orNull({ name: text, gapSec: int });
 const School = { name: text, color: text };
 const Alumnus = {
-  id: text, name: text, school: School, mode: oneOf('normal', 'easy'), type: Type, ...OldType, total: int, rank: Rank,
+  id: text, name: text, school: School, mode: oneOf('normal', 'easy'), sections: [SectionRef], type: Type, ...OldType, total: int, rank: Rank,
   prizes: [{ year: int, section: int, time: int, isRecord: bool }],
 };
 const PARTS = {
   recruit: {
-    pick: int, candidates: [{ index: int, id: text, name: text, type: Type, pace: Pace, total: int, rank: Rank, ...OldType, ...OldStars }],
+    pick: int, weak: [SectionRef], candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], type: Type, read: Read, total: int, rank: Rank, ...OldType, ...OldStars, pace: Pace }], // pace は、段から作る古い項目の別名
     openings: orNull([{ section: int, name: text, abilities: [Named] }]),
   },
   train: {
@@ -74,7 +78,9 @@ const PARTS = {
     last: orNull({
       index: int, camp: bool, policy: text,
       reels: [{ ability: text, tier: text, tierLabel: text, base: int, gain: num }],
+      opened: [{ memberId: text, name: text, pace: Pace, mood: oneOf('hit', 'even', 'miss'), read: ReadName, stake: Stake }],
       awakened: [{ memberId: text, name: text, abilities: [text], gain: int }],
+      reformed: [{ memberId: text, name: text, pace: Pace }],
       injured: [{ memberId: text, name: text, outForRace: bool }],
       recovered: [{ memberId: text, name: text }],
     }),
@@ -182,20 +188,66 @@ test('部員：値は切り捨て、delta は直前の練習で見える数が�
   assert.ok(after.team.abilities.some((a) => a.delta > 0));
 });
 
-test('型は高い能力つき、伸び方は説明の1文つきで見える（部員・候補）', () => {
+test('型は高い能力つき、残っている部員の素質は説明の1文つきで見える。候補は見立てだけで、別名の pace は段から決まる', () => {
   const abilities = { sprint: ['スピード'], distance: ['スピード', 'スタミナ'], marathon: ['スタミナ'], mountain: ['山'], rough: ['悪路', '本番力'] };
   const labels = { sprint: '短距離型', distance: '長距離型', marathon: 'マラソン型', mountain: '山型', rough: '悪路型' };
+  const oldPace = { finished: 'early', promising: 'early', steady: 'normal', upside: 'late', gamble: 'late' };
   const seen = new Set();
-  for (let seed = 0; seed < 20; seed += 1) {
-    const v = season.view(newGame({ seed }));
-    for (const { type, pace } of [...v.members, ...v.recruit.candidates]) {
+  for (let seed = 0; seed < 60; seed += 1) {
+    const s = newGame({ seed });
+    const v = season.view(s);
+    for (const { type } of [...v.members, ...v.recruit.candidates]) {
       assert.deepEqual([type.label, type.abilities.map((a) => a.label)], [labels[type.key], abilities[type.key]]);
       assert.deepEqual(type.abilities.map((a) => LABELS[KEYS.indexOf(a.key)]), abilities[type.key]);
-      assert.equal(pace.note, Dopa.config.member.paces.find((p) => p.key === pace.key).note);
-      seen.add(type.key).add(pace.key);
+      seen.add(type.key);
     }
+    v.members.forEach((m, i) => {
+      assert.deepEqual([m.pace, m.read], [Dopa.member.viewPace(s.members[i].pace), null], '始めから開いている');
+      seen.add(m.pace.key);
+    });
+    v.recruit.candidates.forEach((c, i) => {
+      assert.deepEqual(c.read, Dopa.member.viewRead(s.candidates[i].read));
+      assert.deepEqual(c.pace, Dopa.member.viewPace(oldPace[c.read.key]), '古い項目の別名');
+      seen.add(c.read.key);
+    });
   }
-  assert.equal(seen.size, 8);
+  assert.equal(seen.size, 15);
+});
+
+test('向く区間・いまの弱点・補強の印：marks は sections と weak の重なり（弱点の順）。joined も同じ。1年目の春から出る', () => {
+  const nos = (list) => list.map((s) => s.no);
+  const suits = { sprint: [2, 3, 6], distance: [2, 7], marathon: [7], mountain: [4], rough: [1, 5, 8] };
+  const seen = { both: 0, one: 0, none: 0, first: 0 };
+  for (let seed = 0; seed < 40; seed += 1) {
+    const look = (s, a, out) => {
+      const v = season.view(s);
+      s.members.forEach((m, i) => assert.deepEqual(nos(v.members[i].sections), suits[m.type]));
+      if (v.contract) v.contract.alumni.forEach((m, i) => assert.deepEqual(nos(m.sections), suits[s.alumni[i].type.key]));
+      if (s.phase !== 'recruit') return;
+      const { weak, candidates } = v.recruit;
+      assert.deepEqual(nos(weak), nos(Dopa.race.weakSections(s.members)));
+      assert.ok(weak.length <= 2);
+      if (s.year === 1 && weak.length) seen.first += 1;
+      const sections = Dopa.race.viewSections();
+      for (const c of candidates) {
+        assert.deepEqual(nos(c.sections), suits[s.candidates[c.index].type]);
+        assert.deepEqual(c.marks, weak.filter((w) => nos(c.sections).includes(w.no)));
+        for (const x of [...c.sections, ...weak]) {
+          const { no, name, short, trait } = sections[x.no - 1];
+          assert.deepEqual(x, { no, name, short });
+          assert.equal(trait.split('。')[0], short);
+        }
+        seen[['none', 'one', 'both'][c.marks.length]] += 1;
+      }
+      const joined = out.events.find((e) => e.type === 'joined').members;
+      const picked = candidates.filter((c) => a.picks.includes(c.index));
+      assert.deepEqual(joined.map((m) => [m.id, m.sections, m.marks, m.read]), picked.map((c) => [c.id, c.sections, c.marks, c.read]));
+      assert.ok(joined.every((m) => !('pace' in m)), '素質は入れない');
+    };
+    look(play(Dopa, newGame({ seed }), { choose: randomChooser(Dopa, seed), visit: look }));
+  }
+  assert.ok(seen.both > 0 && seen.one > 0 && seen.none > 0, JSON.stringify(seen));
+  assert.equal(seen.first, 40);
 });
 
 test('候補：総合とランクは本当の値で、番号の順のまま。古い項目の★は、総合から決めた値（ずれなし）', () => {

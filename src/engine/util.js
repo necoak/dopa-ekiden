@@ -80,5 +80,30 @@
     return Math.round(value * p) / p;
   };
 
+  // --- 部員を区間に1人ずつ置く割り当て（自動プレイの並べ方と、いまの弱点が使う） ---
+
+  // 部員を1人足す。best[組] ＝ 埋まった区間の組（ビットで表す）ごとの、いちばん小さい合計。costs：区間ごとの、この部員を置いたときの数。
+  // → { best, put }。put[組] ＝ その組の最後に、この部員を置いた区間（置かないなら -1）
+  util.addPerson = function (best, costs) {
+    const next = best.slice();
+    const put = new Array(best.length).fill(-1);
+    for (let filled = 0; filled < best.length; filled += 1) {
+      if (best[filled] === Infinity) continue;
+      for (let s = 0; s < costs.length; s += 1) {
+        if (filled & (1 << s)) continue;
+        const to = filled | (1 << s);
+        const sum = best[filled] + costs[s];
+        if (sum < next[to]) {
+          next[to] = sum;
+          put[to] = s;
+        }
+      }
+    }
+    return { best: next, put };
+  };
+
+  // まだだれも置いていない表。size は区間の数
+  util.emptyBest = (size) => [0, ...new Array((1 << size) - 1).fill(Infinity)];
+
   Dopa.util = util;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

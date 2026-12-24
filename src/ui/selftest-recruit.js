@@ -201,7 +201,7 @@
     var v = JSON.parse(JSON.stringify(original()));
     if (!ui.longName.on()) v = ui.longName.apply(v);
     var open = {};
-    var paces = Dopa.config.member.paces.map(function (p) { return Dopa.member.viewPace(p.key); });
+    var paces = ['early', 'normal', 'late'].map(function (key) { return Dopa.member.viewPace(key); });
     v.recruit.candidates.forEach(function (c, i) { Object.assign(c, { type: kit.longTypeLine, pace: paces[i % paces.length], total: 100, rank: 'S' }); });
     v.recruit.openings = Dopa.race.viewSections().map(function (s) { return { section: s.no, name: s.name, abilities: s.abilities }; }).filter(function (s) { return s.abilities.length > 1; }).slice(0, v.recruit.pick);
     v.members.forEach(function (m, i) {

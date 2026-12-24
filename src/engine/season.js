@@ -11,7 +11,7 @@
 //     prestige, carryBest,  契約を始めたときの名門度と、それまでの最高順位（なければ null）
 //     records,              区間の記録 × 8：{ time, holder: { name, school } } か null（最初の値のまま）。区間新で書き換わる
 //     phase, year, exempt, failStreak,
-//     members,              部員（形は member.js。学年の高い順、同じ学年は id の順）
+//     members,              部員（形は member.js。学年の高い順、同じ学年は id の順）。★ 開く前の1年生の素質（pace）
 //     candidates,           ★ 勧誘の候補（recruit のあいだだけ。ほかは null）
 //     train,                { done：今年の練習を終えた回数, policy：前回の方針, last：view.train.last, teamDelta：チームの平均の delta }
 //     qualifier,            今年の予選会 { passed, marginSec }（まだなら null）
@@ -27,7 +27,7 @@
 
   const season = {};
 
-  season.FORMAT = 3; // state の形の版（v）。形を変えたら上げる。save.js が、途中の契約を読めるかどうかを見る
+  season.FORMAT = 4; // state の形の版（v）。形を変えたら上げる。save.js が、途中の契約を読めるかどうかを見る
 
   const copy = (value) => Dopa.util.clone(value);
   const modeOf = (state) => Dopa.util.find(Dopa.config.modes, state.mode);
@@ -233,9 +233,10 @@
       },
       act(state, action, events) {
         const joined = state.candidates.filter((c) => action.picks.includes(c.index));
+        const weak = viewWeak(state);
         events.push({
           type: 'joined',
-          members: joined.map(viewRecruit),
+          members: joined.map((c) => viewRecruit(c, weak)),
         });
         state.members = [...state.members, ...joined.map(Dopa.member.join)];
         state.candidates = null;
@@ -399,14 +400,23 @@
     }));
   }
 
+  // いまの弱点。いまいる部員だけで決まる（候補と、まだ見えない値は使わない）
+  const viewWeak = (state) => Dopa.race.weakSections(state.members).map(Dopa.member.viewSection);
+
   // 勧誘のときに見える部員の形（候補の札と、イベント joined）。5つの能力は入れない
-  function viewRecruit(m) {
+  // 素質（pace）は、ここに足さない（docs/api.md 11.1節「素質を漏らさない」）
+  // weak：いまの弱点（viewWeak）
+  function viewRecruit(m, weak) {
     const total = Dopa.member.total(m);
+    const sections = Dopa.member.viewSuits(m.type);
     return {
       id: m.id,
       name: m.name,
-      type: Dopa.member.viewType(m.type),
-      pace: Dopa.member.viewPace(m.pace),
+      sections,
+      marks: copy(weak.filter((w) => sections.some((s) => s.no === w.no))), // 補強の区間（弱点の順）
+      type: Dopa.member.viewType(m.type), // type・specialty と★は古い項目の別名（T-621 で消す）
+      specialty: Dopa.member.viewType(m.type),
+      read: Dopa.member.viewRead(m.read),
       total: Dopa.util.show(total),
       rank: Dopa.util.rankOf(total),
       ...Dopa.member.oldStars(total),
@@ -425,13 +435,16 @@
 
   function viewMember(state, m) {
     const total = Dopa.member.total(m);
+    const closed = Dopa.member.isPaceHidden(m, state.train.done);
     return {
       id: m.id,
       name: m.name,
       grade: m.grade,
-      type: Dopa.member.viewType(m.type),
-      specialty: Dopa.member.viewType(m.type), // 古い項目の別名（T-621 で消す）
-      pace: Dopa.member.viewPace(m.pace),
+      sections: Dopa.member.viewSuits(m.type),
+      type: Dopa.member.viewType(m.type), // type・specialty は古い項目の別名（T-621 で消す）
+      specialty: Dopa.member.viewType(m.type),
+      pace: closed ? null : Dopa.member.viewPace(m.pace),
+      read: closed ? Dopa.member.viewRead(m.read) : null, // 開くまでは、素質の代わりに見立て
       total: Dopa.util.show(total),
       rank: Dopa.util.rankOf(total),
       abilities: viewAbilities(m.abilities, m.delta),
@@ -475,9 +488,11 @@
   // いまの局面の部分
   const parts = {
     recruit(state) {
+      const weak = viewWeak(state);
       return {
         pick: Dopa.config.recruit.pick,
-        candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c), specialty: Dopa.member.viewType(c.type) })), // specialty は古い項目の別名（T-621 で消す）
+        weak,
+        candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak), pace: Dopa.member.oldPace(c) })), // pace は古い項目の別名（段から作る。素質ではない。T-621 で消す）
         openings: viewOpenings(state),
       };
     },

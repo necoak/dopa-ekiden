@@ -188,6 +188,7 @@
       name: s.name,
       leg: s.leg,
       trait: s.trait,
+      short: Dopa.member.viewSection(s).short,
       abilities: s.weights.map((w) => ({ key: w.ability, label: Dopa.util.find(Dopa.config.member.abilities, w.ability).label })),
       secPerPoint: s.secPerPoint,
     }));
@@ -217,6 +218,33 @@
       }
       return rest.splice(best, 1)[0].id;
     });
+  };
+
+  // =========================================================================
+  // いまの弱点（企画書3節「いまの弱点」）
+  // =========================================================================
+
+  // 部員たちの弱点の区間（config.race.sections のうちのもの）。伸びしろの大きい順に、0〜recruit.weak.max つ。
+  // 伸びしろ＝ いまの最良の並びの合計 −（その区間に、向く型の「部員なみの選手」を1人置き、残りをいまの部員で最良に並べた合計）。
+  // 故障中の部員も数える。使うのは部員の能力だけ（ライバルの力や、開いていない素質は使わない）
+  race.weakSections = function (members) {
+    const { util, member, config } = Dopa;
+    const { max, secondFrom } = config.recruit.weak;
+    const sections = sectionsOf();
+    // 適性50・好走との差の秒（50 の分はどの並びでも同じなので、引かない）
+    const secOf = (abilities, section) => -section.secPerPoint * member.fit({ abilities }, section);
+    const best = members.reduce((table, m) => util.addPerson(table, sections.map((s) => secOf(m.abilities, s))).best, util.emptyBest(sections.length));
+    const all = best.length - 1;
+
+    const total = util.average(members.map(member.total));
+    const rookies = config.member.types.map((type) => ({ suits: member.suitSections(type), abilities: member.typical(type, total) }));
+    const gains = sections.map((section, i) => {
+      const put = Math.min(...rookies.filter((r) => r.suits.includes(section)).map((r) => secOf(r.abilities, section)));
+      // 足す順による小数の誤差を落とす（同じ伸びしろの区間を、番号の順にするため。ゲームの数値ではない）
+      return { section, sec: util.round(best[all] - (put + best[all ^ (1 << i)]), 6) };
+    });
+    gains.sort((a, b) => b.sec - a.sec || a.section.no - b.section.no);
+    return gains.filter((g) => g.sec > 0 && (g === gains[0] || g.sec >= gains[0].sec * secondFrom)).slice(0, max).map((g) => g.section);
   };
 
   // =========================================================================

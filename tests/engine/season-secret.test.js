@@ -11,6 +11,7 @@ const { step, randomChooser, play, at } = require('../helpers/season.js');
 const Dopa = loadEngineFast();
 const { season } = Dopa;
 const newGame = (seed, over = {}) => season.create({ seed, mode: 'normal', school: { name: '青空大学', color: 'gold' }, ...over });
+const RECRUITERS = ['total', 'pace', 'type', 'mark', 'gamble', 'safe', 'random', 'rumor'];
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const sameView = (a, b, label) => assert.deepEqual(season.view(b), season.view(a), label);
 
@@ -45,6 +46,93 @@ test('候補の5つの能力：入部するまで出ない（総合が同じな�
     assert.deepEqual(b.events, a.events);
     assert.notDeepEqual(season.view(b.state).members, season.view(a.state).members);
   });
+});
+
+// 候補（index のもの。省いたら全員）の素質だけを替えた state。見立ての確率にない素質も入れる
+const PACE_KEYS = ['genius', 'early', 'normal', 'late', 'lazy'];
+const otherPaces = (s, shift, only = () => true) => {
+  const other = copy(s);
+  for (const c of other.candidates) if (only(c.index)) c.pace = PACE_KEYS[(PACE_KEYS.indexOf(c.pace) + shift) % 5];
+  return other;
+};
+
+test('素質：候補のあいだも、入部してから最初の練習まで、view・actions・イベントに1文字も出ない。最初の練習で開く', () => {
+  const picksOf = [[0, 1, 2], [3, 4, 5], [0, 2, 4], [1, 3, 5]];
+  let springs = 0;
+  walk(6, (s) => {
+    if (s.phase !== 'recruit') return;
+    springs += 1;
+    const all = (x) => JSON.stringify([season.view(x), season.actions(x), Dopa.save.runView(x)]);
+    const refused = [{ type: 'next' }, { type: 'train', policy: 'speed' }, { type: 'recruit', picks: [0, 0, 1] }, { type: 'recruit', picks: [9, 1, 2] }, null];
+    for (const shift of [1, 2, 3, 4]) {
+      const other = otherPaces(s, shift);
+      assert.ok(other.candidates.every((c, i) => c.pace !== s.candidates[i].pace));
+      assert.equal(all(other), all(s), '勧誘');
+      for (const a of refused) assert.equal(JSON.stringify(season.apply(other, a).events), JSON.stringify(season.apply(s, a).events));
+      for (const picks of picksOf) {
+        const [a, b] = [s, other].map((x) => step(Dopa, x, { type: 'recruit', picks }));
+        assert.equal(JSON.stringify(b.events), JSON.stringify(a.events), 'joined');
+        assert.equal(all(b.state), all(a.state), '入部したあと');
+        for (const x of refused) assert.equal(JSON.stringify(season.apply(b.state, x && x.type === 'train' ? { type: 'train', policy: 'x' } : x).events), JSON.stringify(season.apply(a.state, x && x.type === 'train' ? { type: 'train', policy: 'x' } : x).events));
+        // 1回練習すると開く
+        const [c, d] = [a, b].map((x) => step(Dopa, x.state, { type: 'train', policy: 'speed' }));
+        const opened = (out) => out.events.filter((e) => e.type === 'opened').map((e) => e.pace.key);
+        assert.deepEqual(opened(c), picks.map((i) => s.candidates[i].pace));
+        assert.deepEqual(opened(d), picks.map((i) => other.candidates[i].pace));
+        const rookies = season.view(d.state).members.filter((m) => m.isNew);
+        assert.deepEqual(rookies.map((m) => [m.pace.key, m.read]), picks.map((i) => [other.candidates[i].pace, null]));
+      }
+    }
+  });
+  assert.ok(springs >= 12);
+});
+
+test('素質：入らなかった候補のものは、契約の終わりまで出ない', () => {
+  for (let seed = 0; seed < 12; seed += 1) {
+    // どの春も [1, 3, 4] を選び、ほかの3人の素質を替えて続ける。ほかは、でたらめに選ぶ
+    const record = (shift) => {
+      const log = [];
+      const choose = randomChooser(Dopa, seed);
+      let s = newGame(seed);
+      while (s.phase !== 'contract') {
+        if (s.phase === 'recruit' && shift) s = otherPaces(s, shift, (i) => ![1, 3, 4].includes(i));
+        log.push(JSON.stringify(season.view(s)));
+        const picked = choose(season.actions(s), s);
+        const out = step(Dopa, s, picked.type === 'recruit' ? { type: 'recruit', picks: [1, 3, 4] } : picked);
+        log.push(JSON.stringify(out.events));
+        s = out.state;
+      }
+      return [...log, JSON.stringify(season.view(s))];
+    };
+    const base = record(0);
+    for (const shift of [1, 2, 3, 4]) assert.deepEqual(record(shift), base, `シード${seed}`);
+  }
+});
+
+test('素質：自動プレイ（choose）は、候補の素質を替えても、どの決め方でも同じ操作を返す', () => {
+  let springs = 0;
+  walk(8, (s) => {
+    if (s.phase !== 'recruit') return;
+    springs += 1;
+    for (const recruit of RECRUITERS) {
+      const choose = (x) => Dopa.sim.choose(x, { recruit, policy: 'random', lineup: 'fit', call: 'none' });
+      const want = choose(s);
+      for (const shift of [1, 2, 3, 4]) {
+        const other = otherPaces(s, shift);
+        assert.deepEqual(choose(other), want, recruit);
+        // 入部したあとの、最初の練習の選び方も同じ
+        assert.deepEqual(choose(step(Dopa, other, want).state), choose(step(Dopa, s, want).state));
+      }
+    }
+  });
+  assert.ok(springs > 15);
+});
+
+test('素質：保存データには入っている（続きからでも、同じ素質が開く。D-036 (8)）', () => {
+  const s = newGame(4);
+  const { run } = Dopa.save.unpack(Dopa.save.pack({ profile: Dopa.save.emptyProfile(), run: s }));
+  assert.deepEqual(run.candidates.map((c) => c.pace), s.candidates.map((c) => c.pace));
+  assert.ok(run.candidates.every((c) => PACE_KEYS.includes(c.pace)));
 });
 
 test('当日の出来と役：その区間を走るまで出ない。補欠の出来は結果でも、悔いのほかには出ない', () => {

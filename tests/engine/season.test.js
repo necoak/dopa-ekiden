@@ -251,7 +251,9 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
     yearStarted: ['next', 'year exempt'],
     joined: ['recruit', 'members'],
     reelStopped: ['train', 'ability tier tierLabel base gain'],
+    opened: ['train', 'memberId name pace mood read stake'],
     awakened: ['train', 'memberId name abilities gain'],
+    reformed: ['train', 'memberId name pace'],
     injured: ['train', 'memberId name outForRace'],
     recovered: ['train', 'memberId name'],
     rankUp: ['train', 'memberId name rank'],
@@ -278,8 +280,8 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
           if (e.type === 'joined') {
             assert.deepEqual(e.members, a.picks.map((i) => s.candidates[i]).map((c) => {
               const total = Dopa.member.total(c);
-              const { type, pace, stars, starsMax, starsLabel } = Dopa.season.view(s).recruit.candidates[c.index]; // ★は古い項目の別名
-              return { id: c.id, name: c.name, type, pace, total: Math.floor(total), rank: Dopa.util.rankOf(total), stars, starsMax, starsLabel };
+              const { sections, marks, type, specialty, read, stars, starsMax, starsLabel } = Dopa.season.view(s).recruit.candidates[c.index]; // type・specialty・★は古い項目の別名
+              return { id: c.id, name: c.name, sections, marks, type, specialty, read, total: Math.floor(total), rank: Dopa.util.rankOf(total), stars, starsMax, starsLabel };
             }));
           }
           if (e.type === 'graduated') {
@@ -301,11 +303,43 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
   assert.deepEqual([...seen].sort(), Object.keys(fields).sort(), '全部の種類が1回以上出る');
 });
 
+test('素質が開くのは、その年の1回目の練習だけ：新入生3人ぶんの opened が出て、view の read が pace に替わる。スピンの数は同じ', () => {
+  let years = 0;
+  for (let seed = 0; seed < 20; seed += 1) {
+    const spins = {};
+    play(Dopa, newGame({ seed }), {
+      choose: randomChooser(Dopa, seed),
+      visit: (s, a, { state, events }) => {
+        if (['train', 'qualify', 'run'].includes(a.type)) spins[s.year] = (spins[s.year] || 0) + 1;
+        const opened = events.filter((e) => e.type === 'opened');
+        const shown = season.view(state).members;
+        // pace と read は、いつもどちらか一方だけが null。閉じているのは、その年に入って、まだ練習していない3人だけ
+        for (const m of shown) assert.equal(m.pace === null, m.read !== null, m.name);
+        assert.equal(shown.filter((m) => m.pace === null).length, state.phase === 'train' && state.train.done === 0 ? 3 : 0);
+        if (a.type !== 'train' || s.train.done > 0) return assert.deepEqual(opened, []);
+        years += 1;
+        const rookies = state.members.filter((m) => m.grade === 1);
+        assert.deepEqual(opened.map((e) => [e.memberId, e.name, e.pace.key]), rookies.map((m) => [m.id, m.name, m.pace]));
+        const before = season.view(s).members;
+        for (const e of opened) {
+          const was = before.find((m) => m.id === e.memberId);
+          assert.deepEqual([e.read, e.stake], [{ key: was.read.key, label: was.read.label }, was.read.stake]);
+          assert.ok(was.read.odds.some((o) => o.key === e.pace.key));
+          assert.deepEqual(shown.find((m) => m.id === e.memberId).pace, e.pace);
+        }
+        return assert.deepEqual(season.view(state).train.last.opened, opened.map(({ type, ...o }) => o));
+      },
+    });
+    for (const n of Object.values(spins)) assert.ok([12, 11, 4].includes(n), `${n}スピン`);
+  }
+  assert.ok(years > 50);
+});
+
 // ---------------------------------------------------------------------------
 // 乱数の約束（docs/api.md 1節「守ること」3）
 // ---------------------------------------------------------------------------
 
-test('今年の並べ方と声かけを変えても、翌年からの候補（能力・型・伸び方・名前）と練習のリールは変わらない', () => {
+test('今年の並べ方と声かけを変えても、翌年からの候補（能力・型・見立て・素質・名前）と練習のリールは変わらない', () => {
   // 勧誘と方針は同じにして、並べ方と声だけを変える
   const chooser = (style, seed) => {
     const rng = Dopa.rng.stream(seed, 'test-lineup', style);

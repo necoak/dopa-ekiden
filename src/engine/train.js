@@ -45,7 +45,7 @@
   // 練習1回。渡された members は書き換えない。
   // options：{ seed, year（1から）, index（その年の何回目か。1から）, mode（config.modes の1つ）, policy（方針の key）, members }
   // 戻り値：{ members, result, events }
-  //   result：docs/api.md 7節 view.train.last の形。events：6節の順（リール → 覚醒 → 故障 → 復帰 → ランク）
+  //   result：docs/api.md 7節 view.train.last の形。events：11.1節の順（リール → 素質が開く → 覚醒 → 改心 → 故障 → 復帰 → ランク）
   train.spin = function (options) {
     const { seed, year, index, mode } = options;
     const util = Dopa.util;
@@ -61,7 +61,9 @@
     const before = options.members;
     const members = util.clone(before);
     const gained = Dopa.member.perAbility(() => 0); // 役の伸びの合計（覚醒の分は入れない）
+    const opened = [];
     const awakened = [];
+    const reformed = [];
     const injured = [];
     const recovered = [];
 
@@ -70,14 +72,19 @@
 
     for (const m of members) {
       const luck = drawLuck(seed, year, index, m.id);
+      const pace = Dopa.member.paceOf(m);
+      const opens = Dopa.member.isPaceHidden(m, index - 1); // この回で素質が開く
+      if (opens) {
+        const { key, label, stake } = Dopa.member.viewRead(m.read);
+        opened.push({ memberId: m.id, name: m.name, pace: Dopa.member.viewPace(m.pace), mood: pace.mood, read: { key, label }, stake });
+      }
       if (Dopa.member.isInjured(m)) {
         // 故障中：伸び・覚醒・新しい故障のどれもなし。休みを1回分減らす
         m.rest -= 1;
         if (!Dopa.member.isInjured(m)) recovered.push({ memberId: m.id, name: m.name });
         continue;
       }
-      // 伸び＝役 × 方針 × 合宿 × 部員のぶれ × 伸び方
-      const pace = util.find(Dopa.config.member.paces, m.pace);
+      // 伸び＝役 × 方針 × 合宿 × 部員のぶれ × 素質
       for (const reel of reels) {
         const from = m.abilities[reel.ability];
         const to = Dopa.member.clampAbility(from + reel.base * times[reel.ability] * luck.spread * pace.growthTimes);
@@ -88,6 +95,11 @@
       if (luck.awakenRoll < cfg.awakening.prob) {
         for (const key of luck.awakenAbilities) m.abilities[key] = Dopa.member.clampAbility(m.abilities[key] + cfg.awakening.gain);
         awakened.push({ memberId: m.id, name: m.name, abilities: luck.awakenAbilities, gain: cfg.awakening.gain });
+        // 改心：もう開いている素質だけ（開いた回の覚醒では変わらない）。この回の伸びは、変わる前の倍率のまま
+        if (pace.awakenTo && !opens) {
+          m.pace = pace.awakenTo;
+          reformed.push({ memberId: m.id, name: m.name, pace: Dopa.member.viewPace(m.pace) });
+        }
       }
       // 故障。秋は outMax 人まで（その先は起きなかったことにする）
       if (luck.injuryRoll < injuryProb && !(isOutSeason && out >= cfg.injury.outMax)) {
@@ -106,11 +118,13 @@
 
     for (const reel of reels) reel.gain = util.round(gained[reel.ability] / members.length, 1);
 
-    const result = { index, camp, policy: policy.key, reels, awakened, injured, recovered };
+    const result = { index, camp, policy: policy.key, reels, opened, awakened, reformed, injured, recovered };
     const as = (type) => (row) => Object.assign({ type }, util.clone(row));
     const events = [
       ...reels.map(as('reelStopped')),
+      ...opened.map(as('opened')),
       ...awakened.map(as('awakened')),
+      ...reformed.map(as('reformed')),
       ...injured.map(as('injured')),
       ...recovered.map(as('recovered')),
       ...rankUps.map(as('rankUp')),

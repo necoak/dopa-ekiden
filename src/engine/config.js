@@ -75,7 +75,7 @@
     range: [1, 100], // 能力の範囲（両端を含む）
     grades: 4, // 学年の数
     perGrade: 3, // 各学年の人数。部員は grades × perGrade ＝ 12人
-    // 新入生の初期能力＝ mean ＋ 能力ごとのぶれ ＋ 候補ごとの差（5能力共通）＋ 型の分 ＋ 伸び方の分 ＋ 名門度の分 ＋ モードの分
+    // 新入生の初期能力＝ mean ＋ 能力ごとのぶれ ＋ 候補ごとの差（5能力共通）＋ 型の分 ＋ 段の分 ＋ 名門度の分 ＋ モードの分
     rookie: {
       mean: 24, // 各能力の前後の中心
       abilitySpread: 3, // 能力ごとのぶれ（標準偏差）
@@ -90,15 +90,51 @@
       { key: 'mountain', label: '山型', abilities: ['mountain'], bonus: 28 },
       { key: 'rough', label: '悪路型', abilities: ['rough', 'nerve'], bonus: 16 },
     ],
-    // 企画書3節の伸び方の表。1人に1つ、prob の確率で。
-    //   initial：各能力の初期値に足す数。growthTimes：練習の役の伸びの倍率（覚醒には掛けない）
-    //   note：意味を伝える1文（画面がそのまま出す）
+    // 企画書3節の素質の表。1人に1つ。入部のときは隠し、最初の春の練習で開く（docs/api.md 11.1節）
+    //   growthTimes：練習の役の伸びの倍率（覚醒には掛けない）。note：意味を伝える1文（画面がそのまま出す）
+    //   mood：開いたときの当たり外れ（'hit'・'even'・'miss'）。awakenTo：開いたあとに覚醒したら変わる先（改心。サボり癖だけ）
     paces: [
-      { key: 'early', label: '早熟', prob: 0.25, initial: 9, growthTimes: 0.75, note: 'はじめから強いが、伸びは小さい' },
-      { key: 'normal', label: 'ふつう', prob: 0.5, initial: 0, growthTimes: 1, note: '強さも伸びも、ふつう' },
-      { key: 'late', label: '晩成', prob: 0.25, initial: -8, growthTimes: 1.35, note: 'はじめは弱いが、よく伸びる' },
+      { key: 'genius', label: '天才', growthTimes: 1.25, note: 'はじめから強く、まだ伸びる', mood: 'hit' },
+      { key: 'early', label: '早熟', growthTimes: 0.7, note: 'はじめから強いが、伸びは小さい', mood: 'even' },
+      { key: 'normal', label: '凡才', growthTimes: 1, note: '強さも伸びも、ふつう', mood: 'even' },
+      { key: 'late', label: '晩成', growthTimes: 1.8, note: 'はじめは弱いが、大きく化ける', mood: 'hit' },
+      { key: 'lazy', label: 'サボり癖', growthTimes: 0.4, note: 'ほとんど伸びない', mood: 'miss', awakenTo: 'normal' },
     ],
-    // 1年目に残っている2〜4年生：新入生と同じ作り方に、学年が1つ上がるごとに足す数（× 伸び方の growthTimes）。
+    // 賭けの大きさ（企画書3節の見立ての表の「賭け」）
+    stakes: [
+      { key: 'small', label: '小', level: 1 },
+      { key: 'mid', label: '中', level: 2 },
+      { key: 'big', label: '大', level: 3 },
+    ],
+    // 企画書3節の段と見立ての表。段が初期値を決め、見立てが素質の確率を決める。
+    //   initial：各能力の初期値に足す数。reads：見立て（見える）。share：段の中の割合。stake：賭けの大きさ
+    //   reads の paces：素質の確率。合計は 1、どれも 0.01 の倍数（画面に整数の％で出すため）。ありえない素質は書かない
+    // --set で動かすときは、合計が 1 のままになるように2つ同時に替える（合わなければ Dopa.member が例外を投げる）
+    tiers: [
+      {
+        key: 'high', // 高い
+        initial: 9,
+        reads: [
+          { key: 'finished', label: '完成型', share: 0.6, stake: 'small', paces: [{ key: 'early', prob: 0.9 }, { key: 'genius', prob: 0.1 }] },
+          { key: 'promising', label: '大器かも', share: 0.4, stake: 'mid', paces: [{ key: 'early', prob: 0.7 }, { key: 'genius', prob: 0.3 }] },
+        ],
+      },
+      {
+        key: 'mid', // ふつう
+        initial: 0,
+        reads: [{ key: 'steady', label: '堅実', share: 1, stake: 'small', paces: [{ key: 'normal', prob: 1 }] }],
+      },
+      {
+        key: 'low', // 低い
+        initial: -8,
+        reads: [
+          { key: 'upside', label: '伸びしろ', share: 0.6, stake: 'mid', paces: [{ key: 'late', prob: 0.45 }, { key: 'normal', prob: 0.4 }, { key: 'lazy', prob: 0.15 }] },
+          { key: 'gamble', label: '大ばくち', share: 0.4, stake: 'big', paces: [{ key: 'late', prob: 0.5 }, { key: 'lazy', prob: 0.5 }] },
+        ],
+      },
+    ],
+    // 1年目に残っている2〜4年生：新入生と同じ作り方に、学年が1つ上がるごとに足す数（× 素質の growthTimes）。
+    // 段は同じ確率で引き、見立てと素質は表の確率で引く。
     // 名門度とモードの分は付かない
     veteran: { bonusPerGrade: 8 },
   };
@@ -107,6 +143,10 @@
   const recruit = {
     candidates: 6, // 候補の人数
     pick: member.perGrade, // 選ぶ人数。1学年の人数と同じもの（3人）
+    tiers: ['high', 'high', 'mid', 'mid', 'low', 'low'], // 企画書3節：候補6人の段。毎年、並びだけを混ぜる
+    suitFrom: 0.8, // 企画書3節「向く区間」：向き度が、その型のいちばん大きい向き度のこの割合以上の区間
+    // 企画書3節「いまの弱点」：max つまで。2つ目からは、伸びしろがいちばん大きい区間の secondFrom 倍以上あるときだけ
+    weak: { max: 2, secondFrom: 0.5 },
     rumor: {
       // ★の表。仮のもので、企画書にはない。画面が古い項目（stars・starsLabel）を使わなくなるまでの別名に使い、
       // T-621 で消す（docs/api.md 11.1節「乗り換えのあいだだけ」）。総合が min 以上になるもののうち、いちばん上
@@ -270,7 +310,7 @@
   // 自動プレイの決め方の数（docs/backlog.md「自動プレイの決め方」の表）。遊ぶ人の規則には使わない
   // =========================================================================
   const sim = {
-    growthPerYear: 10, // 勧誘 pace・type：1年の練習で、能力1つがどれだけ伸びるかの目安（伸び方の倍率を掛ける前）
+    growthPerYear: 10, // 勧誘の見積もり（pace・type など）：1年の練習で、能力1つがどれだけ伸びるかの目安（素質の倍率を掛ける前）
     push: { fromSection: 1 }, // いつも「行け！」：この区間から、使える回数だけ続けて
     // 使い分け：首位で calm.fromSection 区からあとなら「落ち着け」。
     // 2位以下で push.fromSection 区からあと、次の走者の本番力が push.minNerve 以上なら「行け！」（ほかの条件は表のとおり）

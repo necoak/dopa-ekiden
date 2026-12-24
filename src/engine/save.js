@@ -62,6 +62,7 @@
       id: text,
       name: text,
       type: keyIn(member.types),
+      read: keyIn(member.tiers.flatMap((t) => t.reads)),
       pace: keyIn(member.paces),
       abilities: perAbility(real(member.range[0], member.range[1])),
       delta: perAbility(Number.isInteger),

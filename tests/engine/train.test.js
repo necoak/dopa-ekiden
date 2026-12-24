@@ -9,10 +9,10 @@ const Dopa = loadEngineFast();
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const [SPRING, SUMMER, AUTUMN] = [1, 2, 3];
 
-// 能力がすべて value の部員 n 人。rest は休みの残り、pace は伸び方（番号ごと）
-const team = (n = 12, value = 40, rest = () => 0, pace = () => 'normal') =>
+// 能力がすべて value の部員 n 人。rest は休みの残り、pace は素質、grade は学年（番号ごと）
+const team = (n = 12, value = 40, rest = () => 0, pace = () => 'normal', grade = () => 2) =>
   Array.from({ length: n }, (_, i) => ({
-    id: `m${String(i + 1).padStart(3, '0')}`, name: `部員 ${i + 1}`, grade: 1, type: 'sprint', pace: pace(i),
+    id: `m${String(i + 1).padStart(3, '0')}`, name: `部員 ${i + 1}`, grade: grade(i), type: 'sprint', read: 'steady', pace: pace(i),
     abilities: Object.fromEntries(KEYS.map((k) => [k, value])), delta: Object.fromEntries(KEYS.map((k) => [k, 0])), rest: rest(i), prizes: [],
   }));
 
@@ -84,13 +84,13 @@ test('伸び＝役 × 方針 × 合宿 × 部員のぶれ（0.8〜1.44。5能力
   near(spreads.reduce((a, b) => a + b, 0) / spreads.length, 1.12, 0.01, 'ぶれの平均');
 });
 
-test('伸び方：役の伸びだけが 早熟 0.75倍・晩成 1.35倍。覚醒の +8・故障・リールは、伸び方で変わらない', () => {
-  const awakened = { early: 0, late: 0 };
+test('素質：役の伸びだけが 天才 1.25倍・早熟 0.7倍・晩成 1.8倍・サボり癖 0.4倍。覚醒の +8・故障・リールは、素質で変わらない', () => {
+  const awakened = { genius: 0, early: 0, late: 0, lazy: 0 };
   let injured = 0;
   for (let seed = 0; seed < 400; seed += 1) {
     const over = (pace) => ({ seed, index: 1 + (seed % 3), policy: ['speed', 'distance', 'hill', 'tune'][seed % 4], members: team(12, 20, () => 0, () => pace) });
     const base = spin(over('normal'));
-    for (const [pace, times] of [['early', 0.75], ['late', 1.35]]) {
+    for (const [pace, times] of [['genius', 1.25], ['early', 0.7], ['late', 1.8], ['lazy', 0.4]]) {
       const got = spin(over(pace));
       const reels = (out) => out.result.reels.map((r) => [r.ability, r.tier, r.base]);
       assert.deepEqual(reels(got), reels(base));
@@ -106,7 +106,54 @@ test('伸び方：役の伸びだけが 早熟 0.75倍・晩成 1.35倍。覚醒
       });
     }
   }
-  assert.ok(awakened.early > 100 && awakened.late > 100 && injured > 100);
+  assert.ok(Object.values(awakened).every((n) => n > 100) && injured > 100);
+});
+
+test('素質が開く：1年生だけ、その年の1回目だけ。部員の順に1人1つ、素質・当たり外れ・見立て・賭けの大きさ', () => {
+  const PACES = ['genius', 'early', 'normal', 'late', 'lazy'];
+  const members = team(12, 40, () => 0, (i) => PACES[i % 5], (i) => 4 - Math.floor(i / 3)).map((m, i) => ({ ...m, read: ['finished', 'promising', 'steady', 'upside', 'gamble'][i % 5] }));
+  for (const [index, count] of [[SPRING, 3], [SUMMER, 0], [AUTUMN, 0]]) {
+    const { result, events } = spin({ index, members });
+    assert.equal(result.opened.length, count);
+    assert.deepEqual(events.filter((e) => e.type === 'opened'), result.opened.map((o) => ({ type: 'opened', ...o })));
+  }
+  const note = (key) => Dopa.config.member.paces.find((p) => p.key === key).note;
+  assert.deepEqual(spin({ members }).result.opened, [
+    { memberId: 'm010', name: '部員 10', pace: { key: 'lazy', label: 'サボり癖', note: note('lazy') }, mood: 'miss', read: { key: 'gamble', label: '大ばくち' }, stake: { key: 'big', label: '大', level: 3 } },
+    { memberId: 'm011', name: '部員 11', pace: { key: 'genius', label: '天才', note: note('genius') }, mood: 'hit', read: { key: 'finished', label: '完成型' }, stake: { key: 'small', label: '小', level: 1 } },
+    { memberId: 'm012', name: '部員 12', pace: { key: 'early', label: '早熟', note: note('early') }, mood: 'even', read: { key: 'promising', label: '大器かも' }, stake: { key: 'mid', label: '中', level: 2 } },
+  ]);
+  const moods = team(5, 40, () => 0, (i) => PACES[i], () => 1);
+  assert.deepEqual(spin({ members: moods }).result.opened.map((o) => o.mood), ['hit', 'even', 'even', 'hit', 'miss']);
+});
+
+test('改心：開いているサボり癖の部員が覚醒したら、その回の終わりに凡才になる。その回の伸びは 0.4倍、次の回から 1倍', () => {
+  const reformed = { opened: 0, closed: 0 };
+  for (let seed = 0; seed < 400; seed += 1) {
+    const index = 1 + (seed % 3);
+    const grade = (i) => (i < 6 ? 2 : 1);
+    const lazy = spin({ seed, index, members: team(12, 20, () => 0, () => 'lazy', grade) });
+    const normal = spin({ seed, index, members: team(12, 20, () => 0, () => 'normal', grade) });
+    const hits = lazy.result.awakened.map((a) => a.memberId);
+    // 開いた回（1年生の1回目）の覚醒では変わらない
+    const closed = (m) => m.grade === 1 && index === SPRING;
+    const want = lazy.members.filter((m) => hits.includes(m.id) && !closed(m));
+    const pace = Dopa.member.viewPace('normal');
+    assert.deepEqual(lazy.result.reformed, want.map((m) => ({ memberId: m.id, name: m.name, pace })));
+    lazy.members.forEach((m, i) => {
+      assert.equal(m.pace, want.includes(m) ? 'normal' : 'lazy');
+      const extra = (k) => (lazy.result.awakened.some((a) => a.memberId === m.id && a.abilities.includes(k)) ? 8 : 0);
+      for (const k of KEYS) near(m.abilities[k] - 20 - extra(k), (normal.members[i].abilities[k] - 20 - extra(k)) * 0.4, 1e-9, 'その回の伸び');
+      if (hits.includes(m.id)) reformed[closed(m) ? 'closed' : 'opened'] += 1;
+    });
+    assert.deepEqual(normal.result.reformed, [], '凡才は、覚醒しても変わらない');
+    // 次の回は、凡才と同じ伸び
+    if (!want.length || index === AUTUMN) continue;
+    const next = spin({ seed, index: index + 1, members: lazy.members });
+    const same = spin({ seed, index: index + 1, members: lazy.members.map((m) => ({ ...m, pace: 'normal' })) });
+    for (const m of want) assert.deepEqual(next.members.find((x) => x.id === m.id), same.members.find((x) => x.id === m.id));
+  }
+  assert.ok(reformed.opened > 50 && reformed.closed > 20, JSON.stringify(reformed));
 });
 
 test('覚醒：部員ごとに4%。違う能力2つが +8（方針・合宿の倍率は掛からない）', () => {
@@ -264,10 +311,12 @@ test('delta は見える数（切り捨て）の増えた分。gain は部員全
   for (const r of spin({ seed: 3 }, alwaysInjured()).result.reels) if (r.base === 0) assert.equal(r.gain, 0);
 });
 
-test('イベント：リール5つ → 覚醒 → 故障 → 復帰 → ランクの順。中身は docs/api.md 6節の項目だけ', () => {
+test('イベント：リール5つ → 素質が開く → 覚醒 → 改心 → 故障 → 復帰 → ランクの順。中身は docs/api.md 6節・11.1節の項目だけ', () => {
   const fields = {
     reelStopped: ['ability', 'tier', 'tierLabel', 'base', 'gain'],
+    opened: ['memberId', 'name', 'pace', 'mood', 'read', 'stake'],
     awakened: ['memberId', 'name', 'abilities', 'gain'],
+    reformed: ['memberId', 'name', 'pace'],
     injured: ['memberId', 'name', 'outForRace'],
     recovered: ['memberId', 'name'],
     rankUp: ['memberId', 'name', 'rank'],
@@ -275,7 +324,8 @@ test('イベント：リール5つ → 覚醒 → 故障 → 復帰 → ラン�
   const order = Object.keys(fields);
   const seen = new Set();
   for (let seed = 0; seed < 400; seed += 1) {
-    const members = team(12, 38.5, (i) => (i === 0 ? 1 : 0));
+    // 1人は故障中、1年生3人（素質が開く）、サボり癖4人（覚醒すれば改心）
+    const members = team(12, 38.5, (i) => (i === 0 ? 1 : 0), (i) => (i % 3 ? 'normal' : 'lazy'), (i) => (i < 9 ? 2 : 1));
     const out = spin({ seed, members });
     assert.deepEqual(out.events.slice(0, 5).map((e) => e.ability), KEYS);
     const types = out.events.map((e) => order.indexOf(e.type));
