@@ -213,7 +213,7 @@ test('企画書6節：予選会', () => {
   assert.deepEqual(config.qualifier, {
     runners: 8,
     spread: 3,
-    line: 54.8,
+    line: 55.2,
     secPerPoint: 10,
     minMarginSec: 1,
     chanceRange: [1, 99],
@@ -288,7 +288,7 @@ test('企画書6節：ライバル15校の力とぶれ', () => {
   assert.equal(r.count, 15);
   assert.deepEqual(
     Array.from({ length: r.count }, (_, i) => Math.round((r.weakest + r.step * i) * 10) / 10),
-    [54, 56.1, 58.2, 60.3, 62.4, 64.5, 66.6, 68.7, 70.8, 72.9, 75, 77.1, 79.2, 81.3, 83.4],
+    [55, 57.1, 59.2, 61.3, 63.4, 65.5, 67.6, 69.7, 71.8, 73.9, 76, 78.1, 80.2, 82.3, 84.4],
   );
   assert.equal(r.yearSpread, 3);
   assert.equal(r.sectionSpread, 7);

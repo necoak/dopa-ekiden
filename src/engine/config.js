@@ -242,7 +242,7 @@
   const qualifier = {
     runners: 8, // 走れる部員のうち、総合の上位何人の平均か
     spread: 3, // 平均に足すぶれ（標準偏差）
-    line: 54.8, // 突破ライン。これを超えたら突破（ぴったりは落選）
+    line: 55.2, // 突破ライン。これを超えたら突破（ぴったりは落選）
     secPerPoint: 10, // 秒での見せ方：1点＝10秒
     minMarginSec: 1, // 突破は +1秒以上、落選は −1秒以下で見せる（docs/backlog.md 論点14。0秒にしない）
     chanceRange: [1, 99], // 「突破の見込み ○%」の範囲（docs/api.md 7節 qualifyChance）
@@ -279,10 +279,10 @@
     ],
     // 本番力で変わる重み：tier の重み ×（base − 本番力 ÷ per × slope）。0 より小さくしない（本番力50で ×1、70以上は 0）
     nerveEffect: { tier: 'brake', base: 3.5, slope: 5, per: 100 },
-    // 企画書6節「ライバル15校」。力は弱い校から weakest、weakest ＋ step、…（54〜83.4）
+    // 企画書6節「ライバル15校」。力は弱い校から weakest、weakest ＋ step、…（55〜84.4）
     rivals: {
       count: 15,
-      weakest: 54,
+      weakest: 55,
       step: 2.1,
       yearSpread: 3, // 校の力の、毎年のぶれ（標準偏差。前の年は引きずらない）
       sectionSpread: 7, // 区間の適性の、校の力からのぶれ（標準偏差）

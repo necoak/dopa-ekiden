@@ -547,7 +547,7 @@ test('tools/sim.mjs：--set で値を替え、--seed-from で別の人たちを�
   const line = (r, id) => r.out.split('\n').find((l) => l.startsWith(`| ${id} `));
   const few = ['--n', '40'];
   const all = run(...few, '--set', 'qualifier.line=-1000', '--set', 'call.kinds.push.weightTimes.brake=15');
-  assert.match(all.out, /qualifier\.line：54\.8 → -1000/);
+  assert.match(all.out, /qualifier\.line：55\.2 → -1000/);
   assert.match(all.out, /call\.kinds\.push\.weightTimes\.brake：14 → 15/);
   assert.match(line(all, 'I4'), / 0\.0% /, 'だれも予選会に落ちない');
   assert.match(line(run(...few, '--set', 'qualifier.line=1000'), 'I3'), / 100\.0% /, '全員が解任');

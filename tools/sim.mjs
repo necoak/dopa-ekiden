@@ -30,7 +30,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ENGINE_DIR = join(ROOT, 'src', 'engine');
-const DEFAULT_N = 16000; // 既定の人数。I7・I11〜I14 の差の標準誤差が MAX_SE 以下になる数
+const DEFAULT_N = 20000; // 既定の人数。I7・I11〜I14 の差の標準誤差が MAX_SE 以下になる数
 const QUICK_N = 1200;
 const MAX_SE = 0.003; // 優勝率の差の標準誤差の上限（docs/backlog.md T-104 の5、「自動プレイの決め方（改造）」）
 

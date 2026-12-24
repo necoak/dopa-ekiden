@@ -65,7 +65,7 @@ function naive(day, members) {
 
 // 強さも能力の散らばりもまちまちなチーム。0〜4人が故障
 function makeTeam(rng) {
-  const level = 45 + rng.next() * 35; // ライバル（54〜83.4）の下から上まで
+  const level = 45 + rng.next() * 35; // ライバル（55〜84.4）の下から上まで
   const injured = rng.int(5);
   return Array.from({ length: 12 }, (_, i) => ({
     id: `m${String(i + 1).padStart(3, '0')}`, name: `部員 ${i + 1}`, grade: 4 - Math.floor(i / 3), type: 'sprint', pace: 'normal',
