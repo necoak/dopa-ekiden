@@ -144,7 +144,7 @@ export async function noTapGuard(browser) {
 // 「何も選ばずに進む」（操作の先頭だけを選ぶ。docs/api.md 3節）を続けたときの道を、シード1から count 個ぶん、ページの中のエンジンで調べる。
 // いま開いているページの名門度と記録から始める（契約を終えたあとに呼べば、次の契約の道になる）。
 // 数値の調整でシードごとの道が変わっても、テストが見たい場面（落選の年、故障のいるエントリーなど）を選び直せるように、シードを直書きせずに使う。
-// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い） }] }]
+// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, springs: [{ year, weak: 弱点の数, marked: 補強の印が付いた候補の数 }], entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い） }] }]
 export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
   return browser.evaluate(([m, n]) => {
     const { engine, save, ui } = globalThis.Dopa;
@@ -160,12 +160,13 @@ export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
     };
     return Array.from({ length: n }, (_, k) => {
       const seed = k + 1;
-      const road = { seed, phases: [], ending: null, alumni: 0, entries: [] };
+      const road = { seed, phases: [], ending: null, alumni: 0, springs: [], entries: [] };
       let state = engine.create({ seed, mode: m, school: engine.suggestSchool(seed), carry });
       for (;;) {
         const v = engine.view(state);
         if (road.phases.at(-1) !== v.phase) {
           road.phases.push(v.phase);
+          if (v.phase === 'recruit') road.springs.push({ year: v.year, weak: v.recruit.weak.length, marked: v.recruit.candidates.filter((c) => c.marks.length).length });
           if (v.phase === 'entry') road.entries.push(swaps(v));
         }
         const action = engine.actions(state)[0];
