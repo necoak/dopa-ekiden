@@ -61,9 +61,8 @@
 /* シード権の境目は赤い線。順位が飛ぶ所は点線（境目と重なれば、赤い点線） */
 .row[data-goal] { --cut: #e0352b; }
 .row[data-goal]::after { content: ""; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 2px; background: #e0352b; }
-/* アクシデントのあった校：先頭との差の前に黄色い三角。秒を出しているあいだは、黄色い札 */
-.rows .row[data-slip] .row-gap:not(.row-slip)::before { content: ""; display: inline-block; width: 11px; height: 10px; margin-right: 2px; background: #e88f00; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.rows .row[data-slip][data-mine] .row-gap:not(.row-slip)::before { background: #ffd34d; }
+/* アクシデントのあった校：先頭との差の前に、窓の札と同じ「！」の印。秒を出しているあいだは、黄色い札 */
+.rows .row[data-slip] .row-gap:not(.row-slip)::before { content: "!"; display: inline-block; width: 11px; height: 13px; margin-right: 3px; border-radius: 3px; background: #ffc21a; box-shadow: 0 0 0 1px #10233f; color: #10233f; font-weight: 800; line-height: 13px; text-align: center; }
 .row-slip { padding: 0 2px; border-radius: 3px; background: #ffd34d; color: #10233f; font-weight: 800; line-height: 14px; }
 .row-move { padding: 0 6px; border-radius: 8px; background: #ffffff; color: #b3141e; font-weight: 800; }
 

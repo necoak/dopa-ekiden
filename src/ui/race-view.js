@@ -163,6 +163,7 @@
   // 2校の間：10秒以内・1分以内・それより遠い。両端に EDGE を残せないときは、遠い間だけを詰める（それでも、ふつうの間より広い）
   var SPACE = { near: 0.2, mid: 0.245, far: 0.29 };
   var EDGE = 0.105;
+  var MINE_EDGE = 0.116; // 自分の大学は、絵が大きいぶん、もう少し内側に
   function spread4(levels) {
     var room = 1 - EDGE * 2;
     var fars = levels.filter(function (l) { return l === 'far'; }).length;
@@ -227,7 +228,8 @@
     var ps = pinPlaces(xs, list.map(function (x) { return rows(x, bare); }));
     // 走者は、必ず自分の札の下にいる
     list.forEach(function (x, i) {
-      x.x = Math.min(Math.max(xs[i], ps[i] - UNDER), ps[i] + UNDER);
+      var edge = x.team.isMine ? MINE_EDGE : EDGE;
+      x.x = Math.min(Math.max(xs[i], ps[i] - UNDER, edge), ps[i] + UNDER, 1 - edge);
       x.pin = ps[i];
     });
     return list;
@@ -247,11 +249,13 @@
   var OUTSIDE = -0.16;
 
   // before の並びから after の並びへ：after の4校に、いた場所（from・pinFrom）と、いなかった校の印（enter）、自分を抜いていく校の印（over）を足す。
-  // 返すのは、窓から出ていく校 [{ team, from, x }]。抜いた校は後ろ（左）へ流れて消え、抜かれて先へ行った校は、前の校と先頭のあいだへ消える
+  // 返すのは、窓から出ていく校 [{ team, from, x }]。抜いた校は後ろ（左）へ流れて消え、抜かれて先へ行った校は、前の校と先頭のあいだへ消える。
+  // 順位の動いた向き（上がれば抜く、下がれば抜かれる）のすれ違いがその中になければ、窓の外で本当にすれ違った校を1校足す（through。通り過ぎるだけ）
   function travel(before, after, list) {
     var old = field(before);
-    function mine(l) { return l.map(function (x) { return x.team.isMine; }).indexOf(true); }
-    function between(l) { return (l[Math.min(mine(l) + 1, SHOWN - 1)].x + l[SHOWN - 1].x) / 2; } // 前の校と先頭のあいだ
+    function mine(l) { return l.filter(function (x) { return x.team.isMine; })[0]; }
+    function between(l) { return (l[Math.min(l.indexOf(mine(l)) + 1, SHOWN - 1)].x + l[SHOWN - 1].x) / 2; } // 前の校と先頭のあいだ
+    function place(race) { return race.standings.map(function (t) { return t.isMine; }).indexOf(true); }
     function ahead(race, team) { // 自分の大学より前か
       return race.standings.filter(function (t) { return t.isMine || same(t, team); })[0].isMine === false;
     }
@@ -262,8 +266,17 @@
       x.pinFrom = was ? was.pin : x.from;
       x.over = !x.team.isMine && !ahead(before, x.team) && ahead(after, x.team);
     });
-    return old.filter(function (o) { return !list.some(function (x) { return same(o.team, x.team); }); }).map(function (o) {
+    var leaving = old.filter(function (o) { return !list.some(function (x) { return same(o.team, x.team); }); }).map(function (o) {
       return { team: o.team, from: o.x, x: ahead(after, o.team) ? between(list) : OUTSIDE, over: !ahead(before, o.team) && ahead(after, o.team) };
+    });
+    var up = place(before) - place(after);
+    function crossed(team) { // 順位の動いた向きに、自分の大学とすれ違った校か
+      return !team.isMine && ahead(before, team) === up > 0 && ahead(after, team) === up < 0;
+    }
+    if (!up || list.concat(leaving).some(function (x) { return crossed(x.team); })) return leaving;
+    return leaving.concat({
+      team: after.standings.filter(crossed)[0], through: true, over: up < 0,
+      from: up > 0 ? between(old) : OUTSIDE, x: up > 0 ? OUTSIDE : between(list),
     });
   }
 
@@ -297,7 +310,7 @@
     // 1区：16校の横並びから、4校が前へ出てくる
     if (o.from && !o.from.standings) list.forEach(function (x, i) { x.enter = !x.team.isMine; x.from = x.pinFrom = x.team.isMine ? 0.22 : 0.4 + i * 0.12; });
     // 直前の区間で足を止めた校は、流れた所から走り出す
-    if (o.from) list.concat(leaving).forEach(function (x) { if (slipOf(x.team, o.marks) && !x.enter && sags(x.from)) x.from -= SAG; });
+    if (o.from) list.concat(leaving).forEach(function (x) { if (slipOf(x.team, o.marks) && !x.enter && !x.through && sags(x.from)) x.from -= SAG; });
     function slipOf(team, all) { return all.filter(function (a) { return same(a, team); })[0]; }
     return [
       o.from && !o.from.standings ? pack(school, Dopa.config.race.rivals.count + 1, 'run', true) : null,
@@ -309,7 +322,8 @@
           style: percent('x', x.x) + sag + (o.from ? percent('from', x.from) + (x.team.isMine ? percent('surge', (o.surge || 0) * 0.07) : '') : ''),
         });
       }).concat(leaving.map(function (x, i) {
-        return el('div', { class: 'racer leaving', 'aria-hidden': 'true', 'data-over': x.over, style: '--lag: ' + lag(x.team, x.team.name, i) + 'ms; ' + percent('x', x.x) + percent('from', x.from) }, [ui.raceRunner('run1', null)]);
+        // 通り過ぎるだけの校は、足の運びも、どの校でも同じ（名前から決めない）
+        return el('div', { class: 'racer leaving', 'aria-hidden': 'true', 'data-enter': x.through, 'data-over': x.over, style: '--lag: ' + lag(x.team, x.through ? '' : x.team.name, i) + 'ms; ' + percent('x', x.x) + percent('from', x.from) }, [ui.raceRunner('run1', null)]);
       }), o.from && o.surge > 0 ? el('span', { class: 'gust-lines', 'aria-hidden': 'true', style: percent('x', list.filter(function (x) { return x.team.isMine; })[0].x) }) : [])),
       el('div', { class: 'pins', 'data-bare': o.bare }, list.map(function (x) {
         var t = x.team;
