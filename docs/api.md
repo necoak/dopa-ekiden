@@ -275,6 +275,8 @@ Forecast = { key, label, odds: [{ key, label, percent }] }   // 予報の型 'cl
 }
 ```
 
+- **`sections`（T-639 から）**：区間ごとの、いまの部員の戦力。8つ、1区から順。`[{ no, name, short, gain, weak, runner: { memberId, value, rank }, ranking: [{ memberId, value, rank }] }]`。`runner` は、いまの部員をいちばん速く並べたときの走者、`gain` は補強すると速くなる秒（0以上の整数）、`weak` は弱点か、`ranking` は部員の全員（適性の高い順）。故障中の部員も数え、天候を見ない
+- **`plans`（T-639 から）**：3人組の案。形は 11.5節
 - **候補に `pace`（素質）はない**。入らなかった候補の素質は、ずっと見せない
 - **向く区間・見立ての確率・賭けの大きさ・弱点・印は、全部 view にある。画面は、確率・素質の文・当たり外れの判定・向く区間・弱点を自分で持たない、計算しない**。画面が持ってよいのは、見出しの言葉（「いまの弱点：」「○区の補強」「賭け」）と、並べ方・色だけ
 - 向く区間と弱点の決まりは企画書3節。弱点は、故障中の部員も走れるものとして数え、能力は切り捨てずに使う（見える数から数えると、わずかに違うことがある）。伸びしろが 0秒以下の区間は、弱点に入れない
@@ -700,7 +702,7 @@ Dopa.sim.summary(rows) -> { n, winRate, noSeedRate, dismissedRate, firstQualifie
 
 ## 11. 改造で変える約束（D-030〜D-038。`docs/remodel.md`）
 
-**読み方**：段1・段2の約束は、本文（1〜9.5節）に写した。段3の実装（`docs/backlog.md` の T-631〜T-636）が終わるまで、本文と食い違う所は **11.3節が勝つ**。段3の終わりに PM が本文へ写し、11.3 を縮める。規則と数値の正は企画書。
+**読み方**：いま作っているのは **11.5節**（選びの材料。段2のエンジンの上）と、そのあとの **11.6節**（段3のエンジンの上）。段1・段2の約束は、本文（1〜9.5節）に写した。段3の実装（`docs/backlog.md` の T-631〜T-636）が終わるまで、本文と食い違う所は **11.3節が勝つ**。段3の終わりに PM が本文へ写し、11.3 を縮める。規則と数値の正は企画書。
 
 コードとテストの注にある「11.1節」「11.2節」は、次の所に写してある（節の番号は使い回さない）。
 
@@ -816,7 +818,76 @@ view.qualifier.budget = null | Budget                  // 予選会に落ちて�
 
 - 行き先の札は `data-key="place-<key>"`、台に `data-place="<key>"`（色は CSS）。**はずれでも当たりでも、行き先ごとの見た目は同じ**（止まるまで分からない）。段は足さず、長さも変えない
 
+### 11.5 選びの材料（D-044〜D-049。T-640・T-641・T-639・T-642。段2のエンジンの上）
+
+**足すだけ**：操作・局面・乱数・タイム・`state`・保存の形は、1つも変えない。論点 R5（`docs/backlog.md`「試遊の直し」）が推奨どおりなら、の形。計算は、見えている値と `config` だけで行い、**おすすめ・見込み・理由は全部 view にある**（画面で計算しない・選ばない）。
+
+```js
+Reason = { key, section: SectionRef | null }           // 理由の種。文は画面が key ごとに1つ持つ（config に文を置かない）
+
+// 勧誘（T-639）。先頭がおすすめ。3つ（どの2つも、少なくとも1人違う。作れなければ2つ）
+view.recruit.plans = [{
+  key: 'fill' | 'now' | 'gamble',                      // 弱い区間を埋める | すぐ走れる | 大化けに賭ける
+  picks: [index × 3], best: true | false, reason: Reason,
+  next: [{ no, id, value, rank }],                     // この案の3人のうち、来年の正月に走る見込みの所（契約の最後の年は、今年の正月）
+  grown: { value, rank },                              // 4年生（か契約の終わり）での、3人の総合の平均の見込み
+  spread: null | { hit: { value, rank }, miss: { value, rank }, percent }   // 賭けの案だけ
+}]
+
+// 練習（T-639。段2の方針のまま）。策は policies に足す
+view.train.policies[] += { sec, sections: [sec × 8], best, reason }   // 次の回の見込み：8区間の合計と、区間ごとに速くなる秒（0以上の整数）
+view.train.sections                                    // 7節 recruit の sections と同じ形（いまの部員12人）
+view.train.last += {
+  members: [{ memberId, abilities: [{ key, before, value, rank, gain }] }],   // 全員。覚醒のぶんも入る
+  sections: [{ no, before: { value, rank }, value, rank, sec }],              // いま表で走る人の、適性の前と後、速くなった秒
+  sec, expected                                        // 合計の秒と、回す前に見せていた見込み
+}
+
+// 本番（T-640・T-641）
+view.race.handoff = { limitSec, leftSec, counts }      // 襷がつながらない線（先頭から何秒か）、自分の大学が線まであと何秒か、いまの区間の襷渡しで数えるか（4区・8区は false）
+view.race.field = null | { section, order, rows: [{ order, name, isMine, value, rank }] }   // 次の区間を走る16校の強さ（強い順。同じなら自分が先）。order は自分が何番目か。走り終えたら null
+view.race.ours = [{ section, memberId, value, rank, order }]                                // うちの8区間。order は16校の中で何番目か
+view.race.ask                                          // 次の区間の前に、声を聞くか（config.call.ask ＝ [4, 5, 8]）
+view.race.choices = [] | [{ call, pass, passed, slip, best, reason }]   // ask のとき。call は 'push' | null | 'calm'。pass：前を抜く見込み、passed：後ろに抜かれる見込み（整数の%。前や後ろがいなければ null）。slip は、雪の4区・5区だけ
+Run += { callSec }                                     // 声をかけたので、声なしより何秒変わったか（負が速い）。声なしなら null
+
+// 区間エントリーと、朝の入れ替え（T-642）
+view.entry.best = [id × 8]                             // いちばん速い並び（走れる部員だけ。天候は見ない）。auto は、自動プレイのために残す
+view.race.advice = null | { section, out, in, sec, slip: { out, in }, reason }   // 期待値が config.race.advice.minGainSec（15秒）以上よくなる日だけ。決めるのは、いまの swap
+Run += { swapSec }                                     // 入れ替えた（か、すすめを断った）区間で、もう1人だったら何秒違ったか。ほかは null
+```
+
+- **見せてよい値に変える（T-641 と同時に、7節「見せてはいけない値」の表を直す）**：ライバルの**区間ごとの強さ**（適性。`config` の範囲に収めた整数とランク）。`race` の局面だけ。**いままでどおり見せない**：ライバルの悪路・スタミナ・当日の出来・役・転倒、まだ走っていない区間のタイム、発表前の天候。`entry` までは、強さも見せない
+- `pass`・`passed` は、自分の役の確率（本番力と声と、発表した天候）と、ライバルの役の確率（声なし・本番力50・同じ天候）、見えている強さの差、いまの秒差から計算する。ライバルの悪路とスタミナは使わない（雨と雪の日は少しずれる）。抽選しない。シードにも関係しない
+- 声のおすすめ：`pass − passed` がいちばん大きい札。差が2 以内なら声なし。ただし首位は `passed` がいちばん小さい札
+- エンジンは、聞かない区間の `call` も、いままでどおり受ける（3回まで）
+- `callSec`・`swapSec` は、当日の出来とアクシデントの数をそのままにして、走った区間の決まりで計算し直す（悔いの1区間と同じ関数）。走り終える前には、どこにも出さない
+- 勧誘の見込みは、候補の総合・向く区間・見立ての確率から出す（`Dopa.member.typical`）。5つの能力と素質は読まない。確かめ方は、7節「素質を漏らさない」の1を、`plans` にも広げる
+- 自動プレイ：`ai.recruit`・`ai.policy`・`ai.lineup`・`ai.call`・`ai.swap` に `'advised'`（いつもおすすめ）を足す。4節の表の、声かけの行は「聞く区間だけ」に直す
+
+### 11.6 重点の1人と、夏だけの行き先（D-045・D-049。T-643・T-644。段3のエンジンの上）
+
+R5-2〜R5-5 が推奨どおりなら、の形。**約束を変える**（行き先を出せる時期、練習の操作）ので、作る前にシニアPM の点検を通す。11.3節と食い違う所は、こちらが勝つ。
+
+```js
+{ type: 'train', place: 'home', focus: { memberId, section } }   // focus は、その年の1回目だけ。省いたら、おすすめの1人
+
+view.train.focus = null | { memberId, name, section: SectionRef, before, now, sec }   // 決めたあと。before・now は { value, rank }、sec は、ふつうの練習より何秒多く速くなったか（年の合計）
+view.train.focusChoices = [] | [{ memberId, section, now, then, best, reason }]       // 1回目の前だけ。3つ。then は今年の正月の見込み（来年の柱は、来年の正月）
+view.train.places                                       // 出せるものだけを、3つまで（blocked は、いつも null になるので消す）。春と秋は、自校の1つ
+Place += { sec, sections: [sec × 8], best, reason }     // 次の回の見込み（重点も入れたもの）
+```
+
+- 伸び＝ 役 × 行き先 × **重点（その部員の、めざす区間に効く能力だけ 2倍）** × 部員のぶれ × 素質。`config.train.focus.times`
+- state：`train.focus` に `null | { memberId, section }` を足す。年の区切りでは、いつも `null`。**state の版は 5 のまま**（版5 は、まだだれの端末にもない）。版4 の読み替えは 11.3節のまま
+- 「ほかの子にする」（画面の奥）は、同じ `focus` で、だれでも・どの区間でも受ける。故障中の部員も受ける（伸びないことが、見込みの秒で分かる）
+- 春と秋に自校のほかを渡したら断る。`actions` の先頭は、いつも自校で `focus` なし。`actions` に、`focus` の組は並べない
+- 乱数は1つも足さない。重点と行き先を変えても、役・ぶれ・覚醒・故障・ライバル・翌年の候補は同じ
+- 結果の画面（T-646）：`view.result.focus`（いまの `train.focus` と同じ形に、区間順位と「なければ何位」を足す）。細かい形は T-646 の前に書く
+
 ### 11.4 段4で足すものの置き場（見通し。細かい形は段の前に書く）
+
+**2026-12-26（D-045・D-049）**：下の表の「担当区間」は作らない（局面 `plan`・操作 `plan`・`entry.planned` も）。代わりは 11.6節の「重点の1人」。「設備」は、公開のあとに見直す。
 
 | 足すもの | 置き場 |
 | --- | --- |
