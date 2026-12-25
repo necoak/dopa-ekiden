@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
 const UI_DIR = path.join(ROOT, 'src', 'ui');
@@ -53,7 +54,7 @@ function loadUi({ params = {}, random = Math.random } = {}) {
   math.random = random;
   for (const name of ['dom.js', 'longname.js', 'parts.js', 'flow.js', 'screen-title.js', 'screen-school.js']) {
     const code = fs.readFileSync(path.join(UI_DIR, name), 'utf8');
-    vm.compileFunction(code, ['globalThis', 'document', 'Math'], { filename: `src/ui/${name}` })(box, fakeDocument(tags), math);
+    vm.compileFunction(code, ['globalThis', 'document', 'Math'], { filename: `src/ui/${name}` })(box, withSvg(fakeDocument(tags)), math);
   }
   const ui = D.ui;
   ui.params = Object.assign({ screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false }, params);
@@ -207,6 +208,13 @@ test('src/ui は、文字を HTML として読ませる書き方を使わない�
   assert.deepEqual(bad, []);
 });
 
+// 本番の走者は自作の SVG。名前空間の URL は成果物に書けないので、index.html の空の <svg> から読む。これがないと本番の画面が描けない
+test('T-637：index.html に、何も出さない空の <svg id="svg"> が1つある', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'src', 'index.html'), 'utf8');
+  assert.equal((html.match(/<svg/g) || []).length, 1);
+  assert.match(html, /<svg id="svg" display="none"><\/svg>/);
+});
+
 // ---- シード、契約の始まり、画面の切り替え（T-201 の2・7） ----
 
 test('T-201 の7：seed は school に入るたびに新しい。?seed= があればそれ', () => {
@@ -244,7 +252,7 @@ test('T-201 の2・T-205 の8：どの局面でも同じ名前の画面が出て
   const order = JSON.parse(fs.readFileSync(path.join(UI_DIR, 'order.json'), 'utf8'));
   for (const name of order.filter((f) => !/^(selftest|testapi|boot|storage)/.test(f))) {
     const code = fs.readFileSync(path.join(UI_DIR, name), 'utf8');
-    vm.compileFunction(code, ['globalThis', 'document'], { filename: `src/ui/${name}` })(box, fakeDocument(tags));
+    vm.compileFunction(code, ['globalThis', 'document'], { filename: `src/ui/${name}` })(box, withSvg(fakeDocument(tags)));
   }
   const ui = D.ui;
   ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };

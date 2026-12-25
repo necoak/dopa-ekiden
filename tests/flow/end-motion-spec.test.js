@@ -9,9 +9,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js', 'screen-race.js', 'screen-result.js', 'screen-contract.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js', 'screen-result.js', 'screen-contract.js'];
 const SKIP = 'タップで飛ばす';
 const GUARD = 400; // ミリ秒。D-024
 
@@ -52,6 +53,7 @@ function load() {
     getElementById: () => env.root,
     addEventListener(type, fn) { (env.listeners[type] = env.listeners[type] || []).push(fn); },
   };
+  withSvg(doc);
   const box = { Dopa: D, scrollTo() {}, matchMedia: () => ({ matches: env.calm }) };
   const setTimeoutFake = (fn, ms) => {
     env.seq += 1;

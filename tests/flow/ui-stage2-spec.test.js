@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
 
@@ -84,6 +85,7 @@ function load(tune) {
     getElementById: () => env.root,
     addEventListener(type, fn) { (env.listeners[type] = env.listeners[type] || []).push(fn); },
   };
+  withSvg(doc);
   const box = { Dopa: D, scrollTo() {}, matchMedia: () => ({ matches: env.calm }) };
   const setTimeoutFake = (fn, ms) => {
     env.seq += 1;
