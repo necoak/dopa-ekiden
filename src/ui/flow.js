@@ -8,6 +8,7 @@
 //     open(seed) → local,           // 用意ができたあと、この画面だけの途中の状態を決める（なくてよい）
 //     presets: [{ preset: '見本の名前', sample, open(seed) → local, after(root) }],  // after：描いたあとにすること（下まで送るなど。なくてよい）
 //   })
+// 演出が終わっても動き続けるものがある画面（本番の走者の足）は、running: true を足す（#app[data-running] が付く）。
 // 演出のある画面は、ほかに beats・steps と、見本の hold を足す（motion.js のはじめに書いてある）。
 // 局面の画面は view.phase と同じ名前にする。登録すれば、その局面で自動で出る。
 (function () {
@@ -48,6 +49,24 @@
     else if (root.getAttribute(name) !== null) root.removeAttribute(name);
   }
 
+  // 終わらない動き（本番の走者の足など。docs/api.md 9節の data-running）を、動かしてよいか：
+  // その動きのある画面（登録の running）で、動きを減らす設定でなく、このページで人が1回でも押したあと。
+  // 描き直しても動きが最初に戻らないように、いまの時刻だけ先に進めておく（--clock を animation-delay に使う）
+  var touched = false;
+  function keepRunning(root) {
+    var on = touched && !!app.screen && !!screens[app.screen].running && !globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    mark(root, 'data-running', on && 'true');
+    mark(root, 'style', on && '--clock: ' + -Math.round(performance.now()) + 'ms');
+  }
+  // window で聞く：演出のあいだの押しは、document で止まる（motion.js）
+  if (globalThis.addEventListener) {
+    globalThis.addEventListener('click', function (event) {
+      if (touched || !event.isTrusted) return;
+      touched = true;
+      keepRunning(document.getElementById('app'));
+    }, true);
+  }
+
   function draw() {
     var root = document.getElementById('app');
     var focused = document.activeElement && root.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
@@ -56,6 +75,7 @@
     mark(root, 'data-beat', app.cue && app.cue.name);
     mark(root, 'data-live', app.cue && app.cue.live && 'true');
     mark(root, 'aria-busy', app.cue && 'true'); // 読み上げは、演出が終わってから1回だけ
+    keepRunning(root);
     root.appendChild(screens[app.screen].render(app.local, app.cue));
     if (focused === null) return;
     Array.prototype.some.call(root.querySelectorAll('[data-key]'), function (node) {

@@ -1,0 +1,154 @@
+/* 本番の窓で走る人（src/ui/race-runner.js）。姿は、関節の角度だけで決まる（正は後ろへ、負は前へ）。
+   奥の手足（.far）と手前の手足は、別の角度を持つ。動きを付けるときも、同じ関節の transform を動かす。 */
+
+.fig {
+  --lean: 9deg;
+  --rise: 0px;
+  --head: 0deg;
+  display: block;
+  /* ほかの校は、同じ1色（灰青のシャツと、濃い短パン） */
+  --skin: #dba887;
+  --skin-far: #b5805f;
+  --hair: #1b1f2b;
+  --top: #a3b8dc;
+  --top-dark: #7a92bd;
+  --band: #dfe6f0;
+  --band-line: #1b2a45;
+  --pants: #2b3a57;
+  --pants-far: #1f2b43;
+  --shoe: #e3e9f2;
+  --glove: var(--skin);
+}
+/* 自分の大学：白いシャツに襷の色。白い襷だけは、紺のシャツにする */
+.fig[data-sash] {
+  --skin: #e8b48e;
+  --skin-far: #c48a66;
+  --hair: #1b1f2b;
+  --top: #ffffff;
+  --top-dark: #d5e0ef;
+  --band: var(--sash);
+  --band-line: #10233f;
+  --pants: var(--sash);
+  --shoe: #ffffff;
+}
+.fig[data-sash="indigo"] { --pants-far: #182d68; }
+.fig[data-sash="scarlet"] { --pants-far: #9e2414; }
+.fig[data-sash="gold"] { --pants-far: #a87c08; }
+.fig[data-sash="grass"] { --pants-far: #698b1b; }
+.fig[data-sash="wisteria"] { --pants-far: #755da6; }
+.fig[data-sash="white"] { --top: #1a5fc4; --top-dark: #0f3f8c; --pants: #0f3f8c; --pants-far: #0b2d66; }
+
+.figure { display: block; width: 100%; height: 100%; overflow: visible; }
+.skin { fill: var(--skin); }
+.far .skin { fill: var(--skin-far); }
+.sleeve { fill: var(--sleeve, var(--skin)); }
+.far .sleeve { fill: var(--sleeve-far, var(--skin-far)); }
+.hand { fill: var(--glove); }
+.far .hand { fill: var(--glove-far, var(--skin-far)); }
+.ear { fill: var(--skin-far); }
+.eye, .hair { fill: var(--hair); }
+.top { fill: var(--top); }
+.top-shade { fill: var(--top-dark); }
+.tasuki { fill: var(--band); stroke: var(--band-line); stroke-width: .9; stroke-linejoin: round; }
+.pants { fill: var(--pants); }
+.far .pants { fill: var(--pants-far); }
+.sock { fill: #ffffff; }
+.shoe-top { fill: var(--shoe); }
+.sole { fill: #10233f; }
+.shade { fill: #10233f; opacity: .26; }
+/* ふちどりで、道と景色から浮かせる（肌の線は、関節の線が目立たない色） */
+.fig-body { stroke: #10233f; stroke-width: .9; stroke-linejoin: round; }
+.fig-body .skin, .fig-body .hand, .fig-body .sleeve { stroke: #8f5a3c; stroke-width: .7; }
+.fig-body .top-shade, .fig-body .sock, .fig-body .eye, .fig-body .ear { stroke: none; }
+
+.fig-body { transform: translate(var(--slide, 0px), var(--rise)); }
+.fig-upper { transform: rotate(var(--lean)); }
+.skull { transform-origin: 2px -34px; transform: rotate(var(--head)); }
+.thigh { transform: rotate(var(--hip)); }
+.thigh.far { transform: rotate(var(--hip-far)); }
+.shank { transform: rotate(var(--knee)); }
+.far .shank { transform: rotate(var(--knee-far)); }
+.shoe { transform: rotate(var(--toe, 0deg)); }
+.far .shoe { transform: rotate(var(--toe-far, 0deg)); }
+.arm { transform: rotate(var(--shoulder)); }
+.arm.far { transform: rotate(var(--shoulder-far)); }
+.fore { transform: rotate(var(--elbow)); }
+.far .fore { transform: rotate(var(--elbow-far)); }
+
+/* 後ろ足で強くけり、前のひざが上がる */
+.fig[data-pose="run1"] {
+  --hip: 30deg; --knee: 10deg; --toe: 26deg;
+  --hip-far: -58deg; --knee-far: 82deg; --toe-far: 6deg;
+  --shoulder: -46deg; --elbow: -88deg;
+  --shoulder-far: 46deg; --elbow-far: -84deg;
+}
+/* けり終えた足が、後ろに高く上がる */
+.fig[data-pose="run2"] {
+  --rise: -2.5px;
+  --hip: -44deg; --knee: 44deg; --toe: -6deg;
+  --hip-far: 22deg; --knee-far: 78deg; --toe-far: 24deg;
+  --shoulder: 48deg; --elbow: -92deg;
+  --shoulder-far: -40deg; --elbow-far: -92deg;
+}
+/* run1 の左右を入れ替えた形 */
+.fig[data-pose="run3"] {
+  --hip: -58deg; --knee: 82deg; --toe: 6deg;
+  --hip-far: 30deg; --knee-far: 10deg; --toe-far: 26deg;
+  --shoulder: 46deg; --elbow: -84deg;
+  --shoulder-far: -46deg; --elbow-far: -88deg;
+}
+/* スタートの構え */
+.fig[data-pose="set"] {
+  --lean: 24deg; --head: -14deg; --rise: 2.5px;
+  --hip: -34deg; --knee: 36deg; --toe: -2deg;
+  --hip-far: 20deg; --knee-far: 14deg; --toe-far: 14deg;
+  --shoulder: 26deg; --elbow: -84deg;
+  --shoulder-far: -52deg; --elbow-far: -52deg;
+}
+/* 転倒：片ひざをつき、手を地面につく */
+.fig[data-pose="fall"] {
+  --lean: 74deg; --head: -16deg; --rise: 20px; --slide: -10px;
+  --hip: -88deg; --knee: 84deg; --toe: 4deg;
+  --hip-far: -4deg; --knee-far: 88deg; --toe-far: 6deg;
+  --shoulder: -78deg; --elbow: -6deg;
+  --shoulder-far: -104deg; --elbow-far: -2deg;
+}
+/* 立ち往生：足を止め、ひざに手をつく */
+.fig[data-pose="stuck"] {
+  --lean: 64deg; --head: 4deg; --rise: 6px; --slide: -8px;
+  --hip: -34deg; --knee: 62deg; --toe: -28deg;
+  --hip-far: -12deg; --knee-far: 54deg; --toe-far: -20deg;
+  --shoulder: -58deg; --elbow: -14deg;
+  --shoulder-far: -72deg; --elbow-far: -8deg;
+}
+
+/* ---- 走る動き：#app[data-running] のあいだ、ずっと。640ミリ秒で1周（右足が着いてから、もう一度着くまで） ----
+   角度は、足の通り道（着いているあいだは同じ速さで後ろへ流れ、離れたら、かかとを上げて前へ振り出す）から逆に解いたもの。
+   奥の足と腕は、半周ずらす。走者ごとのずれは --lag（race-view.js）。止まっている姿（構え・転倒・立ち往生）は動かさない */
+[data-running] .fig[data-pose^="run"] .fig-body { --beat: 640ms calc(var(--clock) + var(--lag)) linear infinite; --other: 640ms calc(var(--clock) + var(--lag) - 320ms) linear infinite; animation: stride-body var(--beat); }
+[data-running] .fig[data-pose^="run"] .thigh { animation: stride-hip var(--beat); }
+[data-running] .fig[data-pose^="run"] .shank { animation: stride-knee var(--beat); }
+[data-running] .fig[data-pose^="run"] .shoe { animation: stride-toe var(--beat); }
+[data-running] .fig[data-pose^="run"] .arm { animation: stride-arm var(--beat); }
+[data-running] .fig[data-pose^="run"] .fore { animation: stride-elbow var(--beat); }
+[data-running] .fig[data-pose^="run"] .thigh.far { animation: stride-hip var(--other); }
+[data-running] .fig[data-pose^="run"] .far .shank { animation: stride-knee var(--other); }
+[data-running] .fig[data-pose^="run"] .far .shoe { animation: stride-toe var(--other); }
+[data-running] .fig[data-pose^="run"] .arm.far { animation: stride-arm var(--other); }
+[data-running] .fig[data-pose^="run"] .far .fore { animation: stride-elbow var(--other); }
+[data-running] .fig[data-pose^="run"] .tail { transform-origin: -7px -6px; animation: ribbon var(--beat); }
+/* スタートの前：構えたまま、息をする */
+[data-running] .fig[data-pose="set"] .fig-upper { animation: breathe 2.2s calc(var(--clock) + var(--lag) * 3) ease-in-out infinite; }
+[data-running] .racer { will-change: transform; }
+@keyframes stride-hip { 0% { transform: rotate(-19.2deg); } 5% { transform: rotate(-22.5deg); } 10% { transform: rotate(-21deg); } 15% { transform: rotate(-12.8deg); } 20% { transform: rotate(-2.3deg); } 25% { transform: rotate(9.5deg); } 30% { transform: rotate(23deg); } 35% { transform: rotate(27.3deg); } 40% { transform: rotate(35.1deg); } 45% { transform: rotate(27.7deg); } 50% { transform: rotate(15.4deg); } 55% { transform: rotate(2.7deg); } 60% { transform: rotate(-15.1deg); } 65% { transform: rotate(-38.9deg); } 70% { transform: rotate(-58.3deg); } 75% { transform: rotate(-64.1deg); } 80% { transform: rotate(-58.8deg); } 85% { transform: rotate(-49.5deg); } 90% { transform: rotate(-36.6deg); } 95% { transform: rotate(-24.9deg); } 100% { transform: rotate(-19.2deg); } }
+@keyframes stride-knee { 0% { transform: rotate(7.8deg); } 5% { transform: rotate(29.1deg); } 10% { transform: rotate(42.2deg); } 15% { transform: rotate(42.8deg); } 20% { transform: rotate(36.9deg); } 25% { transform: rotate(25.7deg); } 30% { transform: rotate(7.8deg); } 35% { transform: rotate(7.8deg); } 40% { transform: rotate(7.8deg); } 45% { transform: rotate(35.2deg); } 50% { transform: rotate(66.3deg); } 55% { transform: rotate(91.1deg); } 60% { transform: rotate(111.1deg); } 65% { transform: rotate(122.4deg); } 70% { transform: rotate(118deg); } 75% { transform: rotate(97.7deg); } 80% { transform: rotate(72.3deg); } 85% { transform: rotate(48.5deg); } 90% { transform: rotate(23.2deg); } 95% { transform: rotate(7.8deg); } 100% { transform: rotate(7.8deg); } }
+@keyframes stride-toe { 0% { transform: rotate(7.4deg); } 5% { transform: rotate(-7.5deg); } 10% { transform: rotate(-20.8deg); } 15% { transform: rotate(-29.3deg); } 20% { transform: rotate(-28.2deg); } 25% { transform: rotate(-15.3deg); } 30% { transform: rotate(6.2deg); } 35% { transform: rotate(20deg); } 40% { transform: rotate(27.5deg); } 45% { transform: rotate(17.1deg); } 50% { transform: rotate(-0.7deg); } 55% { transform: rotate(-17.3deg); } 60% { transform: rotate(-28deg); } 65% { transform: rotate(-29.1deg); } 70% { transform: rotate(-20.3deg); } 75% { transform: rotate(-7.1deg); } 80% { transform: rotate(1deg); } 85% { transform: rotate(5deg); } 90% { transform: rotate(9.9deg); } 95% { transform: rotate(9.8deg); } 100% { transform: rotate(7.4deg); } }
+@keyframes stride-arm { 0% { transform: rotate(30.1deg); } 5% { transform: rotate(17.2deg); } 10% { transform: rotate(3.2deg); } 15% { transform: rotate(-10.6deg); } 20% { transform: rotate(-22.7deg); } 25% { transform: rotate(-32deg); } 30% { transform: rotate(-37.6deg); } 35% { transform: rotate(-38.9deg); } 40% { transform: rotate(-35.8deg); } 45% { transform: rotate(-28.7deg); } 50% { transform: rotate(-18.1deg); } 55% { transform: rotate(-5.2deg); } 60% { transform: rotate(8.8deg); } 65% { transform: rotate(22.6deg); } 70% { transform: rotate(34.7deg); } 75% { transform: rotate(44deg); } 80% { transform: rotate(49.6deg); } 85% { transform: rotate(50.9deg); } 90% { transform: rotate(47.8deg); } 95% { transform: rotate(40.7deg); } 100% { transform: rotate(30.1deg); } }
+@keyframes stride-elbow { 0% { transform: rotate(-87.7deg); } 5% { transform: rotate(-92deg); } 10% { transform: rotate(-96.3deg); } 15% { transform: rotate(-100.2deg); } 20% { transform: rotate(-103.3deg); } 25% { transform: rotate(-105.3deg); } 30% { transform: rotate(-106deg); } 35% { transform: rotate(-105.3deg); } 40% { transform: rotate(-103.3deg); } 45% { transform: rotate(-100.2deg); } 50% { transform: rotate(-96.3deg); } 55% { transform: rotate(-92deg); } 60% { transform: rotate(-87.7deg); } 65% { transform: rotate(-83.8deg); } 70% { transform: rotate(-80.7deg); } 75% { transform: rotate(-78.7deg); } 80% { transform: rotate(-78deg); } 85% { transform: rotate(-78.7deg); } 90% { transform: rotate(-80.7deg); } 95% { transform: rotate(-83.8deg); } 100% { transform: rotate(-87.7deg); } }
+@keyframes stride-body { 0% { transform: translateY(0.9px); } 5% { transform: translateY(1.9px); } 10% { transform: translateY(2.8px); } 15% { transform: translateY(3.3px); } 20% { transform: translateY(3.1px); } 25% { transform: translateY(2.3px); } 30% { transform: translateY(1.3px); } 35% { transform: translateY(0.4px); } 40% { transform: translateY(-0.1px); } 45% { transform: translateY(0.1px); } 50% { transform: translateY(0.9px); } 55% { transform: translateY(1.9px); } 60% { transform: translateY(2.8px); } 65% { transform: translateY(3.3px); } 70% { transform: translateY(3.1px); } 75% { transform: translateY(2.3px); } 80% { transform: translateY(1.3px); } 85% { transform: translateY(0.4px); } 90% { transform: translateY(-0.1px); } 95% { transform: translateY(0.1px); } 100% { transform: translateY(0.9px); } }
+@keyframes ribbon { 0%, 100% { transform: rotate(-9deg); } 25% { transform: rotate(8deg); } 50% { transform: rotate(-5deg); } 75% { transform: rotate(12deg); } }
+@keyframes breathe { 0%, 100% { transform: rotate(24deg); } 50% { transform: rotate(21deg) translateY(.8px); } }
+
+/* slip の段：立った姿から、静かにひざをつく（跳ねない・回らない） */
+[data-live][data-beat="slip"] .fig:is([data-pose="fall"], [data-pose="stuck"]) :is(.fig-body, .fig-upper, .skull, .thigh, .shank, .arm, .fore) { animation: kneel 260ms ease-in-out both; }
+@keyframes kneel { from { transform: none; } }
