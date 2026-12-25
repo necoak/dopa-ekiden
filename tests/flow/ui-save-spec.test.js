@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
 
@@ -98,7 +99,7 @@ function find(node, match, out = []) {
 // ページを1枚開く（本物の boot を通る）。seed：「はじめる」で画面が作るシード
 function openPage(storage, { search = '' } = {}) {
   const D = loadEngineFast();
-  const doc = fakeDocument();
+  const doc = withSvg(fakeDocument());
   const box = { Dopa: D, scrollTo() {}, location: { search, hostname: '' }, document: doc };
   if (storage.fail === 'touch') Object.defineProperty(box, 'localStorage', { get() { throw new Error('触れない'); } });
   else box.localStorage = storage.api;

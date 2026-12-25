@@ -9,10 +9,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
+const { teamsAt, windowOf, pinsText, boardText } = require('./relay-expected.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 const SEEDS = 1200; // 4区の繰り上げ（3区までに8分差）はまれなので、この数で見る
 
 // 企画書5・6節から写した値
@@ -47,6 +49,8 @@ function fakeDocument() {
         childNodes: [],
         setAttribute(k, v) { this.attrs[k] = String(v); },
         appendChild(c) { this.childNodes.push(c); return c; },
+        get lastChild() { return this.childNodes[this.childNodes.length - 1] || null; },
+        insertBefore(c, ref) { const i = this.childNodes.indexOf(ref); assert.ok(i >= 0); this.childNodes.splice(i, 0, c); return c; },
         addEventListener(type, fn) { this.on[type] = fn; },
       };
       Object.defineProperty(node, 'textContent', {
@@ -64,7 +68,7 @@ function loadUi() {
   const box = { Dopa: D, scrollTo() {} };
   for (const name of UI_FILES) {
     const code = fs.readFileSync(path.join(ROOT, 'src', 'ui', name), 'utf8');
-    vm.compileFunction(code, ['globalThis', 'document'], { filename: `src/ui/${name}` })(box, fakeDocument());
+    vm.compileFunction(code, ['globalThis', 'document'], { filename: `src/ui/${name}` })(box, withSvg(fakeDocument()));
   }
   D.ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
   D.ui.redraw = () => {};
@@ -108,7 +112,8 @@ const rngOf = (seed) => {
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 const rankOf = (mine, others) => 1 + others.filter((o) => o < mine).length;
 
-// 画面に出るはずの文字の全部と、主ボタンの文言。times は自分の走った区間の秒
+// 画面に出るはずの文字の全部と、主ボタンの文言。times は自分の走った区間の秒。
+// 並びは完了条件1：上の帯・窓（いまの区間の帯・走っている4校・直前の走者）・台・順位表（1区の前は天候）・次の走者と声・主ボタン
 function expected(D, state, view, chosen) {
   const r = view.race;
   const day = state.day;
@@ -116,104 +121,127 @@ function expected(D, state, view, chosen) {
   const times = r.runs.map((x) => x.time);
   assert.equal(times.length, n);
   const done = n === 8;
-  const lastSum = (from, to) => sum(times.slice(from, to));
   const rivalSum = (from, to) => day.rivals.map((t) => sum(t.times.slice(from, to)));
-  const history = times.map((_, i) => rankOf(lastSum(0, i + 1), rivalSum(0, i + 1)));
+  const history = times.map((_, i) => rankOf(sum(times.slice(0, i + 1)), rivalSum(0, i + 1)));
+  const legRankOf = (from) => (n >= from + 4 ? rankOf(sum(times.slice(from, from + 4)), rivalSum(from, from + 4)) : null);
+  const outRank = legRankOf(0);
+  const backRank = legRankOf(4);
 
   const hud = `${view.school.name}正月${view.year}年目（全4年）` +
     (view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '');
-  // docs/backlog.md の T-403 の4：台の帯の日は、下に出ている結果の区間の日（4区のあとも1日目）。1区の前は1日目。
-  // T-626 の1：その日の天候も帯に。直前の区間でほかの校にアクシデントがあれば、大会の名前の場所は「他校 転倒○」
-  const fallen = n ? day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n)) : [];
-  const counts = new Map();
-  for (const a of fallen) counts.set(fallName(a.sec), (counts.get(fallName(a.sec)) || 0) + 1);
-  const head = fallen.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '初日峠駅伝';
-  const shownDay = legOf(n || 1);
-  const strip = `${head}${shownDay === 'back' ? '2日目（復路）' : '1日目（往路）'}${SKY[day.weather[shownDay]][0]}`;
+  const teams = teamsAt(state, view.school.name, times, n);
+  const at = teams ? teams.findIndex((t) => t.mine) : -1;
+  const rank = n ? at + 1 : null;
+  if (n) assert.equal(rank, history[n - 1]);
 
-  let window = '？';
-  let run = SKY[day.weather.out].join(''); // 1区の前：今日の天候と、何が効くか
+  // 完了条件6：帯は次に走る区間（全部終わったら大会の名前）。番号・性格・日・その日の天候
+  const next = done ? null : n + 1;
+  const bandLeg = legOf(next || 8);
+  const band = (next ? `${next}区${TRAITS[next - 1]}` : '初日峠駅伝') + (bandLeg === 'out' ? '1日目' : '2日目') + SKY[day.weather[bandLeg]][0];
+
+  // 窓の下の帯：直前の走者。5区の前だけ往路の順位
+  let report = '初日峠駅伝'; // 1区の前は大会の名前
+  let tier = '？';
   let slipped = null;
   let sectionRank = null;
+  let record = false;
+  let others = [];
   if (n) {
     const i = n - 1;
     const x = r.runs[i];
-    window = `${x.tierLabel}${diff(TIER_SEC[x.tierLabel])}`;
+    tier = `${x.tierLabel}${diff(TIER_SEC[x.tierLabel])}`;
     assert.equal(x.tierSec, TIER_SEC[x.tierLabel]);
     sectionRank = rankOf(times[i], day.rivals.map((t) => t.times[i]));
     const prize = sectionRank === 1;
-    const record = prize && times[i] < day.records[i];
+    record = prize && times[i] < day.records[i];
     const who = state.members.find((m) => m.id === day.lineup[i]);
     const luck = day.slips[who.id];
     const rate = chanceOf(who.abilities.rough) * (day.calls[i] === 'calm' ? 0.5 : 1);
     slipped = canSlip(day.weather[legOf(n)], n) && luck[0] < rate ? 150 + Math.floor(luck[1] * 211) : null;
-    run = `${n}区${who.name}${slipped ? `${fallName(slipped)} ${diff(slipped)}` : ''}${clock(times[i])}区間${sectionRank}位${prize ? '区間賞' : ''}${record ? '区間新' : ''}`;
+    others = day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n));
+    const counts = new Map();
+    for (const a of others) counts.set(fallName(a.sec), (counts.get(fallName(a.sec)) || 0) + 1);
+    const call = day.calls[i] ? `「${CALLS.find((c) => c.key === day.calls[i]).label}」` : '';
+    report = (n === 4 ? `往路${outRank === 1 ? '優勝' : `${outRank}位`}` : '') +
+      `${n}区${who.name}${call}${clock(times[i])}` +
+      (slipped && prize ? '' : `区間${sectionRank}位`) + (prize ? '区間賞' : '') + (record ? '区間新' : '') +
+      (slipped ? `${fallName(slipped)} ${diff(slipped)}` : '') +
+      (others.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '');
   }
 
-  let teams = null;
-  if (n) {
-    teams = [{ name: view.school.name, total: lastSum(0, n), mine: true }, ...day.rivals.map((t) => ({ name: t.name, total: sum(t.times.slice(0, n)), mine: false }))];
-    teams.sort((a, b) => a.total - b.total);
-  }
-  const at = teams ? teams.findIndex((t) => t.mine) : -1;
-  const near = (label, t) => (t ? `${label}${t.name}${span(t.total - teams[at].total)}` : `${label}${n ? 'なし' : '—'}`);
-  const rank = n ? at + 1 : null;
-  if (n) assert.equal(rank, history[n - 1]);
-  const gapTop = !n ? '—' : rank === 1 ? 'なし（首位）' : span(teams[at].total - teams[0].total);
-  const standing = `総合${n ? `${rank}位` : '—'}シード権は${SEED_RANK}位以内先頭との差${gapTop}` +
-    near('前', teams ? teams[at - 1] : null) + near('後ろ', teams ? teams[at + 1] : null);
-
-  const half = (label, from) => {
-    const fin = n >= from + 4;
-    const legRank = fin ? rankOf(lastSum(from, from + 4), rivalSum(from, from + 4)) : null;
-    const cells = [0, 1, 2, 3].map((k) => `${from + k + 1}区${history[from + k] === undefined ? '—' : `${history[from + k]}位`}`).join('');
-    return { legRank, text: `${label} ${fin ? `${legRank}位` : '—'}${legRank === 1 ? `${label}優勝` : ''}${cells}` };
-  };
-  const out = half('往路', 0);
-  const back = half('復路', 4);
+  // 台（直前の区間の役）と、順位表（1区の前は今日の天候と一言）
+  const machine = `${n || 1}区の走り${tier}`;
+  const board = n ? boardText(teams) : SKY[day.weather.out].join('');
 
   const used = day.calls.filter((c) => c !== null).length;
   const left = CALL_MAX - used;
   let lower;
   let primary;
   let lost = false;
+  let band2 = '';
+  let note = '';
   if (done) {
-    lower = `8区間を走り終えた総合${rank}位合計 ${clock(lastSum(0, 8))}`;
+    lower = `8区間を走り終えた総合${rank}位合計 ${clock(sum(times))}`;
     primary = '結果へ';
   } else {
-    const next = n + 1;
     // 4区から5区は翌日の出発なので、繰り上げはない
     lost = n > 0 && next !== 5 && teams[at].total - teams[0].total >= HANDOFF;
     const m = state.members.find((x) => x.id === day.lineup[n]);
     const nerve = view.members.find((x) => x.id === m.id).abilities.find((a) => a.key === 'nerve');
     assert.equal(nerve.value, Math.floor(m.abilities.nerve));
-    // T-403 の4：4区のあとは、次の走者の見出しで、2日目に変わることと、その日の天候が分かる
-    const heading = next === 5 ? `次の走者（2日目）${SKY[day.weather.back][0]}` : '次の走者';
     // T-626 の3：雪の4区・5区の前は、声のすぐ上に見込み。2日目の朝で見込みがなければ、天候の一言
     const sky = day.weather[legOf(next)];
     const percent = (x) => Math.round(x * 100);
-    const band = canSlip(sky, next)
-      ? `転倒 ${percent(chanceOf(m.abilities.rough))}%（落ち着けなら ${percent(chanceOf(m.abilities.rough) * 0.5)}%）`
-      : next === 5 && !lost ? SKY[sky][1] : '';
     // T-627：その日にした入れ替えは「入れ替えた：姓→姓」。できる所（その日の最初の区間の前・1日1回・走れる補欠がいる）にはボタン
     const done1 = day.swaps.find((w) => w.leg === legOf(next));
-    const note = done1 ? `入れ替えた：${surname(state.members.find((x) => x.id === done1.out).name)}→${surname(state.members.find((x) => x.id === done1.in).name)}` : '';
+    note = done1 ? `入れ替えた：${surname(state.members.find((x) => x.id === done1.out).name)}→${surname(state.members.find((x) => x.id === done1.in).name)}` : '';
     const offer = (next === 1 || next === 5) && !done1 && state.members.some((x) => x.rest === 0 && !day.lineup.includes(x.id));
-    const title = titlesOf(m.prizes)[0]; // T-628 の1：称号は1つだけ
-    lower = `${lost ? '襷がつながらない（繰り上げスタート）' : heading}${next}区${lost && note ? note : TRAITS[n]}${m.name}${m.grade}年${title ? title.label : ''}本番力 ${nerve.rank} ${nerve.value}` +
-      band + CALLS.map((c) => `${c.note}${c.label}`).join('') + `残り${left}回` +
+    const slipOdds = canSlip(sky, next);
+    band2 = slipOdds
+      ? `転倒 ${percent(chanceOf(m.abilities.rough))}%（落ち着けなら ${percent(chanceOf(m.abilities.rough) * 0.5)}%）`
+      : next === 5 ? SKY[sky][1] : lost ? note : '';
+    // 襷がつながらず、転倒の見込みもあるときは、入れ替えた印は知らせの行に入る
+    const title = lost ? (slipOdds && note ? `襷がつながらない${note}` : '襷がつながらない（繰り上げスタート）') : '次の走者';
+    const honor = titlesOf(m.prizes)[0]; // T-628 の1：称号は1つだけ
+    lower = `${title}${m.name}${m.grade}年${honor ? honor.label : ''}本番力 ${nerve.rank} ${nerve.value}` +
+      band2 + CALLS.map((c) => `${c.note}${c.label}`).join('') + `残り${left}回` +
       (offer ? '補欠と入れ替える' : lost ? '' : note);
     primary = chosen ? `「${CALLS.find((c) => c.key === chosen).label}」でスピン` : 'スピン';
   }
   return {
-    text: hud + strip + window + run + standing + out.text + back.text + lower + primary,
+    text: hud + band + pinsText(teams) + report + machine + board + lower + primary,
     primary,
+    teams,
     facts: {
-      n, rank, sectionRank, lost, left, outRank: out.legRank, backRank: back.legRank, record: n > 0 && run.includes('区間新'),
-      slipped: !!slipped, rivalSlips: fallen.length, band: !done && lower.includes('落ち着けなら'), swapped: !done && lower.includes('入れ替えた：'),
+      n, rank, sectionRank, lost, left, outRank, backRank, record,
+      slipped: !!slipped, rivalSlips: others.length, band: !done && band2.includes('落ち着けなら'), swapped: !done && !!note,
       titled: !done && titlesOf(state.members.find((x) => x.id === day.lineup[n]).prizes).length > 0,
     },
   };
+}
+
+// 順位表を押して開いた「これまで」（完了条件9・10）：区間ごとの自分の順位（まだの区間は「—」）、往路と復路、全16校の順位と差。
+// 直前の区間で起きた校には、呼び名と秒。主ボタンは「本番にもどる」
+function expectedLog(state, view) {
+  const day = state.day;
+  const n = day.calls.length;
+  const times = view.race.runs.map((x) => x.time);
+  const rivalSum = (from, to) => day.rivals.map((t) => sum(t.times.slice(from, to)));
+  const hud = `${view.school.name}正月${view.year}年目（全4年）` +
+    (view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '');
+  const half = (label, from) => {
+    const rank = n >= from + 4 ? rankOf(sum(times.slice(from, from + 4)), rivalSum(from, from + 4)) : null;
+    const cells = [0, 1, 2, 3].map((k) => `${from + k + 1}区${from + k < n ? `${rankOf(sum(times.slice(0, from + k + 1)), rivalSum(0, from + k + 1))}位` : '—'}`).join('');
+    return `${label} ${rank ? `${rank}位` : '—'}${rank === 1 ? `${label}優勝` : ''}${cells}`;
+  };
+  const teams = teamsAt(state, view.school.name, times, n);
+  const who = state.members.find((m) => m.id === day.lineup[n - 1]);
+  const luck = day.slips[who.id];
+  const mineSec = canSlip(day.weather[legOf(n)], n) && luck[0] < chanceOf(who.abilities.rough) * (day.calls[n - 1] === 'calm' ? 0.5 : 1) ? 150 + Math.floor(luck[1] * 211) : null;
+  const fell = new Map(day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n).map((a) => [t.name, a.sec])));
+  if (mineSec) fell.set(view.school.name, mineSec);
+  const rows = teams.map((t) => `${t.rank}${t.name}${fell.has(t.name) ? `${fallName(fell.get(t.name))} ${diff(fell.get(t.name))}` : ''}${span(t.total - teams[0].total)}`).join('');
+  return { text: `${hud}${half('往路', 0)}${half('復路', 4)}${rows}本番にもどる`, fell: fell.size };
 }
 
 function check(D, state, tree, chosen, where) {
@@ -381,4 +409,108 @@ test('M2 共通の6：区間のタイムと合計は「1時間3分12秒」、1�
   const { ui } = loadUi();
   assert.deepEqual([3518, 3599, 3600, 3792, 31430].map(ui.time), ['58分38秒', '59分59秒', '1時間0分0秒', '1時間3分12秒', '8時間43分50秒']);
   for (let sec = 60; sec <= 36000; sec += 1) assert.equal(ui.time(sec), clock(sec), String(sec));
+});
+
+test('T-637 の2・3：窓の4校の名前（目印）は順位の順で、自分の大学の目印は1人。1区の前は16人で、校名は目印にもない', () => {
+  const { D, ui } = loadUi();
+  const seen = { pack: 0, four: 0, first: 0, second: 0, last: 0 };
+  for (let seed = 1; seed <= 250; seed += 1) {
+    let state = D.engine.create({ seed, mode: 'normal', school: D.engine.suggestSchool(seed) });
+    const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
+    while (D.engine.actions(state).length) {
+      if (state.phase === 'race') {
+        ui.app.state = state;
+        const view = D.engine.view(state);
+        const tree = ui.findScreen('race').render({});
+        const where = `seed ${seed}・${view.year}年目・${view.race.runs.length}区のあと`;
+        const racers = find(tree, (x) => x.attrs && 'data-runner' in x.attrs);
+        const mine = racers.filter((x) => 'data-mine' in x.attrs);
+        assert.equal(mine.length, 1, where);
+        const teams = teamsAt(state, view.school.name, view.race.runs.map((x) => x.time), view.race.runs.length);
+        if (!teams) {
+          assert.equal(racers.length, 16, where);
+          assert.ok(racers.every((x) => x.attrs['data-runner'] === ''), `${where}：1区の前に校名が目印に出ている`);
+          // 画面のどの属性にも、ライバルの校名がない
+          const all = dump(tree);
+          for (const t of state.day.rivals) assert.ok(!all.includes(t.name), `${where}：${t.name} が出ている`);
+          seen.pack += 1;
+        } else {
+          const want = windowOf(teams);
+          assert.deepEqual(racers.map((x) => x.attrs['data-runner']), want.map((t) => t.name), where);
+          assert.equal(mine[0].attrs['data-runner'], view.school.name, where);
+          assert.equal(mine[0].attrs['data-sash'], view.school.color, where);
+          seen.four += 1;
+          const rank = teams.find((t) => t.mine).rank;
+          if (rank === 1) seen.first += 1;
+          if (rank === 2) seen.second += 1;
+          if (rank === 16) seen.last += 1;
+        }
+      }
+      state = D.engine.apply(state, D.sim.choose(state, ai)).state;
+    }
+  }
+  for (const [k, v] of Object.entries(seen)) assert.ok(v > 0, `${k} の場面がない`);
+});
+
+test('T-637 の9・10・21：順位表を押すと「これまで」が出て、区間ごとの順位・往路と復路・全16校は中の値と合う。もどると元のとおりで、何も進まない', () => {
+  const { D, ui } = loadUi();
+  const seen = { logs: 0, fell: 0, done: 0, withCall: 0, noButton: 0 };
+  // 開くときも、もどるときも、連打よけを始める（「本番にもどる」と「スピン」は同じ場所。2度押しで次の区間を走らせない）
+  let guards = 0;
+  const start = ui.tapGuard.start;
+  ui.tapGuard.start = () => { guards += 1; start(); };
+  for (let seed = 1; seed <= 250; seed += 1) {
+    const pick = rngOf(seed + 4000);
+    let state = D.engine.create({ seed, mode: 'normal', school: D.engine.suggestSchool(seed) });
+    const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+    while (D.engine.actions(state).length) {
+      if (state.phase === 'race') {
+        ui.app.state = state;
+        const view = D.engine.view(state);
+        const local = {};
+        const render = () => ui.findScreen('race').render(local);
+        let tree = render();
+        const where = `seed ${seed}・${view.year}年目・${view.race.runs.length}区のあと`;
+        if (!view.race.runs.length) {
+          // 1区の前は、押せるもの（順位表）がない
+          assert.equal(byKey(tree, 'log-open'), undefined, where);
+          assert.equal(byClass(tree, 'teams').length, 0, where);
+          seen.noButton += 1;
+        } else {
+          if (!view.race.done && view.race.callsLeft && pick(2)) {
+            byKey(tree, `call-${CALLS[pick(2)].key}`).on.click();
+            tree = render();
+            seen.withCall += 1;
+          }
+          const before = dump(tree);
+          const saved = JSON.stringify(state);
+          const chosen = local.call || null;
+          const from = guards;
+          byKey(tree, 'log-open').on.click();
+          assert.equal(guards, from + 1, `${where}：開いたときに連打よけが始まらない`);
+          const open = render();
+          const want = expectedLog(state, view);
+          assert.equal(open.textContent, want.text, where);
+          const primary = find(open, (x) => 'data-primary' in x.attrs);
+          assert.deepEqual([primary.length, primary[0].textContent], [1, '本番にもどる'], where);
+          // ふだんの画面の窓・台・次の走者はない。押せるのは「本番にもどる」だけ
+          assert.deepEqual([byClass(open, 'view').length, byClass(open, 'reel').length, byClass(open, 'relay').length, find(open, (x) => x.tag === 'button').length], [0, 0, 0, 1], where);
+          byKey(open, 'log-close').on.click({ isTrusted: false });
+          assert.equal(guards, from + 2, `${where}：もどったときに連打よけが始まらない`);
+          const back = render();
+          assert.equal(dump(back), before, `${where}：もどったあとが違う`);
+          assert.equal(local.call || null, chosen, `${where}：声の選びが変わった`);
+          assert.equal(ui.app.state, state, where);
+          assert.equal(JSON.stringify(state), saved, `${where}：開くだけで state が変わった`);
+          // ふだんの画面には、区間ごとの順位のマスがない（完了条件9）
+          assert.equal(byClass(back, 'cell').length, 0, where);
+          seen.logs += 1;
+          if (want.fell) seen.fell += 1;
+          if (view.race.done) seen.done += 1;
+        }
+      }
+      state = D.engine.apply(state, D.sim.choose(state, ai)).state;
+    }
+  }
+  for (const [k, v] of Object.entries(seen)) assert.ok(v > 0, `${k} の場面がない`);
 });
