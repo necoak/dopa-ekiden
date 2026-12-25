@@ -481,6 +481,15 @@
     }));
   }
 
+  // 直前の1回の練習の結果（view.train.last）。まだなら null。members：部員の全員・5つの能力の、画面に出す数の前と後。
+  // どちらの数も部員の abilities と delta にあるので、state には足さない
+  function viewLast(state, lazy) {
+    const last = copy(state.train.last);
+    const growthOf = (m) => viewAbilities(m.abilities, m.delta).map(({ key, value, rank, delta }) => ({ key, before: value - delta, value, rank, gain: delta }));
+    if (last) put(last, 'members', () => state.members.map((m) => ({ memberId: m.id, abilities: growthOf(m) })), lazy);
+    return last;
+  }
+
   // いまの弱点。いまいる部員だけで決まる（候補と、まだ見えない値は使わない）
   const viewWeak = (state) => Dopa.race.weakSections(state.members).map(Dopa.member.viewSection);
 
@@ -587,13 +596,15 @@
 
   // いまの局面の部分
   const parts = {
-    recruit(state) {
+    recruit(state, lazy) {
       const weak = viewWeak(state);
-      return {
+      const shown = {
         pick: Dopa.config.recruit.pick,
         weak,
         candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak) })),
       };
+      put(shown, 'sections', () => Dopa.race.viewStrength(state.members), lazy); // 区間ごとの、いまの部員の戦力
+      return shown;
     },
 
     train(state, lazy) {
@@ -605,7 +616,7 @@
         count: cfg.count,
         places: isTrained(state) ? [] : cfg.places.map((p) => viewPlace(state, p, lazy)),
         reels: copy(Dopa.config.member.abilities),
-        last: copy(state.train.last),
+        last: viewLast(state, lazy),
       };
     },
 
