@@ -443,6 +443,15 @@
     }));
   }
 
+  // 直前の1回の練習の結果（view.train.last）。まだなら null。members：部員の全員・5つの能力の、画面に出す数の前と後。
+  // どちらの数も部員の abilities と delta にあるので、state には足さない
+  function viewLast(state, light) {
+    const last = copy(state.train.last);
+    const growthOf = (m) => viewAbilities(m.abilities, m.delta).map(({ key, value, rank, delta }) => ({ key, before: value - delta, value, rank, gain: delta }));
+    if (last && !light) last.members = state.members.map((m) => ({ memberId: m.id, abilities: growthOf(m) }));
+    return last;
+  }
+
   // いまの弱点。いまいる部員だけで決まる（候補と、まだ見えない値は使わない）
   const viewWeak = (state) => Dopa.race.weakSections(state.members).map(Dopa.member.viewSection);
 
@@ -528,16 +537,18 @@
 
   // いまの局面の部分
   const parts = {
-    recruit(state) {
+    recruit(state, light) {
       const weak = viewWeak(state);
-      return {
+      const shown = {
         pick: Dopa.config.recruit.pick,
         weak,
         candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak) })),
       };
+      if (!light) shown.sections = Dopa.race.viewStrength(state.members); // 区間ごとの、いまの部員の戦力
+      return shown;
     },
 
-    train(state) {
+    train(state, light) {
       const cfg = Dopa.config.train;
       const at = Math.min(state.train.done, cfg.count - 1);
       return {
@@ -548,7 +559,7 @@
         policy: state.train.policy,
         policies: copy(cfg.policies),
         reels: copy(Dopa.config.member.abilities),
-        last: copy(state.train.last),
+        last: viewLast(state, light),
       };
     },
 
@@ -618,7 +629,8 @@
     return ranks.length ? Math.min(...ranks) : null;
   }
 
-  season.view = function (state) {
+  // light：自動プレイ（sim.js）が読まない重い項目（recruit.sections、train.last.members）を入れない。画面は渡さない
+  season.view = function (state, { light = false } = {}) {
     const view = {
       phase: state.phase,
       version: Dopa.config.version,
@@ -638,7 +650,7 @@
     };
     for (const key of Object.keys(parts)) {
       const shown = key === state.phase || (key === 'race' && state.phase === 'result');
-      view[key] = shown ? parts[key](state) : null;
+      view[key] = shown ? parts[key](state, light) : null;
     }
     return view;
   };

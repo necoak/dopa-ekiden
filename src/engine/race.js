@@ -403,15 +403,14 @@
   };
 
   // =========================================================================
-  // いまの弱点（企画書3節「いまの弱点」）
+  // いまの弱点と、区間ごとの戦力（企画書3節「いまの弱点」、docs/api.md 7節 recruit）
   // =========================================================================
 
-  // 部員たちの弱点の区間（config.race.sections のうちのもの）。伸びしろの大きい順に、0〜recruit.weak.max つ。
+  // 区間ごとの伸びしろ [{ section, sec }]（1区から順に）。
   // 伸びしろ＝ いまの最良の並びの合計 −（その区間に、向く型の「部員なみの選手」を1人置き、残りをいまの部員で最良に並べた合計）。
   // 故障中の部員も数える。使うのは部員の能力だけ（ライバルの力や、開いていない素質は使わない）
-  race.weakSections = function (members) {
+  function sectionGains(members) {
     const { util, member, config } = Dopa;
-    const { max, secondFrom } = config.recruit.weak;
     const sections = sectionsOf();
     // 適性50・好走との差の秒（50 の分はどの並びでも同じなので、引かない）
     const secOf = (abilities, section) => -section.secPerPoint * member.fit({ abilities }, section);
@@ -420,13 +419,73 @@
 
     const total = util.average(members.map(member.total));
     const rookies = config.member.types.map((type) => ({ suits: member.suitSections(type), abilities: member.typical(type, total) }));
-    const gains = sections.map((section, i) => {
+    return sections.map((section, i) => {
       const put = Math.min(...rookies.filter((r) => r.suits.includes(section)).map((r) => secOf(r.abilities, section)));
       // 足す順による小数の誤差を落とす（同じ伸びしろの区間を、番号の順にするため。ゲームの数値ではない）
       return { section, sec: util.round(best[all] - (put + best[all ^ (1 << i)]), 6) };
     });
-    gains.sort((a, b) => b.sec - a.sec || a.section.no - b.section.no);
-    return gains.filter((g) => g.sec > 0 && (g === gains[0] || g.sec >= gains[0].sec * secondFrom)).slice(0, max).map((g) => g.section);
+  }
+
+  // sectionGains の戻り値 → 弱点の区間。伸びしろの大きい順に、0〜recruit.weak.max つ
+  function weakOf(gains) {
+    const { max, secondFrom } = Dopa.config.recruit.weak;
+    const sorted = gains.slice().sort((a, b) => b.sec - a.sec || a.section.no - b.section.no);
+    return sorted.filter((g) => g.sec > 0 && (g === sorted[0] || g.sec >= sorted[0].sec * secondFrom)).slice(0, max).map((g) => g.section);
+  }
+
+  // 部員たちの弱点の区間（config.race.sections のうちのもの）
+  race.weakSections = (members) => weakOf(sectionGains(members));
+
+  // 区間ごとの、部員の全員 [[{ at, id, fit, total }]]。適性の高い順、同じなら総合の高い順、それも同じなら id の順（autoLineup と同じ）。at は members の何番目か
+  function rankings(members) {
+    const people = members.map((m, at) => ({ at, id: m.id, total: Dopa.member.total(m) }));
+    return sectionsOf().map((section) =>
+      people.map((p) => ({ ...p, fit: Dopa.member.fit(members[p.at], section) })).sort((a, b) => b.fit - a.fit || b.total - a.total || compareId(a, b)));
+  }
+
+  // いちばん速い並び（ranked の1件 × 8）。ranked は rankings の戻り値、size は部員の数。
+  // 2通り以上あれば、1区から順に、ranked で先にいる部員を置いた並び（3区と6区は、いつも入れ替えても同じ速さ）
+  function fastestLineup(ranked, size) {
+    const bits = ranked.map((rows) => rows.map((r) => 1 << r.at));
+    const secs = ranked.map((rows, i) => rows.map((r) => -sectionsOf()[i].secPerPoint * r.fit)); // sectionGains の secOf と同じ秒
+    // rest[組] ＝ 1区から順に、組（部員をビットで表す）の人数ぶんの区間を埋めたあとの、残りの区間の、いちばん小さい合計
+    const rest = new Float64Array(1 << size);
+    for (let used = rest.length - 1; used >= 0; used -= 1) {
+      let i = 0;
+      for (let left = used; left; left &= left - 1) i += 1;
+      if (i >= ranked.length) continue;
+      let least = Infinity;
+      for (let k = 0; k < size; k += 1) {
+        const bit = bits[i][k];
+        if (used & bit) continue;
+        const sec = secs[i][k] + rest[used | bit];
+        if (sec < least) least = sec;
+      }
+      rest[used] = least;
+    }
+    let used = 0;
+    return ranked.map((rows, i) => {
+      // 足す順による小数の誤差を落として比べる
+      const k = bits[i].findIndex((bit, n) => !(used & bit) && Dopa.util.round(secs[i][n] + rest[used | bit] - rest[used], 6) <= 0);
+      used |= bits[i][k];
+      return rows[k];
+    });
+  }
+
+  // 区間ごとの戦力 [{ no, name, short, gain, weak, runner, ranking }]（1区から順に）。どれも故障中の部員を数え、天候を見ない
+  race.viewStrength = function (members) {
+    const gains = sectionGains(members);
+    const weak = weakOf(gains);
+    const ranked = rankings(members);
+    const lineup = fastestLineup(ranked, members.length);
+    const viewRunner = ({ id, fit }) => ({ memberId: id, value: Dopa.util.show(fit), rank: Dopa.util.rankOf(fit) });
+    return gains.map(({ section, sec }, i) => ({
+      ...Dopa.member.viewSection(section),
+      gain: Math.max(0, Math.round(sec)),
+      weak: weak.includes(section),
+      runner: viewRunner(lineup[i]),
+      ranking: ranked[i].map(viewRunner),
+    }));
   };
 
   // =========================================================================
@@ -529,12 +588,16 @@
 
   // 襷がつながらず、繰り上げスタートになる区間（まだ走っていない、次の区間も入る）
   race.viewHandoffsLost = function (runs) {
-    const cfg = Dopa.config.race;
     return runs
-      .filter((r) => r.gapAfter >= cfg.handoff.limitSec)
+      .filter((r) => leftSecOf(r) <= 0)
       .map((r) => r.section + 1)
-      .filter((no) => no <= cfg.sections.length && !cfg.handoff.exemptSections.includes(no));
+      .filter(countsHandoff);
   };
+
+  // 区間 no へ襷を渡すとき、繰り上げを数えるか（翌日に出発する区間と、最後の区間のあとは数えない）
+  const countsHandoff = (no) => no <= sectionsOf().length && !Dopa.config.race.handoff.exemptSections.includes(no);
+  // 走り終えた区間（Run）のあとの、繰り上げの線までの残り（秒）。0以下なら線に届いている
+  const leftSecOf = (run) => Dopa.config.race.handoff.limitSec - run.gapAfter;
 
   // 走り終えた区間までの16校。1区の前は null
   race.viewStandings = function (day, runs, schoolName) {
@@ -571,6 +634,7 @@
       }),
       next,
       nextHandoffLost: handoffsLost.includes(next),
+      handoff: { limitSec: Dopa.config.race.handoff.limitSec, leftSec: last ? leftSecOf(last) : null, counts: next !== null && countsHandoff(next + 1) },
       callsLeft: race.callsLeft(day),
       callsMax: Dopa.config.call.max,
       calls: Dopa.config.call.kinds.map((c) => ({ key: c.key, label: c.label, note: c.note })),

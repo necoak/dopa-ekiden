@@ -76,9 +76,12 @@ const Alumnus = {
 };
 const Leg4 = oneOf('out', 'back');
 const Person = { id: text, name: text };
+const Runner = { memberId: text, value: int, rank: Rank };
 const PARTS = {
   recruit: {
-    pick: int, weak: [SectionRef], candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], read: Read, total: int, rank: Rank }],
+    pick: int, weak: [SectionRef],
+    sections: [{ no: int, name: text, short: text, gain: int, weak: bool, runner: Runner, ranking: [Runner] }],
+    candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], read: Read, total: int, rank: Rank }],
   },
   train: {
     done: bool, index: int, count: int, camp: bool, policy: text,
@@ -92,12 +95,14 @@ const PARTS = {
       reformed: [{ memberId: text, name: text, pace: Pace }],
       injured: [{ memberId: text, name: text, outForRace: bool }],
       recovered: [{ memberId: text, name: text }],
+      members: [{ memberId: text, abilities: [{ key: oneOf(...KEYS), before: int, value: int, rank: Rank, gain: int }] }],
     }),
   },
   qualifier: { done: bool, runners: int, result: orNull(Margin), dismissed: bool, isLastYear: bool, graduates: orNull([Member]) },
   entry: { sections: [Section], forecast: { out: Forecast, back: Forecast }, fits: mapOf([{ value: int, rank: Rank, sec: int, slip: orNull(Percent) }]), auto: [text], unavailable: [text] },
   race: {
     done: bool, sections: [Section], lineup: [{ section: int, memberId: text, name: text, grade: int }], next: orNull(int), nextHandoffLost: bool,
+    handoff: { limitSec: oneOf(480), leftSec: orNull(int), counts: bool },
     callsLeft: int, callsMax: int, calls: [{ key: text, label: text, note: text }], runs: [Run], rank: orNull(int), leaderGap: orNull(int),
     ahead: Near, behind: Near, standings: orNull([{ rank: int, name: text, isMine: bool, total: int, gapSec: int }]), rankHistory: [int],
     legs: { out: orNull(Leg), back: orNull(Leg) }, handoffsLost: [int],

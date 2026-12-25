@@ -249,7 +249,8 @@
   // 次の操作を1つ。終わっていれば null。
   // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random', policy: 'random' | 方針の key,
   //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow', swap: 'none' | 'morning'（省いたら 'none'） }
-  sim.choose = (state, ai) => decide(Dopa.season.view(state), state, ai);
+  const viewOf = (state) => Dopa.season.view(state, { light: true });
+  sim.choose = (state, ai) => decide(viewOf(state), state, ai);
 
   // view だけから決める。state は、抽選の種にだけ使う
   function decide(view, state, ai) {
@@ -321,7 +322,7 @@
     const races = {}; // 年 → 正月の数え
     // 上限は無限ループの歯止め（ゲームの数値ではない）
     for (let guard = 0; guard < 10000; guard += 1) {
-      const view = Dopa.season.view(state);
+      const view = viewOf(state);
       const action = decide(view, state, ai);
       if (!action) break;
       const { year } = state;
@@ -348,7 +349,7 @@
       countRace(races[year], out.events, out.state);
       state = out.state;
     }
-    const { phase, history, contract } = Dopa.season.view(state);
+    const { phase, history, contract } = viewOf(state);
     const ranks = history.filter((y) => y.ran).map((y) => y.rank);
     return {
       seed,

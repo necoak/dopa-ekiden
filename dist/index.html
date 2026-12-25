@@ -1679,9 +1679,8 @@ return rest.splice(best, 1)[0].id;
 
 
 
-race.weakSections = function (members) {
+function sectionGains(members) {
 const { util, member, config } = Dopa;
-const { max, secondFrom } = config.recruit.weak;
 const sections = sectionsOf();
 
 const secOf = (abilities, section) => -section.secPerPoint * member.fit({ abilities }, section);
@@ -1690,13 +1689,73 @@ const all = best.length - 1;
 
 const total = util.average(members.map(member.total));
 const rookies = config.member.types.map((type) => ({ suits: member.suitSections(type), abilities: member.typical(type, total) }));
-const gains = sections.map((section, i) => {
+return sections.map((section, i) => {
 const put = Math.min(...rookies.filter((r) => r.suits.includes(section)).map((r) => secOf(r.abilities, section)));
 
 return { section, sec: util.round(best[all] - (put + best[all ^ (1 << i)]), 6) };
 });
-gains.sort((a, b) => b.sec - a.sec || a.section.no - b.section.no);
-return gains.filter((g) => g.sec > 0 && (g === gains[0] || g.sec >= gains[0].sec * secondFrom)).slice(0, max).map((g) => g.section);
+}
+
+
+function weakOf(gains) {
+const { max, secondFrom } = Dopa.config.recruit.weak;
+const sorted = gains.slice().sort((a, b) => b.sec - a.sec || a.section.no - b.section.no);
+return sorted.filter((g) => g.sec > 0 && (g === sorted[0] || g.sec >= sorted[0].sec * secondFrom)).slice(0, max).map((g) => g.section);
+}
+
+
+race.weakSections = (members) => weakOf(sectionGains(members));
+
+
+function rankings(members) {
+const people = members.map((m, at) => ({ at, id: m.id, total: Dopa.member.total(m) }));
+return sectionsOf().map((section) =>
+people.map((p) => ({ ...p, fit: Dopa.member.fit(members[p.at], section) })).sort((a, b) => b.fit - a.fit || b.total - a.total || compareId(a, b)));
+}
+
+
+
+function fastestLineup(ranked, size) {
+const bits = ranked.map((rows) => rows.map((r) => 1 << r.at));
+const secs = ranked.map((rows, i) => rows.map((r) => -sectionsOf()[i].secPerPoint * r.fit));
+
+const rest = new Float64Array(1 << size);
+for (let used = rest.length - 1; used >= 0; used -= 1) {
+let i = 0;
+for (let left = used; left; left &= left - 1) i += 1;
+if (i >= ranked.length) continue;
+let least = Infinity;
+for (let k = 0; k < size; k += 1) {
+const bit = bits[i][k];
+if (used & bit) continue;
+const sec = secs[i][k] + rest[used | bit];
+if (sec < least) least = sec;
+}
+rest[used] = least;
+}
+let used = 0;
+return ranked.map((rows, i) => {
+
+const k = bits[i].findIndex((bit, n) => !(used & bit) && Dopa.util.round(secs[i][n] + rest[used | bit] - rest[used], 6) <= 0);
+used |= bits[i][k];
+return rows[k];
+});
+}
+
+
+race.viewStrength = function (members) {
+const gains = sectionGains(members);
+const weak = weakOf(gains);
+const ranked = rankings(members);
+const lineup = fastestLineup(ranked, members.length);
+const viewRunner = ({ id, fit }) => ({ memberId: id, value: Dopa.util.show(fit), rank: Dopa.util.rankOf(fit) });
+return gains.map(({ section, sec }, i) => ({
+...Dopa.member.viewSection(section),
+gain: Math.max(0, Math.round(sec)),
+weak: weak.includes(section),
+runner: viewRunner(lineup[i]),
+ranking: ranked[i].map(viewRunner),
+}));
 };
 
 
@@ -1799,12 +1858,16 @@ return { out: legOf('out'), back: legOf('back') };
 
 
 race.viewHandoffsLost = function (runs) {
-const cfg = Dopa.config.race;
 return runs
-.filter((r) => r.gapAfter >= cfg.handoff.limitSec)
+.filter((r) => leftSecOf(r) <= 0)
 .map((r) => r.section + 1)
-.filter((no) => no <= cfg.sections.length && !cfg.handoff.exemptSections.includes(no));
+.filter(countsHandoff);
 };
+
+
+const countsHandoff = (no) => no <= sectionsOf().length && !Dopa.config.race.handoff.exemptSections.includes(no);
+
+const leftSecOf = (run) => Dopa.config.race.handoff.limitSec - run.gapAfter;
 
 
 race.viewStandings = function (day, runs, schoolName) {
@@ -1841,6 +1904,7 @@ return { section: sectionsOf()[i].no, memberId: id, name: m.name, grade: m.grade
 }),
 next,
 nextHandoffLost: handoffsLost.includes(next),
+handoff: { limitSec: Dopa.config.race.handoff.limitSec, leftSec: last ? leftSecOf(last) : null, counts: next !== null && countsHandoff(next + 1) },
 callsLeft: race.callsLeft(day),
 callsMax: Dopa.config.call.max,
 calls: Dopa.config.call.kinds.map((c) => ({ key: c.key, label: c.label, note: c.note })),
@@ -2377,6 +2441,15 @@ delta: delta[key],
 }
 
 
+
+function viewLast(state, light) {
+const last = copy(state.train.last);
+const growthOf = (m) => viewAbilities(m.abilities, m.delta).map(({ key, value, rank, delta }) => ({ key, before: value - delta, value, rank, gain: delta }));
+if (last && !light) last.members = state.members.map((m) => ({ memberId: m.id, abilities: growthOf(m) }));
+return last;
+}
+
+
 const viewWeak = (state) => Dopa.race.weakSections(state.members).map(Dopa.member.viewSection);
 
 
@@ -2461,16 +2534,18 @@ return 'newyear';
 
 
 const parts = {
-recruit(state) {
+recruit(state, light) {
 const weak = viewWeak(state);
-return {
+const shown = {
 pick: Dopa.config.recruit.pick,
 weak,
 candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak) })),
 };
+if (!light) shown.sections = Dopa.race.viewStrength(state.members);
+return shown;
 },
 
-train(state) {
+train(state, light) {
 const cfg = Dopa.config.train;
 const at = Math.min(state.train.done, cfg.count - 1);
 return {
@@ -2481,7 +2556,7 @@ camp: !isTrained(state) && cfg.seasons[at] === cfg.camp.season,
 policy: state.train.policy,
 policies: copy(cfg.policies),
 reels: copy(Dopa.config.member.abilities),
-last: copy(state.train.last),
+last: viewLast(state, light),
 };
 },
 
@@ -2551,7 +2626,8 @@ const ranks = state.history.filter((y) => y.ran).map((y) => y.rank);
 return ranks.length ? Math.min(...ranks) : null;
 }
 
-season.view = function (state) {
+
+season.view = function (state, { light = false } = {}) {
 const view = {
 phase: state.phase,
 version: Dopa.config.version,
@@ -2571,7 +2647,7 @@ history: copy(state.history),
 };
 for (const key of Object.keys(parts)) {
 const shown = key === state.phase || (key === 'race' && state.phase === 'result');
-view[key] = shown ? parts[key](state) : null;
+view[key] = shown ? parts[key](state, light) : null;
 }
 return view;
 };
@@ -3148,7 +3224,8 @@ return best && { section: best.section, memberId: best.memberId };
 
 
 
-sim.choose = (state, ai) => decide(Dopa.season.view(state), state, ai);
+const viewOf = (state) => Dopa.season.view(state, { light: true });
+sim.choose = (state, ai) => decide(viewOf(state), state, ai);
 
 
 function decide(view, state, ai) {
@@ -3220,7 +3297,7 @@ const fitSec = {};
 const races = {};
 
 for (let guard = 0; guard < 10000; guard += 1) {
-const view = Dopa.season.view(state);
+const view = viewOf(state);
 const action = decide(view, state, ai);
 if (!action) break;
 const { year } = state;
@@ -3247,7 +3324,7 @@ races[year] = races[year] || emptyRace();
 countRace(races[year], out.events, out.state);
 state = out.state;
 }
-const { phase, history, contract } = Dopa.season.view(state);
+const { phase, history, contract } = viewOf(state);
 const ranks = history.filter((y) => y.ran).map((y) => y.rank);
 return {
 seed,
