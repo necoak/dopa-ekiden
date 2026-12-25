@@ -1,8 +1,8 @@
-// 【動き】の完了条件のテスト：本番の画面（docs/backlog.md の T-204 の3〜5、T-403 の4、T-627 の1〜6。持ち主：e2e）
+// 【動き】の完了条件のテスト：本番の画面（docs/backlog.md の T-204 の3〜5、T-403 の4、T-627 の1〜6、T-637 の6・9。持ち主：e2e）
 // タイトルから入り、本物の操作（tap）で進める。声が渡ったか、何区間走ったかは、エンジンの見せる値（ui.view()）で確かめる
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, noTapGuard, readRoads, useSeed, waitReady } from './support.mjs';
+import { PAGE, appHtml, guard, noTapGuard, readRoads, useSeed, waitReady } from './support.mjs';
 
 const PRIMARY = '#app [data-primary]';
 const COUNT = 8; // 区間の数
@@ -24,11 +24,13 @@ const read = (browser) => browser.evaluate(() => {
     phase: v.phase,
     ran: v.race.runs.map((x) => `${x.section} ${x.call}`),
     left: text('.calls-left'),
-    day: text('.strip'),
+    band: ['.band-no', '.band-trait', '.band-day', '.view-band .sky-chip'].map(text), // 窓の帯：いまの区間の番号・性格・日・天候
+    machine: text('.machine .strip'), // 台の帯：台に出ている役の区間
+    out: text('.report-leg'), // 往路の順位
     title: text('.relay-title'),
     lost: v.race.nextHandoffLost,
-    next: text('.relay-section'),
     weather: v.race.weather,
+    legs: v.race.legs,
     primary: text('[data-primary]'),
     picked: calls.filter((n) => n.getAttribute('aria-pressed') === 'true').map((n) => n.getAttribute('data-key').slice(5)).join(),
     off: calls.filter((n) => n.disabled).length,
@@ -101,27 +103,30 @@ test('race call run', async ({ app, screen, browser }) => {
 });
 
 // T-204 の5：1タップで1区間。4区（1日目）と5区（2日目）のあいだでも止まらず、8タップで終わる。主ボタンも声のボタンも動かない
-// T-403 の4：台の帯の日は、下に出ている結果の区間の日（4区のあとも1日目）。次から2日目になることと、その日の天候は、次の走者の見出しで分かる
-const DAY1 = '1日目（往路）';
-const DAY2 = '2日目（復路）';
-const dayOf = (section) => (section <= 4 ? DAY1 : DAY2);
+// T-403 の4・T-637 の6：窓の帯は、これから走る区間（番号・性格・日・天候）。4区のあとは、ここが2日目とその日の天候に変わる。
+// 台の帯は、出ている役の区間（4区のあとも「4区の走り」）。往路の順位は、5区の前だけ
+const legOf = (section) => (section <= 4 ? 'out' : 'back');
+const dayOf = (section) => (section <= 4 ? '1日目' : '2日目');
 test('race eight spins', async ({ app, screen, browser }) => {
   const { net, start } = await enter({ app, screen, browser });
-  const sections = await browser.evaluate(() => globalThis.Dopa.ui.view().race.sections.map((s) => s.name + s.trait));
+  const { sections, raceName } = await browser.evaluate(() => { const v = globalThis.Dopa.ui.view(); return { sections: v.race.sections.map((s) => [s.name, s.trait]), raceName: v.raceName }; });
   expect(sections.length).toBe(COUNT);
   let now = start;
   for (let n = 1; n <= COUNT; n++) {
-    expect.soft([now.primary, now.next]).toEqual(['スピン', sections[n - 1]]);
-    expect.soft(now.day).toContain(dayOf(Math.max(1, n - 1))); // 1区の前だけは、これから走る区間の日
+    expect.soft(now.primary).toBe('スピン');
+    expect.soft(now.band).toEqual([...sections[n - 1], dayOf(n), now.weather[legOf(n)].label]);
+    expect.soft(now.machine).toBe(`${Math.max(1, n - 1)}区の走り`); // 1区の前だけは、これから走る区間
+    const { out } = now.legs;
+    expect.soft(now.out).toBe(n === 5 ? `往路${out.won ? '優勝' : `${out.rank}位`}` : null);
     if (n === 5) expect(now.lost).toBe(false); // 5区は翌日の出発なので、繰り上げは付かない（企画書）
-    if (!now.lost) expect.soft(now.title).toBe(n === 5 ? `次の走者（2日目）${now.weather.back.label}` : '次の走者');
+    expect.soft(now.title).toBe(now.lost ? '襷がつながらない（繰り上げスタート）' : '次の走者');
     expect.soft(now.places).toEqual(start.places);
     await spin(browser);
     now = await read(browser);
     expect.soft([now.screen, now.ran.length]).toEqual(['race', n]);
   }
-  expect.soft([now.primary, now.next, now.left]).toEqual(['結果へ', null, null]);
-  expect.soft(now.day).toContain(dayOf(COUNT));
+  expect.soft([now.primary, now.left, now.out]).toEqual(['結果へ', null, null]);
+  expect.soft([now.band, now.machine]).toEqual([[null, raceName, dayOf(COUNT), now.weather.back.label], `${COUNT}区の走り`]);
   expect.soft(now.places.primary).toBe(start.places.primary);
   await spin(browser);
   expect.soft(await browser.evaluate(() => globalThis.Dopa.ui.view().phase)).toBe('result');
@@ -133,7 +138,8 @@ test('race eight spins', async ({ app, screen, browser }) => {
 const TAP = 44; // 押せる場所の下限（px）
 const key = (browser, k) => browser.locator(`#app [data-key="${k}"]`);
 // 並び・した入れ替え・画面の様子。html は #app の中身
-const readSwap = (browser) => browser.evaluate(() => {
+const readSwap = async (browser) => ({ ...(await swapParts(browser)), html: await appHtml(browser) });
+const swapParts = (browser) => browser.evaluate(() => {
   const app = document.getElementById('app');
   const text = (s) => { const n = app.querySelector(s); return n ? n.textContent : null; };
   const { race, members } = globalThis.Dopa.ui.view();
@@ -152,7 +158,6 @@ const readSwap = (browser) => browser.evaluate(() => {
     picked: [...app.querySelectorAll('.swap [aria-pressed="true"]')].map((n) => n.getAttribute('data-key')).join(),
     primary: [primary.textContent, primary.disabled],
     runner: text('.relay-name'),
-    html: app.outerHTML,
   };
 });
 // 押せるボタンの全部：場所と、ふちの近くを押したときに、自分でないものに当たる所（四つの辺の内側2pxと、まん中は自分に当たる。

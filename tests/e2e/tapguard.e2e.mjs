@@ -5,7 +5,7 @@
 //   from から400ミリ秒までの押しは必ず止まり、to から400ミリ秒が過ぎた押しは必ず通る
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, readRoads, useSeed, waitReady } from './support.mjs';
+import { PAGE, appHtml as html, guard, readRoads, useSeed, waitReady } from './support.mjs';
 
 const MS = 400; // 約束の長さ（企画の決定 M3-1。既定の値が変わったら、ここで気づけるように書いておく）
 const PRIMARY = '#app [data-primary]';
@@ -59,7 +59,6 @@ async function takeRoad(browser) {
 }
 
 const mark = (browser) => browser.evaluate(() => window.__mark());
-const html = (browser) => browser.evaluate(() => document.getElementById('app').outerHTML);
 const forget = (browser) => browser.evaluate(() => { window.__taps = []; });
 const taps = (browser) => browser.evaluate(() => window.__taps);
 const noProblems = async (browser, net) => expect.soft([...(await browser.evaluate(() => window.__dopaProblems)), ...net]).toEqual([]);

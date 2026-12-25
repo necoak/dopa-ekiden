@@ -182,6 +182,16 @@ export async function useSeed(browser, seed) {
   await browser.evaluate((v) => { Math.random = () => v; }, (seed + 0.5) / 4294967296);
 }
 
+// #app の全部（外側のタグの印も、中身も）。同じ操作をした2つの画面を1文字ずつ比べるときに使う。
+// 除くのは2つだけ：動きを減らす設定では付かない data-running と、描き直すたびに変わる時計 --clock（docs/api.md 9節。本番の画面の、終わらない動きの約束）
+export const appHtml = (browser) => browser.evaluate(() => {
+  const root = document.getElementById('app');
+  const shell = root.cloneNode(false);
+  shell.removeAttribute('data-running');
+  if (/^--clock: -?\d+ms;?$/.test(shell.getAttribute('style') ?? '')) shell.removeAttribute('style');
+  return shell.outerHTML.replace('></', () => `>${root.innerHTML}</`);
+});
+
 // 撮る直前に呼ぶ。自己テストがボタンを操作した跡（フォーカスの枠）は回によって残ったり消えたりするので、
 // フォーカスを外し、描き終わるのを待つ。画面そのものの見た目は変えない。通すための塗りつぶしやしきい値の緩めには使わない
 export async function settle(browser) {
