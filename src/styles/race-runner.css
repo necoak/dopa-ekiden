@@ -1,0 +1,123 @@
+/* 本番の窓で走る人（src/ui/race-runner.js）。姿は、関節の角度だけで決まる（正は後ろへ、負は前へ）。
+   奥の手足（.far）と手前の手足は、別の角度を持つ。動きを付けるときも、同じ関節の transform を動かす。 */
+
+.fig {
+  --lean: 9deg;
+  --rise: 0px;
+  --head: 0deg;
+  display: block;
+  /* ほかの校は、同じ地味な1色 */
+  --skin: #c9a48c;
+  --skin-far: #a98570;
+  --hair: #3b4657;
+  --top: #8495ae;
+  --top-dark: #6c7e98;
+  --band: #b7c3d4;
+  --band-line: #5f7089;
+  --pants: #5f7089;
+  --pants-far: #4d5c73;
+  --shoe: #a9b6c8;
+  --glove: var(--skin);
+}
+/* 自分の大学：白いシャツに襷の色。白い襷だけは、紺のシャツにする */
+.fig[data-sash] {
+  --skin: #e8b48e;
+  --skin-far: #c48a66;
+  --hair: #1b1f2b;
+  --top: #ffffff;
+  --top-dark: #d5e0ef;
+  --band: var(--sash);
+  --band-line: #10233f;
+  --pants: var(--sash);
+  --shoe: #ffffff;
+}
+.fig[data-sash="indigo"] { --pants-far: #182d68; }
+.fig[data-sash="scarlet"] { --pants-far: #9e2414; }
+.fig[data-sash="gold"] { --pants-far: #a87c08; }
+.fig[data-sash="grass"] { --pants-far: #698b1b; }
+.fig[data-sash="wisteria"] { --pants-far: #755da6; }
+.fig[data-sash="white"] { --top: #1a5fc4; --top-dark: #0f3f8c; --pants: #0f3f8c; --pants-far: #0b2d66; }
+
+.figure { display: block; width: 100%; height: 100%; overflow: visible; }
+.skin { fill: var(--skin); }
+.far .skin { fill: var(--skin-far); }
+.sleeve { fill: var(--sleeve, var(--skin)); }
+.far .sleeve { fill: var(--sleeve-far, var(--skin-far)); }
+.hand { fill: var(--glove); }
+.far .hand { fill: var(--glove-far, var(--skin-far)); }
+.ear { fill: var(--skin-far); }
+.eye, .hair { fill: var(--hair); }
+.top { fill: var(--top); }
+.top-shade { fill: var(--top-dark); }
+.tasuki { fill: var(--band); stroke: var(--band-line); stroke-width: .9; stroke-linejoin: round; }
+.pants { fill: var(--pants); }
+.far .pants { fill: var(--pants-far); }
+.sock { fill: #ffffff; }
+.shoe-top { fill: var(--shoe); }
+.sole { fill: #10233f; }
+.shade { fill: #10233f; opacity: .26; }
+/* 自分の大学は、ふちどりで、道とほかの校から浮かせる（肌の線は、関節の線が目立たない色） */
+.fig[data-sash] .fig-body { stroke: #10233f; stroke-width: .9; stroke-linejoin: round; }
+.fig[data-sash] .fig-body .skin, .fig[data-sash] .fig-body .hand, .fig[data-sash] .fig-body .sleeve { stroke: #8f5a3c; stroke-width: .7; }
+.fig[data-sash] .top-shade, .fig[data-sash] .sock, .fig[data-sash] .eye, .fig[data-sash] .ear { stroke: none; }
+
+.fig-body { transform: translate(var(--slide, 0px), var(--rise)); }
+.fig-upper { transform: rotate(var(--lean)); }
+.skull { transform-origin: 2px -34px; transform: rotate(var(--head)); }
+.thigh { transform: rotate(var(--hip)); }
+.thigh.far { transform: rotate(var(--hip-far)); }
+.shank { transform: rotate(var(--knee)); }
+.far .shank { transform: rotate(var(--knee-far)); }
+.shoe { transform: rotate(var(--toe, 0deg)); }
+.far .shoe { transform: rotate(var(--toe-far, 0deg)); }
+.arm { transform: rotate(var(--shoulder)); }
+.arm.far { transform: rotate(var(--shoulder-far)); }
+.fore { transform: rotate(var(--elbow)); }
+.far .fore { transform: rotate(var(--elbow-far)); }
+
+/* 後ろ足で強くけり、前のひざが上がる */
+.fig[data-pose="run1"] {
+  --hip: 30deg; --knee: 10deg; --toe: 26deg;
+  --hip-far: -58deg; --knee-far: 82deg; --toe-far: 6deg;
+  --shoulder: -46deg; --elbow: -88deg;
+  --shoulder-far: 46deg; --elbow-far: -84deg;
+}
+/* けり終えた足が、後ろに高く上がる */
+.fig[data-pose="run2"] {
+  --rise: -2.5px;
+  --hip: -44deg; --knee: 44deg; --toe: -6deg;
+  --hip-far: 22deg; --knee-far: 78deg; --toe-far: 24deg;
+  --shoulder: 48deg; --elbow: -92deg;
+  --shoulder-far: -40deg; --elbow-far: -92deg;
+}
+/* run1 の左右を入れ替えた形 */
+.fig[data-pose="run3"] {
+  --hip: -58deg; --knee: 82deg; --toe: 6deg;
+  --hip-far: 30deg; --knee-far: 10deg; --toe-far: 26deg;
+  --shoulder: 46deg; --elbow: -84deg;
+  --shoulder-far: -46deg; --elbow-far: -88deg;
+}
+/* スタートの構え */
+.fig[data-pose="set"] {
+  --lean: 24deg; --head: -14deg; --rise: 2.5px;
+  --hip: -34deg; --knee: 36deg; --toe: -2deg;
+  --hip-far: 20deg; --knee-far: 14deg; --toe-far: 14deg;
+  --shoulder: 26deg; --elbow: -84deg;
+  --shoulder-far: -52deg; --elbow-far: -52deg;
+}
+/* 転倒：片ひざをつき、手を地面につく */
+.fig[data-pose="fall"] {
+  --lean: 74deg; --head: -16deg; --rise: 20px; --slide: -10px;
+  --hip: -88deg; --knee: 84deg; --toe: 4deg;
+  --hip-far: -4deg; --knee-far: 88deg; --toe-far: 6deg;
+  --shoulder: -78deg; --elbow: -6deg;
+  --shoulder-far: -104deg; --elbow-far: -2deg;
+}
+/* 立ち往生：足を止め、ひざに手をつく */
+.fig[data-pose="stuck"] {
+  --lean: 52deg; --head: 14deg; --rise: 3px; --slide: -6px;
+  --hip: -32deg; --knee: 36deg; --toe: -4deg;
+  --hip-far: -14deg; --knee-far: 32deg; --toe-far: -18deg;
+  --shoulder: -46deg; --elbow: -22deg;
+  --shoulder-far: -60deg; --elbow-far: -18deg;
+}
