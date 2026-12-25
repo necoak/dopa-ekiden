@@ -4,11 +4,6 @@
 .view {
   --w: min(100vw, var(--app-max)); /* 窓の幅 */
   --navy: #0b2350;
-  /* 2校の間の、1回ぶんの長さ：10秒以内・1分以内・それより遠い（窓の真ん中から左右に振り分ける） */
-  --near: calc(var(--w) * .185);
-  --mid: calc(var(--w) * .235);
-  --far: calc(var(--w) * .287);
-  --edge: 31px; /* 走者は、窓の端からこれだけ内側までしか寄らない */
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -44,8 +39,10 @@
 .side { bottom: 34%; height: 17%; }
 .way { position: absolute; left: 0; right: 0; bottom: 0; height: 36%; background: var(--tar); border-top: 2px solid var(--kerb); }
 .way .lines { bottom: 0; height: 100%; }
+.verge { position: absolute; left: 0; right: 0; bottom: 0; height: 8%; background: var(--paint); }
 .line { fill: var(--paint); }
 .sky-fall { top: 0; height: 100%; z-index: 2; pointer-events: none; }
+.scene .again, .sky-fall.again { display: none; }
 
 /* 地形の色（晴れ） */
 .view {
@@ -127,20 +124,15 @@
   background: radial-gradient(ellipse 26% 26% at 22% 62%, rgba(214, 228, 244, .55), transparent), radial-gradient(ellipse 20% 20% at 72% 78%, rgba(214, 228, 244, .55), transparent);
 }
 
-/* ---- 走者と札の横の場所 ---- */
-.racer, .pin {
-  --at: calc(var(--near-n) * var(--near) + var(--mid-n) * var(--mid) + var(--far-n) * var(--far));
-  position: absolute;
-  left: 50%;
-}
-[data-long] { --near: calc(var(--w) * .225); --mid: calc(var(--w) * .25); }
+/* ---- 走者と札。横の場所（--x）は race-view.js が、窓の幅を1とした割合で決める ---- */
 .racers { z-index: 1; }
 .pins { z-index: 3; }
-.racer { top: 0; bottom: 0; width: 0; transform: translateX(clamp(var(--edge) - var(--w) / 2, var(--at), var(--w) / 2 - var(--edge))); }
-.racer .fig { position: absolute; bottom: 5%; left: 0; height: 46%; aspect-ratio: 76 / 102; transform: translateX(-50%); }
+.racer, .pin { position: absolute; left: 0; }
+.racer { top: 0; bottom: 0; width: 0; transform: translateX(calc(var(--x) * var(--w))); }
+.racer .fig { position: absolute; bottom: 4%; left: 0; height: 43%; aspect-ratio: 76 / 102; transform: translateX(-50%); }
 /* 自分の大学：手前の列で、ひとまわり大きい。足もとに、襷の色の輪 */
 .racer[data-mine] { z-index: 1; }
-.racer[data-mine] .fig { bottom: 3%; height: 57%; }
+.racer[data-mine] .fig { bottom: 3%; height: 58%; }
 .racer[data-mine] .shade { opacity: 0; }
 .racer[data-mine]::before {
   content: "";
@@ -156,48 +148,42 @@
 }
 
 /* 1区を走り終えるまで：道を横切る線に、手前（左）から奥（右）へ16校が並ぶ */
-.pack .racer { left: calc(6% + var(--x) * 87%); bottom: calc(1% + var(--depth) * 27%); transform: none; }
-.pack .racer .fig { bottom: 0; height: calc(var(--size) * 78%); }
+.pack .racer { left: calc(10% + var(--at) * 83%); bottom: calc(1% + var(--depth) * 27%); transform: none; }
+.pack .racer .fig { bottom: 0; height: calc(var(--size) * min(72%, 104px)); }
 .pack .racer[data-mine]::before { bottom: -2px; }
 .start-line { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: #ffffff; clip-path: polygon(0 100%, 6% 100%, 100% 3%, 97% 3%); }
 
+/* 札は、4人とも同じ3つの行：番号・校名・差。番号の行は、下の線がそろう。自分の大学は、番号の字と、校名の板の色だけが違う */
 .pin {
+  --rank: 16px; /* 番号の行の高さ */
+  --rank-mine: 23px;
   top: 1px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* 走者の真上。窓からはみ出すぶんだけ、内側へ寄せる（50%・100% は札の幅） */
-  transform: translateX(clamp(var(--w) / -2, var(--at) - 50%, var(--w) / 2 - 100%));
+  /* 窓からはみ出すぶんだけ、内側へ寄せる（50%・100% は札の幅） */
+  transform: translateX(clamp(0px, var(--x) * var(--w) - 50%, var(--w) - 100%));
   font-weight: 700;
   white-space: nowrap;
 }
-.pin-rank { padding: 0 5px; border-radius: 4px 4px 0 0; background: #2b4166; color: #ffffff; font-size: var(--fs-min); line-height: 17px; }
+.pin-rank { display: flex; align-items: center; height: var(--rank); margin-top: calc(var(--rank-mine) - var(--rank)); padding: 0 5px; border-radius: 4px 4px 0 0; background: #1d3154; color: #ffffff; font-size: var(--fs-min); line-height: var(--rank); }
 .pin-rank strong { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.pin-name { min-width: 34px; padding: 0 3px; border-radius: 3px; background: #ffffff; color: var(--ink); font-size: var(--fs-min); line-height: 13px; text-align: center; }
+.pin-name { min-width: 34px; padding: 0 4px; border-radius: 3px; background: #ffffff; color: var(--ink); font-size: var(--fs-min); line-height: 14px; text-align: center; }
 .pin-gap { padding: 0 2px; border-radius: 3px; background: #ffffff; color: #0f3f8c; font-size: var(--fs-label); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 14px; }
-/* 自分の大学の札：校名は襷の色の板、順位は窓の中でいちばん大きい字 */
-.pin[data-mine] { z-index: 1; top: 0; }
-.pin[data-mine] .pin-name { padding: 0 5px; border: 1px solid #ffffff; border-top: 0; border-radius: 0 0 3px 3px; background: var(--sash); color: var(--sash-ink); line-height: 15px; }
-.pin[data-mine] .pin-rank {
-  margin-top: 1px;
-  padding: 0 4px;
-  border-radius: 5px;
-  background: #ffffff;
-  color: #b3141e;
-  font-size: var(--fs-label);
-  line-height: 24px;
-}
+.pin[data-mine] { z-index: 1; }
+.pin[data-mine] .pin-rank { height: var(--rank-mine); margin-top: 0; padding: 0 6px; border-radius: 5px 5px 0 0; background: #ffffff; color: #b3141e; line-height: var(--rank-mine); }
 .pin[data-mine] .pin-rank strong { margin-right: 1px; font-size: 27px; letter-spacing: -1px; }
-.pin-point { display: none; border: solid transparent; border-width: 5px 6px 0; border-top-color: #ffffff; }
+.pin[data-mine] .pin-name { padding: 0 6px; background: var(--sash); color: var(--sash-ink); box-shadow: 0 0 0 1px #ffffff; }
 /* gap の段：番号はなく、校名だけが頭のすぐ上に付いて動く */
-[data-bare] .pin { top: auto; bottom: 58%; }
-[data-bare] .pin[data-mine] { bottom: 62%; }
-[data-bare] .pin[data-mine] .pin-name { border-top: 1px solid #ffffff; border-radius: 3px; }
-[data-bare] .pin-point { display: block; }
-/* 直前の区間で止まった校の印：黄色い三角。足を止めている段では、呼び名も出す */
-.pin[data-slip] .pin-rank { position: relative; }
-.pin[data-slip] .pin-rank::after { content: ""; position: absolute; top: 2px; left: -13px; width: 13px; height: 12px; background: #ffc21a; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.pin-slip { margin-top: 1px; padding: 0 4px; border-radius: 3px; background: #ffd34d; color: #10233f; font-size: var(--fs-min); font-weight: 800; line-height: 15px; }
+[data-bare] .pin { top: auto; bottom: 53%; }
+[data-bare] .pin[data-mine] { bottom: 64%; }
+/* 直前の区間で止まった校の印：番号の前の黄色い三角。足を止めている段では、差の行に呼び名を出す */
+.pin-mark { width: 12px; height: 11px; margin-right: 2px; background: #ffc21a; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.pin[data-mine] .pin-mark { background: #e88f00; }
+.pin-slip { padding: 0 4px; border-radius: 3px; background: #ffd34d; color: #10233f; font-size: var(--fs-min); font-weight: 800; line-height: 14px; }
+/* rank の段：番号が替わったところ。上がったら金の板、下がったら沈んだ板 */
+.pin[data-way="up"] .pin-rank { background: #ffd34d; }
+.pin[data-way="down"] .pin-rank { background: #cfd8e6; }
 
 /* ---- 下の帯：直前の走者。いつも2行ぶんの高さ ---- */
 .report {
@@ -239,6 +225,8 @@
 @media (max-width: 359px) {
   .pin-gap { padding: 0 1px; letter-spacing: -.3px; }
   .view-band { gap: 4px; }
+  .report-line:has(.report-others) { gap: 3px; }
+  .report-line:has(.report-others) .report-slip { font-size: var(--fs-min); }
   .band-no { padding: 0 6px; }
   .view-band .sky-chip { padding: 0 4px 0 3px; }
   .report.outward { gap: 5px; }
@@ -255,7 +243,8 @@
 @media (min-width: 360px) {
   .report-name, .report-time { font-size: var(--fs-body); }
 }
-@media (min-height: 620px) {
+/* 740〜779px は、順位表が全16校になって、窓の場所が減る */
+@media (min-height: 660px) and (max-height: 739px), (min-height: 780px) {
   .view-band { height: 22px; line-height: 22px; }
   .report { height: 38px; }
   .report-line { height: 18px; line-height: 18px; }
@@ -265,20 +254,19 @@
   .view-band { height: 26px; font-size: 14px; line-height: 26px; }
   .view-band .sky-chip { line-height: 19px; }
   .band-no { font-size: var(--fs-lead); }
-  .view { --edge: 37px; }
-  .pin { top: 3px; }
-  .pin-point { display: block; }
-  .racer .fig { bottom: 9%; height: min(45%, 88px); }
-  .racer[data-mine] .fig { bottom: 4%; height: min(53%, 106px); }
+  .pin { --rank: 22px; --rank-mine: 34px; top: 3px; }
+  [data-bare] .pin { bottom: 57%; }
+  [data-bare] .pin[data-mine] { bottom: 69%; }
+  .racer .fig { bottom: 5%; height: min(47%, 82px); }
+  .racer[data-mine] .fig { bottom: 4%; height: min(62%, 108px); }
   .racer[data-mine]::before { bottom: 3%; }
-  .pin-rank { line-height: 23px; }
+  .pin-rank { font-size: var(--fs-label); }
   .pin-rank strong { font-size: 21px; }
-  .pin-name { font-size: var(--fs-label); line-height: 17px; }
+  .pin-name { font-size: 14px; line-height: 18px; }
   .pin-gap { line-height: 18px; }
-  .pin[data-mine] .pin-name { font-size: 14px; line-height: 19px; }
-  .pin[data-mine] .pin-rank { line-height: 38px; font-size: var(--fs-body); }
-  .pin[data-mine] .pin-rank strong { font-size: 40px; margin-right: 3px; letter-spacing: -2px; }
-  .pin-slip { line-height: 18px; }
+  .pin[data-mine] .pin-rank strong { margin-right: 2px; font-size: 36px; letter-spacing: -2px; }
+  .pin[data-mine] .pin-mark { width: 14px; height: 13px; }
+  .pin-slip { font-size: var(--fs-label); line-height: 18px; }
   .report { height: 46px; }
   .report-line { height: 21px; line-height: 21px; }
   .report-leg { padding: 1px 7px; font-size: var(--fs-label); line-height: 17px; }
@@ -293,6 +281,85 @@
   .report-big { font-size: var(--fs-body); }
 }
 
-/* 自分の大学が足を止めたら、番号を縮めて、呼び名がかがんだ姿に重ならないようにする */
-.pin[data-mine][data-down] .pin-rank { line-height: 15px; }
+/* ---- 終わらない動き：本番の画面にいるあいだ、ずっと（#app[data-running]）。動かすのは transform だけ ----
+   道の線は、自分の大学の足が地面を後ろへ送る速さと同じ（race-runner.css）。遠いものほど遅い */
+.view { --pace: 3.4s; } /* 道の線が、窓の幅を流れる時間 */
+@media (min-height: 620px) { .view { --pace: 3s; } }
+@media (min-height: 836px) { .view { --pace: 2.1s; } }
+[data-running] .flow { animation: flow var(--pace) var(--clock) linear infinite; will-change: transform; }
+[data-running] .side.flow { animation-duration: calc(var(--pace) * 1.6); }
+[data-running] .land.flow { animation-duration: calc(var(--pace) * 12); }
+[data-running] [data-waiting] .flow { animation: none; }
+[data-running] .sky-fall { animation: shower 520ms var(--clock) linear infinite; will-change: transform; }
+[data-running] .rain.far { animation-duration: 760ms; }
+[data-running] .snow { animation-duration: 3.2s; }
+[data-running] .snow.far { animation-duration: 5.5s; }
+[data-running] .view:not([data-waiting]) .flow.again { display: block; left: 100%; }
+[data-running] .sky-fall.again { display: block; top: -100%; }
+@keyframes flow { to { transform: translateX(-100%); } }
+@keyframes shower { to { transform: translateY(100%); } }
+
+/* ---- 演出の動き（#app[data-live]）。どれも、段のうちに1回で終わる ---- */
+
+/* reel：1区のスタートの線が、後ろへ流れて消える */
+[data-live][data-beat="reel"] .start-line { animation: left-behind 560ms var(--elapsed, 0ms) linear both; }
+@keyframes left-behind { to { transform: translateX(-110%); } }
+/* slip：足を止めた校は、道といっしょに少しだけ後ろへ */
+[data-live][data-beat="slip"] .racer[style*="--sag"] { animation: sag 600ms ease-out both; }
+[data-live][data-beat="slip"] .pin-slip { animation: appear 160ms 120ms ease-out both; }
+@keyframes sag { to { transform: translateX(calc((var(--x) - var(--sag)) * var(--w))); } }
+/* gap：前の場所から新しい場所へ。自分の大学は、いちど大きく前へ出る（下がるときは、後ろへ引かれる） */
+[data-live][data-beat="gap"] .racers:not(.pack) .racer { animation: move 390ms cubic-bezier(.35, .1, .35, 1) both; }
+[data-live][data-beat="gap"] .racers:not(.pack) .racer[data-mine] { animation-name: surge; }
+[data-live][data-beat="gap"] .pin { animation: move-pin 390ms cubic-bezier(.35, .1, .35, 1) both; }
+[data-live][data-beat="gap"] .racer[data-enter] .fig,
+[data-live][data-beat="gap"] .pin[data-enter] .pin-name { animation: appear 160ms ease-out both; }
+[data-live][data-beat="gap"] .racer.leaving .fig { animation: vanish 180ms 200ms ease-in both; }
+[data-live][data-beat="gap"] .pack.leaving { animation: vanish 240ms ease-in both; }
+.racer[data-over] { z-index: 2; } /* 自分の大学を抜いていく校は、手前を通る */
+.gust-lines {
+  position: absolute;
+  left: 0;
+  bottom: 12%;
+  width: 92px;
+  height: 44%;
+  opacity: 0;
+  background:
+    linear-gradient(90deg, transparent, #ffffff) 0 8% / 78% 2px no-repeat,
+    linear-gradient(90deg, transparent, #ffffff) 30% 38% / 60% 3px no-repeat,
+    linear-gradient(90deg, transparent, #ffffff) 0 66% / 84% 2px no-repeat,
+    linear-gradient(90deg, transparent, #ffffff) 20% 94% / 62% 2px no-repeat;
+}
+[data-live] .gust-lines { animation: gust 380ms ease-out both; }
+@keyframes move { from { transform: translateX(calc(var(--from) * var(--w))); } }
+@keyframes move-pin { from { transform: translateX(calc(var(--from) * var(--w) - 50%)); } }
+@keyframes surge {
+  from { transform: translateX(calc(var(--from) * var(--w))); }
+  60% { transform: translateX(calc((var(--x) + var(--surge)) * var(--w))); }
+}
+@keyframes gust {
+  from { opacity: 0; transform: translateX(calc(var(--x) * var(--w) - 104px)); }
+  40% { opacity: .85; }
+  to { opacity: 0; transform: translateX(calc(var(--x) * var(--w) - 132px)); }
+}
+@keyframes appear { from { opacity: 0; } }
+@keyframes vanish { to { opacity: 0; } }
+/* rank：新しい番号が付く。上がったら下から跳ね上がり、下がったら上から落ちて沈む */
+[data-live][data-beat="rank"] .pin-rank { animation: stamp 200ms ease-out both; }
+[data-live][data-beat="rank"] .pin[data-way="up"] .pin-rank { transform-origin: 50% 0; animation: climb 380ms cubic-bezier(.3, .2, .3, 1) both; }
+[data-live][data-beat="rank"] .pin[data-way="down"] .pin-rank { animation: slump 320ms ease-in both; }
+[data-live][data-beat="rank"] .pin-gap { animation: appear 160ms 120ms ease-out both; }
+@keyframes stamp { from { opacity: 0; transform: translateY(6px); } }
+@keyframes climb {
+  from { opacity: 0; transform: translateY(30px) scale(.7); }
+  45% { opacity: 1; transform: translateY(0) scale(1.35); }
+  70% { transform: scale(.96); }
+}
+@keyframes slump {
+  from { opacity: 0; transform: translateY(-10px); }
+  70% { opacity: 1; transform: translateY(4px); }
+}
+
+/* 自分の大学が足を止めたら、番号をほかの校と同じ大きさにして、かがんだ姿の上をあける */
+.pin[data-mine][data-down] .pin-rank { height: var(--rank); margin-top: calc(var(--rank-mine) - var(--rank)); line-height: var(--rank); }
 .pin[data-mine][data-down] .pin-rank strong { font-size: 17px; letter-spacing: 0; }

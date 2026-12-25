@@ -44,7 +44,7 @@
 }
 
 /* ---- リールの台：窓が1つ ---- */
-.race .machine { gap: 1px; padding: 2px 2px 4px; }
+.race .machine { gap: 0; padding: 2px 2px 3px; }
 .race .machine .strip { justify-content: center; font-weight: 700; }
 .race .reels { flex: 1; display: grid; grid-template-columns: 1fr; }
 .race .tier[data-length="1"] { font-size: 40px; line-height: 46px; }
@@ -369,7 +369,7 @@
 /* 順位表が9校になる高さ */
 @media (min-height: 620px) {
   .live { gap: 6px; }
-  .middle { height: 178px; }
+  .middle { height: 166px; }
   .race .tier[data-length="1"] { font-size: 56px; line-height: 68px; }
   .race .tier[data-length="2"] { font-size: 42px; line-height: 56px; }
   .race .tier[data-length="4"] { line-height: 56px; }
@@ -378,6 +378,8 @@
   .middle { grid-template-columns: 124px 1fr; }
   .race .tier[data-length="4"] { font-size: 27px; }
 }
+
+@media (min-height: 660px) { .middle { height: 178px; } }
 
 /* 縦に余裕があるスマホでは、入れ替えを大きくする */
 @media (min-height: 700px) {
@@ -395,13 +397,14 @@
 }
 /* 順位表が全16校になる高さ */
 @media (min-height: 740px) {
-  .middle { height: 282px; }
+  .middle { height: 276px; }
   .race .tier[data-length="1"] { font-size: 72px; line-height: 84px; }
   .race .tier[data-length="2"] { font-size: 48px; line-height: 64px; }
   .race .tier[data-length="4"] { line-height: 64px; }
   .race .gain { font-size: var(--fs-body); }
 }
 @media (min-height: 780px) {
+  .middle { height: 282px; }
   .screen .swap-cell { line-height: 30px; }
   .swap-slip { line-height: 24px; }
   .relay { height: 170px; padding-top: 6px; }

@@ -2,7 +2,7 @@
 // 手足は関節ごとの入れ子で、どの部分も「関節から真下にのばした形」で描いてある。姿は、関節の角度（CSS の rotate）だけで決まる。
 //   .fig-body（体の上下）> .fig-upper（腰から上。腰で前に倒れる）・.thigh（腰）> .shank（ひざ）> .shoe（足首）、.arm（肩）> .fore（ひじ）
 //   奥の手足には .far が付く。正の角度は後ろへ、負の角度は前へ（右を向いて走っている）
-// 動かすときは、同じ関節に @keyframes を付けるだけでよい（要素を足さない。#app[data-running] の中にだけ書く）
+// 動かすときは、同じ関節に @keyframes を付ける（要素を足さない。#app[data-running] の中にだけ書く）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;

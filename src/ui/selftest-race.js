@@ -115,7 +115,7 @@
       var slip = slipFor(r, t);
       var rank = o.bare ? '' : t.rank + '位';
       var name = o.named || t.isMine ? shortName(t.name) : '';
-      var want = (t.isMine ? name + rank : rank + name) + (o.down && slip ? slip.label : o.bare ? '' : gapText(field, t));
+      var want = rank + name + (o.down && slip ? slip.label : o.bare ? '' : gapText(field, t));
       if (pins[i].textContent !== want) return '窓の札が「' + pins[i].textContent + '」（「' + want + '」のはず）';
       if ((pins[i].getAttribute('data-slip') || '') !== (o.told && slip ? slip.key : '')) return t.name + ' の札の、止まった印が違う';
       var pose = racers[i].querySelector('.fig').getAttribute('data-pose');
@@ -156,6 +156,10 @@
         if (parts[i].some(function (x) { return parts[k].some(function (y) { return hits(x, y); }); })) return '札が重なる: ' + pins[i].textContent + ' と ' + pins[k].textContent + ' ' + [rectOf(pins[i]).right, rectOf(pins[k]).left].map(Math.round).join('＞');
       }
     }
+    // 4人の札は、番号・校名・差の行の高さがそろう。止まった印も、窓の中に全部見える
+    var level4 = function (selector, side) { return kit.all(ctx, '.pin ' + selector).map(function (n) { return Math.round(rectOf(n)[side]); }).filter(function (y, n, all) { return all.indexOf(y) === n; }); };
+    if (!ctx.root.querySelector('.pins[data-bare]') && (level4('.pin-rank', 'bottom').length > 1 || level4('.pin-name', 'top').length > 1 || level4('.pin-gap, .pin-slip', 'top').length > 1)) return '札の行の高さがそろっていない';
+    if (kit.all(ctx, '.pin-mark').some(function (n) { return rectOf(n).left < road.left || rectOf(n).right > road.right || rectOf(n).width < 10; })) return '止まった印が切れている';
     // 順位は、窓の中でいちばん大きい字
     var size = function (n) { return parseFloat(getComputedStyle(n).fontSize); };
     var big = ctx.root.querySelector('.pin[data-mine] .pin-rank strong');
@@ -649,13 +653,14 @@
   }));
 
   // あとの段の値を別のものにしても、いまの段の画面は、文字も属性も1つも変わらない
-  test('演出：あとの段の結果が、画面のどこにも（属性にも）出ていない', kit.restoring(function (ctx) {
+  function hiddenTest(ctx, live) {
     var original = ui.view;
     reach(RACES[0], 1);
     var sections = original().race.sections;
     var size = sections.length;
     var outward = sections.filter(function (s) { return s.leg === 'out'; }).length; // 往路の最後の区間
     var plans = [[RACES[0], 1], [RACES[0], 3], [RACES[1], outward], [RACES[2], size - 1], [RACES[3], size], [SNOWY, outward], [SNOWY, outward + 1], [CALM_SNOW, outward]];
+    if (live) plans = [plans[1], plans[5]];
     function fake(v, beat, spin, veiled) {
       var r = v.race;
       var run = r.runs[r.runs.length - 1];
@@ -685,6 +690,8 @@
     try {
       for (var i = 0; i < plans.length; i++) {
         var bad = eachBeat(plans[i][0], plans[i][1], function (cue) {
+          cue.live = live;
+          if (live) ui.redraw();
           var shown = ctx.root.cloneNode(true);
           var other = fake(JSON.parse(JSON.stringify(original())), cue.name, cue.name === 'reel' && cue.step < 2, cue.name === 'reel' && !!cue.before.race.nextSlip);
           var run = other.race.runs[other.race.runs.length - 1];
@@ -703,7 +710,9 @@
     } finally {
       ui.view = original;
     }
-  }));
+  }
+  test('演出：あとの段の結果が、画面のどこにも（属性にも）出ていない', kit.restoring(function (ctx) { return hiddenTest(ctx, false); }));
+  test('演出：動かしているあいだも、あとの段の結果が、動きの行き先（style）にも出ていない', kit.restoring(function (ctx) { return hiddenTest(ctx, true); }));
 
   function sleep(ms) {
     return new Promise(function (done) { setTimeout(done, ms); });
@@ -785,7 +794,7 @@
   test('天候とアクシデントの動きは、どれも1回で、段のうちに終わる', kit.restoring(function (ctx) {
     var spun = spinAt(SNOWY, 4);
     ui.motion.start(spun.before, spun.events);
-    var beats = ['slip', 'sky'];
+    var beats = ['slip', 'gap', 'rank', 'sash', 'sky'];
     for (var i = 0; i < beats.length; i++) {
       ui.app.cue.name = beats[i];
       ui.app.cue.step = 0;
@@ -795,6 +804,81 @@
     }
     ui.motion.finish();
     return true;
+  }));
+
+  // 動きそのものを見る項目。動きを減らす設定では、動きの長さが 0 になるので見られない（tools/shot.mjs --motion normal で見る）
+  function moving(fn) {
+    return kit.restoring(function (ctx) {
+      return matchMedia('(prefers-reduced-motion: reduce)').matches ? { ok: true, detail: '動きを減らす設定なので見ていない' } : fn(ctx);
+    });
+  }
+  // 走者を、校名 → 横の場所
+  function spots(ctx) {
+    var at = {};
+    kit.all(ctx, '.racer[data-runner]').forEach(function (n) { at[n.getAttribute('data-runner')] = rectOf(n).left; });
+    return at;
+  }
+  test('gap の段の動き：前の並びの場所から始まり、上がったときは前にいた校を、下がったときは後ろにいた校が、自分の大学とすれ違う', moving(function (ctx) {
+    var seen = { up: 0, down: 0 };
+    for (var n = 2; n <= 8; n++) {
+      reach(RACES[0], n);
+      ui.show('race');
+      var old = ui.view().race;
+      var was = spots(ctx);
+      var cue = ui.motion.hold(Dopa.sim.choose(ui.app.state, { call: callOf(RACES[0]) }), 'gap', 0);
+      var now = ui.view().race;
+      cue.live = true;
+      ui.show('race', null, cue);
+      var moving = document.getAnimations().filter(function (a) { return ctx.root.contains(a.effect.target); });
+      moving.forEach(function (a) { a.pause(); a.currentTime = 0; });
+      var start = spots(ctx);
+      var slid = kit.all(ctx, '.racer.leaving').map(function (x) { return rectOf(x).left; });
+      moving.forEach(function (a) { a.finish(); });
+      var end = spots(ctx);
+      var gone = kit.all(ctx, '.racer.leaving').map(function (x) { return rectOf(x).left; });
+      var me = now.standings[mineAt(now)].name;
+      var slips = now.accidents.filter(function (a) { return a.section === n; }).map(function (a) { return a.name; });
+      for (var name in start) if (name in was && slips.indexOf(name) < 0 && Math.abs(was[name] - start[name]) > 1) return n + '区：' + name + ' が前の場所から動き出さない（' + was[name] + ' → ' + start[name] + '）';
+      if (kit.all(ctx, '.racer.leaving').some(function (x) { return Number(getComputedStyle(x.querySelector('.fig')).opacity) > 0; })) return n + '区：窓を出た校が残っている';
+      var up = mineAt(old) - mineAt(now);
+      if (!up) continue;
+      seen[up > 0 ? 'up' : 'down'] += 1;
+      var side = function (x, mine) { return x > mine === up > 0; };
+      var passed = Object.keys(end).some(function (k) { return side(start[k], start[me]) && !side(end[k], end[me]) && k !== me; }) ||
+        slid.some(function (x, i) { return side(x, start[me]) && !side(gone[i], end[me]); });
+      if (!passed) return n + '区：順位が ' + up + ' 動いたのに、だれともすれ違わない';
+    }
+    return seen.up > 0 && seen.down > 0 || '上がった回か、下がった回がない';
+  }));
+
+  test('走る動き：#app[data-running] の中でだけ動き、足は左右が半周ずれ、--clock で続きから始まる', moving(function (ctx) {
+    reach(RACES[0], 3);
+    ui.show('race');
+    function endless() { return document.getAnimations().filter(function (a) { return ctx.root.contains(a.effect.target) && a.effect.getComputedTiming().iterations === Infinity; }); }
+    if (ctx.root.hasAttribute('data-running') || endless().length) return '人が押す前から動いている';
+    // 時計を ms に進めたときの、自分の大学の手前と奥のももの角度
+    function thighs(ms) {
+      ui.redraw();
+      ctx.root.setAttribute('data-running', 'true');
+      ctx.root.setAttribute('style', '--clock: ' + -ms + 'ms');
+      endless().forEach(function (a) { a.pause(); a.currentTime = 0; });
+      return ['.thigh:not(.far)', '.thigh.far'].map(function (c) {
+        var m = new DOMMatrix(getComputedStyle(ctx.root.querySelector('.racer[data-mine] ' + c)).transform);
+        return Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI);
+      });
+    }
+    try {
+      var a = thighs(160);
+      var moving = endless();
+      if (kit.all(ctx, '.racer').some(function (r) { return moving.filter(function (x) { return r.contains(x.effect.target); }).length < 10; })) return '動いていない走者がいる';
+      var b = thighs(160 + 640);
+      var c = thighs(480);
+      if (a.join() !== b.join()) return '1周あとの形が違う: ' + a + '／' + b;
+      return a[0] === c[1] && a[1] === c[0] && Math.abs(a[0] - a[1]) > 20 || '左右の足が半周ずれていない: ' + a + '／' + c;
+    } finally {
+      ctx.root.removeAttribute('data-running');
+      ctx.root.removeAttribute('style');
+    }
   }));
 
   test('雪の4区・5区の前：「落ち着け」を選ぶと、そちらの見込みが強く出て、ボタンは動かない', kit.restoring(function (ctx) {

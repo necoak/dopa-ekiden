@@ -196,6 +196,18 @@
 
   // ---- 窓 ----
 
+  // rank の段：いくつ上がったか（下がったら負。ほかの段と、1区は 0）
+  function climbed(cue) {
+    var run = during(cue, 'rank') ? cue.find('sectionRun') : null;
+    return run && run.rankBefore !== null ? run.rankBefore - run.rankAfter : 0;
+  }
+  // gap の段：自分の大学が、前へ出るか（1）、下がるか（−1）。並びの場所で決め、同じなら、先頭との差で決める。1区は 0
+  function forward(cue, race) {
+    var run = cue.find('sectionRun');
+    function place(r) { return r.standings.map(function (t) { return t.isMine; }).indexOf(true); }
+    return cue.before.race.standings ? Math.sign(place(cue.before.race) - place(race) || run.gapBefore - run.gapAfter) : 0;
+  }
+
   // placed：番号と順位表の側の値。run（区間のイベント）があれば、gap の段からは走者の場所だけが新しい
   function relayView(view, placed, cue) {
     var race = view.race;
@@ -207,6 +219,8 @@
     var leg = (section || sectionOf(race, last.section)).leg;
     var ground = sectionOf(race, no || last.section);
     var day = today(race, cue);
+    var moving = during(cue, 'gap') && cue.live; // 走者が、前の並びから動いてくるところ
+    var up = climbed(cue);
     return ui.raceWindow({
       school: view.school,
       section: section,
@@ -217,12 +231,17 @@
       ground: ground,
       pack: field.standings ? null : last ? 'run' : 'set',
       count: Dopa.config.race.rivals.count + 1,
+      elapsed: cue && cue.live && during(cue, 'reel') ? cue.elapsed() : 0,
       field: {
         race: field,
         slips: during(cue, 'slip') ? accidents(race) : [],
         marks: reached(cue, 'slip') ? accidents(race) : [],
         bare: during(cue, 'gap'),
         unnamed: !placed.standings,
+        live: !!cue && cue.live,
+        from: moving ? cue.before.race : null,
+        surge: moving ? forward(cue, race) : 0,
+        way: up ? (up > 0 ? 'up' : 'down') : null,
       },
       report: report(view, placed, cue),
     });
@@ -234,13 +253,13 @@
       var w = race.weather[sectionOf(race, lastOf(race) ? lastOf(race).section : race.next).leg];
       return el('section', { class: 'morning' }, [text('morning-name', w.label), el('p', { class: 'morning-note' }, noteOf(w))]);
     }
-    var run = during(cue, 'rank') ? cue.find('sectionRun') : null;
-    var up = run && run.rankBefore !== null ? run.rankBefore - run.rankAfter : 0;
+    var up = climbed(cue);
     return ui.raceBoard({
       race: placed,
       slips: reached(cue, 'slip') ? accidents(race) : [],
       showSec: during(cue, 'slip'),
       move: up ? (up > 0 ? '▲' : '▼') + Math.abs(up) : null,
+      from: during(cue, 'rank') && cue.live ? cue.before.race.standings : null,
       onopen: onopen,
     });
   }
@@ -525,6 +544,7 @@
       return ['reel'].concat(cue.find('accident') ? 'slip' : [], 'gap', run.rankBefore === run.rankAfter ? [] : 'rank', cue.find('raceFinished') ? [] : 'sash', announced);
     },
     steps: { reel: SPIN_STEPS + 1 },
+    running: true, // 走者の足は、待っているあいだも動く
     sample: {
       what: '4年目の1区の前で、晴れ。走者に称号があり、補欠と入れ替えられる', seed: 15, until: function (v) { return v.phase === 'race' && v.year === 4 && !v.race.runs.length; },
       want: function (v) { return v.race.weather.out.key === 'sunny' && nextRunner(v).titles.length > 0 && !!v.race.swap; },

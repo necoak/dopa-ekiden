@@ -25,15 +25,28 @@
     ]);
   }
 
-  // o：{ race: 順位の側の race, slips: 印を付けるアクシデント, showSec, move, onopen }
+  // 行の動き：前の並びでいた所から、いくつぶん動いてくるか（--from6・--from9・--from16。その大きさの表の行の数。前にいなかった校は、その場で）
+  function slide(from, sets, teams, i) {
+    var was = from.map(function (t) { return t.isMine === teams[i].isMine && t.name === teams[i].name; }).indexOf(true);
+    return SIZES.concat(teams.length).map(function (n, k) {
+      var now = k < SIZES.length ? sets[k] : teams.map(function (_, at) { return at; });
+      var old = k < SIZES.length ? shown(from, n) : now;
+      return '--from' + n + ': ' + (now.indexOf(i) < 0 || old.indexOf(was) < 0 ? 0 : old.indexOf(was) - now.indexOf(i));
+    }).join('; ');
+  }
+  // n 校の表に出す校。1位・シード権の境目・自分・前・後ろは、いつもいる。残りは、順位が自分に近い校
+  function shown(teams, n) {
+    return ui.raceNearest(teams, [0, Dopa.config.race.seedRank - 1], n);
+  }
+
+  // o：{ race: 順位の側の race, slips: 印を付けるアクシデント, showSec, move, from: 前の並び（行を動かすときだけ。なければ null）, onopen }
   ui.raceBoard = function (o) {
     var teams = o.race.standings;
-    // 1位・シード権の境目・自分・前・後ろは、いつもいる。残りは、順位が自分に近い校
-    var sets = SIZES.map(function (n) { return ui.raceNearest(teams, [0, Dopa.config.race.seedRank - 1], n); });
+    var sets = SIZES.map(function (n) { return shown(teams, n); });
     return el('button', { type: 'button', class: 'teams', 'data-key': 'log-open', onclick: o.onopen }, [
       el('span', { class: 'teams-head' }, [text('', Dopa.config.race.seedRank + '位までシード権'), text('teams-more', 'これまで')]),
       el('span', { class: 'rows' }, teams.map(function (t, i) {
-        var attrs = {};
+        var attrs = { style: o.from && slide(o.from, sets, teams, i) };
         // data-in6・data-in9：その大きさの表にいる。data-skip6・data-skip9：その表で、すぐ下の順位が飛ぶ
         sets.forEach(function (set, k) {
           var at = set.indexOf(i);
