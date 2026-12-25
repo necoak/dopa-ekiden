@@ -880,6 +880,22 @@
       ctx.root.removeAttribute('style');
     }
   }));
+  test('走る動き：動きを減らす設定では、#app[data-running] が付いても止まっている', kit.restoring(function (ctx) {
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) return { ok: true, detail: '動きを減らす設定でないので見ていない' };
+    reach(SNOWY, 4);
+    ui.show('race');
+    try {
+      ctx.root.setAttribute('data-running', 'true');
+      ctx.root.setAttribute('style', '--clock: 0ms');
+      var moved = ['.flow', '.sky-fall', '.fig-body', '.thigh'].filter(function (c) { return getComputedStyle(ctx.root.querySelector(c)).animationName === 'none'; });
+      if (moved.length) return '動きが付いていない: ' + moved.join();
+      var left = document.getAnimations().filter(function (a) { return a.effect.getComputedTiming().endTime > 1; });
+      return !left.length || '止まらない: ' + left.map(function (a) { return a.animationName; }).join();
+    } finally {
+      ctx.root.removeAttribute('data-running');
+      ctx.root.removeAttribute('style');
+    }
+  }));
 
   test('雪の4区・5区の前：「落ち着け」を選ぶと、そちらの見込みが強く出て、ボタンは動かない', kit.restoring(function (ctx) {
     var near = [];

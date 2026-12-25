@@ -1,4 +1,4 @@
-// 画面の道具：要素を作る ui.el と、URL の引数 ui.readParams。
+// 画面の道具：要素を作る ui.el と、絵を作る ui.svg、URL の引数 ui.readParams。
 // 文字は必ず textContent か文字の節として入れる（大学名は人が打つので、HTML として読ませない）。innerHTML は使わない。
 (function () {
   'use strict';
@@ -22,6 +22,15 @@
       if (c === null || c === undefined || c === false) return;
       node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
     });
+    return node;
+  };
+
+  // 絵（SVG）を、入れ子のデータ [名前, { 属性 }, [子, 子]] から作る（子はなくてもよい）。
+  // SVG の名前空間の URL は成果物に書けないので、index.html の空の <svg id="svg"> から読む
+  ui.svg = function make(data) {
+    var node = document.createElementNS(document.getElementById('svg').namespaceURI, data[0]);
+    Object.keys(data[1]).forEach(function (k) { node.setAttribute(k, data[1][k]); });
+    (data[2] || []).forEach(function (c) { node.appendChild(make(c)); });
     return node;
   };
 

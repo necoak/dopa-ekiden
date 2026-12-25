@@ -581,8 +581,9 @@
     return !short.length || '短い名前: ' + short.join();
   });
 
-  // くり返すのは回る窓の帯だけ（明るさの差が小さく、点滅に数えない。parts-play.css）。ほかの動きは1回で終わる
-  test('演出：くり返す動きは、回る窓だけ', function () {
+  // くり返してよいのは、回る窓の帯（明るさの差が小さく、点滅に数えない。parts-play.css）と、本番の中継の #app[data-running] の中
+  // （人が押したあとだけ動く。動きを減らす設定で止まることは selftest-race.js で見る）だけ。ほかの動きは1回で終わる
+  test('演出：くり返す動きは、回る窓と、本番の中継の #app[data-running] の中だけ', function () {
     var found = [];
     (function walk(rules) {
       Array.prototype.forEach.call(rules, function (r) {
@@ -590,7 +591,9 @@
         if (r.cssRules) walk(r.cssRules);
       });
     })(Array.prototype.reduce.call(document.styleSheets, function (all, s) { return all.concat(Array.prototype.slice.call(s.cssRules)); }, []));
-    return (found.length === 1 && /\.spin::before$/.test(found[0])) || found.join(' / ');
+    // コンマで並べた相手は、どれも [data-running] の中のこと
+    found = found.filter(function (selector) { return !selector.split(',').every(function (one) { return /^\s*(#app)?\[data-running\] /.test(one); }); });
+    return (found.length === 1 && /\.spin::before$/.test(found[0])) || found.join(' / ') || '回る窓がない';
   });
 
   // まず出ない、いちばん長い文字と多い数を、view の写しで描く（state には触らない）

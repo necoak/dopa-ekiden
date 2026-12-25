@@ -22,9 +22,13 @@
     return keys.indexOf('mountain') >= 0 ? 'pass' : keys.indexOf('rough') >= 0 ? 'sea' : 'town';
   }
 
+  // 絵は、入れ子のデータで持つ（dom.js の ui.svg）
+  function path(cls, d) {
+    return ['path', { class: cls, d: d }];
+  }
   // 並べた点を結ぶ山なみ（下は箱の底まで）
   function ridge(cls, d) {
-    return '<path class="' + cls + '" d="M0 60L' + d + 'L400 60Z"/>';
+    return path(cls, 'M0 60L' + d + 'L400 60Z');
   }
   function repeat(n, fn) {
     var out = '';
@@ -37,34 +41,49 @@
   }
   // もみの木の列
   function firs(cls, from, step, n, y, h) {
-    return '<path class="' + cls + '" d="' + repeat(n, function (i) {
+    return path(cls, repeat(n, function (i) {
       var x = from + i * step + (i * i * 7) % 9;
       var t = h * (0.78 + ((i * 5) % 4) / 10);
       return 'M' + x + ' ' + y + 'l' + (t * 0.3).toFixed(1) + ' ' + -t.toFixed(1) + 'l' + (t * 0.3).toFixed(1) + ' ' + t.toFixed(1) + 'z';
-    }) + '"/>';
+    }));
   }
   var LANDS = {
-    pass: ridge('ridge-far', '0 22L38 9L70 20L112 2L150 19L188 7L226 22L268 4L306 18L344 8L400 22') +
-      ridge('ridge', '0 40L50 25L96 38L150 22L206 39L262 26L320 40L366 28L400 40') +
+    pass: [
+      ridge('ridge-far', '0 22L38 9L70 20L112 2L150 19L188 7L226 22L268 4L306 18L344 8L400 22'),
+      ridge('ridge', '0 40L50 25L96 38L150 22L206 39L262 26L320 40L366 28L400 40'),
       firs('firs', 0, 16, 24, 60, 24),
-    sea: '<path class="sea" d="M0 26H400V60H0Z"/>' +
-      '<path class="wave" d="' + repeat(26, function (i) { return 'M' + scatter(i, 61, 380) + ' ' + (30 + (i * 11) % 24) + 'h' + (8 + (i * 5) % 12); }) + '"/>' +
-      '<path class="ridge" d="M0 27C14 19 34 15 52 18C70 21 78 25 96 27Z"/><path class="ridge-far" d="M280 27C310 20 352 17 400 20V27Z"/>' +
-      '<path class="boat" d="M203 25l3 4h15l4 -4zM212 24v-9l8 9z"/>',
-    town: ridge('ridge-far', '0 34C40 24 70 30 110 26C160 20 200 32 250 27C300 22 350 40 400 34') +
-      '<path class="town" d="' + repeat(15, function (i) {
+    ],
+    sea: [
+      path('sea', 'M0 26H400V60H0Z'),
+      path('wave', repeat(26, function (i) { return 'M' + scatter(i, 61, 380) + ' ' + (30 + (i * 11) % 24) + 'h' + (8 + (i * 5) % 12); })),
+      path('ridge', 'M0 27C14 19 34 15 52 18C70 21 78 25 96 27Z'),
+      path('ridge-far', 'M280 27C310 20 352 17 400 20V27Z'),
+      path('boat', 'M203 25l3 4h15l4 -4zM212 24v-9l8 9z'),
+    ],
+    town: [
+      ridge('ridge-far', '0 34C40 24 70 30 110 26C160 20 200 32 250 27C300 22 350 40 400 34'),
+      path('town', repeat(15, function (i) {
         var x = i * 25 + (i * 5) % 7;
         var h = 15 + (i * 13) % 14;
         var w = 17 + (i * 3) % 6;
         return i % 3 ? 'M' + x + ' 60v' + -h + 'l' + w / 2 + ' -7l' + w / 2 + ' 7v' + h + 'z' : 'M' + x + ' 60v' + (-h - 9) + 'h' + (w - 3) + 'v' + (h + 9) + 'z';
-      }) + '"/><path class="lamp" d="' + repeat(28, function (i) { return 'M' + (i * 13.7 + 5).toFixed(1) + ' ' + (47 + (i * 7) % 9) + 'h3v3h-3z'; }) + '"/>',
+      })),
+      path('lamp', repeat(28, function (i) { return 'M' + (i * 13.7 + 5).toFixed(1) + ' ' + (47 + (i * 7) % 9) + 'h3v3h-3z'; })),
+    ],
   };
   // 道のわきの柵：峠と海はガードレール、町は人の列
-  var RAIL = '<path class="rail-post" d="' + repeat(20, function (i) { return 'M' + (i * 20 + 4) + ' 6v12h3v-12z'; }) + '"/><path class="rail" d="M0 4H400V11H0Z"/><path class="rail-line" d="M0 7.5H400"/>';
-  var CROWD = '<path class="crowd" d="' + repeat(36, function (i) {
-    var x = 6 + i * 10.8 + (i * 7) % 5;
-    return 'M' + (x - 5).toFixed(1) + ' ' + (22 + (i * 5) % 4) + 'c0 -7 1 -9 3 -10a3.1 3.1 0 1 1 4 0c2 1 3 3 3 10z';
-  }) + '"/><path class="flag" d="' + repeat(12, function (i) { return 'M' + (i * 31 + 13) + ' ' + (2 + (i * 5) % 5) + 'l8 -2v5l-8 2z'; }) + '"/>';
+  var RAIL = [
+    path('rail-post', repeat(20, function (i) { return 'M' + (i * 20 + 4) + ' 6v12h3v-12z'; })),
+    path('rail', 'M0 4H400V11H0Z'),
+    path('rail-line', 'M0 7.5H400'),
+  ];
+  var CROWD = [
+    path('crowd', repeat(36, function (i) {
+      var x = 6 + i * 10.8 + (i * 7) % 5;
+      return 'M' + (x - 5).toFixed(1) + ' ' + (22 + (i * 5) % 4) + 'c0 -7 1 -9 3 -10a3.1 3.1 0 1 1 4 0c2 1 3 3 3 10z';
+    })),
+    path('flag', repeat(12, function (i) { return 'M' + (i * 31 + 13) + ' ' + (2 + (i * 5) % 5) + 'l8 -2v5l-8 2z'; })),
+  ];
   var RAILS = { pass: RAIL, sea: RAIL, town: CROWD };
 
   // 道の真ん中の線（手前へ傾いた平行四辺形）
@@ -79,37 +98,37 @@
     for (var i = 0; i < n; i++) list.push([4 + scatter(i, a, 392), scatter(i, b, 156)]);
     return list;
   }
-  var FAR_DROPS = '<path class="far-drop" d="' + spread(70, 53, 31).map(function (p) { return 'M' + (p[0] + 1) + ' ' + p[1] + 'l-3 11'; }).join('') + '"/>';
-  var DROPS = '<path class="drop" d="' + spread(34, 83, 47).map(function (p) { return 'M' + (p[0] + 3) + ' ' + p[1] + 'l-6 21'; }).join('') + '"/>';
-  var FAR_FLAKES = '<path class="far-flake" d="' + dots(spread(90, 59, 37)) + '"/>';
-  var FLAKES = '<path class="flake" d="' + dots(spread(30, 97, 43)) + '"/>';
+  var FAR_DROPS = path('far-drop', spread(70, 53, 31).map(function (p) { return 'M' + (p[0] + 1) + ' ' + p[1] + 'l-3 11'; }).join(''));
+  var DROPS = path('drop', spread(34, 83, 47).map(function (p) { return 'M' + (p[0] + 3) + ' ' + p[1] + 'l-6 21'; }).join(''));
+  var FAR_FLAKES = path('far-flake', dots(spread(90, 59, 37)));
+  var FLAKES = path('flake', dots(spread(30, 97, 43)));
   // 日ざし（晴れ）・大きな日と、ゆらぐ空気（暑い）・冷たい風の筋（寒い）
   var LIGHT = {
-    sunny: '<path class="ray" d="M352 0L190 160H232L366 0ZM366 0L262 160H330L380 0ZM340 0L96 160H124L350 0Z"/><path class="halo" d="M362 18h0"/><path class="sun" d="M362 18h0"/>',
-    hot: '<path class="halo wide" d="M330 34h0"/><path class="halo" d="M330 34h0"/><path class="sun" d="M330 34h0"/>',
-    cold: '<path class="gust" d="M2 26C60 14 110 40 178 26S290 16 330 28M60 60C130 48 190 74 262 58S370 50 398 60M2 96C50 84 96 108 160 94S240 86 290 96"/>',
+    sunny: [path('ray', 'M352 0L190 160H232L366 0ZM366 0L262 160H330L380 0ZM340 0L96 160H124L350 0Z'), path('halo', 'M362 18h0'), path('sun', 'M362 18h0')],
+    hot: [path('halo wide', 'M330 34h0'), path('halo', 'M330 34h0'), path('sun', 'M330 34h0')],
+    cold: [path('gust', 'M2 26C60 14 110 40 178 26S290 16 330 28M60 60C130 48 190 74 262 58S370 50 398 60M2 96C50 84 96 108 160 94S240 86 290 96')],
   };
-  var HAZE = '<path class="haze" d="' + repeat(4, function (i) { return 'M' + (i % 2 ? 8 : 0) + ' ' + (8 + i * 9) + repeat(14, function () { return 'q7 -5 14 0t14 0'; }); }) + '"/>';
+  var HAZE = path('haze', repeat(4, function (i) { return 'M' + (i % 2 ? 8 : 0) + ' ' + (8 + i * 9) + repeat(14, function () { return 'q7 -5 14 0t14 0'; }); }));
 
   // 絵を層に置く（窓の幅いっぱいが、いつも400）
-  function art(cls, key, height, markup) {
-    return ui.drawing(cls + key, '<svg class="' + cls + '" viewBox="0 0 400 ' + height + '" preserveAspectRatio="none" aria-hidden="true" focusable="false">' + markup + '</svg>');
+  function art(cls, height, shapes) {
+    return ui.svg(['svg', { class: cls, viewBox: '0 0 400 ' + height, preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' }, shapes]);
   }
   // 流れ続ける層：同じ絵を2枚。2枚目（.again）は、動いているあいだだけ出て、1枚目のうしろ（右か上）につながる
-  function twice(cls, key, height, markup) {
-    return [cls, cls + ' again'].map(function (c) { return art(c, key, height, markup); });
+  function twice(cls, height, shapes) {
+    return [cls, cls + ' again'].map(function (c) { return art(c, height, shapes); });
   }
-  function shower(cls, markup) {
-    return twice('sky-fall ' + cls, '', 160, markup);
+  function shower(cls, shape) {
+    return twice('sky-fall ' + cls, 160, [shape]);
   }
 
   function scene(section, weather) {
     var where = land(section);
     return el('div', { class: 'scene', 'data-land': where, 'aria-hidden': 'true' }, [
-      LIGHT[weather] ? art('light', weather, 160, LIGHT[weather]) : null,
-    ].concat(twice('flow land', where, 60, LANDS[where]), twice('flow side', where, 26, RAILS[where]), [
-      el('div', { class: 'way' }, twice('flow lines', '', 60, '<path class="line" d="' + LINES + '"/>').concat(el('span', { class: 'verge' }))),
-      weather === 'hot' ? art('shimmer', '', 44, HAZE) : null,
+      LIGHT[weather] ? art('light', 160, LIGHT[weather]) : null,
+    ].concat(twice('flow land', 60, LANDS[where]), twice('flow side', 26, RAILS[where]), [
+      el('div', { class: 'way' }, twice('flow lines', 60, [path('line', LINES)]).concat(el('span', { class: 'verge' }))),
+      weather === 'hot' ? art('shimmer', 44, [HAZE]) : null,
     ]));
   }
 
