@@ -501,9 +501,11 @@
           })],
         });
       }
+      // 開くときも、もどるときも、連打よけを始める（「本番にもどる」と「スピン」は同じ場所にある。2度押しで次の区間を走らせない）
       function onlog(open) {
         local.log = open;
         ui.redraw();
+        ui.tapGuard.start();
       }
       if (local.log && !cue && race.standings) {
         return tinted(race, cue, {

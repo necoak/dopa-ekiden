@@ -129,10 +129,12 @@
 .pins { z-index: 3; }
 .racer, .pin { position: absolute; left: 0; }
 .racer { top: 0; bottom: 0; width: 0; transform: translateX(calc(var(--x) * var(--w))); }
-.racer .fig { position: absolute; bottom: 4%; left: 0; height: 43%; aspect-ratio: 76 / 102; transform: translateX(-50%); }
+/* 絵の高さは、道の高さのほかに、窓の幅でも止める（--most）。走る絵は、真ん中から左右に、高さの 0.41倍まで広がる。
+   いちばん端の走者は、端から幅の 0.105 か 0.116（race-view.js の EDGE・MINE_EDGE）、横並びは 0.11 の所にいる */
+.racer .fig { --most: calc(var(--w) * .25); position: absolute; bottom: 4%; left: 0; height: min(43%, var(--most)); aspect-ratio: 76 / 102; transform: translateX(-50%); }
 /* 自分の大学：手前の列で、ひとまわり大きい。足もとに、襷の色の輪 */
 .racer[data-mine] { z-index: 1; }
-.racer[data-mine] .fig { bottom: 3%; height: 58%; }
+.racer[data-mine] .fig { --most: calc(var(--w) * .28); bottom: 3%; height: min(58%, var(--most)); }
 .racer[data-mine] .shade { opacity: 0; }
 .racer[data-mine]::before {
   content: "";
@@ -148,8 +150,8 @@
 }
 
 /* 1区を走り終えるまで：道を横切る線に、手前（左）から奥（右）へ16校が並ぶ */
-.pack .racer { left: calc(10% + var(--at) * 83%); bottom: calc(1% + var(--depth) * 27%); transform: none; }
-.pack .racer .fig { bottom: 0; height: calc(var(--size) * min(72%, 104px)); }
+.pack .racer { left: calc(11% + var(--at) * 82%); bottom: calc(1% + var(--depth) * 27%); transform: none; }
+.pack .racer .fig { bottom: 0; height: calc(var(--size) * min(72%, 104px, var(--w) * .267)); }
 .pack .racer[data-mine]::before { bottom: -2px; }
 .start-line { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: #ffffff; clip-path: polygon(0 100%, 6% 100%, 100% 3%, 97% 3%); }
 
@@ -177,9 +179,9 @@
 /* gap の段：番号はなく、校名だけが頭のすぐ上に付いて動く */
 [data-bare] .pin { top: auto; bottom: 53%; }
 [data-bare] .pin[data-mine] { bottom: 64%; }
-/* 直前の区間で止まった校の印：番号の前の黄色い三角。足を止めている段では、差の行に呼び名を出す */
-.pin-mark { width: 12px; height: 11px; margin-right: 2px; background: #ffc21a; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.pin[data-mine] .pin-mark { background: #e88f00; }
+/* 直前の区間で止まった校の印：番号の前の「！」。形は四角（三角は、順位の上がり下がりだけに使う）。足を止めている段では、差の行に呼び名を出す */
+.pin-mark { width: 12px; height: 14px; margin-right: 3px; border-radius: 3px; background: #ffc21a; box-shadow: 0 0 0 1px #10233f; color: #10233f; font-size: var(--fs-min); font-weight: 800; line-height: 14px; text-align: center; }
+.pin-mark::before { content: "!"; }
 .pin-slip { padding: 0 4px; border-radius: 3px; background: #ffd34d; color: #10233f; font-size: var(--fs-min); font-weight: 800; line-height: 14px; }
 /* rank の段：番号が替わったところ。上がったら金の板、下がったら沈んだ板 */
 .pin[data-way="up"] .pin-rank { background: #ffd34d; }
@@ -257,15 +259,15 @@
   .pin { --rank: 22px; --rank-mine: 34px; top: 3px; }
   [data-bare] .pin { bottom: 57%; }
   [data-bare] .pin[data-mine] { bottom: 69%; }
-  .racer .fig { bottom: 5%; height: min(47%, 82px); }
-  .racer[data-mine] .fig { bottom: 4%; height: min(62%, 108px); }
+  .racer .fig { bottom: 5%; height: min(47%, 82px, var(--most)); }
+  .racer[data-mine] .fig { bottom: 4%; height: min(62%, 108px, var(--most)); }
   .racer[data-mine]::before { bottom: 3%; }
   .pin-rank { font-size: var(--fs-label); }
   .pin-rank strong { font-size: 21px; }
   .pin-name { font-size: 14px; line-height: 18px; }
   .pin-gap { line-height: 18px; }
   .pin[data-mine] .pin-rank strong { margin-right: 2px; font-size: 36px; letter-spacing: -2px; }
-  .pin[data-mine] .pin-mark { width: 14px; height: 13px; }
+  .pin[data-mine] .pin-mark { width: 14px; height: 17px; font-size: 14px; line-height: 17px; }
   .pin-slip { font-size: var(--fs-label); line-height: 18px; }
   .report { height: 46px; }
   .report-line { height: 21px; line-height: 21px; }
@@ -315,6 +317,7 @@
 [data-live][data-beat="gap"] .racer[data-enter] .fig,
 [data-live][data-beat="gap"] .pin[data-enter] .pin-name { animation: appear 160ms ease-out both; }
 [data-live][data-beat="gap"] .racer.leaving .fig { animation: vanish 180ms 200ms ease-in both; }
+[data-live][data-beat="gap"] .racer.leaving[data-enter] .fig { animation: pass-by 380ms linear both; } /* 窓の外から出て、すれ違って、消える校 */
 [data-live][data-beat="gap"] .pack.leaving { animation: vanish 240ms ease-in both; }
 .racer[data-over] { z-index: 2; } /* 自分の大学を抜いていく校は、手前を通る */
 .gust-lines {
@@ -344,6 +347,7 @@
 }
 @keyframes appear { from { opacity: 0; } }
 @keyframes vanish { to { opacity: 0; } }
+@keyframes pass-by { from, to { opacity: 0; } 15%, 60% { opacity: 1; } }
 /* rank：新しい番号が付く。上がったら下から跳ね上がり、下がったら上から落ちて沈む */
 [data-live][data-beat="rank"] .pin-rank { animation: stamp 200ms ease-out both; }
 [data-live][data-beat="rank"] .pin[data-way="up"] .pin-rank { transform-origin: 50% 0; animation: climb 380ms cubic-bezier(.3, .2, .3, 1) both; }

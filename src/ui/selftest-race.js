@@ -851,6 +851,142 @@
     return seen.up > 0 && seen.down > 0 || '上がった回か、下がった回がない';
   }));
 
+  // 自分の大学と前後が入れ替わった校（名前）。up が真なら抜いた校、偽なら抜かれた校
+  function swapped(before, now, up) {
+    function front(r) { return r.standings.slice(0, mineAt(r)).map(function (t) { return t.name; }); }
+    var a = front(up ? before : now);
+    var b = front(up ? now : before);
+    return a.filter(function (name) { return b.indexOf(name) < 0; });
+  }
+  // 順位が動いた（up が真なら上がった）のに、その向きにすれ違った校が、走る前と後のどちらの窓にもいない回。
+  // against：反対の向きにすれ違った校だけが、窓にいる
+  function outside(seed, up, against) {
+    return {
+      what: '順位が' + (up ? '上がった' : '下がった') + 'のに、' + (up ? '抜いた' : '抜かれた') + '校が窓にいない区間' + (against ? '（反対の向きにすれ違った校は、いる）' : ''), seed: seed, press: true,
+      until: function (v) { return v.phase === 'race' && !!v.race.standings && !v.race.done; },
+      want: function (v, before) {
+        var a = before.race;
+        var b = v.race;
+        if (mineAt(a) === mineAt(b) || mineAt(a) > mineAt(b) !== up) return false;
+        var seen = fieldOf(a).concat(fieldOf(b)).map(function (t) { return t.name; });
+        function inView(way) { return swapped(a, b, way).some(function (name) { return seen.indexOf(name) >= 0; }); }
+        return !inView(up) && inView(!up) === against;
+      },
+    };
+  }
+  var OUTSIDES = [[outside(4, true, false), true], [outside(2, false, false), false], [outside(18, true, true), true], [outside(49, false, true), false]];
+  // 走者と、前の場所（from）・行き先（x）。1区を走り終えるまでの横並びは含まない
+  function tracks(ctx) {
+    return kit.all(ctx, '.racers:not(.pack) .racer').map(function (n) {
+      var style = getComputedStyle(n);
+      return { node: n, mine: n.hasAttribute('data-mine'), from: parseFloat(style.getPropertyValue('--from')), x: parseFloat(style.getPropertyValue('--x')) };
+    });
+  }
+  test('gap の段：順位が動いた回は、すれ違った校が窓にいなくても、本当にすれ違った1校が窓の外から出て、動いた向きにすれ違う。その前の段には、どこにも出ない', kit.restoring(function (ctx) {
+    var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (var i = 0; i < OUTSIDES.length; i++) {
+      var what = OUTSIDES[i][0].what + '：';
+      var up = OUTSIDES[i][1];
+      ui.sample.find(OUTSIDES[i][0]);
+      var before = ui.view().race;
+      var state = ui.app.state;
+      var action = Dopa.sim.choose(state, { call: 'none' });
+      var beats = ui.motion.hold(action, 'gap').beats;
+      for (var b = 0; b <= beats.indexOf('gap'); b++) {
+        ui.app.state = state;
+        var cue = ui.motion.hold(action, beats[b]);
+        cue.live = true;
+        ui.show('race', null, cue);
+        if (beats[b] !== 'gap' && (kit.all(ctx, '.racer').length !== 4 || kit.all(ctx, '.racer[style*="--from"], .racer[data-over], .racer[data-enter]').length)) return what + beats[b] + ' の段に、もう出ている';
+      }
+      var list = tracks(ctx);
+      var me = list.filter(function (t) { return t.mine; })[0];
+      function crossing(way) { return list.filter(function (t) { return way ? t.from > me.from && t.x < me.x : t.from < me.from && t.x > me.x; }); }
+      var right = crossing(up);
+      if (right.length !== 1 || crossing(!up).length > swapped(before, ui.view().race, !up).length) return what + '動いた向きにすれ違う校が ' + right.length + '校、反対は ' + crossing(!up).length + '校';
+      if (right[0].node.textContent || right[0].node.hasAttribute('data-runner') || right[0].node.getAttribute('aria-hidden') !== 'true') return what + '窓の外から出た校に、名前がある';
+      if (calm) continue;
+      // すれ違うところで、はっきり見えている。始めと終わりには、見えない
+      var moving = document.getAnimations().filter(function (a) { return ctx.root.contains(a.effect.target); });
+      var fig = right[0].node.querySelector('.fig');
+      var seen = [];
+      for (var ms = 0; ms <= 400; ms += 10) {
+        moving.forEach(function (a) { a.pause(); a.currentTime = ms; });
+        seen.push([rectOf(right[0].node).left > rectOf(me.node).left, Number(getComputedStyle(fig).opacity)]);
+      }
+      var at = seen.map(function (x) { return x[0]; }).indexOf(!up);
+      if (at < 1 || seen[at - 1][1] < 0.9 || seen[at][1] < 0.9 || seen[0][1] > 0 || seen[seen.length - 1][1] > 0) return what + 'すれ違うところ（' + at * 10 + 'ミリ秒）で見えないか、始めか終わりに見えている: ' + seen.map(function (x) { return x[1].toFixed(1); }).join();
+    }
+    return true;
+  }));
+
+  // 窓の幅と、道の高さを替えて、走者の絵（どの姿でも）と足もとの輪が、窓の外に出ないか。幅と高さの組み合わせは、端末しだいでどれもありうる
+  test('走者の絵は、窓の幅（320〜430）と道の高さ（90〜330）がどの組み合わせでも、窓の左右にはみ出さない', kit.restoring(function (ctx) {
+    var original = ui.view;
+    // 自分の大学が、いちばん左（最下位）と、いちばん右（首位）
+    function placed(v, last) {
+      var mine = v.race.standings.filter(function (t) { return t.isMine; });
+      var rest = v.race.standings.filter(function (t) { return !t.isMine; });
+      v.race.standings = last ? rest.concat(mine) : mine.concat(rest);
+      v.race.standings.forEach(function (t, i) { Object.assign(t, { rank: i + 1, gapSec: i * 200 }); });
+      Object.assign(v.race, { rank: last ? 16 : 1, leaderGap: last ? 3000 : 0, ahead: last ? { name: '', gapSec: 200 } : null, behind: last ? null : { name: '', gapSec: 200 } });
+      return v;
+    }
+    var bad = '';
+    function look(where, poses) {
+      ui.show('race');
+      var view = ctx.root.querySelector('.view');
+      var road = ctx.root.querySelector('.road');
+      road.style.flex = 'none';
+      [320, 360, 375, 390, 430].forEach(function (width) {
+        view.style.width = width + 'px';
+        view.style.setProperty('--w', width + 'px');
+        [90, 130, 170, 200, 250, 330].forEach(function (height) {
+          road.style.height = height + 'px';
+          var box = rectOf(road);
+          poses.forEach(function (pose) {
+            if (bad) return;
+            // 足を止めた姿は、手が前へ出る。先頭のほうにいれば、そのぶん道といっしょに後ろへ流れる（--sag。幅の 0.04）
+            var ahead = /run|set/.test(pose) ? 1 : width * 0.04;
+            kit.all(ctx, '.racer .fig').forEach(function (n) { n.setAttribute('data-pose', pose); });
+            kit.all(ctx, '.racer .fig, .racer .fig *').forEach(function (n) {
+              var r = rectOf(n);
+              if (r.width && (r.left < box.left - 1 || r.right > box.right + ahead)) bad = where + '・幅' + width + '・道の高さ' + height + '・' + pose + '：' + n.getAttribute('class') + ' が ' + Math.round(r.left - box.left) + '〜' + Math.round(r.right - box.left);
+            });
+          });
+        });
+      });
+    }
+    try {
+      reach(RACES[0], 1);
+      look('1区の前', ['set', 'run1', 'run2', 'run3']);
+      reach(RACES[0], 3);
+      [true, false].forEach(function (last) {
+        var v = placed(JSON.parse(JSON.stringify(original())), last);
+        ui.view = function () { return v; };
+        look(last ? '最下位' : '首位', ['run1', 'run2', 'run3', 'fall', 'stuck']);
+      });
+      return bad || true;
+    } finally {
+      ui.view = original;
+    }
+  }));
+
+  test('アクシデントの印は、窓の札も順位表の行も、「！」の入った黄色い四角（▲▼は順位の上がり下がりだけ）', kit.restoring(function (ctx) {
+    reach(SNOWY, 5);
+    ui.show('race');
+    var marks = kit.all(ctx, '.pin-mark').map(function (n) { return [n, n]; }).concat(kit.all(ctx, '.rows .row[data-slip] .row-gap').map(function (n) { return [n, null]; }));
+    if (!kit.all(ctx, '.pin-mark').length || marks.length === kit.all(ctx, '.pin-mark').length) return '窓か順位表に、印がない';
+    for (var i = 0; i < marks.length; i++) {
+      var mark = getComputedStyle(marks[i][0], '::before');
+      var face = marks[i][1] ? getComputedStyle(marks[i][1]) : mark; // 地の色と形を持っているほう
+      var where = marks[i][1] ? '窓' : '順位表';
+      if (mark.content !== '"!"') return where + 'の印の中が ' + mark.content;
+      if (face.clipPath !== 'none' || face.backgroundColor !== 'rgb(255, 194, 26)' || parseFloat(face.width) < 10 || parseFloat(face.height) < 12 || parseFloat(mark.fontSize) < 12) return where + 'の印の形か色か大きさが違う: ' + [face.clipPath, face.backgroundColor, face.width, face.height, mark.fontSize].join('・');
+    }
+    return true;
+  }));
+
   test('走る動き：#app[data-running] の中でだけ動き、足は左右が半周ずれ、--clock で続きから始まる', moving(function (ctx) {
     reach(RACES[0], 3);
     ui.show('race');
@@ -934,6 +1070,26 @@
       if (ui.app.state !== state || !ctx.root.isEqualNode(plain) || pressed(ctx) !== 'calm') return n + '区のあと：もどっても、開く前と同じにならない';
     }
     return true;
+  }));
+
+  // 「本番にもどる」と「スピン」、「スピン」と「本番にもどる」は、同じ場所にある。人の押しは作れないので、人の押しを受け付けるかを、連打よけに聞く
+  test('「これまで」を開いたときも、もどったときも、続けて押した主ボタンは効かない（連打よけ）', kit.restoring(function (ctx) {
+    var guard = ui.tapGuard;
+    var original = guard.ms;
+    var human = { isTrusted: true };
+    reach(RACES[0], 3);
+    ui.show('race');
+    guard.ms = 200;
+    function press(key, where) {
+      return kit.sleep(guard.ms + 30).then(function () {
+        if (guard.blocks(human)) return '押す前から、連打よけが効いている';
+        click(ctx, key);
+        return guard.blocks(human) ? '' : where + '直後の人の押しを止めない';
+      });
+    }
+    return kit.lastly(function () {
+      return press('log-open', '開いた').then(function (bad) { return bad || press('log-close', 'もどった'); }).then(function (bad) { return bad || true; });
+    }, function () { guard.ms = original; });
   }));
 
   // ---- 色 ----
