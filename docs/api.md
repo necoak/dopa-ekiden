@@ -92,6 +92,14 @@ Dopa.engine.suggestSchool(seed) -> { name, color }   // 大学名の「おまか
 - 出せない操作を渡したら `{ state, events: [{ type: 'rejected', reason }] }` を返す（例外は投げない）。`state` は渡されたものそのまま
 - `actions` が返すものは、どれもそのまま `apply` に渡せる。**先頭は、何も選ばずに進むときの操作**（先頭だけを選び続けても、必ず契約の終わりに着く）。`enter` は並べ方が多すぎるので、おまかせの並びの1つだけを返す（UI は `lineup` を差し替えて渡してよい）
 - `actions` が空なら、契約が終わっている
+- **`Dopa.season.view(state, 選び)`**：自動プレイ（`src/engine/sim.js`）とテストを速くするためのもの。**画面は渡さない**
+
+| 選び | どこに | 中身 |
+| --- | --- | --- |
+| `{ light: true }` | 段2のエンジンだけ | `recruit.sections` と `train.last.members` を**入れない**（key がない）。ほかは同じ |
+| `{ lazy: true }` | 段3のエンジンだけ | key は全部ある。重いものは、読まれたときに1度だけ作る（中身は同じ）。対象：`members`・`team`・`history`・`qualifyChance`・いまの局面の部分の全体と、その中の `recruit.sections`・`train.last.members`・`train.places[].chance` |
+
+- 段3のエンジンは `light` を知らない（渡しても、ふつうの `view` が返る）
 
 ### create の options
 
@@ -298,10 +306,13 @@ Forecast = { key, label, odds: [{ key, label, percent }] }   // 予報の型 'cl
     awakened: [{ memberId, name, abilities, gain }],
     reformed: [{ memberId, name, pace }],                       // 改心。なければ []
     injured: [{ memberId, name, outForRace }],
-    recovered: [{ memberId, name }]
+    recovered: [{ memberId, name }],
+    members: [{ memberId, abilities: [{ key, before, value, rank, gain }] }]   // 部員の全員（一覧の順）× 5つの能力（リールの順）
   }
 }
 ```
+
+- **`last.members`（T-639 から）**：`before`・`value` は見せる整数（切り捨て）、`gain` ＝ `value − before`（`view.members[].abilities[].delta` と同じ数）。覚醒のぶんも入り、100 で止まったぶんは入らない。故障で休んだ部員も入れる（`gain` は 0）。`state` には足していない
 
 ### qualifier
 
@@ -334,6 +345,8 @@ Section = { no, name, leg: 'out'|'back', trait, short, abilities: [{ key, label 
 - `auto` は**いちばん速い並びではない**：1区から順に、まだ置いていない走れる部員の中で、その区間の適性がいちばん高い部員を置く。同じなら総合の高いほう、それも同じなら id の順
 
 ### race
+
+選びの材料（`handoff`・`field`・`ours`・`ask`・`choices`・`runs[].callSec`）は 11.5節「本番」。
 
 ```js
 {
@@ -369,7 +382,7 @@ Leg = { rank, time, won }     // 往路は1〜4区、復路は5〜8区だけの�
 - `time` は区間のタイム（基準のタイムを足したもの）、`total` はその合計
 - 同じ秒のときは自分の大学を上にする。ライバルどうしは一覧の順
 - `isPrize`＝区間1位（区間賞）。`isRecord`＝区間賞で、かつその区間の記録を破った（区間新）
-- **声かけのボタンのそばに出すもの**（企画書5節。必ず見せる）：
+- **声かけのボタンのそばに出すもの**（T-641 で 11.5節の3択の札に替わる。食い違う所は 11.5節が勝つ）：
     - 声の向き不向き：`calls[].note`（「本番力A以上に。低いと大失速しやすい」など）を、そのまま出す
     - 次に走る部員の本番力のランク：`view.members` のうち `id` が `lineup[next - 1].memberId` の部員の、`abilities` の `key: 'nerve'` の `rank`（`value` もある）。`next` が `null`（8区間終わった）なら出さない
     - 「この部員には得・賭け・損」の判定は、view にない。UI がランクから判定しない（1節）。要るなら、約束に足してから使う
@@ -431,14 +444,15 @@ Alumnus = { id, name, school: { name, color }, mode, sections: [SectionRef], tit
 | 候補の5つの能力 | 入部するまで（入らなかった候補は、ずっと） |
 | **素質**（`pace`・`mood`・伸びの倍率） | 入部して最初の春の練習を回すまで（入らなかった候補は、ずっと） |
 | 部員の当日の出来と、そこから出る役 | その区間を走るまで。補欠の出来は、`result` でも数や役としては出さない（`regret` に出る名前と秒だけ） |
-| ライバルの力・適性・役 | ずっと（タイムと順位だけを見せる） |
+| ライバルの**区間ごとの強さ**（天候を見ない適性を 1〜100 に収めた整数とランク）と、その順 | 区間エントリー（`entry`）まで。**本番（`race` の局面）だけ、見せてよい**（11.5節の `field`・`ours`。D-047）。`result` にも `view.race` が残るので、`ours[].order`（うちが何番目か）は残る。`field` は `null` |
+| ライバルのその年の力、強さの小数と100を超えたぶん、当日の出来、役 | ずっと（タイムと順位だけを見せる） |
 | まだ走っていない区間のライバルのタイム、これからの順位、区間賞・区間新になるか | その区間を走るまで |
 | 予選会の点数とぶれ、突破ラインの点数 | ずっと（秒と見込みの%だけ） |
 | 決まった天候 | 1日目は `enter` まで、2日目は4区を走り終えるまで（予報の確率は、`entry` から見せる） |
 | 部員のアクシデントの数（起きるか・長さ）と、起きるかどうか | その区間を走るまで。走らなかった部員のぶんは、`regret` に出る秒と `avoided` だけ |
 | ライバルの悪路・スタミナ・転倒の見込み | ずっと（起きたアクシデントの校名と秒だけを見せる） |
 | 悔いの1区間 | `result` に着くまで（`race` の `done` では出さない） |
-| `seed` | ずっと |
+| `seed` | ずっと。ただし、**本番のライバルの強さだけは `seed` から決まる**（`view` を作るたびに `Dopa.race.rivalFits(seed, year)` で計算し直す。`state` には入れていない）。だから「`seed` だけを替えても `view` が同じ」は、`race`・`result` の局面では成り立たない |
 
 **素質を漏らさない**。確かめ方（T-610 のテストと、qa が書く `tests/flow/`）：
 
@@ -567,6 +581,22 @@ ProfileView = {
 | `data-allow-overflow` / `data-allow-scroll` | はみ出し／縦に1画面の検査から外す（意図したものだけ） |
 | CSS の `--tap-min`・`--fs-min` | タップする場所の最小（44px）と、文字の最小（12px。企画書 U6） |
 
+### 端末の使えない場所と、本番の高さの割り振り（T-640 から）
+
+| 約束 | 中身 |
+| --- | --- |
+| CSS の `--inset-top`・`--inset-right`・`--inset-bottom`・`--inset-left` | 端末の使えない場所（時計や操作の帯）の幅。`src/styles/base.css` の `:root` の4行だけが `env(safe-area-inset-*, 0px)` を読む。**`env()` を書いてよいのはここだけ**で、ほかの CSS は必ずこの変数を通す（`tests/build/inset.test.js` が見る。ヘッドレスでは `env()` を変えられないので、道具がこの変数に値を入れて確かめる） |
+| `tools/shot.mjs --sizes 幅x高さ+上+下` | 使えない場所のある大きさ。例：`402x874+116+34`（高さは端末の全体。使えるのは 724）。`--inset-top`・`--inset-bottom` に入れる。左右は入れられない。`+上+下` は省ける。画像の名前は `402x874-inset116-34`。既定の大きさは `390x844,360x640,402x874+116+34`。e2e は `tests/e2e/support.mjs` の `setDevice` で、同じ変数に入れる |
+| `Dopa.ui.usable()`、`kit.room()` | 使える場所の上端と下端（`{ top, bottom }`）、使える高さ。自己テスト用（検査用の1枚にだけ入る） |
+| 自己テストで、演出の終わりを待つとき | **決まった時間を待たない**（重い機械で落ちる）。`kit.untilDone()`（`Dopa.ui.selfTestKit`）を使う。演出が終わるまで、長くても5秒待つ。5秒を過ぎても失敗にはならないので、呼んだ側が結果を確かめる |
+
+本番（`race`）の高さは、画面の高さではなく**残りの高さ**で決める：
+
+- 入れ物は2つ。`stage`＝ `.race .body`（画面の高さ − 帯58・ボタン78 − 上下の使えない場所。424px より低くしない）、`road`＝窓の道（`.road`）。割り振りは `@container stage`・`@container road` で書く。`screen-race.css`・`race-view.css`・`race-board.css` の `@media` に `height` を書かない（同じテストが見る。幅の `@media` は書いてよい）
+- `stage` の高さは式で書く（`flex: 1` で伸ばすと 0 と数えられ、`@container` がどれも効かない）
+- **先に、次の走者（146px か 170px）と窓の道（92px 以上。`stage` がいちばん低い段だけ 76px 以上）をとり、余りを台と順位表へ回す**
+- 区切りの数の正は CSS。おもなもの：順位表が9校になる `stage` 484px、全16校になる 604px（使える高さ 740px。T-641 で 644px ＝ 780px に上げる）。道は、100px 未満で札を詰め、155px 以上（幅360px 以上）で札を大きくする
+
 見本（`listPresets()`）は、開くたびに同じ見た目になるようにする（乱数を固定し、時刻や終わらないアニメーションを入れない）。e2e が基準画像と許容0画素で比べる（S-01）。
 
 ### 画面の見本（`src/ui/samples.js`。UI の内部の約束）
@@ -659,7 +689,7 @@ Dopa.sim.careers({ n, mode, prestige, ai, seedFrom }) -> [row]
 Dopa.sim.summary(rows) -> { n, winRate, noSeedRate, dismissedRate, firstQualifierFailRate, meanRank, meanRankByYear: [4], unfinished, spinsOk }
 ```
 
-- `ai`：`{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random', policy: 'random' | 方針の key, lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow', swap: 'none' | 'morning' }`（`swap` は省いたら `'none'`。`'rough'` は参考だけ）。それぞれの中身は `docs/backlog.md` の「自動プレイの決め方」・「自動プレイの決め方（改造）」・「段2の不変条件と、自動プレイ」（重なる所は、あとのほうが正）。`recruit: 'random'` は、6人から重なりなしで3人を抽選する。`choose` は、素質が開いていない人は `read.odds` の確率と `config.member.paces` の倍率から期待値を出し、型は `sections` から引く（`Dopa.member.typeOfSections`）。`fit` は、`view.entry.fits` の `sec` の合計がいちばん小さい並び（総当たりとの突き合わせも `sec` で行う）。`choose` が**決めるのに読むのは `view` と `config` だけ**（人が知らない値を使わない。`state.seed` は、AI の抽選の種にだけ使う）
+- `ai`：`{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random', policy: 'random' | 方針の key, lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow' | 'advised', swap: 'none' | 'morning' }`（`swap` は省いたら `'none'`。`'rough'` は参考だけ）。それぞれの中身は `docs/backlog.md` の「自動プレイの決め方」・「自動プレイの決め方（改造）」・「段2の不変条件と、自動プレイ」（重なる所は、あとのほうが正）。`recruit: 'random'` は、6人から重なりなしで3人を抽選する。`choose` は、素質が開いていない人は `read.odds` の確率と `config.member.paces` の倍率から期待値を出し、型は `sections` から引く（`Dopa.member.typeOfSections`）。`fit` は、`view.entry.fits` の `sec` の合計がいちばん小さい並び（総当たりとの突き合わせも `sec` で行う）。`choose` が**決めるのに読むのは `view` と `config` だけ**（人が知らない値を使わない。`state.seed` は、AI の抽選の種にだけ使う）
 - AI の抽選は、`state.seed` から、ゲームとは別の名前の流れ（`'ai'`・用途・年・番号）で引く。部員の名前は種に入れない。同じ `seed` なら、どの AI でもライバルと候補は同じ（I7 は同じ `seed` どうしで比べる）
 - `row`：`{ seed, mode, ending, wins, seeds, bestRank, years: [{ year, exempt, passed, ran, rank, spins, picked, fitSec, weak, marked, weather, power, slips, swaps, rivalSlips, topSlip, handoffsLost }], spins, ended }`。`picked` は `[{ type, read, pace, marked }]`（その春に選んだ3人。`pace` は本当の素質。**測るために `state` から取る**ので、`choose` には渡さない）。`fitSec` は、`enter` で渡した並びの `fits` の `sec` の合計（走らなかった年は `null`）。`weak` は `[区間の番号]`、`marked` は印の付いた候補の数。`weather` は `{ out, back }` の天候の key、`power` は**実力順位**（天候も役もアクシデントもないときの合計で、16校を並べた順位。測るために state から取る）。どちらも、走らなかった年は `null`。`slips`・`rivalSlips` は自校・ライバルのアクシデントの数、`topSlip` は力の上位3校のどれかに起きたか、`swaps` は朝の入れ替えの数、`handoffsLost` は繰り上げの数。`passed` は、予選会が免除の年は `null`。`rank` は、正月を走らなかった年は `null`
 - `winRate` は、優勝が1回以上の割合（解任で終わったものも含む）。クリアの割合とは別
@@ -761,6 +791,7 @@ last.sponsor = null | { before, after }  // 営業のとき。上限なら befor
 - **`qualifyChance` の意味を変える**（R3-7）：秋の練習が終わるまでは「**残りの回を全部自校で回したときの**、秋の予選会の突破の見込み」。いまは「いまの部員のままなら」で、1年目の春に 16% などと出るが、実際は7〜8割が突破する。秋の練習が終わったら、いまと同じ（`canRun` の部員だけで数える）。`places[].chance` は、同じ計算で、次の回だけをその行き先にしたもの。だから先頭（自校）の `chance` は `qualifyChance` と同じ
 - `recruit` の局面の `qualifyChance` は `null`（部員が9人しかいない。どの画面も読まない）
 - 見込みに使ってよいのは、見えている値だけ（能力、開いた素質、開いていない人は見立ての確率、`config`）。`seed` にも関係しない。故障・覚醒・伸びのぶれ・リールのぶれも入れ、`config` から導く（合わせ込んだ定数を置かない）。計算のしかたは dev-engine が決め、当たり具合を確かめる（T-632 の完了条件）
+- ファイル：見込みは `src/engine/outlook.js`（`Dopa.outlook.chance`）、部費とスポンサーは `src/engine/money.js`（`Dopa.money.budget`・`addSponsors`）。持ち主は dev-engine。画面は使わない
 
 #### お金とスポンサー
 
@@ -812,7 +843,10 @@ view.qualifier.budget = null | Budget                  // 予選会に落ちて�
 #### 自動プレイ（9.5節を変える）
 
 - `ai.place`：`'random'`（選べる行き先から抽選。営業は除く。I1〜I17 の既定）、行き先の key（選べない回は自校）、`'use'`（使い切り）、`'sell'`（1年目の春だけ営業、ほかは使い切り）、`'sellAlways'`（毎年の春に営業、ほかは使い切り）。中身は `docs/backlog.md`「段3の不変条件と、自動プレイ」
-- `row.years[]` に足す：`places`（3回の行き先の key）、`income`（その春の収入）、`money`（年の終わりの残り）、`sponsors`（年の終わりの社数）。`row` に `moneyLeft`（契約の終わりの残り）
+- `row.years[]` に足す：`places`（3回の行き先の key）、`income`（その春の収入）、`huge`（回ごとに、特大以上が1本でも出たか。真偽 × 3）、`money`・`sponsors`（**その年の成績で動く前**の残りと社数。練習の費用と営業のぶんは入っている。来年の収入と、シード権・優勝・予選落ちでの増減は入っていない）。`row` に `moneyLeft`（契約の終わりの残り。最後の年の `money` と同じ）
+- **`use` の「違う行き先」の数え方**：残りの回の組と、**すぐ前の1回**に行った所を合わせて、何種類あるか（2回前は数えない）。前の回が営業なら、どの組にも同じだけ足されるので、比べ方に効かない。費用も種類も同じなら、表の先のものが多い組。組の中で費用が同じなら、表の先から行く
+- **`ai.place` は省けない**：省くか、知らない key を渡すと、最初の練習の回で例外になる（既定に落とさない）。いつも書く（ふつうは `'random'`）
+- 自動プレイが読む `view` は `{ lazy: true }`（3節）。重い項目を `view` に足すときは、`season.js` の `put` に入れる
 
 #### 画面の目印（9節に足す）
 
@@ -821,6 +855,8 @@ view.qualifier.budget = null | Budget                  // 予選会に落ちて�
 ### 11.5 選びの材料（D-044〜D-049。T-640・T-641・T-639・T-642。段2のエンジンの上）
 
 **足すだけ**：操作・局面・乱数・タイム・`state`・保存の形は、1つも変えない。論点 R5（`docs/backlog.md`「試遊の直し」）が推奨どおりなら、の形。計算は、見えている値と `config` だけで行い、**おすすめ・見込み・理由は全部 view にある**（画面で計算しない・選ばない）。
+
+いまの作り（2026-12-26。`handoff` は合格（T-640）、ほかは検証前。段2と段3のどちらのエンジンにもある）：**ある** ＝ `recruit.sections`、`train.last.members`、本番の `handoff`・`field`・`ours`・`ask`・`choices`・`callSec`、`ai.call` の `'advised'`。**まだない** ＝ `recruit.plans`、`policies[]` の見込み、`train.sections`、`last` の `sections`・`sec`・`expected`（T-639）、`entry.best`・`race.advice`・`swapSec`（T-642）。
 
 ```js
 Reason = { key, section: SectionRef | null }           // 理由の種。文は画面が key ごとに1つ持つ（config に文を置かない）
@@ -831,24 +867,24 @@ view.recruit.plans = [{
   picks: [index × 3], best: true | false, reason: Reason,
   next: [{ no, id, value, rank }],                     // この案の3人のうち、来年の正月に走る見込みの所（契約の最後の年は、今年の正月）
   grown: { value, rank },                              // 4年生（か契約の終わり）での、3人の総合の平均の見込み
-  spread: null | { hit: { value, rank }, miss: { value, rank }, percent }   // 賭けの案だけ
+  spread: null | { index, hit: { value, rank }, miss: { value, rank }, percent }   // 賭けの案だけ。賭けがいちばん大きい1人（index は候補の番号）。percent は hit になる確率
 }]
 
 // 練習（T-639。段2の方針のまま）。策は policies に足す
-view.train.policies[] += { sec, sections: [sec × 8], best, reason }   // 次の回の見込み：8区間の合計と、区間ごとに速くなる秒（0以上の整数）
+view.train.policies[] += { sec, sections: [sec × 8], order, best, reason }   // order：1〜3 ＝ 画面に出す札の順（1 が best）、出さないものは null。次の回の見込み：8区間の合計と、区間ごとに速くなる秒（0以上の整数）
 view.train.sections                                    // 7節 recruit の sections と同じ形（いまの部員12人）
 view.train.last += {
   members: [{ memberId, abilities: [{ key, before, value, rank, gain }] }],   // 全員。覚醒のぶんも入る
-  sections: [{ no, before: { value, rank }, value, rank, sec }],              // いま表で走る人の、適性の前と後、速くなった秒
+  sections: [{ no, memberId, before: { value, rank }, value, rank, sec }],    // 回す前の表で走る人の、適性の前と後、速くなった秒（並びは回す前のまま）
   sec, expected                                        // 合計の秒と、回す前に見せていた見込み
 }
 
 // 本番（T-640・T-641）
-view.race.handoff = { limitSec, leftSec, counts }      // 襷がつながらない線（先頭から何秒か）、自分の大学が線まであと何秒か、いまの区間の襷渡しで数えるか（4区・8区は false）
-view.race.field = null | { section, order, rows: [{ order, name, isMine, value, rank }] }   // 次の区間を走る16校の強さ（強い順。同じなら自分が先）。order は自分が何番目か。走り終えたら null
-view.race.ours = [{ section, memberId, value, rank, order }]                                // うちの8区間。order は16校の中で何番目か
-view.race.ask                                          // 次の区間の前に、声を聞くか（config.call.ask ＝ [4, 5, 8]）
-view.race.choices = [] | [{ call, pass, passed, slip, best, reason }]   // ask のとき。call は 'push' | null | 'calm'。pass：前を抜く見込み、passed：後ろに抜かれる見込み（整数の%。前や後ろがいなければ null）。slip は、雪の4区・5区だけ
+view.race.handoff = { limitSec, leftSec, counts }      // 襷がつながらない線（先頭から何秒か）、自分の大学が線まであと何秒か（1区の前は null。0 以下なら線に届いている）、次に走る区間のあとの襷渡しで数えるか（4区・8区と、走り終えたあとは false）
+view.race.field = null | { section, order, rows: [{ order, name, isMine, value, rank }] }   // 次の区間を走る16校の強さ（強い順。同じなら自分 → 一覧の順）。外の order は自分が何番目か、rows の order は1から16。value は 1〜100 の整数。走り終えたら null
+view.race.ours = [{ section, memberId, value, rank, order }]                                // うちの8区間。order は16校の中で何番目か。朝の入れ替えで変わる
+view.race.ask                                          // 次の区間の前に、声を聞くか（config.call.ask ＝ [4, 5, 8]）。声の残りが 0 なら false
+view.race.choices = [] | [{ call, pass, passed, slip, best, reason }]   // ask のとき、いつも3枚。call は 'push' → null → 'calm' の順。pass：前を抜く見込み、passed：後ろに抜かれる見込み（0〜100 の整数の%。前がいなければ（首位）pass が、後ろがいなければ（最下位）passed が null）。slip は、転倒の見込み（整数の%。雪の4区・5区だけ。ほかは null）。reason は best の札だけに付く（ほかは null）
 Run += { callSec }                                     // 声をかけたので、声なしより何秒変わったか（負が速い）。声なしなら null
 
 // 区間エントリーと、朝の入れ替え（T-642）
@@ -858,12 +894,59 @@ Run += { swapSec }                                     // 入れ替えた（か�
 ```
 
 - **見せてよい値に変える（T-641 と同時に、7節「見せてはいけない値」の表を直す）**：ライバルの**区間ごとの強さ**（適性。`config` の範囲に収めた整数とランク）。`race` の局面だけ。**いままでどおり見せない**：ライバルの悪路・スタミナ・当日の出来・役・転倒、まだ走っていない区間のタイム、発表前の天候。`entry` までは、強さも見せない
-- `pass`・`passed` は、自分の役の確率（本番力と声と、発表した天候）と、ライバルの役の確率（声なし・本番力50・同じ天候）、見えている強さの差、いまの秒差から計算する。ライバルの悪路とスタミナは使わない（雨と雪の日は少しずれる）。抽選しない。シードにも関係しない
-- 声のおすすめ：`pass − passed` がいちばん大きい札。差が2 以内なら声なし。ただし首位は `passed` がいちばん小さい札
+- **本番（T-641）の決まりは、下の「本番（T-641）」**
 - エンジンは、聞かない区間の `call` も、いままでどおり受ける（3回まで）
 - `callSec`・`swapSec` は、当日の出来とアクシデントの数をそのままにして、走った区間の決まりで計算し直す（悔いの1区間と同じ関数）。走り終える前には、どこにも出さない
 - 勧誘の見込みは、候補の総合・向く区間・見立ての確率から出す（`Dopa.member.typical`）。5つの能力と素質は読まない。確かめ方は、7節「素質を漏らさない」の1を、`plans` にも広げる
-- 自動プレイ：`ai.recruit`・`ai.policy`・`ai.lineup`・`ai.call`・`ai.swap` に `'advised'`（いつもおすすめ）を足す。4節の表の、声かけの行は「聞く区間だけ」に直す
+- 案の決まり（R5-1・D-050）：先頭が `best`。おすすめは `fill`、**契約の最後の年だけ `now`**。計算に使う候補の総合は、画面に見せている整数（小数のまま使うと、見せていない能力の違いが案に出る）
+- **T-639 の決まり（D-051）**
+  - 案：`fill` ＝ 補強の印の決め方（`mark`）、`now` ＝ 総合の高い3人（`total`）、`gamble` ＝ 賭けの大きい3人（`gamble`）。同じ3人になったら1つにまとめ、おすすめの側の key を残す（案は2つか3つ）。`reason` は全部の案に付ける
+  - 理由の key：勧誘 `fill`（弱い区間を埋める）・`fillNext`（いちばん弱い区間に向く子がいないので、次に弱い区間を埋める。`section` は埋める区間。いない区間は `weak[0]`）・`now`・`gamble`。練習 `weak`（弱い区間に効く）・`fast`（いちばん速くなる）
+  - `next`：来年の新入生は数えない。いまの部員は素質の倍率、3人は見立ての期待値で伸ばし、いちばん速い並びで。理由の区間が先、あとは区間の番号順
+  - `spread`：`hit` ＝ 当たりの素質の平均、`miss` ＝ 残りの平均
+  - 伸びの見込み：`train.js` に「1人の、1回の伸びの期待値」を1つ（役の平均 × 倍率 × ぶれの平均 × 素質（開く前は見立ての期待値）＋ 覚醒。100 で止める。故障中は 0）。倍率は引数で受ける。5千回の平均と ±10% 以内
+  - 練習のおすすめ：見込みの秒が大きい順に3つ。1つ目と2つ目の差が1割以内なら、いちばん弱い区間（`gain` が最大）の秒が大きいほうを `order: 1` に
+  - `last.sections`・`sec`・`expected` は、回す操作の中で計算して `state.train.last` に入れる（春はいつも `null` なので、保存の形も版も変わらない）
+  - 段2の `light` をやめ、段3と同じ `lazy`（読まれたときに作る）に
+- 自動プレイ：`ai.recruit`・`ai.policy`（段3のエンジンでは `ai.place`）・`ai.lineup`・`ai.call`・`ai.swap` に `'advised'`（いつもおすすめ）を足す。いまあるのは `ai.call` だけ：`choices` の `best` の `call` を返し、聞かれない区間は声なし。4節の表の、声かけの行は「聞く区間だけ」に直す
+
+#### 本番（T-641）
+
+**抜く・抜かれる見込みの計算**（抽選しない。強さは見せる整数、自分の部員の本番力と悪路は小数のまま使う）：
+
+| 使うもの | 自分 | 相手（すぐ前・すぐ後ろの校） |
+| --- | --- | --- |
+| 強さ | 天候を見ない適性（見せる整数）の差 × 区間の係数。**天候で適性が変わるぶんは入れない** | 同じ |
+| 役の確率 | 本番力 ＋ その札の声 ＋ 発表した天候 | 本番力50（`race.rivals.nerve`）・声なし ＋ 同じ天候 |
+| 転倒（雪の4区・5区） | 部員の悪路 ＋ その札の声 | **見えている強さから見込んだ悪路**（`race.rivals.rough` の `base ＋ pull ×（強さ − base）`）で数える。本当の悪路は使わない |
+| いまの秒差 | `ahead.gapSec`・`behind.gapSec`。同じ秒なら自分が上（前には追いつけば抜いた、後ろには追いつかれただけなら抜かれていない） | — |
+
+ライバルの本当の悪路・スタミナ・出来は使わないので、雨と雪の日は少しずれる。
+
+**おすすめの決め方**（PO が 2026-12-26 に変えた。首位も同じ決まり。比べるのは見せる整数）：
+
+1. 点 ＝ `pass − passed`（`null` は 0。だから首位は `passed` だけ、最下位は `pass` だけで比べる）
+2. 点がいちばん大きい札が、声なしより `config.call.adviceMargin`（2）を**超えて**大きければ、その札（「行け！」と「落ち着け」が同点なら「行け！」）
+3. そうでなければ声なし。ただし**雪の4区・5区**では、「落ち着け」の点が声なしより悪くても 2 以内なら、転倒が減る「落ち着け」
+
+**`reason.key` の6つ**（`section` は、いつも次の区間。文は画面が key ごとに持つ）：
+
+| key | 札 | 意味 | 一緒に見せられる数（必ずある） |
+| --- | --- | --- | --- |
+| `chase` | 行け！ | 声なしより、前を抜く見込みが増える | `ahead` の校名と秒差、`pass`（声なしより大きい） |
+| `away` | 行け！ | 声なしより、抜かれる見込みが減る（引き離す） | `behind` の校名と秒差、`passed`（声なしより小さい） |
+| `steady` | 落ち着け | 前を抜く見込みが増える（大失速しないから） | `ahead` の校名と秒差、`pass` |
+| `guard` | 落ち着け | 抜かれる見込みが減る | `behind` の校名と秒差、`passed` |
+| `slip` | 落ち着け | 転倒が減る。雪の4区・5区の「落ち着け」は、いつもこれ | この札と声なしの `slip`。`ahead`・`behind` は `null` のことがある |
+| `plain` | 声なし | 声をかけるほどの差がない | 決まったものはない（`ahead`・`behind` は `null` のことがある） |
+
+`chase` と `away`、`steady` と `guard` は、声なしとの差が大きいほう（同じなら `chase`・`steady`）。
+
+**`config` と入口**：
+
+- `config.call.ask`（`[4, 5, 8]`。声を聞く区間）、`config.call.adviceMargin`（2）
+- `Dopa.race.rivalFits(seed, year)` → ライバル15校 × 8区間の適性（小数のまま。校は一覧の順。天候を見ない）。段3にあった `drawRivalFits` は、この名前にそろえた。返り値を、そのまま画面に渡さない
+- `Dopa.race.viewRace(day, members, schoolName, rivalFits)`：4つ目を省くと `field` は `null`、`ours`・`choices` は `[]`（`ask` などほかは同じ）。`season.view` は、いつも渡す
 
 ### 11.6 重点の1人と、夏だけの行き先（D-045・D-049。T-643・T-644。段3のエンジンの上）
 
