@@ -84,11 +84,11 @@
     });
   }
 
-  // 名門度と、名鑑と記録（records）へのボタン。契約を1回でも終えるまでは、どちらも出さない
+  // 評判と、名鑑と記録（records）へのボタン。契約を1回でも終えるまでは、どちらも出さない
   function career(kept) {
     return el('div', { class: 'career' }, [
       el('p', { class: 'prestige' }, [
-        el('strong', { 'data-nowrap': true, text: '名門度 ' + kept.prestige }),
+        el('strong', { 'data-nowrap': true, text: '評判 ' + kept.prestige }),
         el('span', { 'data-nowrap': true, text: '高いほど、強い新入生が来る' }),
       ]),
       parts.button({ label: '名鑑と記録', key: 'records', onclick: function () { ui.show('records'); } }),
@@ -143,14 +143,14 @@
       },
       {
         preset: 'returning',
-        sample: { what: '契約を2回終えて名門度があり、続きはない', seeds: [8, 48], want: function (v, before, kept) { return kept.prestige > 0; } },
+        sample: { what: '契約を2回終えて評判があり、続きはない', seeds: [30, 31], want: function (v, before, kept) { return kept.prestige > 0; } },
         open: leave,
       },
       {
-        // 文字がいちばん多い：知らせ、名門度、いちばん長い大学名の続き
+        // 文字がいちばん多い：知らせ、評判、いちばん長い大学名の続き
         preset: 'full',
         sample: {
-          what: '契約を10回終えて名門度が2桁以上、シード権のある3年目の春の続き', seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+          what: '契約を1回終えて評判が2桁以上、シード権のある3年目の春の続き', seeds: [1, 2],
           school: { name: ui.longName.school, color: 'white' },
           until: function (v) { return v.phase === 'recruit' && v.year === 3; },
           want: function (v, before, kept) { return v.exempt && kept.prestige >= 10; },

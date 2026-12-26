@@ -46,6 +46,8 @@
   color: var(--danger);
   line-height: 20px;
 }
+.hud-state.spare { color: #ffd34d; }
+@media (max-width: 359px) { .hud-state { letter-spacing: -.5px; } }
 
 /* プレイ中の画面は、中身もボタンも左右の余白を帯にそろえる */
 .hud ~ .body,

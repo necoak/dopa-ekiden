@@ -24,7 +24,7 @@
 
   function totals(kept) {
     return el('section', { class: 'totals' }, [
-      total('名門度', kept.prestige, '（' + Dopa.config.prestige.range[1] + 'まで）'),
+      total('評判', kept.prestige, '（' + Dopa.config.prestige.range[1] + 'まで）'),
       kept.bestRank === null ? total('総合の最高順位', '—', null) : total('総合の最高順位', kept.bestRank, '位'),
       total('務めた契約', kept.contracts, '回'),
       total('優勝', kept.wins, '回'),
@@ -97,7 +97,7 @@
       });
     },
     sample: {
-      what: '契約を5回終え、優勝・区間の記録・名鑑の卒業生がある', seeds: [171, 172, 173, 174, 175],
+      what: '契約を2回終え、優勝・区間の記録・名鑑の卒業生がある', seeds: [19, 20],
       want: function (v, before, kept) { return kept.wins > 0 && broken(kept) > 0 && kept.alumni.length > 0; },
     },
     // ?seed=N なら、そのシードの契約を1回終えたあと
@@ -107,7 +107,7 @@
       {
         preset: 'new',
         sample: {
-          what: '正月を一度も走らずに契約が終わり、記録も名鑑も名門度も、まだない', seeds: [19],
+          what: '正月を一度も走らずに契約が終わり、記録も名鑑も評判も、まだない', seeds: [19],
           want: function (v, before, kept) { return kept.bestRank === null && !kept.prestige && !broken(kept) && !kept.alumni.length; },
         },
         open: leave,
@@ -116,7 +116,7 @@
         // いちばん下まで送った
         preset: 'end',
         sample: {
-          what: '名鑑がいっぱいで、区間賞が3つ以上の卒業生がいる', seeds: [21, 22, 23, 24, 302, 25, 26, 27, 28, 29, 30, 31, 32, 33],
+          what: '名鑑がいっぱいで、区間賞が3つ以上の卒業生がいる', seeds: [1, 2, 3, 4, 5, 6, 7], past: ui.sample.STRONG, ai: ui.sample.STRONG,
           want: function (v, before, kept) {
             return kept.alumni.length === kept.alumniMax && kept.alumni.some(function (m) { return m.prizes.length >= 3; });
           },

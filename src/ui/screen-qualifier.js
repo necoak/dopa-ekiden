@@ -63,7 +63,7 @@
   // 落選のあとの一言
   function outcome(view) {
     var q = view.qualifier;
-    if (q.dismissed) return parts.notice('2年続けて落ちたため、解任');
+    if (q.dismissed) return parts.notice(view.failStreak + '年続けて落ちたため、解任');
     return el('p', { class: 'outcome' }, [
       nowrap('', '今年は' + view.raceName + 'に出られない'),
       q.isLastYear ? nowrap('', 'これで' + view.years + '年目が終わる') : null,
@@ -72,7 +72,7 @@
 
   function nextLabel(q) {
     if (q.result.passed) return '区間エントリーへ';
-    return q.dismissed || q.isLastYear ? '契約の判定へ' : '来年の春へ';
+    return q.isLastYear ? '監督のまとめへ' : '契約更新へ';
   }
 
   // 見本の条件
@@ -110,7 +110,7 @@
       {
         preset: 'failed',
         sample: {
-          what: '落選。まだ続きがあり、次に落ちたら解任', seed: 2, until: done,
+          what: '落選。まだ続きがある', seed: 2, until: done,
           want: function (v) { return !v.qualifier.result.passed && !v.qualifier.dismissed && !v.qualifier.isLastYear; },
         },
       },

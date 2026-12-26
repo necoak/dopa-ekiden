@@ -28,7 +28,7 @@
     var stage = ctx.root.querySelector('.cheer');
     if (stage.getAttribute('data-sash') !== v.school.color) return '襷の色が違う';
     if (stage.scrollHeight > stage.clientHeight) return '祝いの中身が縦にはみ出す';
-    // 文字どうしが重ならない（上から、4年分・襷・名将・クリア）
+    // 文字どうしが重ならない（上から、10年分・襷・名将・クリア）
     var parts = kit.all(ctx, '.cheer-years, .band, .cheer-name, .cheer-note').map(function (n) { return n.getBoundingClientRect(); });
     var box = stage.getBoundingClientRect();
     for (var i = 0; i < parts.length; i++) {
@@ -50,7 +50,7 @@
       '.band': v.school.name,
       '.ending-label': c.endingLabel + (c.cleared ? 'クリア' : ''),
       '.fact': '最高順位' + (c.bestRank === null ? '—' : c.bestRank + '位') + (c.seeds ? '' : 'シード権は' + Dopa.config.race.seedRank + '位以内') +
-        '｜名門度' + p.before + ' → ' + p.after + (p.delta > 0 ? '+' + p.delta : p.delta < 0 ? '−' + -p.delta : '±0'),
+        '｜評判' + p.before + ' → ' + p.after + (p.delta > 0 ? '+' + p.delta : p.delta < 0 ? '−' + -p.delta : '±0'),
       '.years li': c.years.map(function (y) {
         return y.year + '年目' + (y.ran ? y.rank + '位' : '予選落ち') + (y.won ? '優勝' : '') + (y.seeded ? 'シード権' : '') + (y.handoffsLost ? '繰り上げ' + y.handoffsLost + '回' : '');
       }).join('｜'),
@@ -70,57 +70,59 @@
     return kit.primaryProblem(ctx, 'タイトルへ') || kit.layoutProblem(ctx) || kit.alumnusProblem(ctx) || firstViewProblem(ctx);
   }
 
-  // 開いてすぐ（送らずに）、終わり方・最高順位・名門度が見えるか
+  // 開いてすぐ（送らずに）、結果カードの全部（10年ぶんの行と、4つの数、版まで）が見えるか
   function firstViewProblem(ctx) {
     var y = globalThis.scrollY;
     globalThis.scrollTo(0, 0);
-    var bottom = ctx.root.querySelector('.facts').getBoundingClientRect().bottom;
+    var bottom = ctx.root.querySelector('.result-card').getBoundingClientRect().bottom;
     var foot = ctx.root.querySelector('.foot').getBoundingClientRect().top;
     globalThis.scrollTo(0, y);
-    return bottom <= foot ? '' : '最高順位と名門度が、送らないと見えない';
+    return bottom <= foot ? '' : '結果カードが、送らないと下まで見えない（' + Math.round(bottom) + ' > ' + Math.round(foot) + '）';
   }
 
   test('見本の条件', function (ctx) {
     var c = ui.view().contract;
     if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
+    if (!ctx.params.preset && ctx.params.seed !== null) return true;
     switch (ctx.params.preset) {
       case 'legend':
         return c.cleared || 'クリアになっていない';
       case 'cheer':
         return (!!ui.app.cue && ui.app.cue.name === 'cheer') || '名将の祝いの途中でない';
-      case 'dismissed':
-        return (c.prestige.before === 0 && c.prestige.after === 0) || '名門度が 0 → 0 でない';
       case 'end':
+        return c.years.length < ui.view().years || '最後の年まで務めている';
+      case 'alumni':
         return kit.scrolledToEnd() || '下まで送っていない';
     }
-    return true;
+    return c.years.length === ui.view().years || '10年ぶんでない';
   });
 
-  test('画面の文字が view のとおりで、終わり方・最高順位・名門度が送らずに見える', function (ctx) {
+  test('画面の文字が view のとおりで、10年ぶんの結果カードが送らずに全部見える', function (ctx) {
     return problem(ctx) || true;
   });
 
-  // 契約の判定へ進む前（最後の年の結果か、解任か4年目の落選のあとの予選会）
+  // この画面へ進む前（最後の年の結果か落選のあと、または、解任を告げた契約更新の画面）
   function beforeEnd(v) {
     if (v.phase === 'result') return v.result.isLastYear;
-    return v.phase === 'qualifier' && v.qualifier.done && !v.qualifier.result.passed && (v.qualifier.dismissed || v.qualifier.isLastYear);
+    if (v.phase === 'review') return v.review.verdict === 'dismissed';
+    return v.phase === 'qualifier' && v.qualifier.done && !v.qualifier.result.passed && v.qualifier.isLastYear;
   }
-  // 終わり方・控えのシード・決め方（書き方は samples.js）。いつもの決め方ではめったに出ない任期満了は、でたらめに選んで出す。
-  // 4つの終わり方を順に開き、押してタイトルに戻り、続けて次の契約を始める
-  var ENDINGS = [['legend', 420], ['renewal', 2], ['expired', 1, { recruit: 'random', lineup: 'random' }], ['dismissed', 19]].map(function (x) {
+  // 終わり方・控えのシード・決め方（書き方は samples.js）。3つの終わり方を順に開き、押してタイトルに戻り、続けて次の契約を始める
+  var ENDINGS = [['legend', 1, ui.sample.STRONG], ['retired', 1], ['dismissed', 16]].map(function (x) {
     return { what: '終わり方が ' + x[0], ending: x[0], seed: x[1], ai: x[2], press: true, until: beforeEnd, want: function (v) { return v.contract.ending === x[0]; } };
   });
-  // 契約の判定へ進む前まで進め、そのときの view を返す
+  // この画面へ進む前まで進め、そのときの view を返す
   function toEnd(ending) {
     ui.sample.find(ending);
     return ui.view();
   }
-  test('「タイトルへ」で戻り、続けて次の契約を始められる（4つの終わり方）', kit.restoring(function (ctx) {
+  test('「タイトルへ」で戻り、続けて次の契約を始められる（3つの終わり方）。評判は、次の監督に残る', kit.restoring(function (ctx) {
     for (var i = 0; i < ENDINGS.length; i++) {
       toEnd(ENDINGS[i]);
       ui.step({ type: 'next' });
       ui.show('contract');
       var got = ENDINGS[i].ending;
+      var after = ui.view().contract.prestige.after;
       if (problem(ctx)) return got + '：' + problem(ctx);
       kit.primary(ctx).click();
       if (ui.app.screen !== 'title' || ui.app.state !== null) return got + 'のあと、タイトルに戻らない';
@@ -128,6 +130,7 @@
       if (ui.app.screen !== 'school') return got + 'のあと、次の契約の大学を決める画面が出ない';
       kit.primary(ctx).click();
       if (ui.app.screen !== 'recruit' || ui.view().year !== 1) return got + 'のあと、次の契約が始まらない';
+      if (ui.view().prestige !== after) return got + 'のあと、次の監督の評判が ' + ui.view().prestige + '（' + after + ' のはず）';
     }
     return true;
   }));
@@ -166,17 +169,17 @@
   // まず出ない、いちばん長い文字と、襷の6色を、view の写しで描く（state には触らない）
   test('文字がいちばん長くても、どの襷の色でも崩れない', kit.restoring(function (ctx) {
     var original = ui.view;
-    ui.sample.find(kit.sampleOf('contract', 'end'));
+    ui.sample.find(kit.sampleOf('contract', 'alumni'));
     var base = original();
     if (!ui.longName.on()) base = ui.longName.apply(base);
-    var prizes = base.years * ui.profileView().sections.length; // 4年間、全部の区間で
-    var endings = [['legend', '名将'], ['renewal', '続投の打診'], ['expired', '任期満了'], ['dismissed', '解任']];
+    var prizes = base.years * ui.profileView().sections.length; // 10年間、全部の区間で
+    var endings = [['legend', '名将'], ['retired', '勇退'], ['dismissed', '解任']];
     try {
       Dopa.config.school.colors.forEach(function (color, i) {
         var v = JSON.parse(JSON.stringify(base));
         var c = v.contract;
         v.school.color = color.key;
-        Object.assign(c, { ending: endings[i % 4][0], endingLabel: endings[i % 4][1], cleared: i % 4 === 0, bestRank: 16, wins: 4, seeds: i % 2 ? 0 : 4, prizes: prizes, records: prizes });
+        Object.assign(c, { ending: endings[i % 3][0], endingLabel: endings[i % 3][1], cleared: i % 3 === 0, bestRank: 16, wins: 10, seeds: i % 2 ? 0 : 10, prizes: prizes, records: prizes });
         c.prestige = [{ before: 100, delta: 0, after: 100 }, { before: 100, delta: -5, after: 95 }][i % 2];
         c.years.forEach(function (y) { Object.assign(y, { ran: true, rank: 16, won: true, seeded: true, handoffsLost: 6 }); });
         c.alumni.forEach(function (m) {

@@ -1,7 +1,7 @@
 /* 契約の終わりの画面。結果カードは1枚の絵：襷の色の帯に大学名、終わり方を大きく、数、年ごとの行、版。
-   幅320・高さ568 でも、カードの全体がほぼ1画面に入る高さで組む。 */
+   高さ560 でも、10年ぶんのカードの全体（版まで）が、送らずに見える高さで組む（1年1行、高さ20px）。 */
 
-.contract .body { gap: 10px; padding: 10px var(--gap) var(--gap-s); }
+.contract .body { gap: 10px; padding: 8px var(--gap) var(--gap-s); }
 .contract .foot { padding-left: var(--gap); padding-right: var(--gap); }
 
 .result-card {
@@ -13,22 +13,21 @@
 
 /* ---- 襷の帯と終わり方。地の色は終わり方で変わる ---- */
 .ending {
-  padding: 8px 0 6px;
+  padding: 2px 0 0;
   background: linear-gradient(#bcd4f5, #eef5ff);
   text-align: center;
 }
 [data-ending="legend"] { border-color: #b07a00; }
 [data-ending="legend"] .ending { background: linear-gradient(#ffc93a, #fff3cf); }
-[data-ending="expired"] .ending { background: linear-gradient(#c9d4e3, #f1f5fa); }
 [data-ending="dismissed"] { border-color: #59606e; }
 [data-ending="dismissed"] .ending { background: linear-gradient(#aab3c1, #e4eaf2); }
 
 /* 斜めに掛かる襷。濃い縁を付けて、白の襷も見えるようにする */
 .band {
   position: relative;
-  height: 46px;
+  height: 36px;
   color: var(--sash-ink);
-  line-height: 46px;
+  line-height: 36px;
 }
 .band::before,
 .band::after {
@@ -42,7 +41,7 @@
   position: relative;
   z-index: 1;
   display: inline-block;
-  font-size: 20px;
+  font-size: var(--fs-head);
   font-weight: 800;
   letter-spacing: 2px;
   transform: rotate(-1.2deg);
@@ -54,36 +53,35 @@
   gap: 10px;
   color: var(--accent-deep);
 }
-.ending-name { font-size: 44px; font-weight: 800; line-height: 62px; }
-[data-ending="legend"] .ending-name { color: #8a3b00; font-size: 54px; }
-[data-ending="expired"] .ending-name,
+.ending-name { font-size: 32px; font-weight: 800; line-height: 42px; }
+[data-ending="legend"] .ending-name { color: #8a3b00; font-size: 36px; }
 [data-ending="dismissed"] .ending-name { color: var(--ink); }
 .cleared {
   padding: 0 12px;
   border-radius: 6px;
   background: #c81d33;
   color: #ffffff;
-  font-size: var(--fs-head);
+  font-size: var(--fs-body);
   font-weight: 800;
-  line-height: 32px;
+  line-height: 26px;
   transform: rotate(-6deg);
 }
 
-/* ---- 最高順位と名門度 ---- */
+/* ---- 最高順位と評判 ---- */
 .facts {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  padding: 4px 0;
+  padding: 1px 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   text-align: center;
 }
 .fact { display: flex; flex-direction: column; }
 .fact + .fact { border-left: 1px solid var(--line); }
-.fact-label { color: var(--ink-weak); font-size: var(--fs-label); line-height: 18px; }
-.fact-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 38px; }
-.fact-value strong { color: var(--accent-deep); font-size: 34px; font-weight: 800; }
-.fact-note { min-height: 18px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 18px; }
+.fact-label { color: var(--ink-weak); font-size: var(--fs-min); line-height: 15px; }
+.fact-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 30px; }
+.fact-value strong { color: var(--accent-deep); font-size: 28px; font-weight: 800; }
+.fact-note { min-height: 16px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 16px; }
 .fact-note.delta { color: var(--accent-deep); font-size: var(--fs-label); font-weight: 700; }
 
 /* ---- 年ごとの行 ---- */
@@ -97,14 +95,15 @@
   grid-template-columns: 42px 54px 1fr;
   align-items: center;
   gap: 4px;
-  line-height: 28px;
+  height: 20px;
+  line-height: 19px;
 }
 .years li + li { border-top: 1px solid var(--line); }
-.year-no { color: var(--ink-weak); font-size: var(--fs-label); }
-.year-rank { font-size: var(--fs-lead); font-weight: 700; font-variant-numeric: tabular-nums; }
+.year-no { color: var(--ink-weak); font-size: var(--fs-min); }
+.year-rank { font-size: var(--fs-body); font-weight: 700; font-variant-numeric: tabular-nums; }
 .year-rank.out { color: var(--ink-weak); font-size: var(--fs-label); }
 .year-marks { display: flex; justify-content: flex-end; gap: 3px; }
-.year-marks span { padding: 0 3px; border-radius: 4px; font-size: var(--fs-min); font-weight: 700; line-height: 18px; }
+.year-marks span { padding: 0 3px; border-radius: 4px; font-size: var(--fs-min); font-weight: 700; line-height: 17px; }
 .seed-mark { background: #dcf3e3; color: #0d5f33; }
 .year-lost { background: #fbe3e1; color: var(--danger); }
 
@@ -112,14 +111,14 @@
 .counts {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  padding: 4px 0;
+  padding: 1px 0;
   border-top: 1px solid var(--line);
   text-align: center;
 }
 .count { display: flex; flex-direction: column; }
 .count + .count { border-left: 1px solid var(--line); }
-.count-label { color: var(--ink-weak); font-size: var(--fs-label); line-height: 18px; }
-.count-value { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 26px; }
+.count-label { color: var(--ink-weak); font-size: var(--fs-min); line-height: 16px; }
+.count-value { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 23px; }
 .imprint {
   display: flex;
   justify-content: space-between;
@@ -127,7 +126,7 @@
   background: var(--canvas);
   color: var(--ink-weak);
   font-size: var(--fs-min);
-  line-height: 22px;
+  line-height: 18px;
 }
 
 /* ---- 名鑑に入る卒業生（行の形は screen-result.css の .grads）。名鑑と記録の画面でも使う ---- */
@@ -146,7 +145,7 @@
 .no-alumni span { display: block; }
 .no-alumni .sub { color: var(--ink-weak); font-size: var(--fs-label); }
 
-/* ---- 名将の祝い（演出の途中だけ）。襷の色と金の光の筋に、襷・「名将」・4年分の順位。1画面いっぱい ---- */
+/* ---- 名将の祝い（演出の途中だけ）。襷の色と金の光の筋に、襷・「名将」・10年分の順位。1画面いっぱい ---- */
 .cheer {
   position: relative;
   isolation: isolate;
@@ -180,7 +179,7 @@
   left: 8px;
   right: 8px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 4px;
   margin: 0;
   padding: 0;
@@ -189,28 +188,34 @@
 .cheer-years li {
   display: flex;
   flex-direction: column;
-  padding: 2px 0 4px;
+  padding: 1px 0 2px;
   border: 1.5px solid var(--line-strong);
   border-radius: 8px;
   background: var(--card);
   color: var(--ink);
 }
 .cheer-years [data-won] { border-color: #b07a00; background: linear-gradient(#ffe07a, #ffc93a); color: #5c2600; }
-.cheer-year { font-size: var(--fs-min); line-height: 18px; }
-.cheer-rank { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 26px; }
-.cheer-rank.out { font-size: var(--fs-label); }
-.cheer-mark { min-height: 16px; font-size: var(--fs-min); font-weight: 800; line-height: 16px; }
-.cheer .band { margin-top: 60px; height: 68px; line-height: 68px; }
+.cheer-year { font-size: var(--fs-min); line-height: 16px; }
+.cheer-rank { font-size: var(--fs-head); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 22px; }
+.cheer-rank.out { font-size: var(--fs-min); }
+.cheer-mark { min-height: 15px; font-size: var(--fs-min); font-weight: 800; line-height: 15px; }
+.cheer .band { margin-top: 124px; height: 64px; line-height: 64px; }
 .cheer .band-name { font-size: 24px; }
-.cheer-name { font-size: 92px; font-weight: 800; line-height: 124px; }
+.cheer-name { font-size: 88px; font-weight: 800; line-height: 116px; }
 .cheer-note { display: flex; align-items: center; justify-content: center; gap: 14px; }
 .cheer-wins { padding: 0 8px; border-radius: 6px; background: #fffaea; font-size: 20px; font-weight: 800; }
 
-/* 動き（合わせて1.2秒）：4年分の順位 → 襷が渡る → 「名将」が落ちて、光が1回だけ広がる → クリア。点滅させない */
+/* 動き（合わせて1.2秒）：10年分の順位 → 襷が渡る → 「名将」が落ちて、光が1回だけ広がる → クリア。点滅させない */
 [data-live][data-beat="cheer"] .cheer-years li { animation: pop 180ms ease-out both; }
-[data-live][data-beat="cheer"] .cheer-years li:nth-child(2) { animation-delay: 90ms; }
-[data-live][data-beat="cheer"] .cheer-years li:nth-child(3) { animation-delay: 180ms; }
-[data-live][data-beat="cheer"] .cheer-years li:nth-child(4) { animation-delay: 270ms; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(2) { animation-delay: 30ms; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(3) { animation-delay: 60ms; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(4) { animation-delay: 90ms; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(5) { animation-delay: 120ms; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(6) { animation-delay: 150ms; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(7) { animation-delay: 180ms; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(8) { animation-delay: 210ms; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(9) { animation-delay: 240ms; }
+[data-live][data-beat="cheer"] .cheer-years li:nth-child(10) { animation-delay: 270ms; }
 [data-live][data-beat="cheer"] .band { animation: sweep 240ms 330ms ease-out both; }
 [data-live][data-beat="cheer"] .cheer-name { animation: slam 300ms 520ms ease-in both; }
 [data-live][data-beat="cheer"] .cheer::before { animation: shine 340ms 660ms ease-out both; }
@@ -222,40 +227,42 @@
 
 @media (min-height: 700px) {
   .contract .body { gap: var(--gap); padding-top: var(--gap); }
-  .ending { padding: 14px 0 12px; }
-  .band { height: 58px; line-height: 58px; }
+  .ending { padding: 6px 0 2px; }
+  .band { height: 52px; line-height: 52px; }
   .band-name { font-size: 24px; }
-  .ending-name { font-size: 56px; line-height: 92px; }
-  [data-ending="legend"] .ending-name { font-size: 76px; }
-  .facts { padding: 10px 0; }
-  .fact-value { margin-bottom: -8px; font-size: 24px; line-height: 54px; } /* 大きい数の下の、行の余りを詰める */
-  .fact-value strong { font-size: 48px; }
-  .years li { line-height: 40px; }
-  .counts { padding: 8px 0; }
-  .count-value { font-size: 26px; line-height: 34px; }
-  .imprint { line-height: 28px; }
-  .cheer-years { top: 12px; }
-  .cheer-year { font-size: var(--fs-label); line-height: 22px; }
-  .cheer-rank { font-size: 26px; line-height: 36px; }
+  .ending-name { font-size: 48px; line-height: 68px; }
+  [data-ending="legend"] .ending-name { font-size: 56px; }
+  .result-card .cleared { font-size: var(--fs-head); line-height: 32px; }
+  .facts { padding: 4px 0; }
+  .fact-label { font-size: var(--fs-label); line-height: 18px; }
+  .fact-value { font-size: 22px; line-height: 40px; }
+  .fact-value strong { font-size: 36px; }
+  .fact-note { min-height: 18px; line-height: 18px; }
+  .years li { height: 24px; line-height: 23px; }
+  .year-no { font-size: var(--fs-label); }
+  .year-rank { font-size: var(--fs-lead); }
+  .counts { padding: 4px 0; }
+  .count-label { font-size: var(--fs-label); line-height: 18px; }
+  .count-value { font-size: 22px; line-height: 28px; }
+  .imprint { line-height: 22px; }
+  .cheer-years { top: 12px; gap: 6px; }
+  .cheer-year { font-size: var(--fs-label); line-height: 20px; }
+  .cheer-rank { font-size: 24px; line-height: 32px; }
   .cheer-rank.out { font-size: 14px; }
-  .cheer-mark { min-height: 20px; font-size: var(--fs-label); line-height: 20px; }
-  .cheer .band { margin-top: 70px; height: 92px; line-height: 92px; }
+  .cheer-mark { min-height: 18px; font-size: var(--fs-label); line-height: 18px; }
+  .cheer .band { margin-top: 160px; height: 84px; line-height: 84px; }
   .cheer .band-name { font-size: 30px; }
-  .cheer-name { font-size: 124px; line-height: 170px; }
+  .cheer-name { font-size: 116px; line-height: 154px; }
   .cheer-note { gap: 18px; }
   .cheer-wins { font-size: 26px; }
   .cheer .cleared { font-size: 24px; line-height: 42px; }
 }
-/* 縦に長くて幅の狭いスマホ：「100 → 100」が1行に入る大きさに抑える */
-@media (min-height: 700px) and (max-width: 389px) {
-  .fact-value { font-size: 22px; }
-  .fact-value strong { font-size: 40px; }
-}
+/* 縦に長くて幅の狭いスマホ */
 @media (min-height: 700px) and (max-width: 359px) {
   .fact-value { font-size: 20px; }
-  .fact-value strong { font-size: 34px; }
-  .cheer-rank.out { font-size: var(--fs-label); }
+  .fact-value strong { font-size: 32px; }
+  .cheer-rank.out { font-size: var(--fs-min); }
   .cheer .band-name { font-size: 28px; }
-  .cheer-name { font-size: 112px; }
+  .cheer-name { font-size: 108px; }
   .cheer-wins { font-size: 22px; }
 }
