@@ -1510,6 +1510,8 @@ view.contract.years                                   // 最大10行。prestige 
 - `board.diffSec` は、まれに正になる（おすすめが来年も見るため）
 - 数：`config.train.slowdown`（80 から上は伸び半分）、`train.advice.laterTimes`、`money.perReputation`（端数は切り捨て）
 - 勧誘の `grown`・`spread` は「4年の正月」（契約の終わりが先なら、最後の正月）の数
+- 画面：`review` の見本は、なし（続投）・`spared`・`dismissed`・`won`。`contract` は、なし（勇退）・`legend`・`cheer`・`end`（解任）・`alumni`。演出の段は `review: { rise: 600 }`（評判が動いた年だけ）。上の帯は「○年目（最長10年）」と `view.stake` の3通り
+- 見本のシードを探すときは `view(state, { lazy: true })`。`sample.past` は、`seeds` の最後より前の契約の決め方
 - 自動プレイ：`row.years[]` に `prestige`・`spared`、`summary` に `yearWinRate`・`winsByYear`
 
 ### 11.8 顔とプロフィール（D-064。T-652）
