@@ -1496,6 +1496,19 @@ view.contract.years                                   // 最大10行。prestige 
 - `isLastYear` は10年目だけ。**「残りの年」を使う所は、どれも「その人が卒業するまで」で頭打ちにする**：`advice` の `yearsLeft`、`sim` の `growthLeft`・`recruiters.type`（いまは `contract.years − year + 1` のまま使っていて、10年にすると、1年生が10年伸びる見積もりになる）
 - `Dopa.save`：名鑑は20人まで。1契約で最大30人が卒業するので、**自分の契約だけであふれる**。上限を 40 に上げる（`storage.maxAlumni`）
 
+#### 作ってみて決まったこと（2026-12-27。上と食い違う所は、ここが勝つ。D-071）
+
+- `review` で出せる操作は `next` だけ。`review` に入る `next` のイベントは空で、`graduated`・`yearStarted`・`contractEnded` は `review` を送ったときに出る
+- **`review` のあいだは、評判・部費・部員・`history`・`members[].last` はまだ動かない**。前とあとの数は `view.review` にある
+- `view.stake`：`review` では「来年落ちたらどうなるか」。解任と `contract` では null。今年の予選会を通ったあとと、免除の年は `free`
+- `review.next.left` は、来年も入れた残りの年。`history[].income` は次の春の収入（来年がなければ null）。`failStreak` は 2 を超えることがある
+- 夏の札の `reason` に `save` と `place`：`{ key: 'save', section: null, place: 'abroad' }` ＝「来年の夏、海外に行ける」。ほかの理由では `place: null`
+- メニューの理由 `next` は「来年の正月に走る区間へ」。「〜が抜ける○区へ」と書けるのは、その区間のいまの走者が4年のときだけ
+- `board.diffSec` は、まれに正になる（おすすめが来年も見るため）
+- 数：`config.train.slowdown`（80 から上は伸び半分）、`train.advice.laterTimes`、`money.perReputation`（端数は切り捨て）
+- 勧誘の `grown`・`spread` は「4年の正月」（契約の終わりが先なら、最後の正月）の数
+- 自動プレイ：`row.years[]` に `prestige`・`spared`、`summary` に `yearWinRate`・`winsByYear`
+
 ### 11.8 顔とプロフィール（D-064。T-652）
 
 ```js
