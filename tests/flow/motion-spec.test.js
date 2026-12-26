@@ -12,7 +12,7 @@ const vm = require('node:vm');
 const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
-const { teamsAt, mineIndex, windowOf, shortName, pinsText, boardText, countsLine, LINE_SEC } = require('./relay-expected.js');
+const { teamsAt, mineIndex, windowOf, shortName, pinsText, boardText, road, allTimes, countsLine, leftOf, lineAt, RULE } = require('./relay-expected.js');
 
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 
@@ -23,7 +23,9 @@ const CALLS = [
   { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい' },
   { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に' },
 ];
-const HANDOFF = 480;
+const ASK = [4, 5, 8]; // 声を聞く区間（D-050）
+const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]];
+const MIX = [{ nerve: 0.6, speed: 0.4 }, { speed: 0.5, stamina: 0.5 }, { speed: 0.6, rough: 0.4 }, { mountain: 1 }, { mountain: 0.5, rough: 0.5 }, { speed: 0.6, rough: 0.4 }, { stamina: 1 }, { nerve: 0.5, stamina: 0.5 }];
 const SKIP = 'タップで飛ばす';
 const GUARD = 400; // ミリ秒。D-024
 const LIMIT = 1800; // 本番の段の合計の上限
@@ -137,9 +139,10 @@ function advance(env, ms) {
 // ブラウザの押しのまね：document（capture）の順に呼び、止められなければボタンに届く
 function click(env, node, isTrusted) {
   let stopped = false;
-  const event = { isTrusted, target: node, preventDefault() {}, stopPropagation() { stopped = true; } };
+  const event = { isTrusted, target: node, preventDefault() { if (node && node.tag === 'input') stopped = true; }, stopPropagation() { stopped = true; } };
   for (const fn of env.listeners.click || []) fn(event);
-  if (!stopped && node && node.on.click) node.on.click(event);
+  if (!stopped && node && node.tag === 'input' && node.on.change) node.on.change(event);
+  else if (!stopped && node && node.on.click) node.on.click(event);
 }
 
 function find(node, match, out = []) {
@@ -161,9 +164,23 @@ function facts(state) {
   return { day, n };
 }
 
+// 走っているあいだの次の走者の札は、押す前の画面の札と同じ物（押す前の字は ui-race-spec が全部確かめる）。
+// 変わるのは、聞かない区間の見出し（now）と、入れ替えのボタン・「あと」・「襷がつながらない」が消えることだけ
+function relayDuring(before, now) {
+  const skip = ['swap-open', 'lost-chip'];
+  const text = (node) => {
+    if ('text' in node) return node.text;
+    const cls = (node.className || '').split(' ');
+    if (cls.some((c) => skip.includes(c))) return '';
+    if (cls.includes('relay-title')) return now;
+    return node.childNodes.map(text).join('');
+  };
+  return text(before);
+}
+
 // 段ごとに出るはずの文字の全部（完了条件14の表）。state・view は1区間走ったあとのもの。
 // 番号・順位表・往路の順位は rank の段から、走者の場所と先頭との差は gap の段から新しい値。それより前は、走る前の値
-function expectedStage(D, state, view, call, beat, step) {
+function expectedStage(D, state, view, call, beat, step, pre, rule = RULE) {
   const { day, n } = facts(state);
   const times = view.race.runs.map((x) => x.time);
   const rivalSum = (from, to) => day.rivals.map((t) => sum(t.times.slice(from, to)));
@@ -187,7 +204,19 @@ function expectedStage(D, state, view, call, beat, step) {
   const veiled = beat === 'reel' && canSlip(sky, n);
   const x = view.race.runs[i];
   const [label, sec] = TIERS[x.tier];
-  const lost = n < 8 && n + 1 !== 5 && after.gap >= HANDOFF;
+  const way = n >= 4 ? road(allTimes(state, times, n), n, rule) : null;
+  const lost = !!way && way.lost[0].includes(n + 1);
+  // 走る前の線（この区間の終わりの中継所のもの）。演出のあいだは、これ
+  const leftBefore = countsLine(n) ? leftOf(state, times.slice(0, n - 1), n - 1, rule) : null;
+  const lineBefore = leftBefore === null ? null : lineAt(before.teams, leftBefore, { rule });
+  const massBefore = n === 5 ? road(allTimes(state, times, 4), 4, rule).mass.filter(Boolean).length : 0;
+  const rankLetter = (v) => RANKS.find(([, min]) => v >= min)[0];
+  const fieldText = () => {
+    const mine = member(i);
+    const shown = (fit) => Math.floor(Math.min(100, Math.max(1, fit)));
+    const rows = [{ name: view.school.name, value: shown(Object.entries(MIX[i]).reduce((a, [k, w]) => a + mine.abilities[k] * w, 0)) }, ...D.race.rivalFits(state.seed, state.year).map((f, k) => ({ name: day.rivals[k].name, value: shown(f[i]) }))];
+    return `${n}区を走る人の強さ強い順` + rows.sort((a, b) => b.value - a.value).map((t, k) => `${k + 1}${t.name}${rankLetter(t.value)} ${t.value}`).join('');
+  };
   // T-626 の1：天候の発表の段は、上の帯の下が全部これになる
   if (beat === 'sky') {
     const w = SKY[day.weather.back];
@@ -212,6 +241,8 @@ function expectedStage(D, state, view, call, beat, step) {
   // 下の帯
   const callText = call ? `「${CALLS.find((c) => c.key === call).label}」` : '';
   const head = `${n}区${member(i).name}${callText}`;
+  const callSec = view.race.runs[i].callSec; // 値は race-spec が数え直す
+  const effect = !call ? '' : !callSec ? '声がなくても同じだった' : callSec < 0 ? `${callText}で ${span(callSec)}速くなった` : `${callText}が裏目。${span(callSec)}おそくなった`;
   const counts = new Map();
   for (const a of acc.others) counts.set(fallName(a.sec), (counts.get(fallName(a.sec)) || 0) + 1);
   const others = acc.others.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '';
@@ -229,13 +260,16 @@ function expectedStage(D, state, view, call, beat, step) {
   } else {
     const outRank = rankOf(sum(times.slice(0, 4)), rivalSum(0, 4));
     const outward = n === 4 && placed === after ? `往路${outRank === 1 ? '優勝' : `${outRank}位`}` : '';
-    report = outward + head + clock(times[i]) + (acc.mine && prize ? '' : `区間${sectionRank}位`) + (prize ? '区間賞' : '') + (record ? '区間新' : '') + mineFall + others;
+    // 声をかけた区間（T-641 の5）：順位の段からは、順位（区間賞・区間新はその印、足を止めたら秒）とタイム、その下に効いた秒。gap の段より前には出ない
+    report = call && (beat === 'rank' || beat === 'sash')
+      ? outward + `${n}区${member(i).name}` + (mineFall || (record ? '区間新' : prize ? '区間賞' : `区間${sectionRank}位`)) + clock(times[i]) + effect
+      : outward + head + clock(times[i]) + (acc.mine && prize ? '' : `区間${sectionRank}位`) + (prize ? '区間賞' : '') + (record ? '区間新' : '') + mineFall + others;
   }
 
   const machine = `${n}区の走り` + (spin ? '' : `${label}${diff(sec)}`);
   // 順位表：1区の順位が出るまでは、天候と一言
   let board;
-  if (!placed.teams) board = SKY[day.weather.out].join('');
+  if (!placed.teams) board = fieldText();
   else {
     const secs = new Map();
     if (beat === 'slip') {
@@ -243,33 +277,23 @@ function expectedStage(D, state, view, call, beat, step) {
       for (const a of acc.others) secs.set(a.name, a.sec);
     }
     const move = beat === 'rank' && before.rank !== null ? `${after.rank < before.rank ? '▲' : '▼'}${Math.abs(after.rank - before.rank)}` : '';
-    // 線は、演出のあいだは、走った区間（n区）の襷渡しのもの。場所は、いま表に出している並びで決まる（rank より前は、走る前の並び）
-    board = boardText(placed.teams, { secs, move, line: countsLine(n) });
+    // 線は、演出のあいだは、走った区間（n区）の襷渡しのもの。場所は走る前の線、行の並びは、いま表に出しているもの（rank より前は、走る前の並び）
+    board = boardText(placed.teams, { secs, move, line: lineBefore, mass: massBefore });
   }
 
-  const left = 3 - day.calls.filter((c) => c !== null).length;
-  const callsText = CALLS.map((c) => `${c.note}${c.label}`).join('') + `残り${left}回`;
-  const done = day.swaps.find((w) => w.leg === legOf(n));
-  const surname = (id) => state.members.find((m) => m.id === id).name.split(' ')[0];
-  const note = done ? `入れ替えた：${surname(done.out)}→${surname(done.in)}` : '';
-  // 走る前に見せていた見込み（雪の4区・5区）は、走っているあいだも残る
-  const rough = member(i).abilities.rough;
-  const odds = canSlip(sky, n) ? `転倒 ${Math.round(chanceOf(rough) * 100)}%（落ち着けなら ${Math.round(chanceOf(rough) * 50)}%）` : '';
-  // T-628 の1：走っている部員の行の称号は、走る前のもの（この区間の区間賞は入れない）
-  const title = titlesOf(member(i).prizes.filter((p) => !(p.year === view.year && p.section === n)))[0];
   let lower;
   if (beat === 'sash') {
     lower = `${lost ? '襷がつながらない（繰り上げスタート）' : `襷をつなぐ${n + 1 === 5 ? '（ここから2日目の復路）' : ''}`}` +
-      `${n}区${member(i).name}${n < 8 ? `${n + 1}区${member(i + 1).name}` : ''}${callsText}`;
+      `${n}区${member(i).name}${n < 8 ? `${n + 1}区${member(i + 1).name}` : ''}`;
   } else {
-    const nerve = view.members.find((m) => m.id === member(i).id).abilities.find((a) => a.key === 'nerve');
-    lower = `${spin || veiled || beat === 'slip' ? 'いま走っている' : '走り終えた'}${member(i).name}${member(i).grade}年${title ? title.label : ''}本番力 ${nerve.rank} ${nerve.value}${odds}${callsText}${note}`;
+    lower = relayDuring(pre, spin || veiled || beat === 'slip' ? 'いま走っている' : '走り終えた');
   }
   // 線を超えた行の印（data-over）も、表に出している並び（rank より前は、走る前の並び）のもの（T-640 の6。文字に出ない属性）
-  const over = placed.teams && countsLine(n) ? placed.teams.filter((t) => t.total - placed.teams[0].total >= LINE_SEC).map((t) => t.name) : [];
+  const over = placed.teams && lineBefore ? placed.teams.filter((t) => t.total - placed.teams[0].total >= lineBefore.sec).map((t) => t.name) : [];
   return {
     text: hud + band + pins + report + machine + board + lower + SKIP,
     over,
+    lineSec: lineBefore && lineBefore.sec,
     lost,
     before,
     after,
@@ -312,6 +336,12 @@ function roadWords(tree) {
   return out.join(' ');
 }
 
+// 声を聞く区間（札がある）なら、call の札を押す（null は「声なし」）。聞かない区間は何もしない
+function choose(env, call, isTrusted = true) {
+  const radio = byKey(env.root, `call-${call || 'none'}`);
+  if (radio) click(env, radio, isTrusted);
+}
+
 // 1区間を「人が押して」走らせ、段ごとの画面を全部取る。返すもの：{ stages: [{ beat, step, tree, dump, at }], end（終わった時刻）, final }
 function watch(D, ui, env, call, probe) {
   const stages = [];
@@ -320,23 +350,26 @@ function watch(D, ui, env, call, probe) {
     const cue = ui.app.cue;
     stages.push({ beat: cue.name, step: cue.step, at: env.now - t0, tree: env.root.childNodes[0], dump: dump(env.root), root: copyAttrs(env.root), renumbered: probe ? renumbered(D, ui, env, cue) : null });
   };
-  if (call) click(env, byKey(env.root, `call-${call}`), true);
+  choose(env, call);
+  const pre = byClass(env.root, 'relay')[0];
   click(env, byKey(env.root, 'go'), true);
   while (ui.app.cue) {
     take();
     assert.equal(env.timers.length, 1, '演出のタイマーはいつも1つ');
     advance(env, env.timers[0].at - env.now);
   }
-  return { stages, end: env.now - t0, final: dump(env.root) };
+  return { stages, end: env.now - t0, final: dump(env.root), pre };
 }
 const copyAttrs = (node) => Object.assign({}, node.attrs);
 
 // 画面の操作で大会まで進める。fn は大会の区間の前ごとに呼ぶ（fn が走らせる）
-function eachSection(D, ui, env, seeds, fn) {
+function eachSection(D, ui, env, seeds, fn, ruleOf = () => RULE) {
   for (const seed of seeds) {
     const pick = rngOf(seed + 77);
     const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
     const mode = seed % 3 ? 'normal' : 'easy';
+    const rule = ruleOf(seed);
+    Object.assign(D.config.race.handoff, { massStartSec: rule.massSec, limitSec: rule.limitSec });
     ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed) });
     for (let guard = 0; D.engine.actions(ui.app.state).length; guard += 1) {
       assert.ok(guard < 1000, '契約が終わらない');
@@ -345,11 +378,12 @@ function eachSection(D, ui, env, seeds, fn) {
         continue;
       }
       const left = 3 - ui.app.state.day.calls.filter((c) => c !== null).length;
-      const call = left && pick(3) === 0 ? CALLS[pick(2)].key : null;
+      const asked = ASK.includes(ui.app.state.day.calls.length + 1);
+      const call = asked && left && pick(2) === 0 ? CALLS[pick(2)].key : null;
       env.now += 5000;
       ui.show('race');
       advance(env, GUARD);
-      fn({ seed, call, where: `seed ${seed}・${ui.app.state.year}年目・${ui.app.state.day.calls.length + 1}区`, pick });
+      fn({ seed, rule, call, where: `seed ${seed}・${ui.app.state.year}年目・${ui.app.state.day.calls.length + 1}区`, pick });
     }
   }
 }
@@ -358,14 +392,17 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
 test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順と長さで進み、画面の文字はその段までの値だけ、終わると演出のない画面と同じ', () => {
   const { D, ui, env } = load();
   const seen = { sections: 0, noRank: 0, up: 0, down: 0, lost: 0, close: 0, wide: 0, same: 0, lead: 0, after4: 0, last: 0, first: 0, record: 0, call: 0, slipMine: 0, slipOthers: 0, slipMany: 0, veiled: 0, overEarly: 0, lineMoves: 0 };
-  eachSection(D, ui, env, range(1, 120), ({ call, where }) => {
+  // ふつうの分の数（10分・20分）では、繰り上げはまず起きない。4契約に1つは小さくして、線を超える場面・線が動く場面を作る
+  const small = { massSec: 120, limitSec: 240 };
+  eachSection(D, ui, env, range(1, 120), ({ call, where, rule }) => {
     const n = ui.app.state.day.calls.length + 1;
     const got = watch(D, ui, env, call, n % 2 === 1 || n === 4); // 番号の書き換えは、奇数の区間と4区で
+    assert.equal(!!find(got.pre, (x) => x.tag === 'input').length, ASK.includes(n), `${where}：声を聞くのは4区・5区・8区だけ`);
     const state = ui.app.state;
     assert.equal(state.day.calls.length, n, where);
     assert.equal(state.day.calls[n - 1], call, `${where}：渡った声`);
     const view = D.engine.view(state);
-    const probe = expectedStage(D, state, view, call, 'reel', 2);
+    const probe = expectedStage(D, state, view, call, 'reel', 2, got.pre, rule);
     const moved = probe.before.rank !== probe.after.rank;
     const acc = accidentsAt(state, n);
     const fell = !!acc.mine || acc.others.length > 0;
@@ -381,26 +418,26 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
 
     for (const s of got.stages) {
       const at = `${where}・${s.beat}${s.step}`;
-      const want = expectedStage(D, state, view, call, s.beat, s.step);
+      const want = expectedStage(D, state, view, call, s.beat, s.step, got.pre, rule);
       assert.equal(s.tree.textContent, want.text, at);
       const overRows = byClass(s.tree, 'row').filter((x) => 'data-over' in x.attrs).map((x) => byClass(x, 'row-name')[0].textContent);
       assert.deepEqual(overRows, want.over, `${at}：線を超えた行の印`);
       if (want.over.length && ['reel', 'slip', 'gap'].includes(s.beat)) seen.overEarly += 1;
       // 新しい差なら線の下の校の数が変わる区間で、rank より前の段を見ている（先に漏れない、の場面）
-      const lineCount = (side) => side.teams.filter((t) => t.total - side.teams[0].total >= LINE_SEC).length;
+      const lineCount = (side) => side.teams.filter((t) => t.total - side.teams[0].total >= want.lineSec).length;
       if (s.beat === 'gap' && countsLine(n) && want.before.teams && lineCount(want.before) !== lineCount(want.after)) seen.lineMoves += 1;
       if (s.renumbered !== null) assert.equal(s.renumbered, s.dump, `${at}：番号の段より前に、順位の番号が画面に出ている（か、属性に入っている）`);
       assert.deepEqual([s.root['data-screen'], s.root['data-beat'], s.root['data-live'], s.root['aria-busy']], ['race', s.beat, 'true', 'true'], at);
       const primary = find(s.tree, (x) => 'data-primary' in x.attrs);
       assert.equal(primary.length, 1, at);
       if (s.beat === 'sky') { // 発表だけ。リールも声もない
-        assert.deepEqual([byClass(s.tree, 'reel').length, byKey(s.tree, 'call-push'), byKey(s.tree, 'call-calm')], [0, undefined, undefined], at);
+        assert.deepEqual([byClass(s.tree, 'reel').length, find(s.tree, (x) => x.tag === 'input').length], [0, 0], at);
         continue;
       }
-      for (const c of CALLS) {
-        const b = byKey(s.tree, `call-${c.key}`);
-        assert.deepEqual([b.attrs['aria-disabled'], 'disabled' in b.attrs, b.attrs['aria-pressed']], ['true', false, 'false'], at);
-      }
+      // 聞く区間の札は、走っているあいだは選べない見た目で、押した札が選ばれたまま。sash の段と、聞かない区間は、札がない
+      const radios = find(s.tree, (x) => x.tag === 'input');
+      assert.deepEqual(radios.map((b) => [b.attrs['data-key'], b.attrs['aria-disabled'], b.checked === true]),
+        ASK.includes(n) && s.beat !== 'sash' ? ['push', 'none', 'calm'].map((k) => [`call-${k}`, 'true', k === (call || 'none')]) : [], at);
       const hit = byClass(s.tree, 'reel')[0].attrs['data-hit'];
       const stopped = (s.beat === 'reel' && s.step === 2) || s.beat === 'slip' || s.beat === 'gap';
       assert.equal(hit, stopped ? want.tier : undefined, at);
@@ -436,7 +473,7 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
     assert.equal(find(env.root, (x) => 'data-over' in x.attrs && !(x.className || '').split(' ').includes('row')).length, 0, `${where}：行のほかに data-over が残っている`);
 
     seen.sections += 1;
-    const sash = expectedStage(D, state, view, call, 'sash', 0);
+    const sash = expectedStage(D, state, view, call, 'sash', 0, got.pre, rule);
     if (!moved) seen.noRank += 1;
     else if (probe.before.rank !== null) seen[probe.after.rank < probe.before.rank ? 'up' : 'down'] += 1;
     if (sash.lost) seen.lost += 1;
@@ -452,7 +489,7 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
     if (acc.others.length > 2) seen.slipMany += 1;
     if (canSlip(state.day.weather[legOf(n)], n)) seen.veiled += 1;
     env.seen = seen;
-  });
+  }, (seed) => (seed % 4 === 2 ? small : RULE));
   assert.ok(seen.sections > 1200, `${seen.sections} 区間`);
   for (const [k, v] of Object.entries(seen)) assert.ok(v > 0, `${k} の場面がない`);
 });
@@ -560,13 +597,14 @@ test('T-401 の E3・E4：押したときの決まり（始まって0.4秒は何
       env.now += 5000;
       ui.show('race');
       advance(env, GUARD);
-      if (call) click(env, byKey(env.root, `call-${call}`), true);
+      choose(env, call);
       click(env, byKey(env.root, 'go'), true);
       assert.equal(runs(), n, where);
     };
     const press = (key) => click(env, key === 'none' ? env.root : byKey(env.root, key), true);
-    const keys = ['go', 'call-push', 'call-calm', 'none'];
-    const KEY = keys[turn % 4];
+    // 聞く区間では声の札も、聞かない区間では主ボタンと地の所を押してみる
+    const keys = ASK.includes(n) ? ['go', 'call-push', 'call-calm', 'none'] : ['go', 'none'];
+    const KEY = keys[turn % keys.length];
     turn += 1;
 
     // 早い押し：何も起きない。あとから効くこともない
@@ -617,15 +655,14 @@ test('T-401 の E3・E4：押したときの決まり（始まって0.4秒は何
     seen.wait += 1;
 
     // 飛ばしたすぐあとでも、声は選べる
-    if (n < 8 && 3 - ui.app.state.day.calls.filter((c) => c !== null).length > 1) {
+    if (n < 8 && ASK.includes(n + 1)) {
       restart();
-      if (3 - ui.app.state.day.calls.filter((c) => c !== null).length > 0) {
-        advance(env, GUARD);
-        press('call-push');
-        press('call-push');
-        assert.equal(byKey(env.root, 'call-push').attrs['aria-pressed'], 'true', `${where}：飛ばしたあとに声が選べない`);
-        seen.call += 1;
-      }
+      advance(env, GUARD);
+      press('go'); // 飛ばす
+      advance(env, GUARD);
+      press('call-calm');
+      assert.equal(byKey(env.root, 'call-calm').checked, true, `${where}：飛ばしたあとに声が選べない`);
+      seen.call += 1;
     }
 
     // click()（isTrusted でない）は、終わらせてから、そのまま効く
@@ -648,7 +685,7 @@ test('T-401 の E3・E4：押したときの決まり（始まって0.4秒は何
     ui.app.state = copy(start);
     ui.app.state = D.engine.apply(ui.app.state, { type: 'run', call }).state;
   });
-  for (const [k, v] of Object.entries(seen)) assert.ok(v > 60, `${k}: ${v}`);
+  for (const [k, v] of Object.entries(seen)) assert.ok(v > (k === 'call' ? 30 : 60), `${k}: ${v}`);
 });
 
 test('T-401 の E6：動きを減らす設定と、click() で進むときは、段を1つも通らない', () => {
@@ -658,7 +695,7 @@ test('T-401 の E6：動きを減らす設定と、click() で進むときは、
   eachSection(D, ui, env, range(3001, 3020), ({ call, where }) => {
     const start = copy(ui.app.state);
     env.calm = true;
-    if (call) click(env, byKey(env.root, `call-${call}`), true);
+    choose(env, call);
     click(env, byKey(env.root, 'go'), true);
     assert.deepEqual([ui.app.cue, env.timers.length, env.root.getAttribute('data-beat')], [null, 0, null], where);
     const want = dump(env.root);
@@ -668,7 +705,7 @@ test('T-401 の E6：動きを減らす設定と、click() で進むときは、
     env.calm = false;
     ui.app.state = copy(start);
     ui.show('race');
-    if (call) click(env, byKey(env.root, `call-${call}`), false);
+    choose(env, call, false);
     click(env, byKey(env.root, 'go'), false);
     assert.deepEqual([ui.app.cue, env.timers.length, env.root.getAttribute('data-beat')], [null, 0, null], where);
     assert.equal(dump(env.root), want, where);

@@ -384,9 +384,23 @@ test('6節：区間のタイム＝基準のタイム−係数×（天候込み�
         const rank = 1 + sums.filter((t) => t < own).length;
         assert.deepEqual(race.legs[leg], { rank, time: own, won: rank === 1 });
       }
-      // 繰り上げ：襷を渡すとき先頭から480秒以上の遅れ。4区から5区は数えない
-      const lost = race.runs.filter((r) => r.gapAfter >= 480 && r.section < 8 && r.section !== 4).map((r) => r.section + 1);
-      assert.deepEqual(race.handoffsLost, lost);
+      // 繰り上げは復路の中継所（5→6・6→7・7→8区）だけ（D-052）。往路で10分以上おくれた校は、先頭の10分後に5区を出る。
+      // 中継所で、先頭が通ってから20分たっても来ない校の次の走者が、先に出る。順位とタイムは本当の差のまま
+      {
+        const all = [race.runs.map((r) => r.time), ...s.out.state.day.rivals.map((r) => r.times)];
+        const lost = [];
+        if (n > 4) {
+          const out = all.map((t) => t[0] + t[1] + t[2] + t[3]);
+          let clock = out.map((o) => Math.min(o, Math.min(...out) + 600));
+          for (let section = 5; section <= Math.min(n, 7); section += 1) {
+            const come = clock.map((t, k) => t + all[k][section - 1]);
+            const shut = Math.min(...come) + 1200;
+            if (come[0] >= shut) lost.push(section + 1);
+            clock = come.map((t) => Math.min(t, shut));
+          }
+        }
+        assert.deepEqual(race.handoffsLost, lost, `seed ${c.seed} ${n}区`);
+      }
       if (n === 8) {
         const year = drive(game, s.out.state, { until: (x) => x.phase === 'result' });
         const result = game.view(year).result;

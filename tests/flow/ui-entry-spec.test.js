@@ -270,7 +270,10 @@ test('T-203 の4〜6・8・9：エントリーの秒・合計の差・適性は 
   assert.ok(seen.screens > 300, `エントリーの場面が ${seen.screens} 件しかない`);
 });
 
-test('D-008・api 7節：本番の1枚に「おすすめ」「最善」「ベスト」の言葉がない', () => {
+test('D-008・api 7節：本番の1枚に「最善」「ベスト」の言葉がない。区間エントリーの「おまかせ」は「おすすめ」と呼ばない', () => {
   const dist = fs.readFileSync(path.join(ROOT, 'dist', 'index.html'), 'utf8');
-  assert.doesNotMatch(dist, /おすすめ|最善|ベスト/);
+  assert.doesNotMatch(dist, /最善|ベスト/);
+  // 「おすすめ」は、3択の札（D-049）の言葉。区間エントリーの画面には使わない（おまかせは、いちばん速い並びではない。D-008）
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'src', 'ui', 'screen-entry.js'), 'utf8'), /おすすめ|parts\.picks/);
 });
+

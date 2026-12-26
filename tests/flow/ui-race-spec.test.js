@@ -12,10 +12,10 @@ const vm = require('node:vm');
 const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
-const { teamsAt, windowOf, pinsText, boardText, countsLine, withLine, marginText } = require('./relay-expected.js');
+const { teamsAt, windowOf, shortName, pinsText, boardText, road, allTimes, leftOf, lineAt, withLine, marginText } = require('./relay-expected.js');
 
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
-const SEEDS = 1200; // 4区の繰り上げ（3区までに8分差）はまれなので、この数で見る
+const SEEDS = 1200; // 朝の入れ替えや首位・最下位などの場面が出る数
 
 // 企画書5・6節から写した値
 const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '朝の峠の下り。凍りやすい', '海風の平地', 'いちばん長い区間', 'アンカー。シード権争い'];
@@ -25,7 +25,19 @@ const CALLS = [
   { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に' },
 ];
 const CALL_MAX = 3;
-const HANDOFF = 480; // 秒
+const ASK = [4, 5, 8]; // 声を聞く区間（D-050）
+// おすすめの理由（docs/api.md 11.5節の6つの key の文）
+const REASONS = {
+  chase: '前を抜くチャンスが増える', away: '後ろに追いつかれにくくなる', steady: '大失速を防いで、前をねらえる',
+  guard: '大失速を防いで、順位を守れる', slip: '転倒が、約半分に減る', plain: '声をかけても、得はほとんどない',
+};
+// 企画書4節のランク
+const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]];
+const rankLetter = (v) => RANKS.find(([, min]) => v >= min)[0];
+// 企画書6節の区間の適性（晴れの値）と、画面に見せる整数
+const MIX = [{ nerve: 0.6, speed: 0.4 }, { speed: 0.5, stamina: 0.5 }, { speed: 0.6, rough: 0.4 }, { mountain: 1 }, { mountain: 0.5, rough: 0.5 }, { speed: 0.6, rough: 0.4 }, { stamina: 1 }, { nerve: 0.5, stamina: 0.5 }];
+const shown = (fit) => Math.floor(Math.min(100, Math.max(1, fit)));
+const fitAt = (abilities, i) => Object.entries(MIX[i]).reduce((a, [k, w]) => a + abilities[k] * w, 0);
 const SEED_RANK = 8;
 // 企画書6節の天候の表（名前と画面の一言）と、アクシデント（雪の4区・5区。30% −（悪路 − 50）× 1.0%、2〜60%、落ち着けで半分。270秒以上は立ち往生）
 const SKY = {
@@ -112,9 +124,26 @@ const rngOf = (seed) => {
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 const rankOf = (mine, others) => 1 + others.filter((o) => o < mine).length;
 
+// 次の区間（i 番目）を走る16校の強さ（強い順。同じなら自分 → 一覧の順）。ライバルの適性はエンジンの rivalFits（seed と年だけから引く）
+function fieldOf(D, state, view, i) {
+  const mine = state.members.find((m) => m.id === state.day.lineup[i]);
+  const rows = [{ name: view.school.name, mine: true, value: shown(fitAt(mine.abilities, i)) }, ...D.race.rivalFits(state.seed, state.year).map((f, k) => ({ name: state.day.rivals[k].name, mine: false, value: shown(f[i]) }))];
+  return rows.sort((a, b) => b.value - a.value).map((t, k) => Object.assign(t, { order: k + 1 }));
+}
+
+// おすすめ（docs/api.md 11.5節）を、札の見込みから決め直す：点 ＝ 抜く − 抜かれる。声なしより2を超えて大きければその声（同点は「行け！」）。
+// ほかは声なし。雪の4区・5区では、「落ち着け」の点が声なしより2以内しか悪くなければ「落ち着け」
+function adviceOf(choices, snowy) {
+  const score = (key) => { const c = choices.find((x) => x.call === key); return (c.pass || 0) - (c.passed || 0); };
+  const none = score(null);
+  const top = score('calm') > score('push') ? 'calm' : 'push';
+  if (score(top) - none > 2) return top;
+  return snowy && none - score('calm') <= 2 ? 'calm' : null;
+}
+
 // 画面に出るはずの文字の全部と、主ボタンの文言。times は自分の走った区間の秒。
 // 並びは完了条件1：上の帯・窓（いまの区間の帯・走っている4校・直前の走者）・台・順位表（1区の前は天候）・次の走者と声・主ボタン
-function expected(D, state, view, chosen) {
+function expected(D, state, view, pressed, rule) {
   const r = view.race;
   const day = state.day;
   const n = day.calls.length;
@@ -161,63 +190,116 @@ function expected(D, state, view, chosen) {
     others = day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n));
     const counts = new Map();
     for (const a of others) counts.set(fallName(a.sec), (counts.get(fallName(a.sec)) || 0) + 1);
-    const call = day.calls[i] ? `「${CALLS.find((c) => c.key === day.calls[i]).label}」` : '';
-    report = (n === 4 ? `往路${outRank === 1 ? '優勝' : `${outRank}位`}` : '') +
-      `${n}区${who.name}${call}${clock(times[i])}` +
-      (slipped && prize ? '' : `区間${sectionRank}位`) + (prize ? '区間賞' : '') + (record ? '区間新' : '') +
-      (slipped ? `${fallName(slipped)} ${diff(slipped)}` : '') +
-      (others.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '');
+    const head = (n === 4 ? `往路${outRank === 1 ? '優勝' : `${outRank}位`}` : '') + `${n}区${who.name}`;
+    if (day.calls[i]) {
+      // 声をかけた区間（T-641 の5）：1行目は区間の順位（区間賞・区間新はその印、足を止めたら秒）とタイム、2行目は声が効いた秒。callSec の値は race-spec が数え直す
+      const label = `「${CALLS.find((c) => c.key === day.calls[i]).label}」`;
+      const sec = x.callSec;
+      const effect = !sec ? '声がなくても同じだった' : sec < 0 ? `${label}で ${span(sec)}速くなった` : `${label}が裏目。${span(sec)}おそくなった`;
+      report = head + (slipped ? `${fallName(slipped)} ${diff(slipped)}` : record ? '区間新' : prize ? '区間賞' : `区間${sectionRank}位`) + clock(times[i]) + effect;
+    } else {
+      report = head + clock(times[i]) +
+        (slipped && prize ? '' : `区間${sectionRank}位`) + (prize ? '区間賞' : '') + (record ? '区間新' : '') +
+        (slipped ? `${fallName(slipped)} ${diff(slipped)}` : '') +
+        (others.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '');
+    }
   }
 
-  // 台（直前の区間の役）と、順位表（1区の前は今日の天候と一言）
+  // 台（直前の区間の役）と、順位表（1区の前は、1区を走る16校の強さ）
   const machine = `${n || 1}区の走り${tier}`;
-  const board = n ? boardText(teams, { line: countsLine(next) }) : SKY[day.weather.out].join('');
+  const way = n >= 4 ? road(allTimes(state, times, n), n, rule) : null;
+  const asks = !done && ASK.includes(next) && CALL_MAX - day.calls.filter((c) => c !== null).length > 0;
+  const left = done || !n ? null : leftOf(state, times, n, rule);
+  const line = teams ? lineAt(teams, left, { asks, rule }) : null;
+  const massCount = way && n === 4 ? way.mass.filter(Boolean).length : 0;
+  const rankText = (v) => `${rankLetter(v)} ${v}`;
+  const field = done ? null : fieldOf(D, state, view, n);
+  const board = n
+    ? boardText(teams, { line, mass: massCount })
+    : `1区を走る人の強さ強い順${field.map((t) => `${t.order}${t.name}${rankText(t.value)}`).join('')}`;
 
-  const used = day.calls.filter((c) => c !== null).length;
-  const left = CALL_MAX - used;
   let lower;
   let primary;
+  let chosen = null;
   let lost = false;
-  let band2 = '';
   let note = '';
   let margin = '';
+  let mass = '';
+  let best = null;
+  let slipShown = false;
   if (done) {
     lower = `8区間を走り終えた総合${rank}位合計 ${clock(sum(times))}`;
     primary = '結果へ';
   } else {
-    // 4区から5区は翌日の出発なので、繰り上げはない
-    lost = n > 0 && next !== 5 && teams[at].total - teams[0].total >= HANDOFF;
+    lost = !!way && way.lost[0].includes(next);
+    mass = way && n === 4 && way.mass[0] ? `一斉スタート（先頭の${span(rule.massSec)}あと）` : '';
     const m = state.members.find((x) => x.id === day.lineup[n]);
-    const nerve = view.members.find((x) => x.id === m.id).abilities.find((a) => a.key === 'nerve');
-    assert.equal(nerve.value, Math.floor(m.abilities.nerve));
-    // T-626 の3：雪の4区・5区の前は、声のすぐ上に見込み。2日目の朝で見込みがなければ、天候の一言
     const sky = day.weather[legOf(next)];
-    const percent = (x) => Math.round(x * 100);
+    const me = field.find((t) => t.mine);
+    const order = `16校で${me.order}番目`;
     // T-627：その日にした入れ替えは「入れ替えた：姓→姓」。できる所（その日の最初の区間の前・1日1回・走れる補欠がいる）にはボタン
     const done1 = day.swaps.find((w) => w.leg === legOf(next));
     note = done1 ? `入れ替えた：${surname(state.members.find((x) => x.id === done1.out).name)}→${surname(state.members.find((x) => x.id === done1.in).name)}` : '';
     const offer = (next === 1 || next === 5) && !done1 && state.members.some((x) => x.rest === 0 && !day.lineup.includes(x.id));
-    const slipOdds = canSlip(sky, next);
-    band2 = slipOdds
-      ? `転倒 ${percent(chanceOf(m.abilities.rough))}%（落ち着けなら ${percent(chanceOf(m.abilities.rough) * 0.5)}%）`
-      : next === 5 ? SKY[sky][1] : lost ? note : '';
-    // 襷がつながらず、転倒の見込みもあるときは、入れ替えた印は知らせの行に入る
-    const title = lost ? (slipOdds && note ? `襷がつながらない${note}` : '襷がつながらない（繰り上げスタート）') : '次の走者';
-    const honor = titlesOf(m.prizes)[0]; // T-628 の1：称号は1つだけ
-    margin = marginText(next, n ? teams[at].total - teams[0].total : null, lost);
-    lower = `${title}${margin}${m.name}${m.grade}年${honor ? honor.label : ''}本番力 ${nerve.rank} ${nerve.value}` +
-      band2 + CALLS.map((c) => `${c.note}${c.label}`).join('') + `残り${left}回` +
-      (offer ? '補欠と入れ替える' : lost ? '' : note);
-    primary = chosen ? `「${CALLS.find((c) => c.key === chosen).label}」でスピン` : 'スピン';
+    const near = (word, team, none) => {
+      if (!team) return { word, none };
+      const value = field.find((t) => t.name === team.name).value;
+      return { word, name: shortName(team.name), rank: rankText(value), gap: span(Math.abs(team.total - teams[at].total)) };
+    };
+    const behind = n ? near('後ろ', teams[at + 1], asks ? 'いま最下位' : '最下位') : null;
+    const ahead = n ? near('前', teams[at - 1], asks ? 'いま首位' : '首位') : null;
+    if (asks) {
+      // 聞く区間の札：前後の校の％と、転倒の見込み。％は view のまま（当たりは、別に数えて確かめる）。おすすめは、決まりから決め直す
+      const snowSlip = canSlip(sky, next);
+      const choices = r.choices;
+      assert.deepEqual(choices.map((c) => c.call), ['push', null, 'calm']);
+      for (const c of choices) {
+        assert.equal(c.pass === null, !teams || at === 0, '首位は「抜く」がない');
+        assert.equal(c.passed === null, !!teams && at === 15, '最下位は「抜かれる」がない');
+        assert.equal(c.slip, snowSlip ? Math.round(chanceOf(m.abilities.rough) * (c.call === 'calm' ? 0.5 : 1) * 100) : null, '転倒の見込み');
+      }
+      slipShown = snowSlip;
+      best = adviceOf(choices, snowSlip);
+      assert.deepEqual(choices.filter((c) => c.best).map((c) => c.call), [best], 'おすすめは1枚だけで、決まりのとおり');
+      const reason = choices.find((c) => c.best).reason.key;
+      if (best === null) assert.equal(reason, 'plain');
+      else if (best === 'push') assert.ok(['chase', 'away'].includes(reason), reason);
+      else assert.ok(snowSlip ? reason === 'slip' : ['steady', 'guard'].includes(reason), reason);
+      const label = (call) => (call ? CALLS.find((c) => c.key === call).label : '声なし');
+      const cards = choices.map((c) => `${c.best ? 'おすすめ' : ''}${label(c.call)}` +
+        (c.pass === null ? '' : `前を抜く${c.pass}%`) + (c.passed === null ? '' : `抜かれる${c.passed}%`) + (c.slip === null ? '' : `転倒${c.slip}%`)).join('');
+      const nearText = (x) => (x.none ? x.none : `${x.word} ${x.name} ${x.rank} ${x.gap}`);
+      const between = note || mass || nearText(behind) + nearText(ahead);
+      lower = `${next}区${m.name}${rankText(me.value)}${order}${lost ? '襷がつながらない' : ''}${between}${cards}おすすめ${REASONS[reason]}${offer ? '入れ替え' : ''}`;
+      chosen = pressed === undefined ? best || 'none' : pressed;
+      primary = chosen === 'none' ? '声なしでスピン' : `「${label(chosen)}」でスピン`;
+    } else {
+      const title = lost ? '襷がつながらない（繰り上げスタート）' : mass || '次の走者';
+      margin = mass ? '' : marginText(next, left, lost);
+      const honor = titlesOf(m.prizes)[0]; // T-628 の1：称号は1つだけ
+      const nameRank = (x) => `${x.word}${x.name || ''}`;
+      const box = (x) => (x.none ? `${x.word}${x.none}` : `${nameRank(x)}${x.rank}${x.gap}差`);
+      const mine = `自分${rankText(me.value)}${order}`;
+      const strongest = field[0].mine ? field[1] : field[0];
+      const trio = n ? box(behind) + mine + box(ahead) : `${mine}${field[0].mine ? '2番目' : 'いちばん強い'}${shortName(strongest.name)}${rankText(strongest.value)}`;
+      const later = ASK.find((no) => no > next);
+      lower = `${title}${margin}${lost || offer || mass ? '' : note}${next}区${m.name}${m.grade}年${honor ? honor.label : ''}` +
+        trio + (later && CALL_MAX - day.calls.filter((c) => c !== null).length > 0 ? `次に声をかけるのは ${later}区` : '') +
+        (offer ? (mass ? '入れ替え' : '補欠と入れ替える') : '');
+      primary = 'スピン';
+    }
   }
+  const text = hud + band + pinsText(teams) + report + machine + board + lower + primary;
   return {
-    text: hud + band + pinsText(teams) + report + machine + board + lower + primary,
+    text,
     primary,
     teams,
+    asks,
+    chosen,
     facts: {
-      n, rank, sectionRank, lost, left, outRank, backRank, record,
-      line: !!n && countsLine(next), margin: !!margin, behind: margin.startsWith('線の後ろ'), past: !!n && teams.some((t) => t.total - teams[0].total >= HANDOFF),
-      slipped: !!slipped, rivalSlips: others.length, band: !done && band2.includes('落ち着けなら'), swapped: !done && !!note,
+      n, rank, sectionRank, lost, outRank, backRank, record, asks, plain: !done && !asks, mass: !!mass, massOthers: massCount > 0 && !mass,
+      line: !!line, margin: !!margin, past: !!line && teams.some((t) => t.total - teams[0].total >= line.sec), shifted: !!line && line.sec !== rule.limitSec,
+      slipped: !!slipped, rivalSlips: others.length, slipCards: slipShown, adviceNone: asks && best === null, advicePush: best === 'push', adviceCalm: best === 'calm', swapped: !done && !!note,
       titled: !done && titlesOf(state.members.find((x) => x.id === day.lineup[n]).prizes).length > 0,
     },
   };
@@ -225,7 +307,7 @@ function expected(D, state, view, chosen) {
 
 // 順位表を押して開いた「これまで」（完了条件9・10）：区間ごとの自分の順位（まだの区間は「—」）、往路と復路、全16校の順位と差。
 // 直前の区間で起きた校には、呼び名と秒。主ボタンは「本番にもどる」
-function expectedLog(state, view) {
+function expectedLog(state, view, rule = undefined) {
   const day = state.day;
   const n = day.calls.length;
   const times = view.race.runs.map((x) => x.time);
@@ -244,13 +326,15 @@ function expectedLog(state, view) {
   const fell = new Map(day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n).map((a) => [t.name, a.sec])));
   if (mineSec) fell.set(view.school.name, mineSec);
   // 完了条件4（T-640）：「これまで」の全16校にも、いま走る区間の襷渡しで数えるときは線が入る（全部終わったら出さない）
-  const rows = withLine(teams.map((t) => `${t.rank}${t.name}${fell.has(t.name) ? `${fallName(fell.get(t.name))} ${diff(fell.get(t.name))}` : ''}${span(t.total - teams[0].total)}`), teams, n < 8 && countsLine(n + 1));
+  const rows = withLine(teams.map((t) => `${t.rank}${t.name}${fell.has(t.name) ? `${fallName(fell.get(t.name))} ${diff(fell.get(t.name))}` : ''}${span(t.total - teams[0].total)}`), teams, lineAt(teams, n < 8 ? leftOf(state, times, n, rule) : null, { rule }));
   return { text: `${hud}${half('往路', 0)}${half('復路', 4)}${rows}本番にもどる`, fell: fell.size };
 }
 
-function check(D, state, tree, chosen, where) {
+// 声の札（radio）。聞かない区間・走り終えたあとは、1枚もない
+const RADIOS = ['push', 'none', 'calm'];
+function check(D, state, tree, pressed, where, rule) {
   const view = D.engine.view(state);
-  const want = expected(D, state, view, chosen);
+  const want = expected(D, state, view, pressed, rule);
   assert.equal(tree.textContent, want.text, where);
   const primary = find(tree, (x) => 'data-primary' in x.attrs);
   assert.equal(primary.length, 1, where);
@@ -258,26 +342,27 @@ function check(D, state, tree, chosen, where) {
   assert.ok(tree.textContent.endsWith(want.primary), `${where}：主ボタンがいちばん下`);
   assert.ok(!('data-allow-scroll' in tree.attrs), '本番は1画面に収める');
   assert.equal(find(tree, (x) => 'data-allow-overflow' in x.attrs || 'data-allow-scroll' in x.attrs).length, 0);
-  // D-013（日付を出さない）、D-018（得・賭け・損を言わない）、悔いは結果まで出さない
-  assert.doesNotMatch(dump(tree), /[0-9]+月[0-9]+日|賭け|得|損|逆なら|速くて|これ以上の並び|悔い/, where);
-  const buttons = CALLS.map((c) => byKey(tree, `call-${c.key}`));
-  if (view.race.done) assert.deepEqual(buttons, [undefined, undefined], where);
+  // D-013（日付を出さない）、悔いは結果まで出さない。T-641 の1：「残り」の字はどこにもない
+  assert.doesNotMatch(dump(tree), /[0-9]+月[0-9]+日|賭け|逆なら|速くて|これ以上の並び|悔い|残り/, where);
+  const radios = find(tree, (x) => x.tag === 'input');
+  if (!want.asks) assert.equal(radios.length, 0, where);
   else {
-    buttons.forEach((b, i) => {
-      assert.equal(b.attrs['aria-pressed'], String(CALLS[i].key === chosen), where);
-      assert.equal('disabled' in b.attrs, want.facts.left === 0, where);
-    });
+    assert.deepEqual(radios.map((x) => x.attrs['data-key']), RADIOS.map((k) => `call-${k}`), where);
+    assert.deepEqual(radios.map((x) => x.checked === true), RADIOS.map((k) => k === want.chosen), where);
   }
-  return want.facts;
+  return want;
 }
 
-test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から数え直した順位・秒差・区間賞・繰り上げ・残りの回数と合い、選んだ声がその区間に渡る', () => {
+test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は、中の値から数え直した順位・秒差・区間賞・強さ・おすすめ・線と一斉スタートと合い、選んだ声がその区間に渡る', () => {
   const { D, ui } = loadUi();
-  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, none: 0, prize: 0, record: 0, outWin: 0, backWin: 0, used: 0, zero: 0, easy: 0, underHour: 0, overHour: 0, slipped: 0, rivalSlips: 0, band: 0, swapped: 0, titled: 0, line: 0, lineBottom: 0, lineAmong: 0, margin: 0 };
+  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, none: 0, prize: 0, record: 0, outWin: 0, backWin: 0, used: 0, easy: 0, underHour: 0, overHour: 0, slipped: 0, rivalSlips: 0, slipCards: 0, swapped: 0, titled: 0, line: 0, lineBottom: 0, lineAmong: 0, shifted: 0, margin: 0, mass: 0, massOthers: 0, asks: 0, plain: 0, adviceNone: 0, advicePush: 0, adviceCalm: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const pick = rngOf(seed);
     const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
     const mode = seed % 3 ? 'normal' : 'easy';
+    // ふつうの分の数（10分・20分）では、繰り上げはまず起きない。5契約に1つは小さくして、その場面を作る（画面の分の字も config から出る）
+    const rule = seed % 5 ? { massSec: 600, limitSec: 1200 } : { massSec: 120, limitSec: 240 };
+    Object.assign(D.config.race.handoff, { massStartSec: rule.massSec, limitSec: rule.limitSec });
     ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed) });
     for (let guard = 0; D.engine.actions(ui.app.state).length; guard += 1) {
       assert.ok(guard < 1000, '契約が終わらない');
@@ -285,7 +370,7 @@ test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から
         ui.app.state = D.engine.apply(ui.app.state, D.sim.choose(ui.app.state, ai)).state;
         continue;
       }
-      // 大会は、画面のボタンだけで進める
+      // 大会は、画面の札と主ボタンだけで進める
       seen.races += 1;
       const local = {};
       const render = () => ui.findScreen('race').render(local);
@@ -295,7 +380,8 @@ test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から
         const offer = D.engine.view(ui.app.state).race.swap;
         if (offer && seed % 3 === 0) ui.app.state = D.engine.apply(ui.app.state, { type: 'swap', section: offer.sections[pick(4)], memberId: offer.bench[0] }).state;
         let tree = render();
-        const facts = check(D, ui.app.state, tree, local.call || null, where);
+        let want = check(D, ui.app.state, tree, undefined, where, rule);
+        const { facts } = want;
         seen.screens += 1;
         const ran = ui.app.state.day.calls.length;
         if (ran) seen[ui.view().race.runs[ran - 1].time < 3600 ? 'underHour' : 'overHour'] += 1;
@@ -303,40 +389,33 @@ test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から
         if (facts.rank === 16) seen.last += 1;
         if (facts.lost) { seen.lost += 1; seen.lostNo[n + 1] = true; }
         if (facts.sectionRank === 1) seen.prize += 1;
-        if (facts.record) seen.record += 1;
         if (facts.outRank === 1) seen.outWin += 1;
-        if (facts.left === 0) seen.zero += 1;
-        if (facts.slipped) seen.slipped += 1;
-        if (facts.rivalSlips) seen.rivalSlips += 1;
-        if (facts.band) seen.band += 1;
-        if (facts.swapped) seen.swapped += 1;
-        if (facts.titled) seen.titled += 1;
+        for (const k of ['record', 'slipped', 'rivalSlips', 'slipCards', 'swapped', 'titled', 'margin', 'mass', 'massOthers', 'asks', 'plain', 'adviceNone', 'advicePush', 'adviceCalm', 'shifted']) if (facts[k]) seen[k] += 1;
         if (facts.line) seen[facts.past ? 'lineAmong' : 'lineBottom'] += 1;
         if (facts.line) seen.line += 1;
-        if (facts.margin) seen.margin += 1;
         if (mode === 'easy') seen.easy += 1;
 
-        // 声を何度か押し替える（選ぶだけで、走らない）
-        let chosen = null;
-        const presses = seed % 2 ? pick(4) : 1;
-        for (let k = 0; k < presses; k += 1) {
-          const c = CALLS[pick(2)];
-          const button = byKey(tree, `call-${c.key}`);
-          if ('disabled' in button.attrs) continue;
-          button.on.click();
-          chosen = chosen === c.key ? null : c.key;
-          tree = render();
-          check(D, ui.app.state, tree, chosen, `${where}・${k + 1}回押した`);
-          assert.equal(ui.app.state.day.calls.length, n);
+        // 聞く区間は、札を何度か押し替える（選ぶだけで、走らない）。聞かない区間は、押す札がない
+        let pressed;
+        if (want.asks) {
+          const presses = seed % 2 ? pick(4) : 0; // 0回は、何も触らずに主ボタン（おすすめのまま）
+          for (let k = 0; k < presses; k += 1) {
+            pressed = RADIOS[pick(3)];
+            find(tree, (x) => x.tag === 'input' && x.attrs['data-key'] === `call-${pressed}`)[0].on.change();
+            tree = render();
+            want = check(D, ui.app.state, tree, pressed, `${where}・${k + 1}回押した`, rule);
+            assert.equal(ui.app.state.day.calls.length, n);
+          }
         }
+        const call = want.chosen && want.chosen !== 'none' ? want.chosen : null;
         byKey(tree, 'go').on.click();
-        assert.deepEqual(ui.app.state.day.calls.slice(n), [chosen], `${where}：渡った声`);
-        if (chosen) seen.used += 1;
+        assert.deepEqual(ui.app.state.day.calls.slice(n), [call], `${where}：渡った声`);
+        if (call) seen.used += 1;
         else seen.none += 1;
         delete local.call; // 走ると画面が出し直される（flow.js の show が local を作り直す）
       }
       const tree = render();
-      const facts = check(D, ui.app.state, tree, null, `seed ${seed}：8区のあと`);
+      const { facts } = check(D, ui.app.state, tree, undefined, `seed ${seed}：8区のあと`, rule);
       if (facts.backRank === 1) seen.backWin += 1;
       if (facts.sectionRank === 1) seen.prize += 1;
       byKey(tree, 'go').on.click();
@@ -344,9 +423,9 @@ test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から
     }
   }
   assert.ok(seen.races > 700, `大会が ${seen.races} 件しかない`);
-  // 2・3区の繰り上げは、この数ではまず起きないので、数は問わない。5区は決まりでない
-  for (const no of [4, 6, 7, 8]) assert.ok(seen.lostNo[no], `${no}区の繰り上げの場面がない`);
-  assert.ok(!seen.lostNo[5]);
+  // 繰り上げは復路の中継所だけ：6・7・8区。往路と5区は、決まりで起きない
+  for (const no of [6, 7, 8]) assert.ok(seen.lostNo[no], `${no}区の繰り上げの場面がない`);
+  for (const no of [1, 2, 3, 4, 5]) assert.ok(!seen.lostNo[no], `${no}区で繰り上げ`);
   for (const [k, v] of Object.entries(seen)) if (k !== 'lostNo') assert.ok(v > 0, `${k} の場面がない`);
 });
 
@@ -370,10 +449,18 @@ test('T-204 の3：走る前の画面は、当日の出来・ライバルのこ�
         for (const id of Object.keys(changed.day.forms)) if (!ran.has(id)) changed.day.forms[id] = pick(1000) / 1000;
         for (const r of changed.day.rivals) for (let i = n; i < 8; i += 1) r.times[i] += pick(1200) - 600;
         changed.seed = seed + 123456;
-        assert.equal(render(changed), render(state), `seed ${seed}・${n + 1}区の前`);
+        // ライバルの区間ごとの強さ（晴れの値）は見せてよい値で、seed から決まる（D-047）。そこだけ元の seed に固定して、ほかが seed に左右されないことを見る
+        const real = D.race.rivalFits;
+        D.race.rivalFits = (_, year) => real(state.seed, year);
+        try {
+          assert.equal(render(changed), render(state), `seed ${seed}・${n + 1}区の前`);
+        } finally {
+          D.race.rivalFits = real;
+        }
         screens += 1;
         // 書き換えが効くものであること（走ると違いが出る）
-        if (n < 8 && render(D.engine.apply(changed, { type: 'run', call: null }).state) !== render(D.engine.apply(state, { type: 'run', call: null }).state)) effective += 1;
+        const same = Object.assign({}, changed, { seed: state.seed });
+        if (n < 8 && render(D.engine.apply(same, { type: 'run', call: null }).state) !== render(D.engine.apply(state, { type: 'run', call: null }).state)) effective += 1;
       }
       state = D.engine.apply(state, D.sim.choose(state, ai)).state;
     }
@@ -381,30 +468,28 @@ test('T-204 の3：走る前の画面は、当日の出来・ライバルのこ�
   assert.ok(screens > 500 && effective > 400, `${screens} 画面、効いた書き換え ${effective}`);
 });
 
-test('H-006・D-018：次の走者の本番力をどう変えても、本番力の表示のほかは何も変わらない（画面は得か損かを決めない）', () => {
+// H-006・D-018 は、本番力の字が次の走者の札にあった T-204 の決まり。T-641 で札の中身が「区間の強さ」と声の見込みになった。
+// いまの約束：本番力が区間の適性に入らない区間（2〜7区）の、声を聞かない前では、次の走者の本番力をどう変えても画面は1文字も変わらない
+test('H-006・D-018：本番力が適性に入らない区間の、声を聞かない前は、次の走者の本番力をどう変えても画面が変わらない（画面は得か損かを決めない）', () => {
   const { D, ui } = loadUi();
-  const render = (state, chosen) => {
+  const render = (state) => {
     ui.app.state = state;
-    return ui.findScreen('race').render(chosen ? { call: chosen } : {});
+    return dump(ui.findScreen('race').render({}));
   };
   let screens = 0;
-  for (let seed = 1; seed <= 40; seed += 1) {
+  for (let seed = 1; seed <= 80; seed += 1) {
     let state = D.engine.create({ seed, mode: 'normal', school: D.engine.suggestSchool(seed) });
     while (D.engine.actions(state).length) {
-      if (state.phase === 'race' && state.day.calls.length < 8) {
-        const id = state.day.lineup[state.day.calls.length];
+      const n = state.phase === 'race' ? state.day.calls.length : null;
+      if (n !== null && [1, 2, 5, 6].includes(n)) { // 2・3・6・7区の前
+        const id = state.day.lineup[n];
         const at = (nerve) => {
           const s = JSON.parse(JSON.stringify(state));
           s.members.find((m) => m.id === id).abilities.nerve = nerve;
           return s;
         };
-        for (const chosen of [null, 'push', 'calm']) {
-          const low = render(at(5), chosen);
-          const high = render(at(100), chosen);
-          assert.equal(dump(low, 'relay-nerve'), dump(high, 'relay-nerve'), `seed ${seed}`);
-          assert.notEqual(byClass(low, 'relay-nerve')[0].textContent, byClass(high, 'relay-nerve')[0].textContent);
-          screens += 1;
-        }
+        assert.equal(render(at(5)), render(at(100)), `seed ${seed}・${n + 1}区の前`);
+        screens += 1;
       }
       state = D.engine.apply(state, D.engine.actions(state)[0]).state;
     }
@@ -437,8 +522,9 @@ test('T-637 の2・3：窓の4校の名前（目印）は順位の順で、自�
         if (!teams) {
           assert.equal(racers.length, 16, where);
           assert.ok(racers.every((x) => x.attrs['data-runner'] === ''), `${where}：1区の前に校名が目印に出ている`);
-          // 画面のどの属性にも、ライバルの校名がない
-          const all = dump(tree);
+          // 台の右の「1区を走る人の強さ」（T-641 の4、D-047）のほかには、画面のどの属性にも、ライバルの校名がない
+          assert.equal(byClass(tree, 'field').length, 1, where);
+          const all = dump(tree, 'field');
           for (const t of state.day.rivals) assert.ok(!all.includes(t.name), `${where}：${t.name} が出ている`);
           seen.pack += 1;
         } else {
@@ -481,11 +567,13 @@ test('T-637 の9・10・21：順位表を押すと「これまで」が出て、
         if (!view.race.runs.length) {
           // 1区の前は、押せるもの（順位表）がない
           assert.equal(byKey(tree, 'log-open'), undefined, where);
-          assert.equal(byClass(tree, 'teams').length, 0, where);
+          assert.deepEqual(byClass(tree, 'teams').map((x) => x.className), ['teams field'], where); // 強さの表だけ（押せない）
+          assert.equal(find(byClass(tree, 'teams')[0], (x) => x.tag === 'button').length, 0, where);
           seen.noButton += 1;
         } else {
-          if (!view.race.done && view.race.callsLeft && pick(2)) {
-            byKey(tree, `call-${CALLS[pick(2)].key}`).on.click();
+          if (view.race.ask && pick(2)) {
+            const key = ['push', 'none', 'calm'][pick(3)];
+            find(tree, (x) => x.tag === 'input' && x.attrs['data-key'] === `call-${key}`)[0].on.change();
             tree = render();
             seen.withCall += 1;
           }
