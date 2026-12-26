@@ -248,7 +248,11 @@
 
   // from 番目から to 番目の手前までの区間（0から数える）の、ライバルの合計
   function rivalTotals(day, from, to) {
-    return day.rivals.map((r) => sum(r.times.slice(from, to)));
+    return day.rivals.map(({ times }) => {
+      let total = 0;
+      for (let i = from; i < to; i += 1) total += times[i];
+      return total;
+    });
   }
 
   // 走り終えた区間の合計での、順位と先頭との秒差
@@ -426,7 +430,7 @@
     const sections = sectionsOf();
     // 適性50・好走との差の秒（50 の分はどの並びでも同じなので、引かない）
     const secOf = (abilities, section) => -section.secPerPoint * member.fit({ abilities }, section);
-    const best = members.reduce((table, m) => util.addPerson(table, sections.map((s) => secOf(m.abilities, s))).best, util.emptyBest(sections.length));
+    const best = members.reduce((table, m) => util.addCosts(table, sections.map((s) => secOf(m.abilities, s))), util.emptyBest(sections.length));
     const all = best.length - 1;
 
     const total = util.average(members.map(member.total));
@@ -455,22 +459,35 @@
       people.map((p) => ({ ...p, fit: Dopa.member.fit(members[p.at], section) })).sort((a, b) => b.fit - a.fit || b.total - a.total || compareId(a, b)));
   }
 
+  // 組（ビットで表す）の人数。大きさごとに1度だけ作る
+  const countsBySize = new Map();
+  function bitCounts(size) {
+    if (!countsBySize.has(size)) {
+      const counts = new Uint8Array(1 << size);
+      for (let used = 1; used < counts.length; used += 1) counts[used] = counts[used & (used - 1)] + 1;
+      countsBySize.set(size, counts);
+    }
+    return countsBySize.get(size);
+  }
+
   // いちばん速い並び（ranked の1件 × 8）。ranked は rankings の戻り値、size は部員の数。
   // 2通り以上あれば、1区から順に、ranked で先にいる部員を置いた並び（3区と6区は、いつも入れ替えても同じ速さ）
   function fastestLineup(ranked, size) {
     const bits = ranked.map((rows) => rows.map((r) => 1 << r.at));
     const secs = ranked.map((rows, i) => rows.map((r) => -sectionsOf()[i].secPerPoint * r.fit)); // sectionGains の secOf と同じ秒
+    const costs = new Float64Array(ranked.length * size); // 同じ秒を、区間 × 部員の番号で引けるように並べたもの
+    ranked.forEach((rows, i) => rows.forEach((r, n) => (costs[i * size + r.at] = secs[i][n])));
     // rest[組] ＝ 1区から順に、組（部員をビットで表す）の人数ぶんの区間を埋めたあとの、残りの区間の、いちばん小さい合計
+    const counts = bitCounts(size);
     const rest = new Float64Array(1 << size);
-    for (let used = rest.length - 1; used >= 0; used -= 1) {
-      let i = 0;
-      for (let left = used; left; left &= left - 1) i += 1;
+    const everyone = rest.length - 1;
+    for (let used = everyone; used >= 0; used -= 1) {
+      const i = counts[used];
       if (i >= ranked.length) continue;
       let least = Infinity;
-      for (let k = 0; k < size; k += 1) {
-        const bit = bits[i][k];
-        if (used & bit) continue;
-        const sec = secs[i][k] + rest[used | bit];
+      for (let left = everyone & ~used; left; left &= left - 1) {
+        const bit = left & -left;
+        const sec = costs[i * size + 31 - Math.clz32(bit)] + rest[used | bit];
         if (sec < least) least = sec;
       }
       rest[used] = least;
@@ -483,6 +500,9 @@
       return rows[k];
     });
   }
+
+  // いちばん速い並び（id × 8。1区から順に）。members は { id, abilities } があればよい。故障中の部員も数え、天候を見ない
+  race.fastestRunners = (members) => fastestLineup(rankings(members), members.length).map((r) => r.id);
 
   // 区間ごとの戦力 [{ no, name, short, gain, weak, runner, ranking }]（1区から順に）。どれも故障中の部員を数え、天候を見ない
   race.viewStrength = function (members) {

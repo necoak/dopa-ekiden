@@ -372,7 +372,11 @@ test('今年の並べ方と声かけを変えても、翌年からの候補（�
         choose: chooser(style, seed),
         visit: (s, a, { state }) => {
           if (a.type === 'recruit') springs[s.year] = { exempt: s.exempt, candidates: s.candidates, reels: [] };
-          if (a.type === 'train') springs[s.year].reels.push(state.train.last);
+          if (a.type === 'train') {
+            // 結果の秒は抽選ではない：去年の区間賞で増えた本番力のぶん、並べ方で変わる
+            const { sections, sec, expected, ...drawn } = state.train.last;
+            springs[s.year].reels.push(drawn);
+          }
         },
       });
       return springs;

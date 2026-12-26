@@ -31,6 +31,18 @@
   season.FORMAT = 4; // state の形の版（v）。形を変えたら上げる。save.js が、途中の契約を読めるかどうかを見る
 
   const copy = (value) => Dopa.util.clone(value);
+
+  // 1度だけ make で作って、あとは同じものを返す
+  function once(make) {
+    let made = null;
+    return () => (made || (made = { value: make() })).value;
+  }
+
+  // object に key を足す。lazy なら、読まれたときに1度だけ make で作る
+  function put(object, key, make, lazy) {
+    if (lazy) Object.defineProperty(object, key, { enumerable: true, get: once(make) });
+    else object[key] = make();
+  }
   const modeOf = (state) => Dopa.util.find(Dopa.config.modes, state.mode);
   const labelOf = (list, key) => ({ key, label: Dopa.util.find(list, key).label });
   const count = (list, test) => list.filter(test).length;
@@ -212,6 +224,33 @@
   // 操作（docs/api.md 5節）
   // =========================================================================
 
+  // 見込みを出すための、練習の回（advice.js の round）。index は、その年の何回目か（0から）
+  const isCamp = (index) => Dopa.config.train.seasons[index] === Dopa.config.train.camp.season;
+  const rollsOf = (state) => Dopa.train.expectedRolls({ mode: modeOf(state) });
+  const roundOf = (state, policy, index) => ({ times: Dopa.train.growthTimes(policy, isCamp(index)), rolls: rollsOf(state) });
+
+  // 1年ぶんの回。どの方針を回すかはまだ分からないので、倍率は config.train.advice.basis の平均
+  function yearRounds(state) {
+    const { policies, seasons, advice } = Dopa.config.train;
+    const basis = policies.filter((p) => advice.basis.includes(p.key));
+    return seasons.map((_, index) => {
+      const rounds = basis.map((p) => roundOf(state, p, index));
+      return { times: Dopa.member.perAbility((key) => Dopa.util.average(rounds.map((r) => r.times[key]))), rolls: rounds[0].rolls };
+    });
+  }
+
+  // 練習を1回したあとの秒（view.train.last の sections・sec・expected）。回す前の並びのままで測る。
+  // state は回す前のもの、after は回したあとの部員。expected は、回す前に見せていた見込み
+  function spinSecs(state, key, after) {
+    const { done } = state.train;
+    const runners = Dopa.race.fastestRunners(state.members);
+    const people = state.members.map((m) => Dopa.advice.fromMember(m, done));
+    const round = roundOf(state, Dopa.util.find(Dopa.config.train.policies, key), done);
+    const sections = Dopa.advice.spinResult(state.members, after, runners);
+    const { sumOf, spinSections } = Dopa.advice;
+    return { sections, sec: sumOf(sections.map((s) => s.sec)), expected: sumOf(spinSections(people, runners, round)) };
+  }
+
   const isTrained = (state) => state.train.done >= Dopa.config.train.count;
 
   // いまの局面で出せる操作の種類。先頭は、いつも局面か区間が進むもの（終わっていれば []）
@@ -240,7 +279,7 @@
   const callOf = (action) => (action.call === undefined ? null : action.call);
 
   // 種類ごとの { refuse, act }。refuse(state, action) は断る理由か null。
-  // act(state, action, events) は state（浅い写し）の項目を置き換え、events に足す
+  // act(state, action, events, brief) は state（浅い写し）の項目を置き換え、events に足す
   const handlers = {
     recruit: {
       refuse(state, action) {
@@ -264,7 +303,7 @@
       refuse(state, action) {
         return Dopa.util.find(Dopa.config.train.policies, action.policy) ? null : '知らない方針';
       },
-      act(state, action, events) {
+      act(state, action, events, brief) {
         const before = teamAbilities(state.members);
         const spun = Dopa.train.spin({
           seed: state.seed,
@@ -275,11 +314,12 @@
           members: state.members,
         });
         const after = teamAbilities(spun.members);
+        const secs = brief ? {} : spinSecs(state, action.policy, spun.members);
         state.members = spun.members;
         state.train = {
           done: state.train.done + 1,
           policy: action.policy,
-          last: spun.result,
+          last: { ...spun.result, ...secs },
           teamDelta: Dopa.member.perAbility((key) => Dopa.util.show(after[key]) - Dopa.util.show(before[key])),
         };
         events.push(...spun.events);
@@ -376,7 +416,8 @@
   };
 
   // 渡された state は書き換えない。断るときは、渡された state をそのまま返す
-  season.apply = function (input, action) {
+  // brief：見せるためだけの計算（練習のあとの区間ごとの秒）を省く。だれも結果を見ない自動プレイ（sim.js）を速くするためのもので、画面は渡さない
+  season.apply = function (input, action, { brief = false } = {}) {
     const reject = (reason) => ({ state: input, events: [{ type: 'rejected', reason }] });
     const type = action ? action.type : undefined;
     if (!typesNow(input).includes(type)) return reject('いまは出せない操作');
@@ -384,7 +425,7 @@
     if (reason) return reject(reason);
     const state = Object.assign({}, input);
     const events = [];
-    handlers[type].act(state, action, events);
+    handlers[type].act(state, action, events, brief);
     return { state, events };
   };
 
@@ -444,11 +485,13 @@
   }
 
   // 直前の1回の練習の結果（view.train.last）。まだなら null。members：部員の全員・5つの能力の、画面に出す数の前と後。
-  // どちらの数も部員の abilities と delta にあるので、state には足さない
-  function viewLast(state, light) {
-    const last = copy(state.train.last);
+  // どちらの数も部員の abilities と delta にあるので、state には足さない。
+  // sections・sec・expected は、この項目がないころの state や、brief で回した state）なら null
+  function viewLast(state, lazy) {
+    if (!state.train.last) return null;
+    const last = { sections: null, sec: null, expected: null, ...copy(state.train.last) };
     const growthOf = (m) => viewAbilities(m.abilities, m.delta).map(({ key, value, rank, delta }) => ({ key, before: value - delta, value, rank, gain: delta }));
-    if (last && !light) last.members = state.members.map((m) => ({ memberId: m.id, abilities: growthOf(m) }));
+    put(last, 'members', () => state.members.map((m) => ({ memberId: m.id, abilities: growthOf(m) })), lazy);
     return last;
   }
 
@@ -535,32 +578,53 @@
     }
   }
 
+  // 方針（view.train.policies）。次の回の見込みと、すすめる順を付ける。strength() は、いまの部員の戦力。3回終わっていれば、見込みはない（null）
+  const NO_OUTLOOK = { sec: null, sections: null, order: null, best: false, reason: null };
+  function viewPolicies(state, strength, lazy) {
+    const { policies } = Dopa.config.train;
+    const { done } = state.train;
+    const choices = once(() => Dopa.advice.spinChoices({
+      people: state.members.map((m) => Dopa.advice.fromMember(m, done)),
+      strength: strength(),
+      options: policies.map((p) => ({ key: p.key, round: roundOf(state, p, done), boosts: p.effects.filter((e) => e.times > 1).map((e) => e.ability) })),
+    }));
+    return policies.map((policy, i) => {
+      const shown = copy(policy);
+      for (const key of Object.keys(NO_OUTLOOK)) put(shown, key, () => (isTrained(state) ? NO_OUTLOOK : choices()[i])[key], lazy);
+      return shown;
+    });
+  }
+
   // いまの局面の部分
   const parts = {
-    recruit(state, light) {
+    recruit(state, lazy) {
       const weak = viewWeak(state);
       const shown = {
         pick: Dopa.config.recruit.pick,
         weak,
         candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak) })),
       };
-      if (!light) shown.sections = Dopa.race.viewStrength(state.members); // 区間ごとの、いまの部員の戦力
+      put(shown, 'sections', () => Dopa.race.viewStrength(state.members), lazy); // 区間ごとの、いまの部員の戦力
+      put(shown, 'plans', () => Dopa.advice.recruitPlans({ recruit: shown, sections: shown.sections, members: state.members, year: state.year, rounds: yearRounds(state) }), lazy);
       return shown;
     },
 
-    train(state, light) {
+    train(state, lazy) {
       const cfg = Dopa.config.train;
+      const strength = once(() => Dopa.race.viewStrength(state.members));
       const at = Math.min(state.train.done, cfg.count - 1);
-      return {
+      const shown = {
         done: isTrained(state),
         index: at + 1,
         count: cfg.count,
         camp: !isTrained(state) && cfg.seasons[at] === cfg.camp.season,
         policy: state.train.policy,
-        policies: copy(cfg.policies),
+        policies: viewPolicies(state, strength, lazy),
         reels: copy(Dopa.config.member.abilities),
-        last: viewLast(state, light),
+        last: viewLast(state, lazy),
       };
+      put(shown, 'sections', strength, lazy); // 区間ごとの、いまの部員の戦力
+      return shown;
     },
 
     qualifier(state) {
@@ -629,8 +693,8 @@
     return ranks.length ? Math.min(...ranks) : null;
   }
 
-  // light：自動プレイ（sim.js）が読まない重い項目（recruit.sections、train.last.members）を入れない。画面は渡さない
-  season.view = function (state, { light = false } = {}) {
+  // lazy：重い項目を、読まれたときに作る（中身は同じ）。一部しか読まない自動プレイ（sim.js）を速くするためのもので、画面は渡さない
+  season.view = function (state, { lazy = false } = {}) {
     const view = {
       phase: state.phase,
       version: Dopa.config.version,
@@ -643,14 +707,14 @@
       prestige: state.prestige,
       exempt: state.exempt,
       failStreak: state.failStreak,
-      members: state.members.map((m) => viewMember(state, m)),
-      team: viewTeam(state),
-      qualifyChance: viewChance(state),
-      history: copy(state.history),
     };
+    put(view, 'members', () => state.members.map((m) => viewMember(state, m)), lazy);
+    put(view, 'team', () => viewTeam(state), lazy);
+    put(view, 'qualifyChance', () => viewChance(state), lazy);
+    put(view, 'history', () => copy(state.history), lazy);
     for (const key of Object.keys(parts)) {
-      const shown = key === state.phase || (key === 'race' && state.phase === 'result');
-      view[key] = shown ? parts[key](state, light) : null;
+      if (key === state.phase || (key === 'race' && state.phase === 'result')) put(view, key, () => parts[key](state, lazy), lazy);
+      else view[key] = null;
     }
     return view;
   };

@@ -78,15 +78,23 @@ const Alumnus = {
 const Leg4 = oneOf('out', 'back');
 const Person = { id: text, name: text };
 const Runner = { memberId: text, value: int, rank: Rank };
+const Strength = [{ no: int, name: text, short: text, gain: int, weak: bool, runner: Runner, ranking: [Runner] }];
+const Grown = { value: Score, rank: Rank };
 const PARTS = {
   recruit: {
     pick: int, weak: [SectionRef],
-    sections: [{ no: int, name: text, short: text, gain: int, weak: bool, runner: Runner, ranking: [Runner] }],
+    sections: Strength,
     candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], read: Read, total: int, rank: Rank }],
+    plans: [{
+      key: oneOf('fill', 'now', 'gamble'), picks: [int], best: bool, reason: { key: oneOf('fill', 'fillNext', 'now', 'gamble'), section: orNull(SectionRef) },
+      next: [{ no: int, id: text, value: Score, rank: Rank }], grown: Grown, spread: orNull({ index: int, hit: Grown, miss: Grown, percent: (v) => int(v) && v >= 1 && v <= 99 }),
+    }],
   },
   train: {
+    sections: Strength,
     done: bool, index: int, count: int, camp: bool, policy: text,
-    policies: [{ key: text, label: text, effects: [{ ability: oneOf(...KEYS), times: num }], injuryTimes: num }],
+    policies: [{ key: text, label: text, effects: [{ ability: oneOf(...KEYS), times: num }], injuryTimes: num,
+      sec: orNull(int), sections: orNull([int]), order: oneOf(1, 2, 3, null), best: bool, reason: orNull({ key: oneOf('weak', 'fast'), section: orNull(SectionRef) }) }],
     reels: [Named],
     last: orNull({
       index: int, camp: bool, policy: text,
@@ -97,6 +105,7 @@ const PARTS = {
       injured: [{ memberId: text, name: text, outForRace: bool }],
       recovered: [{ memberId: text, name: text }],
       members: [{ memberId: text, abilities: [{ key: oneOf(...KEYS), before: int, value: int, rank: Rank, gain: int }] }],
+      sections: [{ no: int, memberId: text, before: Grown, value: Score, rank: Rank, sec: int }], sec: int, expected: int,
     }),
   },
   qualifier: { done: bool, runners: int, result: orNull(Margin), dismissed: bool, isLastYear: bool, graduates: orNull([Member]) },

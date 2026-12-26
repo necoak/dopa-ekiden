@@ -169,6 +169,8 @@ test('企画書5節：練習の回数・ぶれ・方針・合宿・覚醒・故�
   assert.deepEqual(t.camp, { season: 'summer', growthTimes: 1.4, injuryTimes: 2 });
   assert.deepEqual(t.awakening, { prob: 0.04, abilities: 2, gain: 8 });
   assert.deepEqual(t.injury, { prob: 0.03, restTurns: 1, outSeason: 'autumn', outMax: 4 });
+  // 見込みとすすめる3枚（docs/api.md 11.5節。basis は「調整」のほかの3つ）
+  assert.deepEqual(t.advice, { cards: 3, closeShare: 0.1, basis: ['speed', 'distance', 'hill'] });
 });
 
 test('秋の故障が上限まで出ても、走れる部員が区間の数を割らない', () => {

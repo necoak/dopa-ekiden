@@ -21,10 +21,10 @@ function eachOdds(from, n, visit) {
       const action = D.sim.choose(s, ai);
       if (!action) break;
       if (action.type === 'run' && s.day.calls.length > 0) {
-        const { next, ahead, behind, choices, weather } = D.season.view(s, { light: true }).race;
+        const { next, ahead, behind, choices, weather } = D.season.view(s, { lazy: true }).race;
         for (const call of CALLS) {
           const choice = choices.find((c) => c.call === call);
-          const { standings } = D.season.view(D.season.apply(s, { type: 'run', call }).state, { light: true }).race;
+          const { standings } = D.season.view(D.season.apply(s, { type: 'run', call }).state, { lazy: true }).race;
           const rankOf = (test) => standings.find(test).rank;
           const mine = rankOf((t) => t.isMine);
           for (const [kind, near] of [['pass', ahead], ['passed', behind]]) {

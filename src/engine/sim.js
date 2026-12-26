@@ -73,33 +73,15 @@
   // 勧誘
   // =========================================================================
 
-  // 候補を、scores の1つ目の高い順（同じなら2つ目の高い順…）に並べる。最後まで同じなら番号の小さいほう
-  function ranked(view, ...scores) {
-    const compare = (a, b) => scores.reduce((diff, score) => diff || score(b) - score(a), 0) || a.index - b.index;
-    return view.recruit.candidates.slice().sort(compare);
-  }
-  const topPicks = (view, ...scores) => ranked(view, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
-
-  // 素質の伸びの倍率。開いていなければ、見立ての確率からの期待値
-  function growthTimes(person) {
-    const timesOf = (key) => Dopa.util.find(Dopa.config.member.paces, key).growthTimes;
-    if (!person.read) return timesOf(person.pace.key);
-    return person.read.odds.reduce((sum, o) => sum + o.percent * timesOf(o.key), 0) / 100;
-  }
-
-  // 契約の最後の正月までに、1つの能力（総合も同じ）がどれだけ伸びるかの見積もり。その年の春から数える
-  function growthLeft(view, person) {
-    const years = Dopa.config.contract.years - view.year + 1;
-    return Dopa.config.sim.growthPerYear * years * growthTimes(person);
-  }
-
-  // 候補の見積もり：契約の最後の正月までの伸びを足した総合
-  const estimate = (view) => (c) => c.total + growthLeft(view, c);
+  // 候補の並べ方・見積もりと、mark・gamble・total の決め方は、勧誘の案（advice.js）と同じもの
+  const topPicks = (view, ...scores) => Dopa.advice.ranked(view.recruit.candidates, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
+  const estimate = (view) => Dopa.advice.estimate(view.year);
+  const indexes = (picked) => picked.map((c) => c.index);
 
   // 契約の最後の正月の、区間ごとの、適性 × 係数の見積もり（小さいほど速いように、負で返す）。
   // 天候の平均の効きも入れる：shares（weatherShares）の割合で、天候込みの適性と、アクシデントの見込み × 平均の長さを足し合わせる
   function lastYearCosts(view, person, now, shares) {
-    const grown = growthLeft(view, person);
+    const grown = Dopa.advice.growthLeft(view.year, person);
     const abilities = Dopa.member.perAbility((key) => Dopa.member.clampAbility(now[key] + grown));
     const slip = slipSec(100 * Dopa.race.slipChance(abilities.rough, null));
     return Dopa.config.race.sections.map((s) =>
@@ -108,7 +90,9 @@
 
   const recruiters = {
     // 見えている総合の高い順
-    total: (view) => topPicks(view, (c) => c.total),
+    total: (view) => indexes(Dopa.advice.pickers.now(view.recruit)),
+    // いつもおすすめの案（view.recruit.plans の best）
+    advised: (view) => view.recruit.plans.find((p) => p.best).picks,
     // 見積もりの高い順
     pace: (view) => topPicks(view, estimate(view)),
     // 向く区間も見る：契約の最後の正月に残っている部員と合わせて、区間の適性 × 係数の合計がいちばん大きくなる3人。
@@ -119,7 +103,7 @@
       const { contract, member, race } = Dopa.config;
       const stays = view.members.filter((m) => m.grade + contract.years - view.year <= member.grades);
       const shares = weatherShares();
-      const settled = stays.reduce((best, m) => Dopa.util.addPerson(best, lastYearCosts(view, m, valuesOf(m), shares)).best, Dopa.util.emptyBest(race.sections.length));
+      const settled = stays.reduce((best, m) => Dopa.util.addCosts(best, lastYearCosts(view, m, valuesOf(m), shares)), Dopa.util.emptyBest(race.sections.length));
       const costs = candidates.map((c) => lastYearCosts(view, c, Dopa.member.typical(Dopa.member.typeOfSections(c.sections), c.total), shares));
       let top = { sum: Infinity, picks: null };
       const choose = (best, from, picks) => {
@@ -128,25 +112,18 @@
           if (sum < top.sum) top = { sum, picks: picks.map((i) => candidates[i].index) };
           return;
         }
-        for (let i = from; i < candidates.length; i += 1) choose(Dopa.util.addPerson(best, costs[i]).best, i + 1, [...picks, i]);
+        for (let i = from; i < candidates.length; i += 1) choose(Dopa.util.addCosts(best, costs[i]), i + 1, [...picks, i]);
       };
       choose(settled, 0, []);
       return top.picks;
     },
     // 補強の印に従う：弱点の順に、その印の付いた候補から1人ずつ（もう取った人が持っていれば、次の弱点へ）。残りは見積もりの高い順
     mark(view) {
-      const { pick, weak } = view.recruit;
-      const order = ranked(view, estimate(view));
-      const chosen = [];
-      for (const { no } of weak) {
-        const has = (c) => c.marks.some((m) => m.no === no);
-        const found = chosen.length < pick && !chosen.some(has) && order.find(has);
-        if (found) chosen.push(found);
-      }
-      return [...chosen, ...order.filter((c) => !chosen.includes(c))].slice(0, pick).map((c) => c.index);
+      const isMarked = (c, no) => c.marks.some((m) => m.no === no);
+      return indexes(Dopa.advice.pickers.fill(view.recruit, view.year, view.recruit.weak.map((w) => w.no), isMarked));
     },
     // 賭けの大きい順・小さい順。同じ大きさなら、見積もりの高いほう
-    gamble: (view) => topPicks(view, (c) => c.read.stake.level, estimate(view)),
+    gamble: (view) => indexes(Dopa.advice.pickers.gamble(view.recruit, view.year)),
     safe: (view) => topPicks(view, (c) => -c.read.stake.level, estimate(view)),
     // 参考だけ：向く区間が悪路型の候補を先に。残りと、その中の順は、見積もりの高い順
     rough: (view) => topPicks(view, (c) => (Dopa.member.typeOfSections(c.sections).key === 'rough' ? 1 : 0), estimate(view)),
@@ -156,14 +133,17 @@
     },
   };
 
-  // 方針の抽選。ほかに方針の key も受け取り、いつもその方針を選ぶ
+  // 方針の抽選と、おすすめ。ほかに方針の key も受け取り、いつもその方針を選ぶ
   const policies = {
     random: (view, draw) => draw('policy', view.train.index).pick(view.train.policies).key,
+    advised: (view) => view.train.policies.find((p) => p.best).key, // いつもおすすめ
   };
   const policyOf = (kind, view, draw) => (policies[kind] ? policies[kind](view, draw) : Dopa.util.find(view.train.policies, kind).key);
 
+  const fastest = (view) => bestLineup(view.entry.fits, view.entry.sections.length);
   const lineups = {
-    fit: (view) => bestLineup(view.entry.fits, view.entry.sections.length),
+    fit: fastest,
+    advised: fastest, // すすめる並びは、いちばん速い並び
     // 予報の確率での、秒の期待値（晴れのときの秒 ＋ 天候で変わる分・役の平均・アクシデントの見込み × 平均の長さ）の合計がいちばん小さい並び
     forecast(view) {
       const { fits, forecast } = view.entry;
@@ -229,6 +209,7 @@
   // 朝の入れ替え → { section, memberId } か null
   const swappers = {
     none: () => null,
+    advised: () => null, // いまは、すすめることがない（T-642 で view.race.advice に従う）
     // 発表された天候で、秒の期待値が minGainSec 以上よくなる入れ替えのうち、いちばんよい1つ（同じなら、前の区間、一覧で先の補欠）
     morning(view) {
       const { swap, weather, lineup } = view.race;
@@ -252,9 +233,9 @@
   };
 
   // 次の操作を1つ。終わっていれば null。
-  // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random', policy: 'random' | 方針の key,
-  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow' | 'advised', swap: 'none' | 'morning'（省いたら 'none'） }
-  const viewOf = (state) => Dopa.season.view(state, { light: true });
+  // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random' | 'advised', policy: 'random' | 'advised' | 方針の key,
+  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto' | 'advised', call: 'none' | 'smart' | 'push' | 'snow' | 'advised', swap: 'none' | 'morning' | 'advised'（省いたら 'none'） }
+  const viewOf = (state) => Dopa.season.view(state, { lazy: true });
   sim.choose = (state, ai) => decide(viewOf(state), state, ai);
 
   // view だけから決める。state は、抽選の種にだけ使う
@@ -331,7 +312,7 @@
       const action = decide(view, state, ai);
       if (!action) break;
       const { year } = state;
-      const out = Dopa.season.apply(state, action);
+      const out = Dopa.season.apply(state, action, { brief: true });
       if (out.state === state) break; // 断られた
       if (action.type === 'recruit') {
         const { weak, candidates } = view.recruit;

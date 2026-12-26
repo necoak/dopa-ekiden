@@ -242,6 +242,10 @@ effects: member.abilities.map((a) => ({ ability: a.key, times: 0.7 })),
 injuryTimes: 0.25,
 },
 ],
+
+
+
+advice: { cards: 3, closeShare: 0.1, basis: ['speed', 'distance', 'hill'] },
 defaultPolicy: 'speed',
 camp: { season: 'summer', growthTimes: 1.4, injuryTimes: 2 },
 awakening: { prob: 0.04, abilities: 2, gain: 8 },
@@ -572,6 +576,21 @@ put[to] = s;
 }
 }
 return { best: next, put };
+};
+
+
+util.addCosts = function (best, costs) {
+const next = best.slice();
+
+for (let filled = best.length - 1; filled > 0; filled -= 1) {
+for (let s = 0; s < costs.length; s += 1) {
+if (filled & (1 << s)) {
+const sum = next[filled ^ (1 << s)] + costs[s];
+if (sum < next[filled]) next[filled] = sum;
+}
+}
+}
+return next;
 };
 
 
@@ -1155,6 +1174,27 @@ return cfg.injury.prob * policy.injuryTimes * (camp ? cfg.camp.injuryTimes : 1) 
 };
 
 
+train.expectedRolls = function (ctx) {
+const { average } = Dopa.util;
+const spread = average(Dopa.config.train.memberSpread);
+return Dopa.slot.tierProbabilities(ctx).map(({ tier, prob }) => ({ prob, growth: average(tier.growth) * spread }));
+};
+
+
+
+train.expectedGains = function (person, round) {
+const { awakening } = Dopa.config.train;
+const wake = (awakening.prob * awakening.abilities * awakening.gain) / Dopa.config.member.abilities.length;
+return Dopa.member.perAbility((key) => {
+if (Dopa.member.isInjured(person)) return 0;
+const room = Dopa.config.member.range[1] - person.abilities[key];
+const times = round.times[key] * person.paceTimes;
+const growth = round.rolls.reduce((sum, roll) => sum + roll.prob * Math.min(room, roll.growth * times), 0);
+return Math.min(room, growth + wake);
+});
+};
+
+
 function drawReels(seed, year, index, mode) {
 const rng = Dopa.rng.stream(seed, 'reel', year, index);
 return Dopa.config.member.abilities.map((a) => {
@@ -1521,7 +1561,11 @@ return rank <= Dopa.config.race.seedRank;
 
 
 function rivalTotals(day, from, to) {
-return day.rivals.map((r) => sum(r.times.slice(from, to)));
+return day.rivals.map(({ times }) => {
+let total = 0;
+for (let i = from; i < to; i += 1) total += times[i];
+return total;
+});
 }
 
 
@@ -1699,7 +1743,7 @@ const { util, member, config } = Dopa;
 const sections = sectionsOf();
 
 const secOf = (abilities, section) => -section.secPerPoint * member.fit({ abilities }, section);
-const best = members.reduce((table, m) => util.addPerson(table, sections.map((s) => secOf(m.abilities, s))).best, util.emptyBest(sections.length));
+const best = members.reduce((table, m) => util.addCosts(table, sections.map((s) => secOf(m.abilities, s))), util.emptyBest(sections.length));
 const all = best.length - 1;
 
 const total = util.average(members.map(member.total));
@@ -1729,21 +1773,34 @@ people.map((p) => ({ ...p, fit: Dopa.member.fit(members[p.at], section) })).sort
 }
 
 
+const countsBySize = new Map();
+function bitCounts(size) {
+if (!countsBySize.has(size)) {
+const counts = new Uint8Array(1 << size);
+for (let used = 1; used < counts.length; used += 1) counts[used] = counts[used & (used - 1)] + 1;
+countsBySize.set(size, counts);
+}
+return countsBySize.get(size);
+}
+
+
 
 function fastestLineup(ranked, size) {
 const bits = ranked.map((rows) => rows.map((r) => 1 << r.at));
 const secs = ranked.map((rows, i) => rows.map((r) => -sectionsOf()[i].secPerPoint * r.fit));
+const costs = new Float64Array(ranked.length * size);
+ranked.forEach((rows, i) => rows.forEach((r, n) => (costs[i * size + r.at] = secs[i][n])));
 
+const counts = bitCounts(size);
 const rest = new Float64Array(1 << size);
-for (let used = rest.length - 1; used >= 0; used -= 1) {
-let i = 0;
-for (let left = used; left; left &= left - 1) i += 1;
+const everyone = rest.length - 1;
+for (let used = everyone; used >= 0; used -= 1) {
+const i = counts[used];
 if (i >= ranked.length) continue;
 let least = Infinity;
-for (let k = 0; k < size; k += 1) {
-const bit = bits[i][k];
-if (used & bit) continue;
-const sec = secs[i][k] + rest[used | bit];
+for (let left = everyone & ~used; left; left &= left - 1) {
+const bit = left & -left;
+const sec = costs[i * size + 31 - Math.clz32(bit)] + rest[used | bit];
 if (sec < least) least = sec;
 }
 rest[used] = least;
@@ -1756,6 +1813,9 @@ used |= bits[i][k];
 return rows[k];
 });
 }
+
+
+race.fastestRunners = (members) => fastestLineup(rankings(members), members.length).map((r) => r.id);
 
 
 race.viewStrength = function (members) {
@@ -2182,6 +2242,213 @@ Dopa.race = race;
 //# sourceURL=src/engine/race.js
 </script>
 <script>
+/* ---- src/engine/advice.js ---- */
+'use strict';
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const advice = {};
+
+const shown = (value) => ({ value: Dopa.util.show(value), rank: Dopa.util.rankOf(value) });
+const moodOf = (key) => Dopa.util.find(Dopa.config.member.paces, key).mood;
+
+
+
+
+
+
+advice.paceTimes = (person) => (person.read ? meanTimes(person.read.odds) : timesOf(person.pace.key));
+const timesOf = (key) => Dopa.member.paceOf({ pace: key }).growthTimes;
+const meanTimes = (odds) => odds.reduce((sum, o) => sum + o.percent * timesOf(o.key), 0) / odds.reduce((sum, o) => sum + o.percent, 0);
+
+
+advice.fromMember = function (m, done) {
+const paceTimes = Dopa.member.isPaceHidden(m, done) ? meanTimes(Dopa.member.viewRead(m.read).odds) : timesOf(m.pace);
+return { id: m.id, abilities: m.abilities, rest: m.rest, paceTimes };
+};
+
+
+advice.fromCandidate = function (c) {
+return { id: c.id, abilities: Dopa.member.typical(Dopa.member.typeOfSections(c.sections), c.total), rest: 0, paceTimes: advice.paceTimes(c) };
+};
+
+
+advice.grow = (person, rounds) =>
+rounds.reduce((now, round) => {
+const gains = Dopa.train.expectedGains(now, round);
+return { ...now, abilities: Dopa.member.perAbility((key) => now.abilities[key] + gains[key]), rest: Math.max(0, now.rest - 1) };
+}, person);
+
+
+
+
+
+
+const yearsLeft = (year) => Dopa.config.contract.years - year + 1;
+
+
+advice.growthLeft = (year, person) => Dopa.config.sim.growthPerYear * yearsLeft(year) * advice.paceTimes(person);
+
+advice.estimate = (year) => (c) => c.total + advice.growthLeft(year, c);
+
+
+advice.ranked = function (candidates, ...scores) {
+const compare = (a, b) => scores.reduce((diff, score) => diff || score(b) - score(a), 0) || a.index - b.index;
+return candidates.slice().sort(compare);
+};
+
+const suits = (c, no) => c.sections.some((s) => s.no === no);
+
+
+advice.pickers = {
+
+now: ({ pick, candidates }) => advice.ranked(candidates, (c) => c.total).slice(0, pick),
+
+gamble: ({ pick, candidates }, year) => advice.ranked(candidates, (c) => c.read.stake.level, advice.estimate(year)).slice(0, pick),
+
+
+fill({ pick, candidates }, year, nos, has = suits) {
+const order = advice.ranked(candidates, advice.estimate(year));
+const chosen = [];
+for (const no of nos) {
+const found = chosen.length < pick && !chosen.some((c) => has(c, no)) && order.find((c) => has(c, no));
+if (found) chosen.push(found);
+}
+return [...chosen, ...order.filter((c) => !chosen.includes(c))].slice(0, pick);
+},
+};
+
+
+
+
+function planFill(recruit, year, sections) {
+const weakNos = recruit.weak.map((s) => s.no);
+const others = sections.filter((s) => !weakNos.includes(s.no)).sort((a, b) => b.gain - a.gain || a.no - b.no).map((s) => s.no);
+const target = [...weakNos, ...others].find((no) => recruit.candidates.some((c) => suits(c, no)));
+const picked = advice.pickers.fill(recruit, year, weakNos.includes(target) ? weakNos : [target]);
+const isFirst = weakNos.length === 0 || target === weakNos[0];
+return { picked, reason: { key: isFirst ? 'fill' : 'fillNext', section: Dopa.member.viewSection(Dopa.config.race.sections[target - 1]) } };
+}
+
+
+function viewSpread(candidate, rounds) {
+const person = advice.fromCandidate(candidate);
+const mean = (odds) => {
+const share = odds.reduce((sum, o) => sum + o.percent, 0);
+return shown(odds.reduce((sum, o) => sum + o.percent * Dopa.member.total(advice.grow({ ...person, paceTimes: timesOf(o.key) }, rounds)), 0) / share);
+};
+const hits = candidate.read.odds.filter((o) => moodOf(o.key) === 'hit');
+const misses = candidate.read.odds.filter((o) => moodOf(o.key) !== 'hit');
+if (!hits.length || !misses.length) return null;
+return { index: candidate.index, hit: mean(hits), miss: mean(misses), percent: hits.reduce((sum, o) => sum + o.percent, 0) };
+}
+
+
+
+
+advice.recruitPlans = function ({ recruit, sections, members, year, rounds }) {
+const isLastYear = yearsLeft(year) === 1;
+const repeat = (years) => Array.from({ length: years }, () => rounds).flat();
+
+const wanted = {
+fill: planFill(recruit, year, sections),
+now: { picked: advice.pickers.now(recruit), reason: { key: 'now', section: null } },
+gamble: { picked: advice.pickers.gamble(recruit, year), reason: { key: 'gamble', section: null } },
+};
+const best = isLastYear ? 'now' : 'fill';
+const setOf = (key) => wanted[key].picked.map((c) => c.index).sort((a, b) => a - b).join();
+const keys = [best, ...Object.keys(wanted).filter((key) => key !== best)];
+const plans = keys.filter((key, i) => !keys.slice(0, i).some((other) => setOf(other) === setOf(key)));
+
+
+const toNext = repeat(isLastYear ? 1 : 2);
+const stays = members.filter((m) => isLastYear || m.grade < Dopa.config.member.grades).map((m) => advice.grow(advice.fromMember(m, 0), toNext));
+const toEnd = repeat(yearsLeft(year));
+const people = new Map(recruit.candidates.map((c) => {
+const person = advice.fromCandidate(c);
+return [c.index, { next: advice.grow(person, toNext), total: Dopa.member.total(advice.grow(person, toEnd)) }];
+}));
+
+return plans.map((key) => {
+const { picked, reason } = wanted[key];
+const joined = picked.map((c) => people.get(c.index).next);
+const team = [...stays, ...joined];
+const next = Dopa.race.fastestRunners(team)
+.map((id, i) => ({ section: Dopa.config.race.sections[i], person: joined.find((p) => p.id === id) }))
+.filter(({ person }) => person)
+.map(({ section, person }) => ({ no: section.no, id: person.id, ...shown(Dopa.member.fit(person, section)) }));
+const isTarget = (n) => (reason.section && reason.section.no === n.no ? 0 : 1);
+return {
+key,
+picks: picked.map((c) => c.index),
+best: key === best,
+reason,
+next: next.sort((a, b) => isTarget(a) - isTarget(b)),
+grown: shown(Dopa.util.average(picked.map((c) => people.get(c.index).total))),
+spread: key === 'gamble' ? viewSpread(picked[0], toEnd) : null,
+};
+});
+};
+
+
+
+
+
+
+advice.spinSections = function (people, runners, round) {
+const gains = new Map(people.filter((p) => runners.includes(p.id)).map((p) => [p.id, Dopa.train.expectedGains(p, round)]));
+return Dopa.config.race.sections.map((s, i) => Math.round(s.secPerPoint * Dopa.member.fit({ abilities: gains.get(runners[i]) }, s)));
+};
+advice.sumOf = (secs) => secs.reduce((a, b) => a + b, 0);
+
+
+
+advice.spinChoices = function ({ people, strength, options }) {
+const { cards, closeShare } = Dopa.config.train.advice;
+const runners = strength.map((s) => s.runner.memberId);
+const rows = options.map((option, i) => {
+const sections = advice.spinSections(people, runners, option.round);
+return { option, i, sections, sec: advice.sumOf(sections) };
+});
+const order = rows.slice().sort((a, b) => b.sec - a.sec || a.i - b.i).slice(0, cards);
+
+
+const weakest = strength.filter((s) => s.weak).reduce((top, s) => (top && top.gain >= s.gain ? top : s), null);
+const at = weakest ? weakest.no - 1 : -1;
+
+const [first, second] = order;
+if (weakest && second && first.sec - second.sec <= first.sec * closeShare && second.sections[at] > first.sections[at]) order.splice(0, 2, second, first);
+
+
+const helps = (row) => weakest && row.sections[at] > 0 && Dopa.config.race.sections[at].weights.some((w) => row.option.boosts.includes(w.ability));
+const { no, name, short } = weakest || {};
+const reasonOf = (row) => (helps(row) ? { key: 'weak', section: { no, name, short } } : { key: 'fast', section: null });
+return rows.map((row) => {
+const place = order.indexOf(row) + 1;
+return { sec: row.sec, sections: row.sections, order: place || null, best: place === 1, reason: place === 1 ? reasonOf(row) : null };
+});
+};
+
+
+advice.spinResult = function (before, after, runners) {
+return Dopa.config.race.sections.map((section, i) => {
+const at = before.findIndex((m) => m.id === runners[i]);
+const [from, to] = [before[at], after[at]].map((m) => Dopa.member.fit(m, section));
+return { no: section.no, memberId: runners[i], before: shown(from), ...shown(to), sec: Math.round(section.secPerPoint * (to - from)) };
+});
+};
+
+Dopa.advice = advice;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/advice.js
+</script>
+<script>
 /* ---- src/engine/season.js ---- */
 'use strict';
 
@@ -2216,6 +2483,18 @@ const season = {};
 season.FORMAT = 4;
 
 const copy = (value) => Dopa.util.clone(value);
+
+
+function once(make) {
+let made = null;
+return () => (made || (made = { value: make() })).value;
+}
+
+
+function put(object, key, make, lazy) {
+if (lazy) Object.defineProperty(object, key, { enumerable: true, get: once(make) });
+else object[key] = make();
+}
 const modeOf = (state) => Dopa.util.find(Dopa.config.modes, state.mode);
 const labelOf = (list, key) => ({ key, label: Dopa.util.find(list, key).label });
 const count = (list, test) => list.filter(test).length;
@@ -2397,6 +2676,33 @@ events.push({ type: 'yearStarted', year: state.year, exempt: state.exempt });
 
 
 
+
+const isCamp = (index) => Dopa.config.train.seasons[index] === Dopa.config.train.camp.season;
+const rollsOf = (state) => Dopa.train.expectedRolls({ mode: modeOf(state) });
+const roundOf = (state, policy, index) => ({ times: Dopa.train.growthTimes(policy, isCamp(index)), rolls: rollsOf(state) });
+
+
+function yearRounds(state) {
+const { policies, seasons, advice } = Dopa.config.train;
+const basis = policies.filter((p) => advice.basis.includes(p.key));
+return seasons.map((_, index) => {
+const rounds = basis.map((p) => roundOf(state, p, index));
+return { times: Dopa.member.perAbility((key) => Dopa.util.average(rounds.map((r) => r.times[key]))), rolls: rounds[0].rolls };
+});
+}
+
+
+
+function spinSecs(state, key, after) {
+const { done } = state.train;
+const runners = Dopa.race.fastestRunners(state.members);
+const people = state.members.map((m) => Dopa.advice.fromMember(m, done));
+const round = roundOf(state, Dopa.util.find(Dopa.config.train.policies, key), done);
+const sections = Dopa.advice.spinResult(state.members, after, runners);
+const { sumOf, spinSections } = Dopa.advice;
+return { sections, sec: sumOf(sections.map((s) => s.sec)), expected: sumOf(spinSections(people, runners, round)) };
+}
+
 const isTrained = (state) => state.train.done >= Dopa.config.train.count;
 
 
@@ -2449,7 +2755,7 @@ train: {
 refuse(state, action) {
 return Dopa.util.find(Dopa.config.train.policies, action.policy) ? null : '知らない方針';
 },
-act(state, action, events) {
+act(state, action, events, brief) {
 const before = teamAbilities(state.members);
 const spun = Dopa.train.spin({
 seed: state.seed,
@@ -2460,11 +2766,12 @@ policy: action.policy,
 members: state.members,
 });
 const after = teamAbilities(spun.members);
+const secs = brief ? {} : spinSecs(state, action.policy, spun.members);
 state.members = spun.members;
 state.train = {
 done: state.train.done + 1,
 policy: action.policy,
-last: spun.result,
+last: { ...spun.result, ...secs },
 teamDelta: Dopa.member.perAbility((key) => Dopa.util.show(after[key]) - Dopa.util.show(before[key])),
 };
 events.push(...spun.events);
@@ -2561,7 +2868,8 @@ else finishYear(state, events);
 };
 
 
-season.apply = function (input, action) {
+
+season.apply = function (input, action, { brief = false } = {}) {
 const reject = (reason) => ({ state: input, events: [{ type: 'rejected', reason }] });
 const type = action ? action.type : undefined;
 if (!typesNow(input).includes(type)) return reject('いまは出せない操作');
@@ -2569,7 +2877,7 @@ const reason = handlers[type].refuse(input, action);
 if (reason) return reject(reason);
 const state = Object.assign({}, input);
 const events = [];
-handlers[type].act(state, action, events);
+handlers[type].act(state, action, events, brief);
 return { state, events };
 };
 
@@ -2630,10 +2938,12 @@ delta: delta[key],
 
 
 
-function viewLast(state, light) {
-const last = copy(state.train.last);
+
+function viewLast(state, lazy) {
+if (!state.train.last) return null;
+const last = { sections: null, sec: null, expected: null, ...copy(state.train.last) };
 const growthOf = (m) => viewAbilities(m.abilities, m.delta).map(({ key, value, rank, delta }) => ({ key, before: value - delta, value, rank, gain: delta }));
-if (last && !light) last.members = state.members.map((m) => ({ memberId: m.id, abilities: growthOf(m) }));
+put(last, 'members', () => state.members.map((m) => ({ memberId: m.id, abilities: growthOf(m) })), lazy);
 return last;
 }
 
@@ -2721,31 +3031,52 @@ return 'newyear';
 }
 
 
+const NO_OUTLOOK = { sec: null, sections: null, order: null, best: false, reason: null };
+function viewPolicies(state, strength, lazy) {
+const { policies } = Dopa.config.train;
+const { done } = state.train;
+const choices = once(() => Dopa.advice.spinChoices({
+people: state.members.map((m) => Dopa.advice.fromMember(m, done)),
+strength: strength(),
+options: policies.map((p) => ({ key: p.key, round: roundOf(state, p, done), boosts: p.effects.filter((e) => e.times > 1).map((e) => e.ability) })),
+}));
+return policies.map((policy, i) => {
+const shown = copy(policy);
+for (const key of Object.keys(NO_OUTLOOK)) put(shown, key, () => (isTrained(state) ? NO_OUTLOOK : choices()[i])[key], lazy);
+return shown;
+});
+}
+
+
 const parts = {
-recruit(state, light) {
+recruit(state, lazy) {
 const weak = viewWeak(state);
 const shown = {
 pick: Dopa.config.recruit.pick,
 weak,
 candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak) })),
 };
-if (!light) shown.sections = Dopa.race.viewStrength(state.members);
+put(shown, 'sections', () => Dopa.race.viewStrength(state.members), lazy);
+put(shown, 'plans', () => Dopa.advice.recruitPlans({ recruit: shown, sections: shown.sections, members: state.members, year: state.year, rounds: yearRounds(state) }), lazy);
 return shown;
 },
 
-train(state, light) {
+train(state, lazy) {
 const cfg = Dopa.config.train;
+const strength = once(() => Dopa.race.viewStrength(state.members));
 const at = Math.min(state.train.done, cfg.count - 1);
-return {
+const shown = {
 done: isTrained(state),
 index: at + 1,
 count: cfg.count,
 camp: !isTrained(state) && cfg.seasons[at] === cfg.camp.season,
 policy: state.train.policy,
-policies: copy(cfg.policies),
+policies: viewPolicies(state, strength, lazy),
 reels: copy(Dopa.config.member.abilities),
-last: viewLast(state, light),
+last: viewLast(state, lazy),
 };
+put(shown, 'sections', strength, lazy);
+return shown;
 },
 
 qualifier(state) {
@@ -2815,7 +3146,7 @@ return ranks.length ? Math.min(...ranks) : null;
 }
 
 
-season.view = function (state, { light = false } = {}) {
+season.view = function (state, { lazy = false } = {}) {
 const view = {
 phase: state.phase,
 version: Dopa.config.version,
@@ -2828,14 +3159,14 @@ season: viewSeason(state),
 prestige: state.prestige,
 exempt: state.exempt,
 failStreak: state.failStreak,
-members: state.members.map((m) => viewMember(state, m)),
-team: viewTeam(state),
-qualifyChance: viewChance(state),
-history: copy(state.history),
 };
+put(view, 'members', () => state.members.map((m) => viewMember(state, m)), lazy);
+put(view, 'team', () => viewTeam(state), lazy);
+put(view, 'qualifyChance', () => viewChance(state), lazy);
+put(view, 'history', () => copy(state.history), lazy);
 for (const key of Object.keys(parts)) {
-const shown = key === state.phase || (key === 'race' && state.phase === 'result');
-view[key] = shown ? parts[key](state, light) : null;
+if (key === state.phase || (key === 'race' && state.phase === 'result')) put(view, key, () => parts[key](state, lazy), lazy);
+else view[key] = null;
 }
 return view;
 };
@@ -3237,32 +3568,14 @@ return weathers.map(({ key }) => ({ key, share: shareOf(key) }));
 
 
 
-function ranked(view, ...scores) {
-const compare = (a, b) => scores.reduce((diff, score) => diff || score(b) - score(a), 0) || a.index - b.index;
-return view.recruit.candidates.slice().sort(compare);
-}
-const topPicks = (view, ...scores) => ranked(view, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
-
-
-function growthTimes(person) {
-const timesOf = (key) => Dopa.util.find(Dopa.config.member.paces, key).growthTimes;
-if (!person.read) return timesOf(person.pace.key);
-return person.read.odds.reduce((sum, o) => sum + o.percent * timesOf(o.key), 0) / 100;
-}
-
-
-function growthLeft(view, person) {
-const years = Dopa.config.contract.years - view.year + 1;
-return Dopa.config.sim.growthPerYear * years * growthTimes(person);
-}
-
-
-const estimate = (view) => (c) => c.total + growthLeft(view, c);
+const topPicks = (view, ...scores) => Dopa.advice.ranked(view.recruit.candidates, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
+const estimate = (view) => Dopa.advice.estimate(view.year);
+const indexes = (picked) => picked.map((c) => c.index);
 
 
 
 function lastYearCosts(view, person, now, shares) {
-const grown = growthLeft(view, person);
+const grown = Dopa.advice.growthLeft(view.year, person);
 const abilities = Dopa.member.perAbility((key) => Dopa.member.clampAbility(now[key] + grown));
 const slip = slipSec(100 * Dopa.race.slipChance(abilities.rough, null));
 return Dopa.config.race.sections.map((s) =>
@@ -3271,7 +3584,9 @@ shares.reduce((sum, { key, share }) => sum + share * (mixSec(s, abilities, key) 
 
 const recruiters = {
 
-total: (view) => topPicks(view, (c) => c.total),
+total: (view) => indexes(Dopa.advice.pickers.now(view.recruit)),
+
+advised: (view) => view.recruit.plans.find((p) => p.best).picks,
 
 pace: (view) => topPicks(view, estimate(view)),
 
@@ -3282,7 +3597,7 @@ const { pick, candidates } = view.recruit;
 const { contract, member, race } = Dopa.config;
 const stays = view.members.filter((m) => m.grade + contract.years - view.year <= member.grades);
 const shares = weatherShares();
-const settled = stays.reduce((best, m) => Dopa.util.addPerson(best, lastYearCosts(view, m, valuesOf(m), shares)).best, Dopa.util.emptyBest(race.sections.length));
+const settled = stays.reduce((best, m) => Dopa.util.addCosts(best, lastYearCosts(view, m, valuesOf(m), shares)), Dopa.util.emptyBest(race.sections.length));
 const costs = candidates.map((c) => lastYearCosts(view, c, Dopa.member.typical(Dopa.member.typeOfSections(c.sections), c.total), shares));
 let top = { sum: Infinity, picks: null };
 const choose = (best, from, picks) => {
@@ -3291,25 +3606,18 @@ const sum = Math.min(...best);
 if (sum < top.sum) top = { sum, picks: picks.map((i) => candidates[i].index) };
 return;
 }
-for (let i = from; i < candidates.length; i += 1) choose(Dopa.util.addPerson(best, costs[i]).best, i + 1, [...picks, i]);
+for (let i = from; i < candidates.length; i += 1) choose(Dopa.util.addCosts(best, costs[i]), i + 1, [...picks, i]);
 };
 choose(settled, 0, []);
 return top.picks;
 },
 
 mark(view) {
-const { pick, weak } = view.recruit;
-const order = ranked(view, estimate(view));
-const chosen = [];
-for (const { no } of weak) {
-const has = (c) => c.marks.some((m) => m.no === no);
-const found = chosen.length < pick && !chosen.some(has) && order.find(has);
-if (found) chosen.push(found);
-}
-return [...chosen, ...order.filter((c) => !chosen.includes(c))].slice(0, pick).map((c) => c.index);
+const isMarked = (c, no) => c.marks.some((m) => m.no === no);
+return indexes(Dopa.advice.pickers.fill(view.recruit, view.year, view.recruit.weak.map((w) => w.no), isMarked));
 },
 
-gamble: (view) => topPicks(view, (c) => c.read.stake.level, estimate(view)),
+gamble: (view) => indexes(Dopa.advice.pickers.gamble(view.recruit, view.year)),
 safe: (view) => topPicks(view, (c) => -c.read.stake.level, estimate(view)),
 
 rough: (view) => topPicks(view, (c) => (Dopa.member.typeOfSections(c.sections).key === 'rough' ? 1 : 0), estimate(view)),
@@ -3322,11 +3630,14 @@ return draw('recruit', 0).shuffle(candidates.map((c) => c.index)).slice(0, pick)
 
 const policies = {
 random: (view, draw) => draw('policy', view.train.index).pick(view.train.policies).key,
+advised: (view) => view.train.policies.find((p) => p.best).key,
 };
 const policyOf = (kind, view, draw) => (policies[kind] ? policies[kind](view, draw) : Dopa.util.find(view.train.policies, kind).key);
 
+const fastest = (view) => bestLineup(view.entry.fits, view.entry.sections.length);
 const lineups = {
-fit: (view) => bestLineup(view.entry.fits, view.entry.sections.length),
+fit: fastest,
+advised: fastest,
 
 forecast(view) {
 const { fits, forecast } = view.entry;
@@ -3392,6 +3703,7 @@ return expected('calm', nextSlip.calm) < expected(null, nextSlip.percent) ? 'cal
 
 const swappers = {
 none: () => null,
+advised: () => null,
 
 morning(view) {
 const { swap, weather, lineup } = view.race;
@@ -3417,7 +3729,7 @@ return best && { section: best.section, memberId: best.memberId };
 
 
 
-const viewOf = (state) => Dopa.season.view(state, { light: true });
+const viewOf = (state) => Dopa.season.view(state, { lazy: true });
 sim.choose = (state, ai) => decide(viewOf(state), state, ai);
 
 
@@ -3494,7 +3806,7 @@ const view = viewOf(state);
 const action = decide(view, state, ai);
 if (!action) break;
 const { year } = state;
-const out = Dopa.season.apply(state, action);
+const out = Dopa.season.apply(state, action, { brief: true });
 if (out.state === state) break;
 if (action.type === 'recruit') {
 const { weak, candidates } = view.recruit;
