@@ -1327,6 +1327,7 @@ view.result.rookies = [{ memberId, name, pace: Pace, mood }]   // この春に�
 view.result.calls = null | { count, sec }                      // 声の札で速くなった秒の合計（正が速い）。声なしだけなら null
 ```
 
+- `pick` のめざす区間は、**秋の練習で送ったメニュー**。自動プレイの `{ brief: true }` で回した `state` では、`pick` は自分で替えた人の分しか出ない
 - 「なければ○位」は作らない（D-054）。`sec` は天候を見ない適性での秒なので、文は「速くなった」まで
 
 #### 例（手計算。通常モード、凡才、故障なし。`chance` は作った数）

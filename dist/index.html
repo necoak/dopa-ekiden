@@ -1059,7 +1059,7 @@ story: [
 '深夜アニメの実況。朝練の前の日は録画で',
 'ラノベ。合宿の荷物の半分は本',
 '異世界もの。転生しても走ると決めている',
-'マンガ。部室の本棚の3分の2は自分の',
+'マンガ。本棚の3分の2はスポーツもの',
 '特撮。変身ポーズの練習もまじめにやる',
 '声優ラジオ。ジョグのお供は毎回これ',
 'アニソン。最後の1キロは頭の中でサビ',
@@ -1069,7 +1069,7 @@ otaku: [
 '推し活。くつひもは推しの色',
 'フィギュア集め。ほこりは毎週はらう',
 '同人誌集め。即売会の行列も準備運動',
-'イラスト。部員全員の似顔絵がたまっていく',
+'イラスト。ノートのすみに走る人がいる',
 '衣装づくり。ほつれた襷も縫ってくれる',
 '歌声ソフトで曲づくり。勝手に応援歌を3曲書いた',
 '配信を見る。ストレッチの1時間がちょうどいい',
@@ -1868,9 +1868,10 @@ return { key, label, sec };
 const likeSec = (like, weather) => (like === weather ? Dopa.config.race.likes.sec : 0);
 
 
-function meanLikeSec(weather) {
-const { kinds } = Dopa.config.race.likes;
-return kinds.reduce((total, { key, share }) => total + share * likeSec(key, weather), 0);
+function likeOdds(weather) {
+const { kinds, sec } = Dopa.config.race.likes;
+const kind = Dopa.util.find(kinds, weather);
+return kind && kind.share > 0 && sec > 0 ? [{ sec: 0, prob: 1 - kind.share }, { sec, prob: kind.share }] : [{ sec: 0, prob: 1 }];
 }
 
 
@@ -2617,17 +2618,21 @@ function diffAtMost(limit, section, lead, mine, theirs) {
 let chance = 0;
 for (const a of mine.tiers) {
 for (const b of theirs.tiers) {
-const rest = limit + section.secPerPoint * lead - a.tier.sec + b.tier.sec - theirs.faster;
-chance += a.prob * b.prob * slipDiffAtMost(rest, mine.slip, theirs.slip);
+for (const { sec, prob } of theirs.fasters) {
+const rest = limit + section.secPerPoint * lead - a.tier.sec + b.tier.sec - sec;
+chance += a.prob * b.prob * prob * slipDiffAtMost(rest, mine.slip, theirs.slip);
+}
 }
 }
 return Dopa.util.clamp(chance, 0, 1);
 }
 
 
+
 function rivalOdds(section, weather, strength) {
 const { nerve, rough, paceSec } = Dopa.config.race.rivals;
-return { ...oddsOf(section, weather, { nerve, rough: rough.base + rough.pull * (strength - rough.base) }, null), faster: paceSec + meanLikeSec(weather) };
+const fasters = likeOdds(weather).map(({ sec, prob }) => ({ sec: paceSec + sec, prob }));
+return { ...oddsOf(section, weather, { nerve, rough: rough.base + rough.pull * (strength - rough.base) }, null), fasters };
 }
 
 
@@ -3267,8 +3272,7 @@ const [best] = rows;
 const sec = Math.round(best.gain);
 const reason = sec > 0 && reasonFor(next, viewNext(spring, stays, [...team, best.c.next]), best.c.next.id);
 if (reason) return { index: best.c.index, reason, sec };
-const bench = rows.filter(({ c }) => !lineUp([...team, c.next]).some((p) => p && p.id === c.next.id));
-const { c } = (bench.length ? bench : rows).reduce((a, b) => (b.end > a.end || (b.end === a.end && b.c.index < a.c.index) ? b : a));
+const { c } = rows.reduce((a, b) => (b.end > a.end || (b.end === a.end && b.c.index < a.c.index) ? b : a));
 return { index: c.index, reason: { key: isLastSpring(spring.year) ? 'bench' : 'grow', section: null }, sec: 0 };
 }
 
@@ -3452,10 +3456,39 @@ menus: Object.fromEntries(menuRows),
 advice.menuSec = function (members, lineup, plain) {
 const isSame = (m) => everyKey().every((key) => m.abilities[key] === plain[m.id][key]);
 if (members.every(isSame)) return null;
-return advice.sumOf(sectionsOf().map((section, i) => {
-const m = byId(members, lineup[i]);
-return toSec(section.secPerPoint * (Dopa.member.fit(m, section) - Dopa.member.fit({ abilities: plain[m.id] }, section)));
-}));
+return advice.sumOf(sectionsOf().map((section, i) => plainSec(byId(members, lineup[i]), section, plain)));
+};
+
+const plainSec = (m, section, plain) => toSec(section.secPerPoint * (Dopa.member.fit(m, section) - Dopa.member.fit({ abilities: plain[m.id] }, section)));
+
+
+
+
+
+advice.menuPick = function ({ members, lineup, ranks, aims, own, base, isOut }) {
+const plain = Dopa.util.mapValues(base, (b) => b.plain);
+const rows = members.filter((m) => aims[m.id] !== undefined).map((m) => {
+const at = lineup.indexOf(m.id);
+const section = sectionsOf()[at];
+const ran = section ? { section: Dopa.member.viewSection(section), rank: ranks[at], sec: plainSec(m, section, plain) } : null;
+return { m, isOwn: own.includes(m.id), ran };
+});
+const top = (list) => list.filter((r) => r.ran).reduce((a, b) => (a && a.ran.sec >= b.ran.sec ? a : b), null);
+const mine = rows.filter((r) => r.isOwn);
+const pick = top(mine) || mine[0] || top(rows);
+if (!pick) return null;
+const { m, isOwn, ran } = pick;
+const aim = sectionsOf().find((s) => s.no === aims[m.id]);
+return {
+memberId: m.id,
+name: m.name,
+isOwn,
+section: Dopa.member.viewSection(aim),
+from: shown(Dopa.member.fit({ abilities: base[m.id].start }, aim)),
+to: shown(Dopa.member.fit(m, aim)),
+ran,
+out: ran ? null : isOut(m) ? 'injured' : 'bench',
+};
 };
 
 Dopa.advice = advice;
@@ -4237,6 +4270,33 @@ return Dopa.advice.menuSec(state.members, state.day.lineup, Dopa.util.mapValues(
 };
 
 
+
+function viewMenuResult(state, runs) {
+const sec = season.menuSec(state);
+if (sec === null) return null;
+const pick = Dopa.advice.menuPick({
+members: state.members,
+lineup: state.day.lineup,
+ranks: runs.map((r) => r.sectionRank),
+aims: { ...Dopa.util.mapValues(state.train.last.menus || {}, ({ no }) => no), ...state.menus },
+own: Object.keys(state.menus),
+base: state.train.base,
+isOut: (m) => !Dopa.member.canRun(m),
+});
+return { sec, pick };
+}
+
+
+const viewRookies = (state) =>
+state.members.filter((m) => m.grade === 1).map((m) => ({ memberId: m.id, name: m.name, pace: Dopa.member.viewPace(m.pace), mood: Dopa.member.paceOf(m).mood }));
+
+
+function viewCallResult(runs) {
+const called = runs.filter((r) => r.callSec !== null);
+return called.length ? { count: called.length, sec: Dopa.advice.sumOf(called.map((r) => -r.callSec)) + 0 } : null;
+}
+
+
 function isLit(state, m, forecast) {
 const like = Dopa.member.likeOf(state.seed, m.id);
 return Object.values(forecast).some(({ odds }) => odds.some((o) => o.key === like && o.percent >= Dopa.config.race.likes.litPercent));
@@ -4326,12 +4386,16 @@ result(state) {
 const result = Dopa.race.viewResult(state.day, state.members);
 const best = bestRankOf(state);
 const before = [state.carryBest, best].filter((r) => r !== null);
+const runs = Dopa.race.viewRuns(state.day, state.members);
 return Object.assign(result, {
 isLastYear: isLastYear(state),
 newBestRank: before.every((r) => result.rank < r),
 honors: viewHonors(state),
 graduates: viewGraduates(state),
 budget: settledNow(state).budget,
+menus: viewMenuResult(state, runs),
+rookies: viewRookies(state),
+calls: viewCallResult(runs),
 });
 },
 
