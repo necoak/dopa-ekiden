@@ -151,27 +151,34 @@ test('企画書5節：練習の回数・ぶれ・行き先・覚醒・故障', (
   assert.equal(t.count, 3);
   assert.deepEqual(t.memberSpread, [0.8, 1.44]);
 
-  // 行き先の表を、5能力ぶんの倍率（スピード・スタミナ・山・悪路・本番力）に直して比べる。名前・部費・倍率・故障・特大以上・スポンサー・年に何回
+  // 行き先の表を、5能力ぶんの倍率（スピード・スタミナ・山・悪路・本番力）に直して比べる。名前・部費・倍率・故障・特大以上・スポンサー
   const table = t.places.map((p) => {
     for (const e of p.effects) assert.ok(ABILITIES.some(([key]) => key === e.ability), `${p.key}：${e.ability}`);
     assert.equal(new Set(p.effects.map((e) => e.ability)).size, p.effects.length, p.key);
     const times = ABILITIES.map(([key]) => (p.effects.find((e) => e.ability === key) || { times: 1 }).times);
-    return [p.key, p.name, p.income - p.cost, times, p.injuryTimes, p.hugeTimes, p.sponsors, p.perYear];
+    return [p.key, p.name, p.income - p.cost, times, p.injuryTimes, p.hugeTimes, p.sponsors];
   });
   assert.deepEqual(table, [
-    ['home', '自校グラウンド', 0, [1, 1, 1, 1, 1], 1, 1, 0, null],
-    ['cross', 'クロカン合宿', -50, [1, 1, 1.8, 1.8, 1], 1, 1, 0, null],
-    ['altitude', '高所トレ', -50, [1.6, 2.2, 1, 1, 1], 2, 1, 0, null],
-    ['abroad', '海外トレ', -100, [1.3, 1.3, 1.3, 1.3, 1.3], 1, 3, 0, null],
-    ['sales', '営業', 60, [0.5, 0.5, 0.5, 0.5, 0.5], 1, 1, 1, 1],
+    ['home', '自校グラウンド', 0, [1, 1, 1, 1, 1], 1, 1, 0],
+    ['cross', 'クロカン合宿', -80, [1, 1, 1.8, 1.8, 1], 1, 1, 0],
+    ['altitude', '高所トレ', -80, [1.6, 2.2, 1, 1, 1], 2, 1, 0],
+    ['abroad', '海外トレ', -200, [1.3, 1.3, 1.3, 1.3, 1.3], 1, 3, 0],
+    ['sales', '営業', 60, [0.5, 0.5, 0.5, 0.5, 0.5], 1, 1, 1],
   ]);
   assert.deepEqual(t.places.map((p) => p.label), ['自校', 'クロカン', '高所', '海外', '営業']);
   assert.ok(t.places.every((p) => Math.min(p.cost, p.income) === 0), '使うか入るかの、どちらか');
   assert.deepEqual(t.awakening, { prob: 0.04, abilities: 2, gain: 8 });
   assert.deepEqual(t.injury, { prob: 0.03, restTurns: 1, outSeason: 'autumn', outMax: 4 });
-  // 見込みとすすめる3枚（docs/api.md 11.5節。basis は「調整」のほかの3つ）
-  assert.deepEqual(t.advice, { cards: 3, closeShare: 0.1, basis: ['home', 'cross', 'altitude'] });
-  assert.equal(t.places.filter((p) => t.advice.basis.includes(p.key)).reduce((sum, p) => sum + p.cost, 0), config.money.base, '見込みの1年の費用は、かならず入る部費と同じ');
+  // 行き先を選べるのは夏だけ。夏の札と、先の見込みに使う合宿の2つ（docs/api.md 11.6節）
+  assert.equal(t.placeSeason, 'summer');
+  assert.deepEqual(t.advice, { closeShare: 0.1, camps: ['cross', 'altitude'] });
+});
+
+test('個人メニューの倍率（docs/api.md 11.6節）：効く能力が1つの区間は 1.8倍とほか 0.8倍、2つなら 1.6倍とほか 0.6倍。どの区間も、5つの合計が 5.0', () => {
+  const { menu } = config.train;
+  assert.deepEqual(menu, [{ count: 1, hit: 1.8, rest: 0.8 }, { count: 2, hit: 1.6, rest: 0.6 }]);
+  for (const { count, hit, rest } of menu) assert.ok(Math.abs(count * hit + (5 - count) * rest - 5) < 1e-9);
+  assert.ok(config.race.sections.every((s) => menu.some((m) => m.count === s.weights.length)));
 });
 
 test('企画書7節：部費とスポンサー（万円）', () => {
@@ -351,9 +358,9 @@ test('企画書6節：天候の表（混ぜる能力と割合、役の重みの�
   }
 });
 
-test('得意な天候（docs/decisions.md D-062・D-065）：4つの天候が20%ずつ、なしが20%。どの区間でも45秒。予報で30%以上なら印が光る', () => {
+test('得意な天候（docs/decisions.md D-062・D-068）：4つの天候が20%ずつ、なしが20%。どの区間でも60秒。予報で30%以上なら印が光る', () => {
   const { sec, litPercent, kinds } = config.race.likes;
-  assert.deepEqual([sec, litPercent], [45, 30]);
+  assert.deepEqual([sec, litPercent], [60, 30]);
   assert.deepEqual(kinds.map((k) => [k.key, k.label, k.mark, k.share]), [['rain', '雨に強い', '雨', 0.2], ['snow', '雪に強い', '雪', 0.2], ['hot', '暑さに強い', '暑', 0.2], ['cold', '寒さに強い', '寒', 0.2]]);
   assert.ok(kinds.every((k) => config.race.weathers.some((w) => w.key === k.key)));
 });
@@ -408,6 +415,7 @@ test('自動プレイの決め方の数（docs/backlog.md「自動プレイの�
     growthPerYear: 10,
     deal: { rare: 'super', dealer: { fromSection: 4 }, early: { fromSection: 1 } },
     morning: { minGainSec: 1 },
+    reader: { gambleUntil: 2 },
   });
 });
 

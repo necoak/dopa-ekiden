@@ -158,8 +158,10 @@
 
   // 得意な天候の key か、なければ null（docs/api.md 11.5節「得意な天候」）。seed と部員の id だけで決まる
   //（候補も、入部したあとも、卒業まで同じ。state には持たない。能力・素質・見立て・型は使わないので、そこから何も漏れない）
-  member.likeOf = function (seed, id) {
-    let left = Dopa.rng.stream(seed, 'like', id).next();
+  member.likeOf = (seed, id) => member.drawLike(Dopa.rng.stream(seed, 'like', id));
+  // 流れ rng から数を1つ引いて、得意な天候を決める（ライバルの走者も同じ割合）
+  member.drawLike = function (rng) {
+    let left = rng.next();
     const got = Dopa.config.race.likes.kinds.find((kind) => (left -= kind.share) < 0);
     return got ? got.key : null;
   };

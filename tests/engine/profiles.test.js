@@ -7,7 +7,7 @@ const { loadEngineFast } = require('../helpers/engine.js');
 const D = loadEngineFast();
 const { profiles, engine, sim } = D;
 const HOBBIES = Object.values(profiles.hobbies).flat();
-const AI = { recruit: 'random', place: 'random', lineup: 'random', call: 'none' };
+const AI = { recruit: 'random', place: 'random', menu: 'advised', lineup: 'random', call: 'none' };
 
 test('一覧：趣味50以上・食べ物30・口ぐせ30。重なりがなく、長すぎず、使わない言葉がない', () => {
   assert.ok(HOBBIES.length >= 50, `${HOBBIES.length}種`);

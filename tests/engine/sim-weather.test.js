@@ -10,7 +10,7 @@ const { loadEngineEven, ROOT } = require('../helpers/engine.js');
 const { play, deepFreeze } = require('../helpers/season.js');
 const { PER_POINT, mixOf, weightsOf, runIn, BASE } = require('../helpers/naive-race.js');
 
-const BASIC = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
+const BASIC = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
 const READY = { ...BASIC, lineup: 'forecast', call: 'snow', swap: 'morning' };
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const TIER_SEC = [90, 20, 0, -30, -60];
@@ -239,9 +239,9 @@ test('row：weather・power（実力順位）・slips・swaps などが、契約
   const seenKinds = new Set();
   let swaps = 0;
   let notRan = 0;
-  // 914：襷が途切れる契約（20分おくれるのは、弱い並びでも、ごくまれ）
-  for (const seed of [...Array(40).keys()].map((i) => i + 1).concat(914)) {
-    const ai = seed === 914 ? { recruit: 'random', place: 'random', lineup: 'random', call: 'none' } : { ...READY, lineup: seed % 2 ? 'auto' : 'forecast' };
+  // 681：襷が途切れる契約（20分おくれるのは、個人メニューのない弱い並びでも、ごくまれ）
+  for (const seed of [...Array(40).keys()].map((i) => i + 1).concat(681)) {
+    const ai = seed === 681 ? { recruit: 'random', place: 'random', menu: 'none', lineup: 'random', call: 'none' } : { ...READY, lineup: seed % 2 ? 'auto' : 'forecast' };
     const want = {};
     walk(D, seed, ai, (state, action, out) => {
       const year = (want[state.year] = want[state.year] || { weather: null, power: null, slips: 0, swaps: 0, rivalSlips: 0, topSlip: false, handoffsLost: 0 });

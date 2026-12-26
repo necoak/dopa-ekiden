@@ -15,13 +15,14 @@ const WAYS = {
 const OLD_POLICIES = [['speed', { speed: 2 }, 1], ['distance', { stamina: 2 }, 1], ['hill', { mountain: 1.5, rough: 1.5 }, 1], ['tune', { speed: 0.7, stamina: 0.7, mountain: 0.7, rough: 0.7, nerve: 0.7 }, 0.25]];
 function oldTraining(D) {
   const placesIn = (growth, injury) => OLD_POLICIES.map(([key, times, injuryTimes]) => ({
-    key, label: key, name: key, cost: 0, income: 0, hugeTimes: 1, injuryTimes: injuryTimes * injury, sponsors: 0, perYear: null,
+    key, label: key, name: key, cost: 0, income: 0, hugeTimes: 1, injuryTimes: injuryTimes * injury, sponsors: 0,
     effects: D.config.member.abilities.map((a) => ({ ability: a.key, times: (times[a.key] || 1) * growth })),
   }));
   const seasons = [placesIn(1, 1), placesIn(1.4, 2), placesIn(1, 1)];
   return (state) => {
     const { done } = state.train;
     D.config.train.places = seasons[done];
+    D.config.train.placeSeason = D.config.train.seasons[done]; // どの回でも、方針を選べる
     return { type: 'train', place: D.rng.stream(state.seed, 'ai', 'policy', state.year, done + 1).pick(OLD_POLICIES)[0] };
   };
 }
@@ -38,7 +39,7 @@ const oldLost = (runs) => runs.filter((r) => r.gapAfter >= 480 && r.section < 8 
 // text：毎年の部員と候補、大会ごとの出来・ライバルのタイム・自校の役とタイム・順位・悔い、をつないだ文字列
 function contractLog(D, seed, train) {
   const wayOf = (list, step) => list[Math.floor(seed / step) % list.length];
-  const ai = { recruit: wayOf(WAYS.recruit, 3), place: 'random', lineup: wayOf(WAYS.lineup, 1), call: 'none' };
+  const ai = { recruit: wayOf(WAYS.recruit, 3), place: 'random', menu: 'none', lineup: wayOf(WAYS.lineup, 1), call: 'none' };
   const lines = [];
   const lostOf = {}; // 年 → 昔の数え方での回数
   let races = 0;

@@ -5,7 +5,7 @@
 const { loadEngineFast } = require('./engine.js');
 
 const SCHOOL = '自分の大学';
-const AIS = ['fit', 'auto', 'random'].map((lineup) => ({ recruit: 'total', place: 'random', lineup, call: 'none' }));
+const AIS = ['fit', 'auto', 'random'].map((lineup) => ({ recruit: 'total', place: 'random', menu: 'advised', lineup, call: 'none' }));
 
 // シード from から n 個の契約の、全部の区間の前で、手の3枚と声なしの見込みを読み、その声で走らせてみて、抜いたか・8位以内かを見る。
 // → visit({ kind: 'pass' | 'passed' | 'top8', call, section, weather, percent, hit }) を1件ごとに呼ぶ

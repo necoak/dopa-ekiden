@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
 const { play, at, deepFreeze, force } = require('../helpers/season.js');
 
-const AI = { recruit: 'random', place: 'random', lineup: 'fit', call: 'advised' };
+const AI = { recruit: 'random', place: 'random', menu: 'advised', lineup: 'fit', call: 'advised' };
 const chooser = (D, ai = AI) => (actions, state) => D.sim.choose(state, ai);
 const create = (D, seed, over = {}) => D.season.create({ seed, mode: 'normal', school: { name: '青空大学', color: 'gold' }, ...over });
 const toEnd = (D, state) => play(D, state, { choose: chooser(D) });
@@ -285,8 +285,16 @@ test('unpack：run だけが壊れていたら、profile を生かして run は
     スポンサーが上限より多い: { sponsors: 6 },
     スポンサーが負: { sponsors: -1 },
     スポンサーが小数: { sponsors: 1.5 },
-    今年もう営業に行っている: { train: { ...run.train, sold: true } },
-    営業に行ったかがない: { train: { ...run.train, sold: undefined } },
+    練習の途中の数が残っている: { train: { ...run.train, base: {} } },
+    練習の途中の数がない項目: { train: { ...run.train, base: undefined } },
+    個人メニューがない: { menus: undefined },
+    個人メニューが配列: { menus: [] },
+    個人メニューにいない部員: { menus: { m999: 1 } },
+    個人メニューに候補: { menus: { [run.candidates[0].id]: 1 } },
+    個人メニューが9区: { menus: { [run.members[0].id]: 9 } },
+    個人メニューが0区: { menus: { [run.members[0].id]: 0 } },
+    個人メニューが小数: { menus: { [run.members[0].id]: 1.5 } },
+    個人メニューが文字列: { menus: { [run.members[0].id]: '4' } },
     能力が範囲の外: { members: run.members.map((m) => ({ ...m, abilities: { ...m.abilities, nerve: 101 } })) },
   };
   for (const [name, change] of Object.entries(cases)) {

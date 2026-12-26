@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
-const { step, randomChooser, play, at, force } = require('../helpers/season.js');
+const { step, randomChooser, play, toSummer, at, force } = require('../helpers/season.js');
 
 const Dopa = loadEngineFast();
 const { season } = Dopa;
@@ -72,7 +72,7 @@ const Accident = { key: oneOf('fall', 'stuck'), label: oneOf('転倒', '立ち�
 const Run = {
   section: int, memberId: text, name: text, grade: int, call: orNull(Card), callSec: orNull(int), tier: text, tierLabel: text, tierSec: int, time: int,
   sectionRank: int, isPrize: bool, isRecord: bool, rankAfter: int, gapAfter: int,
-  weather: WeatherKey, accident: orNull(Accident), like: orNull({ key: Like.key, label: Like.label, sec: oneOf(45) }),
+  weather: WeatherKey, accident: orNull(Accident), like: orNull({ key: Like.key, label: Like.label, sec: oneOf(60) }),
 };
 const Leg = { rank: int, time: int, won: bool };
 const Near = orNull({ name: text, gapSec: int });
@@ -107,9 +107,16 @@ const PARTS = {
     done: bool, index: int, count: int,
     places: [{
       key: text, label: text, name: text, cost: int, income: int, effects: [{ ability: oneOf(...KEYS), times: num }], injuryTimes: num,
-      jackpot: ChancePercent, chance: orNull(ChancePercent), sponsors: oneOf(0, 1), blocked: oneOf(null, 'money', 'used'),
-      sec: orNull(int), sections: orNull([int]), order: oneOf(1, 2, 3, null), best: bool, reason: orNull({ key: oneOf('weak', 'fast'), section: orNull(SectionRef) }),
+      jackpot: ChancePercent, sponsors: oneOf(0, 1),
     }],
+    grid: [{ memberId: text, grade: oneOf(1, 2, 3, 4), leaves: bool, at: orNull(int), now: [Grown] }],
+    menus: [{ memberId: text, own: orNull(int), suggested: { no: int, reason: { key: oneOf('run', 'next', 'near'), section: SectionRef } } }],
+    board: orNull({
+      place: text, menus: mapOf(int),
+      members: [{ memberId: text, section: orNull(int), then: orNull(Grown), next: orNull(Grown), runs: orNull(int), options: [{ no: int, then: Grown, next: orNull(Grown) }] }],
+      team: [{ no: int, memberId: text, then: Grown, sec: int }], sec: int, diffSec: int,
+      places: [{ key: text, sec: int, sections: [int], order: oneOf(1, 2, 3, null), best: bool, reason: orNull({ key: oneOf('home', 'weak', 'fast'), section: orNull(SectionRef) }), chance: orNull(ChancePercent) }],
+    }),
     reels: [Named],
     last: orNull({
       index: int, place: text, sponsor: orNull({ before: int, after: int }),
@@ -119,8 +126,8 @@ const PARTS = {
       reformed: [{ memberId: text, name: text, pace: Pace }],
       injured: [{ memberId: text, name: text, outForRace: bool }],
       recovered: [{ memberId: text, name: text }],
-      members: [{ memberId: text, abilities: [{ key: oneOf(...KEYS), before: int, value: int, rank: Rank, gain: int }] }],
-      sections: [{ no: int, memberId: text, before: Grown, value: Score, rank: Rank, sec: int }], sec: int, expected: int,
+      members: [{ memberId: text, abilities: [{ key: oneOf(...KEYS), before: int, value: int, rank: Rank, gain: int }], menu: orNull({ section: SectionRef, before: Grown, value: Score, rank: Rank, extraSec: int }) }],
+      sections: [{ no: int, memberId: text, before: Grown, value: Score, rank: Rank, sec: int }], sec: int, expected: int, extraSec: int,
     }),
   },
   qualifier: { done: bool, runners: int, result: orNull(Margin), dismissed: bool, isLastYear: bool, graduates: orNull([Member]), budget: orNull(Budget) },
@@ -235,7 +242,7 @@ test('部員：値は切り捨て、delta は直前の練習で見える数が�
   const before = season.view(s);
   assert.ok(before.members.every((m) => m.abilities.every((a) => a.delta === 0)));
   assert.ok(before.team.abilities.every((a) => a.delta === 0));
-  s = step(Dopa, s, { type: 'train', place: 'altitude' }).state;
+  s = step(Dopa, s, { type: 'train', place: 'home' }).state;
   const after = season.view(s);
   after.members.forEach((m, i) => {
     const raw = s.members[i];
@@ -340,47 +347,50 @@ test('候補：総合とランクは本当の値で、番号の順のまま', ()
   assert.ok(unsorted > 100, '総合の順に並べ替えない');
 });
 
-test('練習：次の回・行き先の値段と倍率・部費・直前の結果。3回終わったら、行き先は出さない', () => {
-  let s = play(Dopa, newGame(), { until: at('train') });
+test('練習：次の回・受ける行き先（春と秋は自校だけ、夏は部費の足りるもの）の値段と倍率・部費・直前の結果。3回終わったら、行き先は出さない', () => {
+  let s = { ...play(Dopa, newGame(), { until: at('train') }), money: 240 };
   const rows = [];
   const look = () => {
     const { money, train } = season.view(s);
-    const { done, index, places, last } = train;
-    rows.push([done, index, money.amount, money.sponsors, places.map((p) => p.blocked), last && last.place, last && last.sponsor]);
+    const { done, index, places, board, last } = train;
+    rows.push([done, index, money.amount, money.sponsors, places.map((p) => p.key).join(' '), board && board.places.map((p) => p.key).join(' '), last && last.place, last && last.sponsor]);
   };
-  for (const place of ['cross', 'sales', 'abroad']) {
+  for (const place of ['home', 'sales', 'home']) {
     look();
-    // 5つの行き先の中身。はじめに選ばれているもの（先頭）は、いつも自校
-    const { places } = season.view(s).train;
-    assert.deepEqual(places.map((p) => [p.key, p.label, p.name, p.cost, p.income, p.injuryTimes, p.jackpot]), [
-      ['home', '自校', '自校グラウンド', 0, 0, 1, 18],
-      ['cross', 'クロカン', 'クロカン合宿', 50, 0, 1, 18],
-      ['altitude', '高所', '高所トレ', 50, 0, 2, 18],
-      ['abroad', '海外', '海外トレ', 100, 0, 1, 45],
-      ['sales', '営業', '営業', 0, 60, 1, 18],
-    ]);
-    assert.deepEqual(places.map((p) => p.effects), [
-      [],
-      [{ ability: 'mountain', times: 1.8 }, { ability: 'rough', times: 1.8 }],
-      [{ ability: 'stamina', times: 2.2 }, { ability: 'speed', times: 1.6 }],
-      KEYS.map((ability) => ({ ability, times: 1.3 })),
-      KEYS.map((ability) => ({ ability, times: 0.5 })),
-    ]);
+    if (place === 'sales') {
+      // 5つの行き先の中身。先頭は、いつも自校
+      const { places } = season.view(s).train;
+      assert.deepEqual(places.map((p) => [p.key, p.label, p.name, p.cost, p.income, p.injuryTimes, p.jackpot, p.sponsors]), [
+        ['home', '自校', '自校グラウンド', 0, 0, 1, 18, 0],
+        ['cross', 'クロカン', 'クロカン合宿', 80, 0, 1, 18, 0],
+        ['altitude', '高所', '高所トレ', 80, 0, 2, 18, 0],
+        ['abroad', '海外', '海外トレ', 200, 0, 1, 45, 0],
+        ['sales', '営業', '営業', 0, 60, 1, 18, 1],
+      ]);
+      assert.deepEqual(places.map((p) => p.effects), [
+        [],
+        [{ ability: 'mountain', times: 1.8 }, { ability: 'rough', times: 1.8 }],
+        [{ ability: 'stamina', times: 2.2 }, { ability: 'speed', times: 1.6 }],
+        KEYS.map((ability) => ({ ability, times: 1.3 })),
+        KEYS.map((ability) => ({ ability, times: 0.5 })),
+      ]);
+    }
     s = step(Dopa, s, { type: 'train', place }).state;
   }
   look();
+  const all = 'home cross altitude abroad sales';
   assert.deepEqual(rows, [
-    [false, 1, 120, 1, [null, null, null, null, null], null, null],
-    [false, 2, 70, 1, [null, null, null, 'money', null], 'cross', null],
-    [false, 3, 130, 2, [null, null, null, null, 'used'], 'sales', { before: 1, after: 2 }],
-    [true, 3, 30, 2, [], 'abroad', null],
+    [false, 1, 240, 1, 'home', 'home', null, null],
+    [false, 2, 240, 1, all, all, 'home', null],
+    [false, 3, 300, 2, 'home', 'home', 'sales', { before: 1, after: 2 }],
+    [true, 3, 300, 2, '', null, 'home', null],
   ]);
   const { count, last, reels } = season.view(s).train;
   assert.equal(count, 3);
   assert.equal(last.index, 3);
   assert.deepEqual(reels, KEYS.map((key, i) => ({ key, label: LABELS[i] })));
   // 接待の「大当たり」は、海外だけ 80%。ほかは 45%
-  const easy = play(Dopa, newGame({ mode: 'easy' }), { until: at('train') });
+  const easy = { ...toSummer(Dopa, newGame({ mode: 'easy' })), money: 240 };
   assert.deepEqual(season.view(easy).train.places.map((p) => p.jackpot), [45, 45, 45, 80, 45]);
 });
 

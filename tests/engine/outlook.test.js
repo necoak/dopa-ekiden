@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngineFast, loadEngineEven } = require('../helpers/engine.js');
-const { step, randomChooser, play, at } = require('../helpers/season.js');
+const { step, randomChooser, play, toSummer, at } = require('../helpers/season.js');
 const { measureOutlook, outlookProblems } = require('../helpers/outlook.js');
 
 const Dopa = loadEngineEven(); // 予選会の見込みだけを見る（強さ合わせの手は外す。免除の年が、ほとんどなくなるため）
@@ -12,8 +12,8 @@ const { season } = Dopa;
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const PACES = ['genius', 'early', 'normal', 'late', 'lazy'];
 
-test('先頭（自校）と qualifyChance は同じ数。選べない行き先・免除の年・勧誘・予選会のあとは null。秋の練習のあとは、いまの力での見込み', () => {
-  const seen = { blocked: 0, exempt: 0, trained: 0, open: 0 };
+test('自校の見込みと qualifyChance は、いつも同じ数。受ける行き先の全部に付く。免除の年・勧誘・予選会のあとは null。秋の練習のあとは、いまの力での見込み', () => {
+  const seen = { exempt: 0, trained: 0, open: 0, summer: 0 };
   for (let seed = 0; seed < 40; seed += 1) {
     play(Dopa, season.create({ seed, mode: seed % 2 ? 'easy' : 'normal' }), {
       choose: randomChooser(Dopa, seed),
@@ -23,7 +23,7 @@ test('先頭（自校）と qualifyChance は同じ数。選べない行き先�
         if (state.exempt) {
           seen.exempt += 1;
           assert.equal(v.qualifyChance, null);
-          return assert.ok(v.train.places.every((p) => p.chance === null));
+          return assert.ok(!v.train.board || v.train.board.places.every((p) => p.chance === null));
         }
         if (state.phase === 'qualifier' || v.train.done) {
           seen.trained += 1;
@@ -33,21 +33,19 @@ test('先頭（自校）と qualifyChance は同じ数。選べない行き先�
           return assert.equal(v.qualifyChance, Math.min(99, Math.max(1, Math.round(Dopa.util.normalCdf(z) * 100))));
         }
         seen.open += 1;
-        assert.equal(v.train.places[0].chance, v.qualifyChance);
-        for (const p of v.train.places) {
-          assert.equal(p.chance === null, p.blocked !== null, p.key);
-          if (p.blocked) seen.blocked += 1;
-        }
-        return undefined;
+        seen.summer += v.train.places.length > 1;
+        const { places } = v.train.board;
+        assert.deepEqual([places[0].key, places[0].chance], ['home', v.qualifyChance]);
+        return assert.ok(places.every((p) => p.chance >= 1 && p.chance <= 99));
       },
     });
   }
   assert.ok(Object.values(seen).every((n) => n > 30), JSON.stringify(seen));
 });
 
-test('見込みが当たる：1年目の春の1回目の前と、秋の回の前で、行き先ごとに、平均 ±4pt、5つの帯のそれぞれ ±8pt（人の少ない帯は見ない）', () => {
+test('見込みが当たる：1年目の春・夏・秋の回の前で、行き先ごとに（個人メニューはおすすめと、得意を伸ばすの2通り）、平均 ±4pt、5つの帯のそれぞれ ±8pt（人の少ない帯は見ない）', () => {
   // 2万契約では node tests/helpers/outlook.js（帯は800人以上）。ここは3千契約で、帯は300人以上
-  assert.deepEqual(outlookProblems(measureOutlook(Dopa, { n: 3000 }), 300), []);
+  for (const menu of ['advised', 'suit']) assert.deepEqual(outlookProblems(measureOutlook(Dopa, { n: 3000, menu }), 300), [], menu);
 });
 
 test('見込みは config から導く：確率・倍率・ライン・ぶれを大きく動かしても、そのとおりに当たる。覚えた分布も作り直す', () => {
@@ -91,7 +89,7 @@ test('素質を漏らさない：開いていない素質だけを替えた stat
           }
           if (!state.exempt) closed += 1;
         }
-        const pick = (x) => JSON.stringify([season.view(x).train.places, season.view(x).qualifyChance]);
+        const pick = (x) => JSON.stringify([season.view(x).train.board, season.view(x).train.menus, season.view(x).qualifyChance]);
         for (const other of [1, 999, 4294967295]) assert.equal(pick({ ...state, seed: other }), pick(state));
       },
     });
@@ -105,10 +103,12 @@ test('素質を漏らさない：開いていない素質だけを替えた stat
 });
 
 test('見込みは、部員の順によらない。計算で state も config も変わらない', () => {
-  const state = step(Dopa, season.create({ seed: 8 }), { type: 'recruit', picks: [1, 3, 5] }).state;
+  const state = { ...toSummer(Dopa, step(Dopa, season.create({ seed: 8 }), { type: 'recruit', picks: [1, 3, 5] }).state), money: 240 };
   const before = JSON.stringify([state, Dopa.config]);
-  const chances = (s) => season.view(s).train.places.map((p) => p.chance);
+  const { menus } = season.view(state).train.board;
+  const chances = (s) => season.trainBoard(s, { menus }).places.map((p) => p.chance);
   const want = chances(state);
+  assert.equal(want.length, 5);
   assert.deepEqual(chances({ ...state, members: state.members.slice().reverse() }), want);
   assert.deepEqual(chances(state), want);
   assert.equal(JSON.stringify([state, Dopa.config]), before);

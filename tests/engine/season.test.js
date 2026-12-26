@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
-const { step, randomChooser, play, at, deepFreeze, force } = require('../helpers/season.js');
+const { step, randomChooser, play, toSummer, at, deepFreeze, force } = require('../helpers/season.js');
 
 const Dopa = loadEngineFast();
 const { season } = Dopa;
@@ -20,7 +20,7 @@ test('create：1年目の春。2〜4年生が9人、予選会の免除なし、�
   assert.deepEqual([s.phase, s.year, s.exempt, s.failStreak], ['recruit', 1, false, 0]);
   assert.deepEqual(s.members.map((m) => m.grade), [4, 4, 4, 3, 3, 3, 2, 2, 2]);
   assert.equal(s.candidates.length, 6);
-  assert.deepEqual([s.money, s.sponsors, s.train.sold], [120, 1, false]);
+  assert.deepEqual([s.money, s.sponsors, s.menus, s.train.base], [120, 1, {}, null]);
   assert.deepEqual(newGame(), s, '同じ options なら同じ state');
   assert.notDeepEqual(newGame({ seed: 2 }).members, s.members);
 });
@@ -99,7 +99,7 @@ test('年が変わると：4年生3人が卒業し、学年が1つ上がり、de
   assert.ok(hurt.length > 0);
   const old = s.members;
   s = play(D, s, { until: at('recruit') });
-  assert.equal(s.train.sold, false, '営業は、翌年にまた行ける');
+  assert.equal(s.train.base, null);
   assert.equal(s.train.last, null);
   assert.deepEqual(s.members.map((m) => [m.id, m.grade]), old.filter((m) => m.grade < 4).map((m) => [m.id, m.grade + 1]));
   for (const m of s.members) {
@@ -109,22 +109,24 @@ test('年が変わると：4年生3人が卒業し、学年が1つ上がり、de
   assert.deepEqual(s.members.filter((m) => m.rest > 0).map((m) => m.id), hurt);
   // 翌年の春の1回が伸びない
   s = step(D, s, { type: 'recruit', picks: [0, 1, 2] }).state;
-  const spring = step(D, s, { type: 'train', place: 'cross' });
+  const spring = step(D, s, { type: 'train', place: 'home' });
   for (const id of hurt) assert.deepEqual(spring.state.members.find((m) => m.id === id).abilities, s.members.find((m) => m.id === id).abilities);
   assert.deepEqual(spring.events.filter((e) => e.type === 'recovered').map((e) => e.memberId), hurt);
 });
 
-test('actions：勧誘は20通りを番号順、練習は自校が先頭で、選べる行き先を表の順、エントリーはおまかせの1つ、本番は声なし → 札の3枚 → 引き直し → 入れ替え', () => {
+test('actions：勧誘は20通りを番号順、練習の春と秋は自校だけ、夏は自校が先頭で、部費の足りる行き先を表の順、エントリーはおまかせの1つ、本番は声なし → 札の3枚 → 引き直し → 入れ替え', () => {
   let s = newGame();
   const picks = season.actions(s).map((a) => a.picks);
   assert.equal(picks.length, 20);
   assert.deepEqual([picks[0], picks[1], picks[19]], [[0, 1, 2], [0, 1, 3], [3, 4, 5]]);
   s = step(Dopa, s, season.actions(s)[0]).state;
-  assert.deepEqual(season.actions(s), ['home', 'cross', 'altitude', 'abroad', 'sales'].map((place) => ({ type: 'train', place })));
-  s = step(Dopa, s, { type: 'train', place: 'cross' }).state; // 残り 70万円
-  assert.deepEqual(season.actions(s).map((a) => a.place), ['home', 'cross', 'altitude', 'sales']);
-  s = step(Dopa, s, { type: 'train', place: 'altitude' }).state; // 残り 20万円
-  assert.deepEqual(season.actions(s).map((a) => a.place), ['home', 'sales'], '行った所が先頭になることはない');
+  assert.deepEqual(season.actions(s), [{ type: 'train', place: 'home' }], '春');
+  s = toSummer(Dopa, s);
+  for (const [money, places] of [[60, ['home', 'sales']], [79, ['home', 'sales']], [80, ['home', 'cross', 'altitude', 'sales']], [199, ['home', 'cross', 'altitude', 'sales']], [200, ['home', 'cross', 'altitude', 'abroad', 'sales']]]) {
+    assert.deepEqual(season.actions({ ...s, money }), places.map((place) => ({ type: 'train', place })), `${money}万円`);
+  }
+  s = step(Dopa, s, { type: 'train', place: 'cross' }).state;
+  assert.deepEqual(season.actions({ ...s, money: 900 }), [{ type: 'train', place: 'home' }], '秋');
   const D = loadEngineFast();
   force.pass(D);
   s = play(D, D.season.create({ seed: 1 }), { until: at('entry') });
@@ -283,14 +285,14 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
     contractEnded: ['next', 'ending cleared'],
   };
   const seen = new Set();
-  // 521：襷が途切れる契約（20分おくれるのは、弱い並びでも、ごくまれ）
+  // 118：襷が途切れる契約（20分おくれるのは、個人メニューのない弱い並びでも、ごくまれ）
   const weak = (_, s) => {
-    const action = Dopa.sim.choose(s, { recruit: 'random', place: 'random', lineup: 'random', call: 'none' });
+    const action = Dopa.sim.choose(s, { recruit: 'random', place: 'random', menu: 'none', lineup: 'random', call: 'none' });
     return action.picks ? { ...action, picks: [...action.picks].sort((a, b) => a - b) } : action;
   };
-  for (const seed of [...Array(60).keys(), 521]) {
+  for (const seed of [...Array(60).keys(), 118]) {
     play(Dopa, newGame({ seed }), {
-      choose: seed === 521 ? weak : randomChooser(Dopa, seed),
+      choose: seed === 118 ? weak : randomChooser(Dopa, seed),
       visit: (s, a, { state, events }) => {
         for (const e of events) {
           assert.ok(fields[e.type], e.type);
@@ -363,13 +365,13 @@ test('今年の並べ方と声を変えても、翌年からの候補（能力�
   // 去年の区間賞で増える本番力だけは、並べ方で変わり、伸びの平均と秒に出る（上限の 100 で止まるぶん）。抽選ではないので、0 にして比べる
   const D = loadEngineFast();
   D.config.title.nerveGain = 0;
-  // 勧誘と行き先は同じにして（毎年の春に 100万円は入るので、いつでも行ける3つ）、並べ方と声だけを変える
+  // 勧誘と行き先は同じにして（毎年の春に 100万円は入るので、夏はいつでも行ける3つ）、並べ方と声だけを変える
   const chooser = (style, seed) => {
     const rng = D.rng.stream(seed, 'test-lineup', style);
     return (actions, s) => {
       const type = actions[0].type;
       if (type === 'recruit') return { type, picks: [1, 3, 5] };
-      if (type === 'train') return { type, place: ['cross', 'altitude', 'home'][(s.year + s.train.done) % 3] };
+      if (type === 'train') return { type, place: s.train.done === 1 ? ['cross', 'altitude', 'home'][s.year % 3] : 'home' };
       if (style === 0) return actions[0];
       if (type === 'enter') return { type, lineup: rng.shuffle(s.members.filter((m) => m.rest === 0)).slice(0, 8).map((m) => m.id) };
       return rng.pick(actions);
@@ -377,7 +379,7 @@ test('今年の並べ方と声を変えても、翌年からの候補（能力�
   };
   let pairs = 0;
   let exemptDiffers = 0;
-  for (let seed = 0; seed < 60; seed += 1) {
+  for (let seed = 0; seed < 100; seed += 1) {
     const plays = [0, 1, 2].map((style) => {
       const springs = {};
       play(D, newGame({ seed }), {

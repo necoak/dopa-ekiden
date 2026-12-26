@@ -19,20 +19,28 @@ const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const PACE_TIMES = { genius: 1.25, early: 0.7, normal: 1, late: 1.8, lazy: 0.4 };
 const READ_TIMES = { finished: 0.755, promising: 0.865, steady: 1, upside: 1.27, gamble: 1.1 }; // 見立ての確率 × 倍率
 const TIERS = [[0.42, 1.5], [0.24, 3.5], [0.1, 5.5], [0.035, 9], [0.005, 15]]; // 役の確率と、伸びの真ん中（通常モード）
-const MEAN_TIMES = { speed: 3.6 / 3, stamina: 4.2 / 3, mountain: 3.8 / 3, rough: 3.8 / 3, nerve: 1 }; // 自校・クロカン・高所の倍率の平均
+const SUMMER = { speed: 1.3, stamina: 1.6, mountain: 1.4, rough: 1.4, nerve: 1 }; // 夏は、クロカンと高所の倍率の平均。春と秋は自校（1倍）
+// 区間のメニュー：効く能力は 1.6倍（1つだけの区間は 1.8倍）、ほかは 0.6倍（0.8倍）
+const HITS = ['nerve speed', 'speed stamina', 'speed rough', 'mountain', 'mountain rough', 'speed rough', 'stamina', 'nerve stamina'];
+const menuTimes = (no, k) => {
+  if (!no) return 1;
+  const hits = HITS[no - 1].split(' ');
+  return hits.length === 1 ? (hits.includes(k) ? 1.8 : 0.8) : hits.includes(k) ? 1.6 : 0.6;
+};
 const WAKE = 0.128; // 覚醒：4% × 能力2つ ÷ 5 × 8
 const TYPES = { '2,3,6': ['speed', 28], '2,7': ['speed stamina', 16], 7: ['stamina', 28], 4: ['mountain', 28], '1,5,8': ['rough nerve', 16] };
 
 const total = (abilities) => mean(KEYS.map((k) => abilities[k]));
 const shown = (v) => ({ value: Math.floor(v), rank: Dopa.util.rankOf(v) });
-const cells = (abilities) => FIT.map((fit) => shown(fit(abilities)));
+const cells = (fits) => fits.map(shown);
+const nowOf = (abilities) => FIT.map((fit) => fit(abilities));
 
-// years 年ぶん、1年に3回ずつ回す。100 で止まる。rest 回は休む
-function grow(abilities, pace, years, rest = 0) {
+// years 年ぶん、1年に3回ずつ回す。100 で止まる。rest 回は休む。no：何区のメニューで（0 はメニューなし）
+function grow(abilities, pace, years, rest = 0, no = 0) {
   const now = { ...abilities };
   for (let n = rest; n < years * 3; n += 1) {
     for (const k of KEYS) {
-      const times = MEAN_TIMES[k] * pace * 1.12;
+      const times = (n % 3 === 1 ? SUMMER[k] : 1) * menuTimes(no, k) * pace * 1.12;
       now[k] = Math.min(100, now[k] + TIERS.reduce((sum, [prob, growth]) => sum + prob * Math.min(100 - now[k], growth * times), 0) + WAKE);
     }
   }
@@ -44,12 +52,19 @@ function startOf(c) {
   const list = names.split(' ');
   return Object.fromEntries(KEYS.map((k) => [k, c.total - (bonus * list.length) / 5 + (list.includes(k) ? bonus : 0)]));
 }
-// 見込みの正月（来年。4年目は今年）の人たち [{ id, isNew, abilities }]。picks は候補の番号
+// 区間ごとに、その区間のメニューで育てたときの、その区間の適性
+const fitsAfter = (abilities, pace, years, rest) => FIT.map((fit, i) => fit(grow(abilities, pace, years, rest, i + 1)));
+// 候補が契約の終わりまで育ったときの総合：見込みの正月に適性がいちばん高い区間（素質は見立ての期待値で見る）のメニューで。pace はその人の素質の倍率
+function endOf(c, year, pace = READ_TIMES[c.read.key]) {
+  const next = fitsAfter(startOf(c), READ_TIMES[c.read.key], year === 4 ? 1 : 2, 0);
+  return total(grow(startOf(c), pace, 5 - year, 0, next.indexOf(Math.max(...next)) + 1));
+}
+// 見込みの正月（来年。4年目は今年）の人たち [{ id, isNew, fits }]。picks は候補の番号
 function teamOf(s, view, picks) {
   const { year, recruit } = view;
   const years = year === 4 ? 1 : 2;
-  const stays = s.members.filter((m) => year === 4 || m.grade < 4).map((m) => ({ id: m.id, isNew: false, abilities: grow(m.abilities, PACE_TIMES[m.pace], years, m.rest) }));
-  const joined = recruit.candidates.filter((c) => picks.includes(c.index)).map((c) => ({ id: c.id, isNew: true, abilities: grow(startOf(c), READ_TIMES[c.read.key], years) }));
+  const stays = s.members.filter((m) => year === 4 || m.grade < 4).map((m) => ({ id: m.id, isNew: false, fits: fitsAfter(m.abilities, PACE_TIMES[m.pace], years, m.rest) }));
+  const joined = recruit.candidates.filter((c) => picks.includes(c.index)).map((c) => ({ id: c.id, isNew: true, fits: fitsAfter(startOf(c), READ_TIMES[c.read.key], years, 0) }));
   return [...stays, ...joined];
 }
 // 全部の並べ方の中の、いちばん小さい秒の合計（だれもいない区間は 0 秒。適性0と同じ）
@@ -61,7 +76,7 @@ function leastSec(team) {
     if (known.has(key)) return known.get(key);
     let best = team.length < 8 ? least(i + 1, used) : Infinity;
     team.forEach((p, n) => {
-      if (!(used & (1 << n))) best = Math.min(best, -PER_POINT[i] * FIT[i](p.abilities) + least(i + 1, used | (1 << n)));
+      if (!(used & (1 << n))) best = Math.min(best, -PER_POINT[i] * p.fits[i] + least(i + 1, used | (1 << n)));
     });
     known.set(key, best);
     return best;
@@ -76,7 +91,7 @@ function springs(contracts, visit, ai) {
   }
 }
 
-test('grid：部員9人（4年 → 2年）と候補6人の8区間。いまの数、走る区間、4年かどうか、来年の見込み（4年は null。最後の年は、今年の正月を全員）が、手で書き直した式と合う', () => {
+test('grid：部員9人（4年 → 2年）と候補6人の8区間。いまの数、走る区間、4年かどうか、その区間のメニューで育てたときの来年の見込み（4年は null。最後の年は、今年の正月を全員）が、手で書き直した式と合う', () => {
   const seen = { springs: 0, last: 0, rested: 0, capped: 0, spread: 0, plain: 0 };
   springs(120, (s, view) => {
     const { year, recruit } = view;
@@ -96,17 +111,17 @@ test('grid：部員9人（4年 → 2年）と候補6人の8区間。いまの数
       assert.equal(row.leaves, m.grade === 4);
       const at = grid.now.find((x) => x.memberId === m.id);
       assert.equal(row.at, at ? at.no : null);
-      assert.deepEqual(row.now, cells(m.abilities));
+      assert.deepEqual(row.now, cells(nowOf(m.abilities)));
       if (at) assert.deepEqual(row.now[at.no - 1], { value: at.value, rank: at.rank }, 'いまの段と、走る区間のマスは同じ数');
       const grown = team.find((p) => p.id === m.id);
-      seen.capped += Boolean(grown) && KEYS.some((k) => grown.abilities[k] > 99);
-      assert.deepEqual(row.next, isLast || m.grade < 4 ? cells(grown.abilities) : null);
+      seen.capped += Boolean(grown) && grown.fits.some((fit) => fit > 99);
+      assert.deepEqual(row.next, isLast || m.grade < 4 ? cells(grown.fits) : null);
     });
     grid.candidates.forEach((row, i) => {
       const c = candidates[i];
-      const end = (pace) => total(grow(startOf(c), pace, 5 - year));
+      const end = (pace) => endOf(c, year, pace);
       assert.equal(row.index, c.index);
-      assert.deepEqual(row.next, cells(team.find((p) => p.id === c.id).abilities));
+      assert.deepEqual(row.next, cells(team.find((p) => p.id === c.id).fits));
       assert.deepEqual(row.grown, shown(end(READ_TIMES[c.read.key])));
       const odds = {
         finished: [['genius', 10], ['early', 90]], promising: [['genius', 30], ['early', 70]], steady: null,
@@ -139,14 +154,14 @@ test('recruitBoard の next：いまの2・3年（最後の年は全員）と取
       assert.deepEqual(next.map((x) => x.no), [1, 2, 3, 4, 5, 6, 7, 8]);
       assert.equal(runners.filter(Boolean).length, Math.min(8, team.length));
       assert.equal(new Set(runners.filter(Boolean)).size, Math.min(8, team.length));
-      const sec = runners.reduce((sum, p, i) => sum + (p ? -PER_POINT[i] * FIT[i](p.abilities) : 0), 0);
+      const sec = runners.reduce((sum, p, i) => sum + (p ? -PER_POINT[i] * p.fits[i] : 0), 0);
       assert.ok(Math.abs(sec - leastSec(team)) < 1e-6);
       next.forEach((x, i) => {
         if (!runners[i]) {
           seen.empty += 1;
           return assert.deepEqual(x, { no: i + 1, id: null, isNew: false, value: null, rank: null, down: false });
         }
-        const cell = shown(FIT[i](runners[i].abilities));
+        const cell = shown(runners[i].fits[i]);
         const down = !grid.isLastYear && grid.now[i].leaves && cell.value < grid.now[i].value;
         seen.down += down;
         seen.isNew += runners[i].isNew;
@@ -182,7 +197,7 @@ test('おすすめ：足すと合計の秒がいちばん縮む候補（同じ�
       const { next, suggest } = engine.recruitBoard(s, picks);
       const least = leastSec(teamOf(s, view, picks));
       const rows = candidates.filter((c) => !picks.includes(c.index)).map((c) => ({
-        c, end: total(grow(startOf(c), READ_TIMES[c.read.key], 5 - view.year)), gain: least - leastSec(teamOf(s, view, [...picks, c.index])),
+        c, end: endOf(c, view.year), gain: least - leastSec(teamOf(s, view, [...picks, c.index])),
       }));
       const after = engine.recruitBoard(s, [...picks, suggest.index]).next;
       const mine = rows.find((r) => r.c.index === suggest.index);

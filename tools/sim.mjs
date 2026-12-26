@@ -145,7 +145,7 @@ function finish(results) {
 
 // 測る組。決め方の中身は docs/backlog.md「自動プレイの決め方」と「自動プレイの決め方（改造）」・「段2の不変条件と、自動プレイ」・「段3の不変条件と、自動プレイ」。
 // どの組も同じシードを順に使うので、同じ番目どうしは、同じ部員・候補・ライバルの契約になる
-const FIT = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
+const FIT = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
 const GROUPS = {
   fit: { label: '合う区間', full: true, mode: 'normal', prestige: 0, ai: FIT },
   advised: { label: '合う区間・札はおすすめ', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, call: 'advised' } },
@@ -168,8 +168,8 @@ const GROUPS = {
   altitude: { label: 'いつも高所', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, place: 'altitude' } },
   abroad: { label: 'いつも海外', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, place: 'abroad' } },
   use: { label: '部費を使い切る', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, place: 'use' } },
-  sell: { label: '使い切る・1年目の春だけ営業', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, place: 'sell' } },
-  sellAlways: { label: '使い切る・毎年の春に営業', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, place: 'sellAlways' } },
+  sell: { label: '使い切る・1年目の夏だけ営業', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, place: 'sell' } },
+  sellAlways: { label: '使い切る・毎年の夏に営業', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, place: 'sellAlways' } },
 };
 // --skill-place で行き先を替える組（くらべる相手の「合う区間」は、いつもある use の組を使う）
 const SKILL_GROUPS = ['advised', 'anyCard', 'rarest', 'pace', 'type', 'gamble', 'safe', 'mark', 'ready', 'rough', 'random'];
@@ -333,7 +333,7 @@ export function judge(rows, stats, skillPlace = 'random') {
   check('I18', '行き先に1つの正解がない：部費を使い切る − いつも同じ行き先（優勝率の差）', enough(...vsAlways) && vsAlways.every((d) => d.mean >= 0.01), Object.values(always).map((label, i) => label + 'に ' + diffText(vsAlways[i])).join('・'), 'どれも 1pt以上');
   const once = winDiff(rows.sell, rows.use);
   const every = winDiff(rows.sellAlways, rows.use);
-  check('I19', '営業は使いどき：1年目の春だけ営業・毎年営業 − 営業しない（優勝率の差）', enough(once, every) && once.mean >= 0 && every.mean < 0, '1年目だけ ' + diffText(once) + ' / 毎年 ' + diffText(every), '0pt以上 / 0pt未満');
+  check('I19', '営業は使いどき：1年目の夏だけ営業・毎年営業 − 営業しない（優勝率の差）', enough(once, every) && once.mean >= 0 && every.mean < 0, '1年目だけ ' + diffText(once) + ' / 毎年 ' + diffText(every), '0pt以上 / 0pt未満');
   const left = rows.use.reduce((sum, r) => sum + r.moneyLeft, 0);
   const lastIncome = rows.use.reduce((sum, r) => sum + r.years[r.years.length - 1].income, 0);
   check('I20', 'お金が余らない：使い切る AI の契約の終わりの残り ÷ 最後の年の収入', left * 2 <= lastIncome, (left / lastIncome).toFixed(2) + '（' + (left / rows.use.length).toFixed(1) + '万円 ÷ ' + (lastIncome / rows.use.length).toFixed(1) + '万円）', '半分以下');
@@ -385,17 +385,17 @@ async function measure(opts, Dopa) {
   const funded = ['fit', 'use', 'sell', 'sellAlways', 'home', 'cross', 'altitude', 'abroad'];
   const labelOf = (key) => (key === 'fit' ? '抽選（既定）' : GROUPS[key].label);
   const cheapest = Math.min(...train.places.map((p) => p.cost).filter((cost) => cost > 0));
-  // その春に、部費のかかる行き先が1つも選べない（前の年の残り ＋ その春の収入が、いちばん安い費用に足りない）
-  const poorSprings = (row) => row.years.map((y, i) => (i ? row.years[i - 1].money : 0) + y.income < cheapest);
+  // その年の夏に、部費のかかる行き先が1つも選べない（前の年の残り ＋ その春の収入が、いちばん安い費用に足りない。春の練習は自校なので、夏まで減らない）
+  const poorSummers = (row) => row.years.map((y, i) => (i ? row.years[i - 1].money : 0) + y.income < cheapest);
   const abroadHuge = (key) => yearsOf(key).flatMap((y) => y.huge.filter((_, i) => y.places[i] === 'abroad'));
-  print('## 参考：行き先ごとの回数の割合、海外に行った回のうち特大以上が1本でも出た割合、春に自校と営業しか選べない割合');
+  print('## 参考：行き先ごとの回数の割合、海外に行った回のうち特大以上が1本でも出た割合、夏に自校と営業しか選べない割合');
   print(
     table(
       funded.map((key) => {
         const went = yearsOf(key).flatMap((y) => y.places);
-        return [labelOf(key), ...train.places.map((p) => rateOf(went, (x) => x === p.key)), rateOf(abroadHuge(key), (x) => x), rateOf(rows[key].flatMap(poorSprings), (x) => x)];
+        return [labelOf(key), ...train.places.map((p) => rateOf(went, (x) => x === p.key)), rateOf(abroadHuge(key), (x) => x), rateOf(rows[key].flatMap(poorSummers), (x) => x)];
       }),
-      ['行き先', ...train.places.map((p) => p.label), '海外で特大以上', '足りない春'],
+      ['行き先', ...train.places.map((p) => p.label), '海外で特大以上', '足りない夏'],
     ),
   );
   const averageOf = (key, no, field) => {

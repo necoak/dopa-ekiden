@@ -116,7 +116,7 @@ test('素質：自動プレイ（choose）は、候補の素質を替えても�
     if (s.phase !== 'recruit') return;
     springs += 1;
     for (const recruit of RECRUITERS) {
-      const choose = (x) => Dopa.sim.choose(x, { recruit, place: 'random', lineup: 'fit', call: 'none' });
+      const choose = (x) => Dopa.sim.choose(x, { recruit, place: 'random', menu: 'advised', lineup: 'fit', call: 'none' });
       const want = choose(s);
       for (const shift of [1, 2, 3, 4]) {
         const other = otherPaces(s, shift);
@@ -312,7 +312,7 @@ test('予選会の点数・ぶれ・突破ライン：秒と見込みの % だ�
   walk(6, (s) => {
     const [a, b] = [season.view(s), D.season.view(s)];
     if (a.qualifyChance !== b.qualifyChance) moved += 1;
-    const hide = (v) => ({ ...v, qualifyChance: null, train: v.train && { ...v.train, places: v.train.places.map((p) => ({ ...p, chance: null })) } });
+    const hide = (v) => ({ ...v, qualifyChance: null, train: v.train && { ...v.train, board: v.train.board && { ...v.train.board, places: v.train.board.places.map((p) => ({ ...p, chance: null })) } } });
     assert.deepEqual(hide(b), hide(a), s.phase);
   });
   assert.ok(moved > 0);

@@ -1,9 +1,9 @@
 'use strict';
-// 突破の見込み（view.train.places[].chance）と、そのとおりに回した実際の突破の割合を比べる道具（T-632 完了条件2）。
-// 1年目の、春の1回目の前と、秋の回（残り1回）の前で、5つの行き先のそれぞれに行き、あとは自校で回して予選会に出る。
+// 突破の見込み（view.train.board の places[].chance）と、そのとおりに回した実際の突破の割合を比べる道具（T-632 完了条件2、T-643b の7、T-643c の9）。
+// 1年目の、春・夏・秋の回の前で、受ける行き先のそれぞれに、はじめの選びの個人メニュー（menu）で行き、あとは自校・メニューなしで回して予選会に出る。
 //
 //   node tests/helpers/outlook.js                2万契約で表を出す（約1分半）。合格は、平均 ±4pt、800人以上いる帯 ±8pt
-//     --n N  --seed-from N  --mode easy  --recruit random
+//     --n N  --seed-from N  --mode easy  --recruit random  --menu advised|suit|none
 
 const { loadEngineFast } = require('./engine.js');
 
@@ -17,28 +17,31 @@ function advance(D, state, action) {
   return out.state;
 }
 
-// 勧誘：総合の高い順か、抽選。部費が足りなくても行き先を試せるように、部費は足しておく
+// 勧誘：総合の高い順か、抽選。部費が足りなくても5つの行き先を試せるように、部費は足しておく
 function firstSpring(D, seed, mode, recruit) {
   const state = D.season.create({ seed, mode });
   const { picks } = D.sim.choose(state, { recruit });
   return { ...advance(D, state, { type: 'recruit', picks }), money: 1000 };
 }
 
-// → { '春の1回目 home': { n, chance, actual, bands: [{ n, chance, actual }] }, … }。chance・actual は平均（%）。人のいない帯は n が 0
-function measureOutlook(D, { n, seedFrom = 1, mode = 'normal', recruit = 'total' }) {
+// → { '春 home': { n, chance, actual, bands: [{ n, chance, actual }] }, … }。chance・actual は平均（%）。人のいない帯は n が 0
+function measureOutlook(D, { n, seedFrom = 1, mode = 'normal', recruit = 'total', menu = 'advised' }) {
   const found = {};
-  const train = (state, place) => advance(D, state, { type: 'train', place });
+  const train = (state, place, menus = {}) => advance(D, state, { type: 'train', place, menus });
+  const home = (state) => train(state, 'home');
   const passes = (state) => advance(D, advance(D, state, { type: 'next' }), { type: 'qualify' }).qualifier.passed;
   const look = (label, state, rest) => {
-    for (const { key, chance } of D.season.view(state).train.places) {
-      const end = rest.reduce(train, train(state, key));
+    const { menus } = D.sim.choose(state, { place: 'home', menu });
+    for (const { key, chance } of D.season.trainBoard(state, { menus }).places) {
+      const end = rest.reduce(home, train(state, key, menus));
       (found[`${label} ${key}`] ||= []).push([chance, passes(end) ? 100 : 0]);
     }
   };
   for (let seed = seedFrom; seed < seedFrom + n; seed += 1) {
     const spring = firstSpring(D, seed, mode, recruit);
-    look('春の1回目', spring, ['home', 'home']);
-    look('秋の回', ['home', 'home'].reduce(train, spring), []);
+    look('春', spring, [1, 2]);
+    look('夏', home(spring), [1]);
+    look('秋', home(home(spring)), []);
   }
   const mean = (list, i) => (list.length ? list.reduce((sum, row) => sum + row[i], 0) / list.length : null);
   const sumUp = (list) => ({ n: list.length, chance: mean(list, 0), actual: mean(list, 1) });
@@ -64,7 +67,7 @@ if (require.main === module) {
   const option = (name, usual) => (args.includes(name) ? args[args.indexOf(name) + 1] : usual);
   const n = Number(option('--n', 20000));
   const least = Math.ceil(n * 0.04); // 2万人なら800人
-  const result = measureOutlook(loadEngineFast(), { n, seedFrom: Number(option('--seed-from', 1)), mode: option('--mode', 'normal'), recruit: option('--recruit', 'total') });
+  const result = measureOutlook(loadEngineFast(), { n, seedFrom: Number(option('--seed-from', 1)), mode: option('--mode', 'normal'), recruit: option('--recruit', 'total'), menu: option('--menu', 'advised') });
   const text = ({ n: people, chance, actual }) => (people ? `${chance.toFixed(1)} − ${actual.toFixed(1)} ＝ ${(chance - actual).toFixed(1)}（${people}人）` : '—');
   for (const [key, row] of Object.entries(result)) process.stdout.write(`${key}：${text(row)} ／ 帯 ${row.bands.map(text).join('、')}\n`);
   const problems = outlookProblems(result, least);
