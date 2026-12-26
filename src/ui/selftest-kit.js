@@ -122,8 +122,11 @@
   kit.hudProblem = function (ctx, view) {
     var v = view || ui.view();
     var season = { spring: '春', summer: '夏', autumn: '秋', winter: '12月', newyear: '正月' }[v.season];
-    var state = v.result ? '' : v.exempt ? 'シード権あり' : v.failStreak === 1 && v.year < v.years ? '次に予選会で落ちたら解任' : '';
-    var want = v.school.name + season + v.year + '年目（全' + v.years + '年）' + state;
+    var last = v.year === v.years;
+    var ahead = v.phase === 'recruit' || v.phase === 'train' || (v.phase === 'qualifier' && !v.qualifier.done); // 今年の予選会が、まだ終わっていない
+    var state = v.result ? '' : v.exempt ? 'シード権あり' + (v.phase === 'recruit' && !last ? '・来年も続投' : '')
+      : last || !ahead ? '' : { free: '予選会に落ちても続投', spare: '落ちたら評判を20使って続投', must: '予選会に落ちたら解任' }[v.stake.key];
+    var want = v.school.name + season + v.year + '年目（最長' + v.years + '年）' + state;
     var hud = ctx.root.querySelector('.hud');
     if (!hud) return '上の帯がない';
     if (hud.textContent !== want) return '上の帯が「' + hud.textContent + '」（「' + want + '」のはず）';

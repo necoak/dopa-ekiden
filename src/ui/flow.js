@@ -134,7 +134,7 @@
     return fixed === null ? Math.floor(Math.random() * 4294967296) : fixed;
   };
 
-  // ---- 保存（docs/api.md 8節「UI の手順」）。書くのは、契約の始まり・翌年の春・契約の判定に着いたときだけ ----
+  // ---- 保存（docs/api.md 8節「UI の手順」）。書くのは、契約の始まり・翌年の春・契約の終わりに着いたときだけ ----
 
   // 開いたときに読む → 壊れていて、捨てたか直した所があったか
   ui.restore = function () {
@@ -161,7 +161,7 @@
     save();
   };
 
-  // 操作を1つ渡す → イベント。年の区切りか契約の判定に着いたら、残して書く
+  // 操作を1つ渡す → イベント。年の区切りか契約の終わりに着いたら、残して書く
   ui.step = function (action) {
     var done = Dopa.engine.apply(app.state, action);
     app.state = done.state;

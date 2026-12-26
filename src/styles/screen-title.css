@@ -52,7 +52,7 @@
   white-space: nowrap;
 }
 
-/* 名門度と、名鑑と記録へのボタン。横に並べて、低く収める（「はじめる」より目立たせない） */
+/* 評判と、名鑑と記録へのボタン。横に並べて、低く収める（「はじめる」より目立たせない） */
 .career {
   display: flex;
   align-items: center;
@@ -114,7 +114,7 @@
   .has-run .title-head .ver { margin-top: 0; }
 }
 
-/* 名門度と名鑑のボタンもあって、もっと背が低いとき：幅320×高さ568 で、知らせが全部重なっても収める */
+/* 評判と名鑑のボタンもあって、もっと背が低いとき：幅320×高さ568 で、知らせが全部重なっても収める */
 @media (max-height: 600px) {
   .has-career .title-head { padding: 16px var(--gap-l) 34px; }
   .has-career .title-head h1 { font-size: 52px; }

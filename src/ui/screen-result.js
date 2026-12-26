@@ -182,7 +182,7 @@
 
   // 見本の条件
   function ended(v) { return v.phase === 'result'; }
-  function goesOn(v) { return !v.result.isLastYear; } // 来年がある（主ボタンが「来年の春へ」）
+  function goesOn(v) { return !v.result.isLastYear; } // 来年がある（主ボタンが「契約更新へ」）
   function nearMiss(v) {
     var g = v.result.regret;
     return !v.result.seeded && !!g && g.kind === 'swap' && g.reach === 'seed';
@@ -203,7 +203,7 @@
           graduates(view.result.graduates),
         ],
         foot: [parts.button({
-          label: cue ? ui.motion.skipLabel : view.result.isLastYear ? '契約の判定へ' : '来年の春へ',
+          label: cue ? ui.motion.skipLabel : view.result.isLastYear ? '監督のまとめへ' : '契約更新へ',
           key: 'go',
           primary: true,
           onclick: function (event) { ui.act({ type: 'next' }, event); },
@@ -219,7 +219,7 @@
     presets: [
       {
         preset: 'win',
-        sample: { what: '最後の年に総合優勝', seed: 4, ai: ui.sample.STRONG, until: ended, want: function (v) { return v.result.won && v.result.isLastYear; } },
+        sample: { what: '最後の年に総合優勝', seed: 24, ai: ui.sample.STRONG, until: ended, want: function (v) { return v.result.won && v.result.isLastYear; } },
       },
       {
         preset: 'perfect',
@@ -229,7 +229,7 @@
         // 今年の称号の札まで送った
         preset: 'honors',
         sample: {
-          what: '最後の年でなく、区間賞が2人以上で、来年から本番力が増える部員と、新しい称号が2つ以上の部員がいる', seed: 22, until: ended,
+          what: '最後の年でなく、区間賞が2人以上で、来年から本番力が増える部員と、新しい称号が2つ以上の部員がいる', seed: 39, until: ended,
           want: function (v) {
             var h = v.result.honors;
             return goesOn(v) && h.length >= 2 && h.some(function (x) { return x.nerveGain; }) && h.some(function (x) { return x.titles.length >= 2; });
@@ -241,7 +241,7 @@
         // いちばん下まで送った
         preset: 'end',
         sample: {
-          what: '最後の年に、声を使い、繰り上げがある', seed: 200041, ai: Object.assign({}, ui.sample.WEAK, { call: 'random' }), until: ended,
+          what: '最後の年に、声を使い、繰り上げがある', seed: 37, ai: Object.assign({}, ui.sample.WEAK, { call: 'random' }), until: ended,
           want: function (v) { return v.result.isLastYear && v.race.runs.some(function (x) { return x.call; }) && v.race.handoffsLost.length > 0; },
         },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },

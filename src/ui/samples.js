@@ -6,7 +6,8 @@
 //     until: function (view) { … },         // 止まる所。真になる所ごとに want を見て、両方が真になった最初の所で止める。省いたら契約の終わり
 //     want: function (view, before, kept) { … },   // 見せたいものがそろっているか。省いたら until だけ
 //     press: true,                          // 止まった所から1回押した「あと」の view で want を見る（演出の途中で止める見本）。before は押す前の view
-//     ai: { lineup: 'auto' }, school,       // いつもの決め方（下の AI）・おまかせの大学から、変えるときだけ
+//     ai: { lineup: 'auto' }, school,       // いつもの決め方（下の AI）・おまかせの大学から、変えるときだけ（seeds なら、最後の契約）
+//     past: { recruit: 'advised' },         // seeds の、最後より前の契約の決め方。いつもの決め方から変えるときだけ
 //   }
 //   - until・want が読むのは view だけ。kept（周回で残るものの profileView）は seeds のときに入る
 //   - 順位・秒差・大学名などの「ちょうどの値」を条件にしない（数値を変えるたびに書き直すことになる）
@@ -20,7 +21,7 @@
 
   // docs/backlog.md「見本の決まり」の決め方（Dopa.sim.choose に渡す）
   var AI = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
-  // 探すのをあきらめるまでに、エンジンを進める回数（1契約は約60回。およそ700契約ぶん）
+  // 探すのをあきらめるまでに、エンジンを進める回数（1契約は約160回。およそ280契約ぶん）
   var STEPS = 45000;
 
   var found = new Map(); // sample → { seeds, at: 最後の契約で、始めから何回進めた所か }
@@ -41,12 +42,17 @@
 
   // ---- 探す（画面の状態 ui.app には触らない） ----
 
+  // 重い項目を、読まれたときに作る view（中身は同じ）。1契約は10年あるので、ふつうの view で全部の局面を見ると、開くのが遅い
+  function glance(state) {
+    return Dopa.engine.view(state, { lazy: true });
+  }
+
   // state（と profile）で、o の条件に合うか
   function matches(o, state, profile) {
-    var view = Dopa.engine.view(state);
+    var view = glance(state);
     if (!(o.until || atEnd)(view)) return false;
     if (!o.want) return true;
-    var after = o.press ? Dopa.engine.view(Dopa.engine.apply(state, choose(state, o.ai)).state) : view;
+    var after = o.press ? glance(Dopa.engine.apply(state, choose(state, o.ai)).state) : view;
     return o.want(after, o.press ? view : null, o.seeds ? Dopa.save.profileView(Dopa.save.settle(profile, state)) : null) === true;
   }
 
@@ -62,7 +68,7 @@
       var state = create(seeds[i], profile, last && o.school);
       for (var at = 0; ; at++) {
         if (last && matches(o, state, profile)) return at;
-        var action = choose(state, last && o.ai);
+        var action = choose(state, last ? o.ai : o.past);
         if (!action) break;
         state = Dopa.engine.apply(state, action).state;
         count();
@@ -93,24 +99,24 @@
   // seed の契約を始め、stop(view, 進めた回数) が真になった所で止める
   function play(seed, stop, o) {
     ui.begin({ seed: seed, mode: Dopa.config.modes[0].key, school: o.school || Dopa.engine.suggestSchool(seed) });
-    for (var at = 0; !stop(Dopa.engine.view(ui.app.state), at); at++) {
+    for (var at = 0; !stop(glance(ui.app.state), at); at++) {
       var action = choose(ui.app.state, o.ai);
       if (!action) throw new Error('シード ' + seed + ' では、見せたい局面に着きません');
       ui.step(action);
     }
   }
 
-  // 契約を続けて終えたあと。周回で残るものは、空から始める
-  sample.career = function (seeds) {
+  // 契約を続けて終えたあと。周回で残るものは、空から始める。ai：いつもの決め方から変えるときだけ
+  sample.career = function (seeds, ai) {
     ui.app.profile = Dopa.save.emptyProfile();
-    seeds.forEach(function (seed) { play(seed, atEnd, {}); });
+    seeds.forEach(function (seed) { play(seed, atEnd, { ai: ai }); });
   };
 
   // 条件に合う所を ui.app に用意する → 使ったシードの配列
   sample.find = function (o) {
     if (!found.has(o)) found.set(o, search(o));
     var hit = found.get(o);
-    sample.career(hit.seeds.slice(0, -1));
+    sample.career(hit.seeds.slice(0, -1), o.past);
     play(hit.seeds[hit.seeds.length - 1], function (_, at) { return at === hit.at; }, o);
     return hit.seeds;
   };

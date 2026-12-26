@@ -34,6 +34,7 @@
       // charge は、その3枚にドパ級があるときだけ、めくれる前の一拍（deal と合わせて 1.2秒）
       race: { reel: 600, slip: 700, gap: 400, rank: 360, sash: 360, sky: 700, charge: 600, deal: 600 },
       result: { regret: 800 },
+      review: { rise: 600 },
       contract: { cheer: 1200 },
     },
     // 演出のあいだの主ボタンの文言（押すと最後の見た目になる）

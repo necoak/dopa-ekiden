@@ -13,7 +13,7 @@
     var r = q.result;
     if (!r) return { board: '突破の見込み' + v.qualifyChance + '%', next: '予選会に挑む' };
     if (r.passed) return { board: '突破！ラインより ' + ui.span(r.marginSec) + '速い', next: '区間エントリーへ' };
-    return { board: '落選突破ラインまで あと' + ui.span(r.marginSec), next: q.dismissed || q.isLastYear ? '契約の判定へ' : '来年の春へ' };
+    return { board: '落選突破ラインまで あと' + ui.span(r.marginSec), next: q.isLastYear ? '監督のまとめへ' : '契約更新へ' };
   }
   // いま出ている画面が view のとおりか（演出の途中は、窓のほかは押す前のまま）。違えば理由、合っていれば ''
   function problem(ctx) {
@@ -34,7 +34,7 @@
     if (kit.texts(ctx, '.card h2').join() !== wantTitle) return '見出しが違う: ' + kit.texts(ctx, '.card h2').join();
     if (squad !== wantSquad) return '走れる部員が違う: ' + squad;
     if (leavers !== wantLeavers) return '卒業する4年生が違う: ' + leavers;
-    if (q.dismissed !== (ctx.root.textContent.indexOf('2年続けて落ちたため、解任') >= 0)) return '解任の知らせの出方が違う';
+    if (q.dismissed !== (ctx.root.textContent.indexOf(v.failStreak + '年続けて落ちたため、解任') >= 0)) return '解任の知らせの出方が違う';
     return kit.hudProblem(ctx, v) || kit.primaryProblem(ctx, want.next) || ui.fitProblems(ctx.root).concat(ui.nowrapProblems(ctx.root), ui.nameFitProblems(ctx.root))[0] || '';
   }
 
@@ -44,7 +44,7 @@
     if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
     switch (ctx.params.preset) {
       case 'failed':
-        return ctx.root.textContent.indexOf('次に予選会で落ちたら解任') >= 0 || '解任の知らせがない';
+        return v.failStreak === 1 || '続けて落ちた数が ' + v.failStreak;
       case 'dismissed':
         return v.failStreak === 2 || '続けて落ちた数が ' + v.failStreak;
       case 'wait':
@@ -64,16 +64,16 @@
     return got === '0秒／13秒／59秒／1分／1分20秒／2分／10分5秒／±0秒／−12秒／+1分20秒／−2分' || got;
   });
 
-  // ふつうに遊んで着く結果を順に開き、押して、次の画面まで見る。[結果, 控えのシード, 次の局面, 決め方]（書き方は samples.js。4年目だけの落選は少ないので、部員をでたらめに選んで出す）
+  // ふつうに遊んで着く結果を順に開き、押して、次の画面まで見る。[結果, 控えのシード, 次の局面, 決め方]（書き方は samples.js。最後の年の落選は少ないので、部員をでたらめに選んで出す）
   function kindOf(v) {
     var q = v.qualifier;
-    return q.result.passed ? '突破' : q.dismissed ? '解任' : q.isLastYear ? '4年目の落選' : '落選';
+    return q.result.passed ? '突破' : q.dismissed ? '解任' : q.isLastYear ? '最後の年の落選' : '落選';
   }
   var PATHS = [
     ['突破', 3, 'entry'],
-    ['落選', 2, 'recruit'],
-    ['解任', 19, 'contract'],
-    ['4年目の落選', 91, 'contract', { recruit: 'random' }],
+    ['落選', 2, 'review'],
+    ['解任', 19, 'review'],
+    ['最後の年の落選', 7, 'contract', { recruit: 'random' }],
   ].map(function (x) {
     return {
       what: '予選会で' + x[0], kind: x[0], next: x[2], seed: x[1], ai: x[3], press: true,
@@ -81,7 +81,7 @@
       want: function (v) { return kindOf(v) === x[0]; },
     };
   });
-  test('挑むと結果が出て、次の局面へ進む（突破・落選・解任・4年目の落選）', kit.restoring(function (ctx) {
+  test('挑むと結果が出て、次の局面へ進む（突破・落選・解任・最後の年の落選）', kit.restoring(function (ctx) {
     for (var i = 0; i < PATHS.length; i++) {
       var where = PATHS[i].kind + '：';
       ui.sample.find(PATHS[i]);
@@ -102,7 +102,7 @@
 
   var AI = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
 
-  // 突破でも落選でも、押す前の見た目から窓だけが変わる。卒業する4年生も、帯の「次に落ちたら解任」も、まだ出ない
+  // 突破でも落選でも、押す前の見た目から窓だけが変わる。卒業する4年生も、まだ出ない
   test('演出：結果を待つあいだ、突破か落選かが、画面のどこにも（属性にも）出ていない', kit.restoring(function (ctx) {
     var original = ui.view;
     if (Object.keys(ui.motion.ms.qualifier).join() !== 'wait' || ui.motion.ms.qualifier.wait > 800) return '段の長さが違う: ' + JSON.stringify(ui.motion.ms.qualifier);

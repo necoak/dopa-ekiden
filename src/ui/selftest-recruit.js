@@ -205,7 +205,7 @@
   }
   function grown(v, chosen) {
     var g = v.recruit.grid.candidates[chosen];
-    var grade = v.years - v.year + 1;
+    var grade = Math.min(4, v.years - v.year + 1);
     var s = g.spread;
     return (grade > 1 ? grade + '年生で ' : '総合 ') + (s ? figure(s.hit) + ' か ' + figure(s.miss) + (s.percent === 50 ? '（半々）' : '（当たり' + s.percent + '%）') : '約' + figure(g.grown));
   }

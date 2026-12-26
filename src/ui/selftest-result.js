@@ -74,7 +74,7 @@
     if (!waiting && kit.all(ctx, '.waiting').length) return '一呼吸おく札が残っている';
     if (ctx.root.getAttribute('data-beat') !== (cue ? 'regret' : null)) return 'data-beat が ' + ctx.root.getAttribute('data-beat');
     if (!cue && (ctx.root.hasAttribute('data-live') || ctx.root.hasAttribute('aria-busy'))) return '演出の印が残っている';
-    return kit.hudProblem(ctx) || kit.primaryProblem(ctx, cue ? ui.motion.skipLabel : r.isLastYear ? '契約の判定へ' : '来年の春へ') || kit.layoutProblem(ctx) || firstViewProblem(ctx);
+    return kit.hudProblem(ctx) || kit.primaryProblem(ctx, cue ? ui.motion.skipLabel : r.isLastYear ? '監督のまとめへ' : '契約更新へ') || kit.layoutProblem(ctx) || firstViewProblem(ctx);
   }
 
   // 開いてすぐ（送らずに）、悔いの1区間の札が下まで見えるか
@@ -106,10 +106,10 @@
     return !r.regret ? 'none' : r.regret.kind + '-' + (r.regret.reach || (r.regret.rank === r.rank ? 'same' : 'up'));
   }
   var PATHS = [
-    ['swap-seed', 'recruit', 4, { lineup: 'auto' }],
-    ['none', 'recruit', 11, {}],
-    ['bench-seed', 'contract', 2, { call: 'random' }],
-    ['bench-same', 'contract', 2, {}],
+    ['swap-seed', 'review', 4, { lineup: 'auto' }],
+    ['none', 'review', 11, {}],
+    ['bench-seed', 'contract', 110, { call: 'random' }],
+    ['bench-same', 'contract', 5, {}],
   ].map(function (x) {
     return {
       what: '悔いが ' + x[0] + ' で、次が ' + x[1], kind: x[0], next: x[1], seed: x[2], ai: x[3], press: true,
@@ -118,11 +118,11 @@
     };
   });
   PATHS.push({
-    what: '自分の大学が転倒し、悔いならそれがなく、次が recruit', kind: 'avoided', next: 'recruit', seed: 24, press: true,
+    what: '自分の大学が転倒し、悔いならそれがなく、次が review', kind: 'avoided', next: 'review', seed: 24, press: true,
     until: function (v) { return v.phase === 'race' && v.race.done; },
     want: function (v) { return !!v.result.regret && !!v.result.regret.avoided && !v.result.isLastYear; },
   });
-  test('主ボタンで、翌年の春か契約の判定へ進む', kit.restoring(function (ctx) {
+  test('主ボタンで、契約更新か、最後の年なら監督のまとめへ進む', kit.restoring(function (ctx) {
     for (var i = 0; i < PATHS.length; i++) {
       var where = PATHS[i].kind + '：';
       ui.sample.find(PATHS[i]);
@@ -138,7 +138,7 @@
   // 【動き】区間賞のある大会のあと、翌年の春の一覧で、称号（全部）と本番力が合う
   var PRIZED = [
     {
-      what: '最後の年でなく、区間賞が2人以上で、来年から本番力が増える部員がいる', seed: 22, until: function (v) { return v.phase === 'result'; },
+      what: '最後の年でなく、区間賞が2人以上で、来年から本番力が増える部員がいる', seed: 17, until: function (v) { return v.phase === 'result'; },
       want: function (v) { return !v.result.isLastYear && v.result.honors.length >= 2 && v.result.honors.some(function (h) { return h.nerveGain; }); },
     },
     { what: '区間賞がない大会', seed: 1, until: function (v) { return v.phase === 'result'; }, want: function (v) { return !v.result.isLastYear && !v.result.honors.length; } },
@@ -155,7 +155,8 @@
       if (i) continue;
       var before = ui.view();
       var shown = before.result.honors.map(function (h, n) { return kit.texts(ctx, '.honors-card li:nth-child(' + (n + 1) + ') .honor'); });
-      kit.primary(ctx).click();
+      kit.primary(ctx).click(); // 契約更新へ
+      kit.primary(ctx).click(); // 翌年の春へ
       var left = 0;
       for (var n = 0; n < shown.length; n++) {
         var h = before.result.honors[n];
@@ -271,7 +272,7 @@
     ui.sample.find(PATHS[0]);
     ui.motion.start(ui.view(), ui.step(Dopa.sim.choose(ui.app.state, ai(PATHS[0]))));
     kit.primary(ctx).click();
-    return Promise.resolve((ui.app.cue === null && ui.app.screen === 'recruit' && !ctx.root.hasAttribute('data-beat')) || '次の画面が ' + ui.app.screen);
+    return Promise.resolve((ui.app.cue === null && ui.app.screen === 'review' && !ctx.root.hasAttribute('data-beat')) || '次の画面が ' + ui.app.screen);
   }));
 
   // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）

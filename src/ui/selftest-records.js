@@ -12,7 +12,7 @@
   // いま出ている画面が kept（ProfileView の形）のとおりか。違えば理由、合っていれば ''
   function problem(ctx, kept) {
     var want = {
-      '.total': ['名門度' + kept.prestige + '（100まで）', '総合の最高順位' + (kept.bestRank === null ? '—' : kept.bestRank + '位'), '務めた契約' + kept.contracts + '回', '優勝' + kept.wins + '回'].join('｜'),
+      '.total': ['評判' + kept.prestige + '（100まで）', '総合の最高順位' + (kept.bestRank === null ? '—' : kept.bestRank + '位'), '務めた契約' + kept.contracts + '回', '優勝' + kept.wins + '回'].join('｜'),
       '.section-records li': kept.sections.map(function (s) {
         return s.name + ui.time(s.time) + (s.holder ? s.holder.name + s.holder.school : '前からの大会記録');
       }).join('｜'),

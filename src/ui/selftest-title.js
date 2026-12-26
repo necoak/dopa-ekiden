@@ -35,20 +35,20 @@
       continue: '2,normal,true｜0｜',
       confirm: '2,normal,true｜0｜normal',
       returning: '｜2｜',
-      full: '3,normal,true｜10｜',
+      full: '3,normal,true｜1｜',
     }[ctx.params.preset] || '｜0｜';
     if (got !== want) return got + '（' + want + ' のはず）';
-    if (!kept.contracts && kept.prestige) return '契約を終えていないのに、名門度が ' + kept.prestige;
+    if (!kept.contracts && kept.prestige) return '契約を終えていないのに、評判が ' + kept.prestige;
     return ctx.params.preset !== 'full' || run.school.name === ui.longName.school || '大学名が、いちばん長い見本でない: ' + run.school.name;
   }, { screen: 'title' });
 
-  ui.registerSelfTest('タイトル：続きの1行と名門度が、保存のとおり', function (ctx) {
+  ui.registerSelfTest('タイトル：続きの1行と評判が、保存のとおり', function (ctx) {
     var run = ui.runView();
     var kept = Dopa.save.profileView(ui.app.profile);
     var got = [kit.texts(ctx, '#note-resume').join(), kit.texts(ctx, '.prestige').join()].join('｜');
     var want = [
       run ? run.school.name + run.year + '年目の春・' + run.mode.label + (run.exempt ? '・シード権あり' : '') : '',
-      kept.contracts ? '名門度 ' + kept.prestige + '高いほど、強い新入生が来る' : '',
+      kept.contracts ? '評判 ' + kept.prestige + '高いほど、強い新入生が来る' : '',
     ].join('｜');
     return got === want || '「' + got + '」（「' + want + '」のはず）';
   }, { screen: 'title' });
@@ -63,10 +63,10 @@
     return kit.primaryProblem(ctx, '続きから') || true;
   }), { screen: 'title' });
 
-  var FULL_TERM = { what: '4年目まで務めた契約', seed: 8, until: function (v) { return v.phase === 'contract'; }, want: function (v) { return v.contract.years.length === v.years; } };
+  var FULL_TERM = { what: '最後の年まで務めた契約', seed: 1, until: function (v) { return v.phase === 'contract'; }, want: function (v) { return v.contract.years.length === v.years; } };
 
   // 書く時と回数、周回で残るもの（docs/api.md 8節）。書く所だけを差し替えて、本物の進み方で1契約を通す
-  ui.registerSelfTest('タイトル：書くのは、契約の始まり・翌年の春・契約の判定だけ。契約を終えると続きは消える', kit.restoring(function () {
+  ui.registerSelfTest('タイトル：書くのは、契約の始まり・翌年の春・契約の終わりだけ（契約更新の画面では書かない）。契約を終えると続きは消える', kit.restoring(function () {
     var original = ui.store.save;
     var log = [];
     ui.store.save = function (data) {
@@ -75,7 +75,7 @@
     };
     try {
       ui.sample.find(FULL_TERM);
-      return log.join() === '1年目0,2年目0,3年目0,4年目0,続きなし1' || log.join();
+      return log.join() === '1年目0,2年目0,3年目0,4年目0,5年目0,6年目0,7年目0,8年目0,9年目0,10年目0,続きなし1' || log.join();
     } finally {
       ui.store.save = original;
     }

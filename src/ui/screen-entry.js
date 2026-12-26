@@ -232,7 +232,7 @@
         // 1区を走る部員の顔を押したところ（詳細の板）
         preset: 'profile',
         sample: {
-          what: '1区を走る部員が、去年も走っていて、称号がある', seed: 51, until: function (v) { return v.phase === 'entry'; },
+          what: '1区を走る部員が、去年も走っていて、称号がある', seed: 33, until: function (v) { return v.phase === 'entry'; },
           want: function (v) { var m = v.members.filter(function (x) { return x.id === v.entry.best[0]; })[0]; return !!m.last && m.last.ran && m.titles.length > 0; },
         },
         open: function () { return { profile: ui.view().entry.best[0] }; },

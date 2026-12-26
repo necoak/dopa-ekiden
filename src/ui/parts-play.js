@@ -10,14 +10,23 @@
   // 時期の見せ方（大会の日付は出さない。D-013）
   var SEASONS = { spring: '春', summer: '夏', autumn: '秋', winter: '12月', newyear: '正月' };
 
-  // 上の帯：parts.screen の head に渡す。襷の色・大学名・時期／何年目か・シード権か解任の知らせ。高さはいつも同じ
+  // 今年の見通し（帯の右下）→ { text, tone } か null。来年の契約がどうなるかは view.stake のまま（docs/api.md 11.7節）。
+  // 大会の結果が出たあとは出さない（「シード権を逃した」とぶつかる）。予選会の見通しは、予選会の結果が出るまで。最後の年は、落ちても勇退なので出さない
+  function outlook(view) {
+    var last = view.year === view.years;
+    if (view.result) return null;
+    if (view.exempt) return { text: 'シード権あり' + (view.phase === 'recruit' && !last ? '・来年も続投' : ''), tone: null };
+    if (last || !view.stake || !(view.recruit || view.train || (view.qualifier && !view.qualifier.done))) return null;
+    return {
+      free: { text: '予選会に落ちても続投', tone: null },
+      spare: { text: '落ちたら評判を' + Dopa.config.contract.spare.cost + '使って続投', tone: 'spare' },
+      must: { text: '予選会に落ちたら解任', tone: 'danger' },
+    }[view.stake.key];
+  }
+
+  // 上の帯：parts.screen の head に渡す。襷の色・大学名・時期／何年目か・今年の見通し。高さはいつも同じ
   parts.hud = function (view) {
-    var state = null;
-    if (view.result) state = null; // 大会の結果が出たあとは、今年の知らせを出さない（「シード権を逃した」とぶつかるため）
-    else if (view.exempt) state = el('span', { class: 'hud-state', 'data-nowrap': true, text: 'シード権あり' });
-    else if (view.failStreak === 1 && view.year !== view.years) {
-      state = el('span', { class: 'hud-state danger', 'data-nowrap': true, text: '次に予選会で落ちたら解任' });
-    }
+    var state = outlook(view);
     return el('div', { class: 'hud' }, [
       el('div', { class: 'hud-row' }, [
         parts.sash(view.school.color),
@@ -25,8 +34,8 @@
         el('span', { class: 'hud-season', 'data-nowrap': true, text: SEASONS[view.season] }),
       ]),
       el('div', { class: 'hud-row' }, [
-        el('span', { class: 'hud-year', 'data-nowrap': true, text: view.year + '年目（全' + view.years + '年）' }),
-        state,
+        el('span', { class: 'hud-year', 'data-nowrap': true, text: view.year + '年目（最長' + view.years + '年）' }),
+        state && el('span', { class: 'hud-state' + (state.tone ? ' ' + state.tone : ''), 'data-nowrap': true, text: state.text }),
       ]),
     ]);
   };
