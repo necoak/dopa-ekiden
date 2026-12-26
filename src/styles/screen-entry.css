@@ -2,7 +2,7 @@
    行の高さも帯の高さも、選んでも入れ替えても変わらない（見ている位置を動かさないため）。 */
 
 .entry .body { gap: var(--gap-s); padding: 10px var(--gap) var(--gap-s); }
-.entry .foot { gap: var(--gap-s); padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom)); }
+.entry .foot { gap: var(--gap-s); padding-bottom: calc(var(--gap) + var(--inset-bottom)); }
 
 .entry .lead h2 {
   color: var(--accent-deep);

@@ -1,11 +1,28 @@
 /* 本番の画面のうち、窓（race-view.css）と順位表（race-board.css）のほか：画面の地、リールの台、次の走者と声かけ、朝の入れ替え、天候の発表。
    高さ560に収める：帯58・ボタン78・次の走者の高さは、何が起きても変わらない。声のボタンは次の走者の札の下端にそろえる。
-   縦に余った分は、窓の道と、台と順位表の行が受け持つ。幅320・高さ560を先に組み、広い画面では字を大きくする。 */
+
+   高さの割り振りは、画面の高さ（@media の min-height）では決めない。端末には使えない場所（時計や操作の帯。--inset-*）があり、
+   画面の高さで決めると、台と順位表が場所を取りすぎて、走る姿の窓がつぶれる。.body（帯とボタンと使えない場所を引いた残り）を
+   入れ物 stage にして、その高さで決める（使えない場所のない端末では、画面の高さ − 136）。どの段でも、先に次の走者（146か170）と
+   窓の道（92px 以上。いちばん低い 424 のときだけ 76px 以上）をとり、余りを台と順位表（.middle）へ回す。
+   入れ物の決まりが使えない古い端末では、いちばん低い画面の形のまま、余りは全部、窓の道に入る。幅320・高さ560を先に組み、広い画面では字を大きくする */
 
 .race .body {
-  gap: var(--gap-s);
-  padding: var(--gap-s) var(--gap) 0;
+  container: stage / size;
+  /* 残りの高さを、式で書く（flex: 1 で伸ばすと、入れ物の高さが 0 と数えられて、下の @container がどれも効かない）。136 ＝ 帯58＋ボタン78 */
+  --rest: calc(100vh - 136px - var(--inset-top) - var(--inset-bottom));
+  flex: none;
+  height: var(--rest);
+  min-height: 424px;
+  gap: 0;
+  padding: 0 var(--gap);
 }
+@supports (height: 100dvh) {
+  .race .body { --rest: calc(100dvh - 136px - var(--inset-top) - var(--inset-bottom)); }
+}
+.race .body > .sky,
+.race .body > .swap,
+.race .body > .past { margin-top: var(--gap-s); }
 
 /* ---- その日の天候で、画面の地と台の色が変わる（晴れと暑いは、台はいつもの青） ---- */
 .race[data-weather="cold"] { --day: #dfeaf2; }
@@ -31,7 +48,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: calc(var(--gap-s) * -1) calc(var(--gap) * -1) 0;
+  margin: 0 calc(var(--gap) * -1);
 }
 .live > .middle,
 .live > .relay { margin: 0 8px; }
@@ -40,7 +57,7 @@
   display: grid;
   grid-template-columns: 108px 1fr;
   gap: 6px;
-  height: 116px;
+  height: 131px; /* 見出し18・6校×16・襷がつながらない線15・枠2 */
 }
 
 /* ---- リールの台：窓が1つ ---- */
@@ -96,6 +113,19 @@
   gap: 6px;
   font-size: var(--fs-label);
 }
+/* 襷がつながらない線まで、あと何秒か。順位表の線（.cutoff）と同じ色と、切れた襷の帯。1分を切ったら赤い札 */
+.margin {
+  --torn: #6d28b8;
+  padding: 2px 6px 0;
+  border-radius: 4px;
+  background: repeating-linear-gradient(115deg, var(--torn) 0 9px, transparent 9px 14px) 0 0 / 100% 3px no-repeat, #ecdcff;
+  color: #46117c;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.margin strong { font-weight: 800; font-variant-numeric: tabular-nums; }
+.margin[data-hurry] { background: var(--danger); color: #ffffff; }
+.margin[data-hurry] strong { font-size: var(--fs-body); }
 /* 襷がつながらない知らせと、入れ替えた印が、1行に並ぶ形 */
 .relay-title.squeezed { justify-content: space-between; margin: 0 -6px; padding: 0 4px; }
 .lost .swap-note { color: inherit; }
@@ -353,11 +383,18 @@
 
 /* 幅の狭いスマホ：名前と称号がどちらも長いときの1行は、字を詰める */
 @media (max-width: 359px) {
+  /* 右上に、入れ替えのボタンか印がある日は、「線まで」の字を省く */
+  .cornered .margin-what { display: none; }
   .relay-runner[data-tight] { gap: 4px; margin: 0 -4px; font-size: var(--fs-min); }
   .race [data-tight] .relay-name,
   .race [data-tight] .rank { font-size: 14px; }
   .race [data-tight] .honor { padding: 0 5px; font-size: var(--fs-min); }
   .race [data-tight] .rank strong { font-size: var(--fs-body); }
+}
+
+/* 右上に、入れ替えた印がある日は、「次の走者」の字を省いて、「線まであと」と並べる */
+@media (max-width: 389px) {
+  .cornered:has(> .swap-note) .relay-what:has(+ .margin) { display: none; }
 }
 
 @media (min-width: 360px) {
@@ -366,25 +403,29 @@
   .baton-side .relay-name { font-size: var(--fs-body); }
 }
 
-/* 順位表が9校になる高さ */
-@media (min-height: 620px) {
+/* 順位表が9校になる高さ（race-board.css） */
+@container stage (min-height: 484px) {
   .live { gap: 6px; }
-  .middle { height: 166px; }
+  .middle { height: 181px; }
   .race .tier[data-length="1"] { font-size: 56px; line-height: 68px; }
   .race .tier[data-length="2"] { font-size: 42px; line-height: 56px; }
   .race .tier[data-length="4"] { line-height: 56px; }
 }
-@media (min-height: 620px) and (min-width: 360px) {
-  .middle { grid-template-columns: 124px 1fr; }
-  .race .tier[data-length="4"] { font-size: 27px; }
+@media (min-width: 360px) {
+  @container stage (min-height: 484px) {
+    .middle { grid-template-columns: 124px 1fr; }
+    .race .tier[data-length="4"] { font-size: 27px; }
+  }
 }
 
-@media (min-height: 660px) { .middle { height: 178px; } }
+@container stage (min-height: 524px) { .middle { height: 196px; } }
 
 /* 縦に余裕があるスマホでは、入れ替えを大きくする */
-@media (min-height: 700px) {
-  .race .body { gap: var(--gap); padding-top: var(--gap); }
-  .live { margin-top: calc(var(--gap) * -1); gap: 8px; }
+@container stage (min-height: 564px) {
+  .race .body > .sky,
+  .race .body > .swap,
+  .race .body > .past { margin-top: var(--gap); }
+  .live { gap: 8px; }
   .sky-day { font-size: 20px; }
   .sky-note { font-size: 20px; line-height: 34px; }
   .swap { gap: 8px; padding: 8px 10px 10px; }
@@ -396,15 +437,15 @@
   .swap-slip { line-height: 21px; }
 }
 /* 順位表が全16校になる高さ */
-@media (min-height: 740px) {
-  .middle { height: 276px; }
+@container stage (min-height: 604px) {
+  .middle { height: 294px; }
   .race .tier[data-length="1"] { font-size: 72px; line-height: 84px; }
   .race .tier[data-length="2"] { font-size: 48px; line-height: 64px; }
   .race .tier[data-length="4"] { line-height: 64px; }
   .race .gain { font-size: var(--fs-body); }
 }
-@media (min-height: 780px) {
-  .middle { height: 282px; }
+@container stage (min-height: 644px) {
+  .middle { height: 300px; }
   .screen .swap-cell { line-height: 30px; }
   .swap-slip { line-height: 24px; }
   .relay { height: 170px; padding-top: 6px; }
@@ -428,20 +469,26 @@
   .calls .btn { min-height: 48px; }
 }
 /* もっと縦に長いスマホ：順位表の行も広げる */
-@media (min-height: 890px) { .middle { height: 340px; } }
+@container stage (min-height: 754px) { .middle { height: 358px; } }
 /* 幅も高さもあるスマホ */
-@media (min-height: 780px) and (min-width: 390px) {
-  .swap-name { font-size: var(--fs-lead); }
-  .swap-sec { font-size: 20px; }
-  .middle { grid-template-columns: 140px 1fr; }
-  .race .tier[data-length="4"] { font-size: 31px; }
+@media (min-width: 390px) {
+  @container stage (min-height: 644px) {
+    .swap-name { font-size: var(--fs-lead); }
+    .swap-sec { font-size: 20px; }
+    .middle { grid-template-columns: 140px 1fr; }
+    .race .tier[data-length="4"] { font-size: 31px; }
+  }
 }
 /* 縦に長くて幅の狭いスマホ（360×800、375×812 など） */
-@media (min-height: 700px) and (max-width: 389px) {
-  [data-tight] .relay-name { font-size: var(--fs-body); }
+@media (max-width: 389px) {
+  @container stage (min-height: 564px) {
+    [data-tight] .relay-name { font-size: var(--fs-body); }
+  }
 }
-@media (min-height: 700px) and (max-width: 359px) {
-  .race .swap { padding: 8px 7px; }
-  .screen .swap-cell { padding: 0 6px; }
-  .swap-sec { font-size: var(--fs-body); }
+@media (max-width: 359px) {
+  @container stage (min-height: 564px) {
+    .race .swap { padding: 8px 7px; }
+    .screen .swap-cell { padding: 0 6px; }
+    .swap-sec { font-size: var(--fs-body); }
+  }
 }

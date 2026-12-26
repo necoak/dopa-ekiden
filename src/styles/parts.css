@@ -6,9 +6,9 @@
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
-  padding-top: env(safe-area-inset-top);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+  padding-top: var(--inset-top);
+  padding-left: var(--inset-left);
+  padding-right: var(--inset-right);
 }
 .body {
   flex: 1;
@@ -25,7 +25,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--gap);
-  padding: var(--gap-s) var(--gap-l) calc(var(--gap-l) + env(safe-area-inset-bottom));
+  padding: var(--gap-s) var(--gap-l) calc(var(--gap-l) + var(--inset-bottom));
   background: var(--canvas);
 }
 /* 縦に長い画面では、中身がボタンの下へ潜るところをぼかす */

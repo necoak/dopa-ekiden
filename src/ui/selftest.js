@@ -66,6 +66,21 @@
     return isFinite(v) && v > 0 ? v : null;
   }
 
+  // 画面のうち、使える場所（端末の時計や操作の帯に隠れない所）の上端と下端。
+  // CSS の変数 --inset-* は env() のままなので、値は、その変数で余白を取っている要素から読む
+  ui.usable = function () {
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;padding-top:var(--inset-top);padding-bottom:var(--inset-bottom)';
+    document.body.appendChild(probe);
+    var cs = getComputedStyle(probe);
+    var top = parseFloat(cs.paddingTop);
+    var bottom = window.innerHeight - parseFloat(cs.paddingBottom);
+    probe.remove();
+    return { top: top, bottom: bottom };
+  };
+  // 1画面に収める約束は、使える高さがこれ以上のとき（企画書「画面構成・UI」）。足りなければ、縦に送れればよい
+  var FIT_FROM = 560;
+
   // ---- 全画面に共通の項目 ----
 
   ui.registerSelfTest('起動エラーなし', function () {
@@ -104,6 +119,8 @@
   ui.fitProblems = function (root) {
     var bad = [];
     var html = document.documentElement;
+    var usable = ui.usable();
+    if (usable.bottom - usable.top < FIT_FROM) return bad;
     if (html.scrollHeight > window.innerHeight + EPSILON_PX) {
       bad.push('scrollHeight=' + html.scrollHeight + ' > innerHeight=' + window.innerHeight);
     }
@@ -130,7 +147,31 @@
     var vh = window.innerHeight;
     var detail = 'scrollHeight=' + sh + ' innerHeight=' + vh;
     if (ctx.root && ctx.root.querySelector('[data-allow-scroll]')) return { ok: true, detail: detail + '（スクロール許可の画面）' };
+    var usable = ui.usable();
+    if (usable.bottom - usable.top < FIT_FROM) return { ok: true, detail: detail + '（使える高さが ' + (usable.bottom - usable.top) + '。約束の ' + FIT_FROM + ' より低いので、縦に送る）' };
     return listResult(ui.fitProblems(ctx.root), detail + '、要素はすべて #app の枠の中');
+  });
+
+  // 端末の使えない場所：いちばん上から見たとき、字もボタンも、上の帯に隠れない。主ボタンは、いつも使える場所に全部見えていて、
+  // ほかのものに隠れていない（使えない場所のない大きさでも見る）
+  ui.registerSelfTest('主ボタンと上の帯が、使える場所に見えている', function (ctx) {
+    var usable = ui.usable();
+    var y = window.scrollY;
+    var bad = [];
+    window.scrollTo(0, 0);
+    Array.prototype.forEach.call(ctx.root.querySelectorAll('*'), function (node) {
+      var own = node.tagName === 'BUTTON' || Array.prototype.some.call(node.childNodes, function (c) { return c.nodeType === 3 && c.nodeValue.trim(); });
+      if (own && isVisible(node) && !node.closest('[data-allow-overflow]') && node.getBoundingClientRect().top < usable.top - EPSILON_PX) bad.push(describe(node) + ' が上の使えない場所にある');
+    });
+    var button = ctx.root.querySelector('[data-primary]');
+    if (button) {
+      var r = button.getBoundingClientRect();
+      var hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      if (r.top < usable.top - EPSILON_PX || r.bottom > usable.bottom + EPSILON_PX) bad.push('主ボタンが ' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '（使える場所 ' + usable.top + '〜' + usable.bottom + '）');
+      else if (!hit || !button.contains(hit)) bad.push('主ボタンが ' + (hit ? describe(hit) : '何か') + ' に隠れている');
+    }
+    window.scrollTo(0, y);
+    return listResult(bad, '使える場所 ' + usable.top + '〜' + usable.bottom);
   });
 
   ui.registerSelfTest('はみ出しなし', function (ctx) {
