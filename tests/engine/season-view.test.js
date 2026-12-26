@@ -64,7 +64,7 @@ const Percent = (v) => int(v) && v >= 1 && v <= 60;
 const Score = (v) => int(v) && v >= 0 && v <= 100;
 const Accident = { key: oneOf('fall', 'stuck'), label: oneOf('転倒', '立ち往生'), sec: (v) => int(v) && v >= 150 && v <= 360 };
 const Run = {
-  section: int, memberId: text, name: text, grade: int, call: orNull(text), callSec: orNull(int), swapSec: orNull(int), tier: text, tierLabel: text, tierSec: int, time: int,
+  section: int, memberId: text, name: text, grade: int, call: orNull(text), callSec: orNull(int), tier: text, tierLabel: text, tierSec: int, time: int,
   sectionRank: int, isPrize: bool, isRecord: bool, rankAfter: int, gapAfter: int,
   weather: WeatherKey, accident: orNull(Accident),
 };

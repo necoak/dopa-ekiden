@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
-const { step, first, randomChooser, play, at, deepFreeze, knownIds, force } = require('../helpers/season.js');
+const { step, first, randomChooser, play, at, deepFreeze, force } = require('../helpers/season.js');
 const naiveRace = require('../helpers/naive-race.js');
 
 const SKIES = ['sunny', 'cold', 'hot', 'rain', 'snow'];
@@ -164,11 +164,7 @@ test('入れ替えて走った大会は、はじめからその並びでエン�
       const same = (a, b) => {
         assert.deepEqual(withoutSwaps(a), withoutSwaps(b));
         const [x, y] = [a, b].map((s) => D.season.view(s));
-        for (const { race } of [x, y]) {
-          if (!race) continue;
-          race.swaps = [];
-          race.runs.forEach((r) => delete r.swapSec); // もう1人との差は、入れ替えたかどうかで変わる（race-advice.test.js）
-        }
+        if (x.race) x.race.swaps = [];
         assert.deepEqual(x, y);
       };
       same(swapped, entered);
@@ -231,9 +227,9 @@ test('見せてはいけない値：2日目の天候・出来・アクシデン�
     for (const n of [0, 4]) {
       const other = JSON.parse(JSON.stringify(s));
       const { day } = other;
-      const known = knownIds(D, s);
+      const ran = day.lineup.slice(0, n);
       if (n === 0) day.weather.back = 'hot';
-      for (const id of Object.keys(day.forms).filter((x) => !known.includes(x))) {
+      for (const id of Object.keys(day.forms).filter((x) => !ran.includes(x))) {
         day.forms[id] = 1 - day.forms[id];
         day.slips[id] = day.slips[id].map((x) => 1 - x);
       }

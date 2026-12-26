@@ -1653,27 +1653,6 @@ return best;
 };
 
 
-function morningOf(day, leg) {
-const from = firstOfLeg(leg);
-const isEarlier = (swap) => firstOfLeg(swap.leg) < from;
-const lineup = day.lineup.slice();
-for (const swap of day.swaps.filter((s) => !isEarlier(s)).reverse()) lineup[sectionsOf().findIndex((s) => s.no === swap.section)] = swap.out;
-return { ...day, lineup, calls: day.calls.slice(0, from), swaps: day.swaps.filter(isEarlier) };
-}
-
-
-
-function othersOf(day, members) {
-const others = new Map(day.swaps.map((s) => [s.section, s.out]));
-for (const leg of new Set(sectionsOf().map((s) => s.leg))) {
-if (day.calls.length <= firstOfLeg(leg) || day.swaps.some((s) => s.leg === leg)) continue;
-const advice = race.swapAdvice(morningOf(day, leg), members);
-if (advice) others.set(advice.section, advice.in);
-}
-return others;
-}
-
-
 
 race.run = function (day, members, callKey, schoolName) {
 const next = Object.assign({}, day, { calls: day.calls.concat([callKey]) });
@@ -1908,12 +1887,10 @@ return race.perform(section, person, day.forms[person.id], callKey, day.weather[
 
 race.viewRuns = function (day, members) {
 const times = [];
-const others = othersOf(day, members);
 return day.calls.map((call, i) => {
 const section = sectionsOf()[i];
 const person = byId(members, day.lineup[i]);
 const { tier, accident, time } = performIn(day, person, i);
-const other = byId(members, others.get(section.no));
 times.push(time);
 const place = placeOf(day, times, 0, i + 1);
 const sectionRank = placeOf(day, times, i, i + 1).rank;
@@ -1925,7 +1902,6 @@ name: person.name,
 grade: person.grade,
 call,
 callSec: call === null ? null : time - performIn(day, person, i, null).time,
-swapSec: other ? time - performIn(day, other, i).time : null,
 tier: tier.key,
 tierLabel: tier.label,
 tierSec: tier.sec,

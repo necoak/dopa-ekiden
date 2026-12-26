@@ -1,13 +1,13 @@
 'use strict';
 // いちばん速い並びと、朝の入れ替えのすすめ（企画書6節「朝の入れ替え」「いちばん速い並び」、docs/api.md 11.5節、D-049・D-050）：
-// view.entry.best、view.race.advice、Run.swapSec。
+// view.entry.best、view.race.advice。
 // 項目の形は season-view.test.js、入れ替えそのものは race-swap.test.js、自動プレイの advised は advice.test.js。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
-const { step, randomChooser, play, at, knownIds, force } = require('../helpers/season.js');
-const { PER_POINT, FIT, mixOf, weightsOf, runIn } = require('../helpers/naive-race.js');
+const { step, randomChooser, play, at, force } = require('../helpers/season.js');
+const { PER_POINT, FIT, mixOf, weightsOf } = require('../helpers/naive-race.js');
 
 const Dopa = loadEngineFast();
 const SKIES = ['sunny', 'cold', 'hot', 'rain', 'snow'];
@@ -190,7 +190,7 @@ test('見せてはいけない値：当日の出来・アクシデントの数�
       const n = s.day.calls.length;
       if (!race.advice) return;
       mornings += 1;
-      const known = knownIds(D, s);
+      const known = s.day.lineup.slice(0, n); // 走り終えた部員
       for (const luck of [0, 0.5, 0.9999]) {
         const other = copy(s);
         for (const id of Object.keys(other.day.forms).filter((x) => !known.includes(x))) {
@@ -217,63 +217,4 @@ test('見せてはいけない値：当日の出来・アクシデントの数�
     const sky = { out: { ...entry.sky.out, weather: key }, back: { ...entry.sky.back, weather: key } };
     assert.equal(text(Dopa, { ...entry, sky }), text(Dopa, entry));
   }
-});
-
-// ---------------------------------------------------------------------------
-// もう1人だったら、との差
-// ---------------------------------------------------------------------------
-
-test('swapSec：入れ替えた区間と、すすめを断った区間だけ。もう1人が、同じ声・その人の出来とアクシデントの数で走ったら、との差。走るまで、どこにも出ない', () => {
-  const seen = { swapped: 0, declined: 0, none: 0, called: 0, slip: 0, saved: 0, faster: 0, slower: 0, both: 0 };
-  // way：朝ごとに、すすめのとおり（0）・断る（1）・すすめと違う入れ替え（2）
-  const race = (D, s0, way) => {
-    let s = s0;
-    const others = {}; // 区間 → もう1人
-    for (let n = 0; n < 8; n += 1) {
-      const { swap, advice, runs } = D.season.view(s).race;
-      if (n === 0 || n === 4) {
-        const kind = (way + n / 4) % 3;
-        if (kind === 1 && advice) others[advice.section] = [advice.in.id, 'declined'];
-        else if (kind !== 1 && (advice || kind === 2) && swap) {
-          const section = kind === 0 ? advice.section : swap.sections[(way + s.seed) % 4];
-          const memberId = kind === 0 ? advice.in.id : swap.bench[s.seed % swap.bench.length];
-          others[section] = [s.day.lineup[section - 1], 'swapped'];
-          s = step(D, s, { type: 'swap', section, memberId }).state;
-        }
-      }
-      // まだ走っていない区間のぶんは、項目の数にも出ない
-      assert.equal((JSON.stringify(D.season.view(s)).match(/swapSec/g) || []).length, runs.length);
-      const left = D.season.view(s).race.callsLeft;
-      const out = step(D, s, { type: 'run', call: left && (n + s.seed) % 2 ? ['push', 'calm'][(n >> 1) % 2] : null });
-      s = out.state;
-      assert.deepEqual(D.season.view(s).race.runs.at(-1), out.events[0].run);
-    }
-    if (Object.keys(others).length === 2) seen.both += 1;
-    const check = (state) => D.season.view(state).race.runs.forEach((run, i) => {
-      const [id, how] = others[i + 1] || [null, 'none'];
-      if (state === s) seen[how] += 1;
-      if (!id) return assert.equal(run.swapSec, null, `${i + 1}区`);
-      const [me, other] = [run.memberId, id].map((x) => runIn(s.day, s.members.find((m) => m.id === x), i));
-      assert.notEqual(run.memberId, id);
-      assert.equal(run.swapSec, me.time - other.time);
-      if (run.call) seen.called += 1;
-      if (me.slipSec) seen.slip += 1;
-      if (other.slipSec && !me.slipSec) seen.saved += 1;
-      seen[run.swapSec < 0 ? 'faster' : 'slower'] += 1;
-    });
-    check(s);
-    check(step(D, s, { type: 'next' }).state); // 結果に着いても同じ
-  };
-  for (const weather of ['snow', 'rain', 'sunny']) {
-    const D = engines[weather];
-    for (let seed = 0; seed < 40; seed += 1) {
-      const entry = play(D, D.season.create({ seed }), { until: (s) => s.phase === 'entry' || s.phase === 'contract' });
-      if (entry.phase !== 'entry') continue;
-      const random = randomChooser(D, seed)([{ type: 'enter' }], entry);
-      for (const lineup of [random.lineup, fastest(D, entry)]) {
-        for (const way of [0, 1, 2]) race(D, step(D, entry, { type: 'enter', lineup }).state, way);
-      }
-    }
-  }
-  assert.ok(Object.values(seen).every((n) => n > 20), JSON.stringify(seen));
 });

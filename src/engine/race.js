@@ -335,27 +335,6 @@
     return best;
   };
 
-  // 走った日の朝（その日の入れ替えを決める前）の day。いまの day から戻す
-  function morningOf(day, leg) {
-    const from = firstOfLeg(leg);
-    const isEarlier = (swap) => firstOfLeg(swap.leg) < from;
-    const lineup = day.lineup.slice();
-    for (const swap of day.swaps.filter((s) => !isEarlier(s)).reverse()) lineup[sectionsOf().findIndex((s) => s.no === swap.section)] = swap.out;
-    return { ...day, lineup, calls: day.calls.slice(0, from), swaps: day.swaps.filter(isEarlier) };
-  }
-
-  // 朝の入れ替えで「もう1人」だった部員：入れ替えた区間は外れた人、入れ替えなかった日は、すすめた区間の補欠 → 区間の番号ごとの id。
-  // 走り始めた日だけ。すすめを断ったことは day に残していないので、その朝のすすめを計算し直す
-  function othersOf(day, members) {
-    const others = new Map(day.swaps.map((s) => [s.section, s.out]));
-    for (const leg of new Set(sectionsOf().map((s) => s.leg))) {
-      if (day.calls.length <= firstOfLeg(leg) || day.swaps.some((s) => s.leg === leg)) continue;
-      const advice = race.swapAdvice(morningOf(day, leg), members);
-      if (advice) others.set(advice.section, advice.in);
-    }
-    return others;
-  }
-
   // 次の1区間を走る（声かけは config.call.kinds の key か null。出せるかどうかは呼ぶ側が先に見る）。
   // schoolName はイベント accident に入れる自校の名前。→ { day, events }。渡された day は書き換えない。events は docs/api.md 6節・11.2節の順
   race.run = function (day, members, callKey, schoolName) {
@@ -591,12 +570,10 @@
   // 走り終えた区間の Run
   race.viewRuns = function (day, members) {
     const times = [];
-    const others = othersOf(day, members);
     return day.calls.map((call, i) => {
       const section = sectionsOf()[i];
       const person = byId(members, day.lineup[i]);
       const { tier, accident, time } = performIn(day, person, i);
-      const other = byId(members, others.get(section.no));
       times.push(time);
       const place = placeOf(day, times, 0, i + 1);
       const sectionRank = placeOf(day, times, i, i + 1).rank;
@@ -608,7 +585,6 @@
         grade: person.grade,
         call,
         callSec: call === null ? null : time - performIn(day, person, i, null).time, // 声なしだったら、との差（負が速い）
-        swapSec: other ? time - performIn(day, other, i).time : null, // 朝の入れ替えのもう1人が、同じ声で走ったら、との差（負なら、走った人のほうが速い）
         tier: tier.key,
         tierLabel: tier.label,
         tierSec: tier.sec,
