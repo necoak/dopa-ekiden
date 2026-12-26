@@ -858,7 +858,7 @@ view.qualifier.budget = null | Budget                  // 予選会に落ちて�
 
 **足すだけ**：操作・局面・乱数・タイム・`state`・保存の形は、1つも変えない。論点 R5（`docs/backlog.md`「試遊の直し」）が推奨どおりなら、の形。計算は、見えている値と `config` だけで行い、**おすすめ・見込み・理由は全部 view にある**（画面で計算しない・選ばない）。
 
-いまの作り（2026-12-26。`handoff` は合格（T-640）、ほかは検証前。段2と段3のどちらのエンジンにもある）：**ある** ＝ `recruit.sections`、`train.last.members`、本番の `handoff`・`field`・`ours`・`ask`・`choices`・`callSec`、`ai.call` の `'advised'`。**まだない** ＝ `recruit.plans`、`policies[]` の見込み、`train.sections`、`last` の `sections`・`sec`・`expected`（T-639）、`entry.best`・`race.advice`・`swapSec`（T-642）。
+いまの作り（2026-12-26。`handoff` は合格（T-640）、ほかは検証前。段2と段3のどちらのエンジンにもある）：**ある** ＝ `recruit.sections`、`train.last.members`、本番の `handoff`・`field`・`ours`・`ask`・`choices`・`callSec`、`ai.call` の `'advised'`。**まだない** ＝ `recruit.plans`、`policies[]` の見込み、`train.sections`、`last` の `sections`・`sec`・`expected`（T-639）、`entry.best`・`race.advice`（T-642）。
 
 ```js
 Reason = { key, section: SectionRef | null }           // 理由の種。文は画面が key ごとに1つ持つ（config に文を置かない）
@@ -893,14 +893,13 @@ Run += { callSec }                                     // 声をかけたので�
 
 // 区間エントリーと、朝の入れ替え（T-642）
 view.entry.best = [id × 8]                             // いちばん速い並び（走れる部員だけ。天候は見ない）。auto は、自動プレイのために残す
-view.race.advice = null | { section, out, in, sec, slip: { out, in }, reason }   // 期待値が config.race.advice.minGainSec（15秒）以上よくなる日だけ。決めるのは、いまの swap
-Run += { swapSec }                                     // 入れ替えた（か、すすめを断った）区間で、もう1人だったら何秒違ったか。ほかは null
+view.race.advice = null | { section, out: { id, name }, in: { id, name }, sec, slip: null | { out, in }, reason }   // 期待値が config.race.advice.minGainSec（15秒）以上よくなる朝だけ。sec は何秒よくなるか（正）。reason.key は 'slip'（外れる人は転倒しやすい）・'weather'（入る人はその天候に強い）・'fast'（入る人のほうが速い見込み）
 ```
 
 - **見せてよい値に変える（T-641 と同時に、7節「見せてはいけない値」の表を直す）**：ライバルの**区間ごとの強さ**（適性。`config` の範囲に収めた整数とランク）。`race` の局面だけ。**いままでどおり見せない**：ライバルの悪路・スタミナ・当日の出来・役・転倒、まだ走っていない区間のタイム、発表前の天候。`entry` までは、強さも見せない
 - **本番（T-641）の決まりは、下の「本番（T-641）」**
 - エンジンは、聞かない区間の `call` も、いままでどおり受ける（3回まで）
-- `callSec`・`swapSec` は、当日の出来とアクシデントの数をそのままにして、走った区間の決まりで計算し直す（悔いの1区間と同じ関数）。走り終える前には、どこにも出さない
+- `callSec` は、当日の出来とアクシデントの数をそのままにして、走った区間の決まりで計算し直す（悔いの1区間と同じ関数）。走り終える前には、どこにも出さない
 - 勧誘の見込みは、候補の総合・向く区間・見立ての確率から出す（`Dopa.member.typical`）。5つの能力と素質は読まない。確かめ方は、7節「素質を漏らさない」の1を、`plans` にも広げる
 - 案の決まり（R5-1・D-050）：先頭が `best`。おすすめは `fill`、**契約の最後の年だけ `now`**。計算に使う候補の総合は、画面に見せている整数（小数のまま使うと、見せていない能力の違いが案に出る）
 - **T-639 の決まり（D-051）**
