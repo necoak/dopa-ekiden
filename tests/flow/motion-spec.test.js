@@ -12,7 +12,7 @@ const vm = require('node:vm');
 const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
-const { teamsAt, mineIndex, windowOf, shortName, pinsText, boardText } = require('./relay-expected.js');
+const { teamsAt, mineIndex, windowOf, shortName, pinsText, boardText, countsLine, LINE_SEC } = require('./relay-expected.js');
 
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 
@@ -191,7 +191,7 @@ function expectedStage(D, state, view, call, beat, step) {
   // T-626 の1：天候の発表の段は、上の帯の下が全部これになる
   if (beat === 'sky') {
     const w = SKY[day.weather.back];
-    return { text: `${hud}2日目（復路）の天候${w[0]}${w[1]}${SKIP}`, lost, before, after, tier: x.tier };
+    return { text: `${hud}2日目（復路）の天候${w[0]}${w[1]}${SKIP}`, over: [], lost, before, after, tier: x.tier }; // 発表に順位表はない
   }
 
   // 帯：sash より前は走っている区間、sash は次の区間。2日目の天候は、発表の段まで言わない
@@ -243,7 +243,8 @@ function expectedStage(D, state, view, call, beat, step) {
       for (const a of acc.others) secs.set(a.name, a.sec);
     }
     const move = beat === 'rank' && before.rank !== null ? `${after.rank < before.rank ? '▲' : '▼'}${Math.abs(after.rank - before.rank)}` : '';
-    board = boardText(placed.teams, { secs, move });
+    // 線は、演出のあいだは、走った区間（n区）の襷渡しのもの。場所は、いま表に出している並びで決まる（rank より前は、走る前の並び）
+    board = boardText(placed.teams, { secs, move, line: countsLine(n) });
   }
 
   const left = 3 - day.calls.filter((c) => c !== null).length;
@@ -264,8 +265,11 @@ function expectedStage(D, state, view, call, beat, step) {
     const nerve = view.members.find((m) => m.id === member(i).id).abilities.find((a) => a.key === 'nerve');
     lower = `${spin || veiled || beat === 'slip' ? 'いま走っている' : '走り終えた'}${member(i).name}${member(i).grade}年${title ? title.label : ''}本番力 ${nerve.rank} ${nerve.value}${odds}${callsText}${note}`;
   }
+  // 線を超えた行の印（data-over）も、表に出している並び（rank より前は、走る前の並び）のもの（T-640 の6。文字に出ない属性）
+  const over = placed.teams && countsLine(n) ? placed.teams.filter((t) => t.total - placed.teams[0].total >= LINE_SEC).map((t) => t.name) : [];
   return {
     text: hud + band + pins + report + machine + board + lower + SKIP,
+    over,
     lost,
     before,
     after,
@@ -353,7 +357,7 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
 
 test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順と長さで進み、画面の文字はその段までの値だけ、終わると演出のない画面と同じ', () => {
   const { D, ui, env } = load();
-  const seen = { sections: 0, noRank: 0, up: 0, down: 0, lost: 0, close: 0, wide: 0, same: 0, lead: 0, after4: 0, last: 0, first: 0, record: 0, call: 0, slipMine: 0, slipOthers: 0, slipMany: 0, veiled: 0 };
+  const seen = { sections: 0, noRank: 0, up: 0, down: 0, lost: 0, close: 0, wide: 0, same: 0, lead: 0, after4: 0, last: 0, first: 0, record: 0, call: 0, slipMine: 0, slipOthers: 0, slipMany: 0, veiled: 0, overEarly: 0, lineMoves: 0 };
   eachSection(D, ui, env, range(1, 120), ({ call, where }) => {
     const n = ui.app.state.day.calls.length + 1;
     const got = watch(D, ui, env, call, n % 2 === 1 || n === 4); // 番号の書き換えは、奇数の区間と4区で
@@ -379,6 +383,12 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
       const at = `${where}・${s.beat}${s.step}`;
       const want = expectedStage(D, state, view, call, s.beat, s.step);
       assert.equal(s.tree.textContent, want.text, at);
+      const overRows = byClass(s.tree, 'row').filter((x) => 'data-over' in x.attrs).map((x) => byClass(x, 'row-name')[0].textContent);
+      assert.deepEqual(overRows, want.over, `${at}：線を超えた行の印`);
+      if (want.over.length && ['reel', 'slip', 'gap'].includes(s.beat)) seen.overEarly += 1;
+      // 新しい差なら線の下の校の数が変わる区間で、rank より前の段を見ている（先に漏れない、の場面）
+      const lineCount = (side) => side.teams.filter((t) => t.total - side.teams[0].total >= LINE_SEC).length;
+      if (s.beat === 'gap' && countsLine(n) && want.before.teams && lineCount(want.before) !== lineCount(want.after)) seen.lineMoves += 1;
       if (s.renumbered !== null) assert.equal(s.renumbered, s.dump, `${at}：番号の段より前に、順位の番号が画面に出ている（か、属性に入っている）`);
       assert.deepEqual([s.root['data-screen'], s.root['data-beat'], s.root['data-live'], s.root['aria-busy']], ['race', s.beat, 'true', 'true'], at);
       const primary = find(s.tree, (x) => 'data-primary' in x.attrs);
@@ -421,7 +431,9 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
     // 終わったあと（E5）：同じ state の画面を、演出なしで出したものと1属性も違わない
     ui.show('race');
     assert.equal(got.final, dump(env.root), `${where}：最後の見た目`);
-    assert.doesNotMatch(got.final, /data-beat|data-live|aria-busy|aria-disabled|data-hit|data-way|data-over|data-enter|data-bare|--from|--surge|--sag|gap-way|row-move|leaving|pin-slip|row-slip|baton|タップで飛ばす/, where);
+    assert.doesNotMatch(got.final, /data-beat|data-live|aria-busy|aria-disabled|data-hit|data-way|data-enter|data-bare|--from|--surge|--sag|gap-way|row-move|leaving|pin-slip|row-slip|baton|タップで飛ばす/, where);
+    // data-over は、追い抜いていく走者（演出のあいだだけ）と、襷がつながらない線を超えた行（残る。T-640）の2つの印。走者には残らない
+    assert.equal(find(env.root, (x) => 'data-over' in x.attrs && !(x.className || '').split(' ').includes('row')).length, 0, `${where}：行のほかに data-over が残っている`);
 
     seen.sections += 1;
     const sash = expectedStage(D, state, view, call, 'sash', 0);
