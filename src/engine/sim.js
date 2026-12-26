@@ -226,6 +226,11 @@
 
   const callers = {
     none: () => null,
+    // いつもおすすめ（view.race.choices の best）。聞かれない区間は声なし
+    advised(view) {
+      const best = view.race.choices.find((c) => c.best);
+      return best ? best.call : null;
+    },
     push(view) {
       const { next, callsLeft } = view.race;
       return callsLeft > 0 && next >= Dopa.config.sim.push.fromSection ? 'push' : null;
@@ -282,7 +287,7 @@
   // 次の操作を1つ。終わっていれば null。
   // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random',
   //       place: 'random' | 'use' | 'sell' | 'sellAlways' | 行き先の key,
-  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow', swap: 'none' | 'morning'（省いたら 'none'） }
+  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow' | 'advised', swap: 'none' | 'morning'（省いたら 'none'） }
   sim.choose = (state, ai) => decide(viewOf(state), state, ai);
 
   // 中身は画面が読む view と同じ。どの決め方も一部しか読まないので、読んだ所だけを作らせる
@@ -324,7 +329,7 @@
   function powerRank({ seed, year, members, day }) {
     const calm = (fits) => Dopa.config.race.sections.reduce((sum, section, i) => sum + Dopa.race.sectionTime(section, fits[i], 0), 0);
     const mine = day.lineup.map((id, i) => Dopa.member.fit(members.find((m) => m.id === id), Dopa.config.race.sections[i]));
-    return Dopa.race.rankAmong(calm(mine), Dopa.race.drawRivalFits(seed, year).map(calm));
+    return Dopa.race.rankAmong(calm(mine), Dopa.race.rivalFits(seed, year).map(calm));
   }
 
   // 正月の数え。イベントから足していく

@@ -365,8 +365,11 @@ test('企画書6節：シード権と繰り上げ。数えないのは、往路�
 });
 
 test('企画書5節：声かけは3回まで、2つの声と重みの倍率', () => {
-  const { max, kinds } = config.call;
+  const { max, ask, adviceMargin, kinds } = config.call;
   assert.equal(max, 3);
+  assert.deepEqual(ask, [4, 5, 8]);
+  assert.equal(ask.length, max); // 聞く区間だけで使えば、足りなくなることはない
+  assert.equal(adviceMargin, 2);
   assert.deepEqual(kinds.map((k) => [k.key, k.label, k.note, k.weightTimes]), [
     ['push', '行け！', '本番力A以上に。低いと大失速しやすい', { brake: 14, fast: 3, blaze: 3 }],
     ['calm', '落ち着け', '大失速しない。本番力D以下に', { brake: 0, fast: 0.5, blaze: 0.5 }],

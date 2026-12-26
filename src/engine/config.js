@@ -374,6 +374,8 @@
   // accidentTimes はアクシデントの見込みの倍率
   const call = {
     max: 3, // 1大会に使える回数
+    ask: [4, 5, 8], // 声を聞く区間（企画書5節「声かけ」、D-050）。ほかの区間の声も、規則では受ける
+    adviceMargin: 2, // 声なしとの差がこれ以内（見込みの%の差で）なら、声なしをすすめる（docs/api.md 11.5節）
     kinds: [
       { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 }, accidentTimes: 1 },
       { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 }, accidentTimes: 0.5 },

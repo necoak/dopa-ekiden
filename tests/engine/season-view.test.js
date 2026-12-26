@@ -61,9 +61,10 @@ const Forecast = {
   key: oneOf('clear', 'chill', 'wet', 'snowy', 'warm'), label: oneOf('冬晴れ', '冷え込み', '雨模様', '雪雲', '季節外れの陽気'), odds: [{ key: WeatherKey, label: text, percent: (v) => int(v) && v >= 1 && v <= 100 }],
 };
 const Percent = (v) => int(v) && v >= 1 && v <= 60;
+const Score = (v) => int(v) && v >= 0 && v <= 100;
 const Accident = { key: oneOf('fall', 'stuck'), label: oneOf('転倒', '立ち往生'), sec: (v) => int(v) && v >= 150 && v <= 360 };
 const Run = {
-  section: int, memberId: text, name: text, grade: int, call: orNull(text), tier: text, tierLabel: text, tierSec: int, time: int,
+  section: int, memberId: text, name: text, grade: int, call: orNull(text), callSec: orNull(int), tier: text, tierLabel: text, tierSec: int, time: int,
   sectionRank: int, isPrize: bool, isRecord: bool, rankAfter: int, gapAfter: int,
   weather: WeatherKey, accident: orNull(Accident),
 };
@@ -107,7 +108,11 @@ const PARTS = {
   race: {
     done: bool, sections: [Section], lineup: [{ section: int, memberId: text, name: text, grade: int }], next: orNull(int), nextHandoffLost: bool,
     callsLeft: int, callsMax: int, calls: [{ key: text, label: text, note: text }], runs: [Run], rank: orNull(int), leaderGap: orNull(int),
-    ahead: Near, behind: Near, standings: orNull([{ rank: int, name: text, isMine: bool, total: int, gapSec: int }]), rankHistory: [int],
+    ahead: Near, behind: Near,
+    field: orNull({ section: int, order: int, rows: [{ order: int, name: text, isMine: bool, value: Score, rank: Rank }] }),
+    ours: [{ section: int, memberId: text, value: Score, rank: Rank, order: int }], ask: bool,
+    choices: [{ call: oneOf('push', null, 'calm'), pass: orNull(Score), passed: orNull(Score), slip: orNull(Percent), best: bool, reason: orNull({ key: oneOf('chase', 'away', 'steady', 'guard', 'slip', 'plain'), section: SectionRef }) }],
+    standings: orNull([{ rank: int, name: text, isMine: bool, total: int, gapSec: int }]), rankHistory: [int],
     legs: { out: orNull(Leg), back: orNull(Leg) }, handoffsLost: [int],
     weather: { out: Weather, back: orNull(Weather) }, nextSlip: orNull({ percent: Percent, calm: Percent }), accidents: [{ section: oneOf(4, 5), name: text, isMine: bool, ...Accident }],
     swap: orNull({ leg: Leg4, bench: [text], sections: [int], fits: mapOf([{ section: int, value: int, rank: Rank, sec: int, slip: orNull(Percent) }]) }),
@@ -469,7 +474,7 @@ test('本番と結果：race は大会の値のまま。結果は総合・悔い
     choose: randomChooser(D, 6),
     visit: (s, a, { state }) => {
       const v = D.season.view(state);
-      if (v.race) assert.deepEqual(v.race, D.race.viewRace(state.day, state.members, '青空大学'));
+      if (v.race) assert.deepEqual(v.race, D.race.viewRace(state.day, state.members, '青空大学', D.race.rivalFits(state.seed, state.year)));
       if (state.phase === 'race') assert.equal(v.result, null, '悔いは結果に着くまで出さない');
       if (!v.result) return;
       const last = v.race.standings.find((t) => t.isMine);

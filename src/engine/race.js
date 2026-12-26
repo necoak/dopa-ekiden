@@ -163,25 +163,26 @@
     });
   };
 
-  // ライバル1校（一覧の i 番目）の、その年の力と、8区間の適性。このあとの当日の出来も、同じ流れ rng から引く
-  function drawStrength(seed, year, i) {
-    const { rivals, sections } = Dopa.config.race;
-    const rng = Dopa.rng.stream(seed, 'rival', year, i);
+  // ライバル i 校目の、その年の力と、区間ごとの適性。rng は校ごとの流れ（'rival'）の先頭
+  function drawStrength(rng, i) {
+    const { rivals } = Dopa.config.race;
     const power = rivals.weakest + rivals.step * i + rng.normal(0, rivals.yearSpread);
-    return { rng, power, fits: sections.map(() => power + rng.normal(0, rivals.sectionSpread)) };
+    return { power, fits: sectionsOf().map(() => power + rng.normal(0, rivals.sectionSpread)) };
   }
+  const rivalStream = (seed, year, i) => Dopa.rng.stream(seed, 'rival', year, i);
+  const rivalNames = () => Dopa.names.rivals.slice(0, Dopa.config.race.rivals.count);
 
-  // ライバル15校の、8区間の適性だけ（実力順位を測る sim.js のため）
-  race.drawRivalFits = function (seed, year) {
-    return Dopa.names.rivals.slice(0, Dopa.config.race.rivals.count).map((name, i) => drawStrength(seed, year, i).fits);
-  };
+  // ライバル15校の、区間ごとの適性だけ [[適性 × 8] × 15]。drawRivals の fits と同じ（天候を見ない）。
+  // 大会（day）には入れていない。本番の相手の強さ（view.race の field など）に使う
+  race.rivalFits = (seed, year) => rivalNames().map((_, i) => drawStrength(rivalStream(seed, year, i), i).fits);
 
   // ライバル15校。中の値：{ name, power, fits, tiers, rough, stamina, times, accidents }。校ごとに別の流れから、いつも同じ数を同じ順に引く
   //（天候にだけ使う数は、また別の流れから。晴れでも引く）。weather：{ out, back }（天候の key）。省いたら2日とも晴れ
   race.drawRivals = function (seed, year, weather = perLeg(fine)) {
     const cfg = Dopa.config.race;
-    return Dopa.names.rivals.slice(0, cfg.rivals.count).map((name, i) => {
-      const { rng, power, fits } = drawStrength(seed, year, i);
+    return rivalNames().map((name, i) => {
+      const rng = rivalStream(seed, year, i);
+      const { power, fits } = drawStrength(rng, i);
       const forms = cfg.sections.map(() => rng.next());
 
       const sky = Dopa.rng.stream(seed, 'rival-weather', year, i);
@@ -512,9 +513,9 @@
   // =========================================================================
 
   // 部員が、この大会の i 番目の区間（0から数える）を走る。天候・声かけは区間のもの、出来とアクシデントの数は部員のもの
-  function performIn(day, person, i) {
+  function performIn(day, person, i, callKey = day.calls[i]) {
     const section = sectionsOf()[i];
-    return race.perform(section, person, day.forms[person.id], day.calls[i], day.weather[section.leg], day.slips[person.id]);
+    return race.perform(section, person, day.forms[person.id], callKey, day.weather[section.leg], day.slips[person.id]);
   }
 
   // 走り終えた区間の Run
@@ -534,6 +535,7 @@
         name: person.name,
         grade: person.grade,
         call,
+        callSec: call === null ? null : time - performIn(day, person, i, null).time, // 声なしだったら、との差（負が速い）
         tier: tier.key,
         tierLabel: tier.label,
         tierSec: tier.sec,
@@ -630,8 +632,139 @@
     return teams.map((t, i) => ({ rank: i + 1, name: t.name, isMine: t.isMine, total: t.total, gapSec: t.total - teams[0].total }));
   };
 
-  // view.race の全部
-  race.viewRace = function (day, members, schoolName) {
+  // =========================================================================
+  // 見せる形：本番の選びの材料（docs/api.md 11.5節「本番」）。
+  // 相手のことで読むのは、区間ごとの適性の見せる値（strengthOf）と、いまの秒差だけ
+  // =========================================================================
+
+  // 区間の強さの見せる値：能力の範囲に収めた整数
+  const strengthOf = (fit) => Dopa.util.show(Dopa.member.clampAbility(fit));
+
+  // i 番目の区間を走る16校の強さ → { mine, rivals: [15校。一覧の順], order }。order は自分が何番目か（同じなら自分が先）
+  function strengthsAt(day, members, rivalFits, i) {
+    const mine = strengthOf(Dopa.member.fit(byId(members, day.lineup[i]), sectionsOf()[i]));
+    const rivals = rivalFits.map((fits) => strengthOf(fits[i]));
+    return { mine, rivals, order: 1 + rivals.filter((value) => value > mine).length };
+  }
+
+  // i 番目の区間を走る16校の強さの表。強い順、同じなら自分 → 一覧の順
+  function viewField(day, schoolName, strengths, i) {
+    const rows = [
+      { name: schoolName, isMine: true, value: strengths.mine },
+      ...day.rivals.map((r, k) => ({ name: r.name, isMine: false, value: strengths.rivals[k] })),
+    ].sort((a, b) => b.value - a.value);
+    return { section: sectionsOf()[i].no, order: strengths.order, rows: rows.map((r, at) => ({ order: at + 1, ...r, rank: Dopa.util.rankOf(r.value) })) };
+  }
+
+  // 走者の、役とアクシデントの見込み → { tiers: [{ tier, prob }], slip（0〜1。起きない所は 0） }
+  function oddsOf(section, weather, { nerve, rough }, callKey) {
+    return {
+      tiers: Dopa.slot.raceProbabilities(nerve, callKey, race.effectOn(section, weather).tierTimes),
+      slip: race.canSlip(section, weather) ? race.slipChance(rough, callKey) : 0,
+    };
+  }
+
+  // アクシデントの長さの差（自分 − 相手）が limit 秒以下になる確率。slip は起きる見込み
+  function slipDiffAtMost(limit, mine, theirs) {
+    const [min, max] = Dopa.config.race.accident.sec;
+    const count = max - min + 1;
+    const lengthAtMost = (sec) => Dopa.util.clamp((Math.floor(sec) - min + 1) / count, 0, 1); // 長さが sec 以下になる割合
+    let chance = (1 - mine) * (1 - theirs) * (limit >= 0 ? 1 : 0);
+    if (mine > 0) chance += mine * (1 - theirs) * lengthAtMost(limit);
+    if (theirs > 0) chance += (1 - mine) * theirs * (1 - lengthAtMost(Math.ceil(-limit) - 1));
+    if (mine > 0 && theirs > 0) {
+      let both = 0;
+      for (let sec = min; sec <= max; sec += 1) both += lengthAtMost(limit + sec);
+      chance += (mine * theirs * both) / count;
+    }
+    return chance;
+  }
+
+  // この区間のタイムの差（自分 − 相手）が limit 秒以下になる確率。lead：見えている強さの差（自分 − 相手）
+  function diffAtMost(limit, section, lead, mine, theirs) {
+    let chance = 0;
+    for (const a of mine.tiers) {
+      for (const b of theirs.tiers) {
+        const rest = limit + section.secPerPoint * lead - a.tier.sec + b.tier.sec;
+        chance += a.prob * b.prob * slipDiffAtMost(rest, mine.slip, theirs.slip);
+      }
+    }
+    return Dopa.util.clamp(chance, 0, 1); // 足す順による小数の誤差のぶん
+  }
+
+  // 相手の走者の、役とアクシデントの見込み。声なし・ライバルの本番力で、悪路は、見えている強さから見込んだもの（本当の悪路は使わない）
+  function rivalOdds(section, weather, strength) {
+    const { nerve, rough } = Dopa.config.race.rivals;
+    return oddsOf(section, weather, { nerve, rough: rough.base + rough.pull * (strength - rough.base) }, null);
+  }
+
+  // 選べる声（札の順。null は声なし）
+  const CHOICES = ['push', null, 'calm'];
+
+  // おすすめの理由の key。声なしと比べて、前を抜く見込みが増えるほうが大きければ pass、抜かれる見込みが減るほうが大きければ passed。
+  // 転倒がありうる所の「落ち着け」は、いつも slip
+  const PLAIN_REASON = 'plain';
+  const REASONS = { push: { pass: 'chase', passed: 'away', slip: null }, calm: { pass: 'steady', passed: 'guard', slip: 'slip' } };
+
+  function reasonKey(best, plain) {
+    if (best === plain) return PLAIN_REASON;
+    const keys = REASONS[best.call];
+    if (best.slip !== null && keys.slip) return keys.slip;
+    return best.pass - plain.pass >= plain.passed - best.passed ? keys.pass : keys.passed; // いない相手の見込み（null）は 0 と同じに数える
+  }
+
+  // 次の区間（i 番目）の、声の3択。ahead・behind は view.race のもの（すぐ前・すぐ後ろの校と、いまの秒差）
+  function viewChoices(day, members, strengths, i, ahead, behind) {
+    const section = sectionsOf()[i];
+    const weather = day.weather[section.leg];
+    const { abilities } = byId(members, day.lineup[i]);
+    const slips = race.canSlip(section, weather);
+    const opponent = (near) => {
+      const value = strengths.rivals[day.rivals.findIndex((r) => r.name === near.name)];
+      return { gapSec: near.gapSec, lead: strengths.mine - value, odds: rivalOdds(section, weather, value) };
+    };
+    const [front, back] = [ahead, behind].map((near) => near && opponent(near));
+
+    const choices = CHOICES.map((call) => {
+      const mine = oddsOf(section, weather, abilities, call);
+      return {
+        call,
+        // 同じ秒なら自分が上なので、前には追いつけば抜いたことに、後ろには追いつかれただけなら抜かれていないことになる
+        pass: front && percentOf(diffAtMost(-front.gapSec, section, front.lead, mine, front.odds)),
+        passed: back && percentOf(1 - diffAtMost(back.gapSec, section, back.lead, mine, back.odds)),
+        slip: slips ? percentOf(mine.slip) : null,
+      };
+    });
+
+    // おすすめ：抜く見込み − 抜かれる見込みが、いちばん大きい札（首位なら、抜かれる見込みがいちばん小さい札）。
+    // 声なしと adviceMargin より差がなければ、声なし。ただし、転倒がありうる所では、差がないなら、転倒の減る「落ち着け」
+    const [plain, calm] = [null, 'calm'].map((call) => choices.find((c) => c.call === call));
+    const { adviceMargin } = Dopa.config.call;
+    const scoreOf = (c) => c.pass - c.passed;
+    const top = choices.reduce((a, b) => (scoreOf(b) > scoreOf(a) ? b : a), plain);
+    const steady = slips && calm.slip < plain.slip && scoreOf(plain) - scoreOf(calm) <= adviceMargin ? calm : plain;
+    const best = scoreOf(top) - scoreOf(plain) > adviceMargin ? top : steady;
+    const reason = { key: reasonKey(best, plain), section: Dopa.member.viewSection(section) };
+    return choices.map((c) => ({ ...c, best: c === best, reason: c === best ? reason : null }));
+  }
+
+  // 選びの材料 → { field, ours, ask, choices }。rivalFits は race.rivalFits の戻り値。なければ（相手の強さが分からないので）材料は空
+  function viewMaterials(day, members, schoolName, rivalFits, ahead, behind) {
+    const n = day.calls.length;
+    const next = sectionsOf()[n];
+    const ask = Boolean(next) && Dopa.config.call.ask.includes(next.no) && race.callsLeft(day) > 0;
+    if (!rivalFits) return { field: null, ours: [], ask, choices: [] };
+    const strengths = sectionsOf().map((_, i) => strengthsAt(day, members, rivalFits, i));
+    return {
+      field: next ? viewField(day, schoolName, strengths[n], n) : null,
+      ours: sectionsOf().map((s, i) => ({ section: s.no, memberId: day.lineup[i], value: strengths[i].mine, rank: Dopa.util.rankOf(strengths[i].mine), order: strengths[i].order })),
+      ask,
+      choices: ask ? viewChoices(day, members, strengths[n], n, ahead, behind) : [],
+    };
+  }
+
+  // view.race の全部。rivalFits：ライバルの区間ごとの適性（race.rivalFits の戻り値）。省いたら、選びの材料（field・ours・choices）だけ空
+  race.viewRace = function (day, members, schoolName, rivalFits = null) {
     const runs = race.viewRuns(day, members);
     const n = runs.length;
     const done = race.isDone(day);
@@ -644,6 +777,7 @@
     };
     const handoffsLost = race.viewHandoffsLost(runs);
     const next = done ? null : sectionsOf()[n].no;
+    const [ahead, behind] = [neighbor(-1), neighbor(1)];
     return {
       done,
       sections: race.viewSections(),
@@ -660,8 +794,9 @@
       runs,
       rank: last ? last.rankAfter : null,
       leaderGap: last ? last.gapAfter : null,
-      ahead: neighbor(-1),
-      behind: neighbor(1),
+      ahead,
+      behind,
+      ...viewMaterials(day, members, schoolName, rivalFits, ahead, behind),
       standings,
       rankHistory: runs.map((r) => r.rankAfter),
       legs: race.viewLegs(day, runs),
