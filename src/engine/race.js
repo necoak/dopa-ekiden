@@ -601,7 +601,7 @@
 
   // 復路の、道の上での差。[自分, ...ライバル] の順。往路を走り終えるまでは null。
   // 道の上の差は、一斉スタートと繰り上げで縮む。順位とタイム（本当の差）は、ここでは変えない
-  // → { gaps：いまの道の上の、先頭との差（秒）, mass：一斉スタートになったか, lost：[襷が途切れた区間 no] }（どれも校ごと）
+  // → { gaps：いまの道の上の、先頭との差（秒。中継所に着いたとき。繰り上げで縮むのは、次の区間から）, mass：一斉スタートになったか, lost：[襷が途切れた区間 no] }（どれも校ごと）
   function roadOf(day, runs) {
     const { leg, massStartSec, limitSec } = Dopa.config.race.handoff;
     const from = sectionsOf().findIndex((s) => s.leg === leg);
@@ -616,12 +616,11 @@
     const lost = times.map(() => []);
     let gaps = start.map((gap) => Math.min(gap, massStartSec));
     for (let i = from; i < runs.length; i += 1) {
-      gaps = behind(gaps.map((gap, k) => gap + times[k][i]));
+      gaps = behind(gaps.map((gap, k) => Math.min(gap, limitSec) + times[k][i]));
       if (i + 1 === sectionsOf().length) break; // 最後の区間のあとは、渡す相手がいない
       gaps.forEach((gap, k) => {
         if (gap >= limitSec) lost[k].push(sectionsOf()[i + 1].no);
       });
-      gaps = gaps.map((gap) => Math.min(gap, limitSec));
     }
     return { gaps, mass, lost };
   }
@@ -633,7 +632,7 @@
   };
 
   // 襷がつながらない線。counts：次に走る区間のあとの中継所で、襷が途切れることがあるか。ないときは leftSec・lineSec は null
-  // leftSec：自分の大学が線まであと何秒か（道の上の差で）。lineSec：合計の差の表の中で、自分の大学にとっての線の位置
+  // leftSec：自分の大学が線まであと何秒か（道の上の差で。0以下なら、線に届いて途切れた）。lineSec：合計の差の表の中で、自分の大学にとっての線の位置
   function viewHandoff(day, runs) {
     const { leg, limitSec } = Dopa.config.race.handoff;
     const [next, after] = sectionsOf().slice(runs.length);

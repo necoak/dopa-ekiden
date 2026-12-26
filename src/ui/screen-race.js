@@ -184,12 +184,13 @@
     if (during(cue, 'slip')) return lines(null, null, [line(name), slipped(race, last)]);
     var time = text('report-time', ui.time(last.time));
     if (during(cue, 'gap')) return lines(null, null, [line(name.concat(time)), moved(cue.find('sectionRun'))]);
-    // 声をかけた区間：2行目は、声が効いた秒。区間の順位は1行目へ（区間賞か区間新なら、その印だけ）。止まった秒と、ほかの校の数は出さない（往路の順位と並ぶ朝は、止まったことも）（足を止めた段で出ている。印は窓と順位表にもある）。
+    // 声をかけた区間：2行目は、声が効いた秒。区間の順位は1行目へ（区間賞か区間新なら、その印だけ。足を止めたなら、順位の代わりに、止まった秒）。ほかの校の数は出さない（足を止めた段で出ている。印は窓と順位表にもある）。
     // 効いた秒は、先頭との差が動く段（gap）を過ぎてから
+    var slip = last.accident ? el('span', { class: 'report-slip', 'data-nowrap': true }, [el('span', { class: 'report-label', text: last.accident.label + ' ' }), ui.diff(last.accident.sec)]) : null;
     if (last.call && reached(cue, 'rank')) {
       return lines(cue ? null : 'status', outward(race, placed, last), [
-        line(name.slice(0, 2).concat(last.isRecord ? text('medal record', '区間新') : last.isPrize ? text('medal', '区間賞') : text('', '区間' + last.sectionRank + '位'), time)),
-        line([effect(race, last), last.accident && !outward(race, placed, last) ? text('report-slip', last.accident.label) : null]),
+        line(name.slice(0, 2).concat(slip || (last.isRecord ? text('medal record', '区間新') : last.isPrize ? text('medal', '区間賞') : text('', '区間' + last.sectionRank + '位')), time)),
+        line([effect(race, last)]),
       ]);
     }
     return lines(cue ? null : 'status', outward(race, placed, last), [
@@ -199,7 +200,7 @@
           last.accident && last.isPrize ? null : text('', '区間' + last.sectionRank + '位'),
           last.isPrize ? text('medal', '区間賞') : null,
           last.isRecord ? text('medal record', '区間新') : null,
-          last.accident ? el('span', { class: 'report-slip', 'data-nowrap': true }, [el('span', { class: 'report-label', text: last.accident.label + ' ' }), ui.diff(last.accident.sec)]) : null,
+          slip,
           others(race).length ? text('report-others', othersText(race)) : null,
         ]),
     ]);
@@ -481,6 +482,7 @@
     if (asks(race)) {
       var member = race.lineup[race.next - 1];
       var me = strength(race, null);
+      var noted = swapNote(race, sectionOf(race, race.next).leg);
       return el('section', { class: 'relay ask', 'data-lost': lost, 'data-swap': !!swap, 'data-tight': member.name.length > 5 }, [
         el('div', { class: 'relay-runner' }, [
           text('relay-no', sectionOf(race, race.next).name),
@@ -489,7 +491,8 @@
           orderOf(race),
           lost ? el('span', { class: 'lost-chip', role: 'status', 'data-nowrap': true, text: '襷がつながらない' }) : null,
         ]),
-        mass ? el('p', { class: 'mass', role: o.now ? null : 'status', 'data-nowrap': true, text: mass }) : neighbors(race), // せまいので、前後の校の行と入れ替える（差は窓に出ている）
+        // せまいので、前後の校の行は、入れ替えの知らせか一斉スタートの知らせがあれば、それと入れ替える（差は窓に、一斉スタートの校の数は順位表に出ている）
+        noted ? el('p', { class: 'neighbors noted', 'data-nowrap': true }, [noted]) : mass ? el('p', { class: 'mass', role: o.now ? null : 'status', 'data-nowrap': true, text: mass }) : neighbors(race),
         calls(race, o.chosen, o.onchoose, !!o.now),
         swap,
       ]);

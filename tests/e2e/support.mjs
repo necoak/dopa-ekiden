@@ -170,10 +170,10 @@ export async function noTapGuard(browser) {
   await browser.evaluate(() => { globalThis.Dopa.ui.tapGuard.ms = 0; });
 }
 
-// 「何も選ばずに進む」（操作の先頭だけを選ぶ。docs/api.md 3節）を続けたときの道を、シード1から count 個ぶん、ページの中のエンジンで調べる。
+// 「何も選ばずに進む」（主ボタンだけを押す。操作の先頭 ＝ docs/api.md 3節。声を聞く区間では、はじめから選ばれているおすすめの声）を続けたときの道を、シード1から count 個ぶん、ページの中のエンジンで調べる。
 // いま開いているページの名門度と記録から始める（契約を終えたあとに呼べば、次の契約の道になる）。
 // 数値の調整でシードごとの道が変わっても、テストが見たい場面（落選の年、故障のいるエントリーなど）を選び直せるように、シードを直書きせずに使う。
-// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, springs: [{ year, weak: 弱点の数, marked: 補強の印が付いた候補の数 }], entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い）, risky: 予報に雪があって、転倒が起きうる区間の番号 }] }]
+// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, springs: [{ year, weak: 弱点の数, marked: 補強の印が付いた候補の数 }], entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い）, risky: 予報に雪があって、転倒が起きうる区間の番号, asked: その大会で声を聞かれた3回の、おすすめ（push・none・calm） }] }]
 export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
   return browser.evaluate(([m, n]) => {
     const { engine, save, ui } = globalThis.Dopa;
@@ -185,7 +185,7 @@ export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
       const sec = (id, i) => (i < auto.length ? fits[id][i].sec : 0);
       const out = [];
       for (let a = 0; a < auto.length; a++) for (let b = a + 1; b < order.length; b++) out.push(sec(order[b], a) + sec(order[a], b) - sec(order[a], a) - sec(order[b], b));
-      return { year: v.year, out: unavailable.length, best: Math.min(...out), worst: Math.max(...out), risky: v.entry.sections.map((s) => s.no).filter((_, i) => fits[auto[0]][i].slip !== null) };
+      return { year: v.year, out: unavailable.length, best: Math.min(...out), worst: Math.max(...out), risky: v.entry.sections.map((s) => s.no).filter((_, i) => fits[auto[0]][i].slip !== null), asked: [] };
     };
     return Array.from({ length: n }, (_, k) => {
       const seed = k + 1;
@@ -198,7 +198,9 @@ export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
           if (v.phase === 'recruit') road.springs.push({ year: v.year, weak: v.recruit.weak.length, marked: v.recruit.candidates.filter((c) => c.marks.length).length });
           if (v.phase === 'entry') road.entries.push(swaps(v));
         }
-        const action = engine.actions(state)[0];
+        const best = v.phase === 'race' && v.race.choices.find((c) => c.best);
+        if (best) road.entries.at(-1).asked.push(best.call ?? 'none');
+        const action = best ? { type: 'run', call: best.call } : engine.actions(state)[0];
         if (!action) return { ...road, ending: v.contract.ending, alumni: v.contract.alumni.length };
         state = engine.apply(state, action).state;
       }
@@ -230,3 +232,83 @@ export async function settle(browser) {
     requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
   }));
 }
+
+// ---- 襷がつながらない決まり（企画書6節、docs/decisions.md D-052。本番の画面の race.e2e.mjs と motion.e2e.mjs が使う） ----
+
+// ページに window.__line(state) を足す。state で、出ているはずの線・「あと」・一斉スタートの知らせ（演出のない画面のもの）。
+// view.race.handoff・massStart を写さず、走った秒と決まりから数え直す：
+// - 往路の4区間では、何も起きない。5区は、先頭から massStartSec 以上おくれた校が、先頭のその秒数あとにまとめて出る
+// - 5区・6区・7区の終わりの中継所で、先頭が通ってから limitSec たっても来ない校は、次の区間が繰り上げ（道の上の差は、そこで limitSec に縮む）
+// - 線を出すのは、5・6・7区を走る前だけ。順位表は本当の差のままなので、線は、自分の大学にとっての位置（自分の差 ＋ 道の上の残り）
+// 分の数（config.race.handoff）は setHandoff で替えられる。画面に出る分も、それに合わせて変わるはず
+export async function installLine(browser) {
+  await browser.evaluate(() => {
+    const NEAR = 60; // 1分を切ったら、強く見せる（T-640 の5）
+    const span = (sec) => (sec < 60 ? `${sec}秒` : sec % 60 ? `${Math.floor(sec / 60)}分${sec % 60}秒` : `${sec / 60}分`);
+    window.__span = span;
+    window.__line = (state) => {
+      const { config, engine } = globalThis.Dopa;
+      const { massStartSec, limitSec } = config.race.handoff;
+      const v = engine.view(state).race;
+      const n = v.runs.length;
+      const next = n < 8 ? n + 1 : null;
+      const times = [v.runs.map((r) => r.time), ...state.day.rivals.map((r) => r.times)];
+      const from = (list) => list.map((x) => x - Math.min(...list));
+      let gaps = from(times.map((t) => t.slice(0, 4).reduce((a, b) => a + b, 0)));
+      const mass = gaps.map((g) => g >= massStartSec);
+      gaps = gaps.map((g) => Math.min(g, massStartSec));
+      const lost = []; // 自分の大学の襷が途切れた区間
+      for (let no = 5; no <= n; no++) {
+        gaps = from(gaps.map((g, k) => g + times[k][no - 1]));
+        if (no < 8 && gaps[0] >= limitSec) lost.push(no + 1);
+        gaps = gaps.map((g) => Math.min(g, limitSec));
+      }
+      const counts = [5, 6, 7].includes(next);
+      const asks = [4, 5, 8].includes(next);
+      const left = counts ? limitSec - gaps[0] : null;
+      const mine = v.standings ? v.standings.find((t) => t.isMine).gapSec : null;
+      const at = counts ? mine + left : null;
+      const over = counts ? v.standings.filter((t) => t.gapSec >= at).length : 0;
+      const near = left > 0 && left < NEAR;
+      const lostNow = lost.includes(next);
+      const inMass = n === 4 && mass[0];
+      const late = lostNow ? (asks ? '襷がつながらない' : '襷がつながらない（繰り上げスタート）') : null;
+      return {
+        rows: v.standings ? v.standings.map((t) => `${t.rank} ${t.name}`) : v.field.rows.map((t) => `${t.order} ${t.name}`),
+        at: counts ? 16 - over : null, // 線の上にいる校の数（線がなければ null）
+        over, // 線の下の印が付いた校の数
+        cut: !counts ? null : `${near && asks ? `あと${span(left)}で` : at === limitSec ? `先頭から${span(limitSec)}で` : 'ここから'}襷がつながらない`,
+        margin: counts && !asks && left > 0 ? `線まであと ${span(left)}` : null, // 5区の前は、札で場所がないので、近いときだけ、線に書く
+        hurry: near,
+        late,
+        head: n === 4 && mass.some(Boolean) ? `${mass.filter(Boolean).length}校が一斉スタート` : n > 0 ? '8位までシード権' : null,
+        mass: inMass ? `一斉スタート（先頭の${span(massStartSec)}あと）` : null,
+        lost,
+      };
+    };
+  });
+}
+export const wantLine = (browser) => browser.evaluate(() => { const { lost, ...rest } = window.__line(globalThis.Dopa.ui.app.state); return rest; });
+
+// いま画面に出ているもの（wantLine と同じ形）
+export const readLine = (browser) => browser.evaluate(() => {
+  const all = (s) => [...document.querySelectorAll(`#app ${s}`)];
+  const text = (s) => document.querySelector(`#app ${s}`)?.textContent ?? null;
+  const list = all('.rows > :is(.row, .cutoff)'); // 飛ばした順位を示す「…」の行は、数えない
+  const at = list.findIndex((n) => n.classList.contains('cutoff'));
+  const lines = all('.cutoff').length;
+  return {
+    rows: list.filter((n) => n.classList.contains('row')).map((n) => ['.row-rank', '.row-name'].map((s) => n.querySelector(s).textContent).join(' ')),
+    at: at < 0 ? null : lines > 1 ? `線が${lines}本` : at,
+    over: all('.rows .row[data-over]').length,
+    cut: text('.cutoff'),
+    margin: text('.margin'),
+    hurry: all(':is(.margin, .cutoff)[data-hurry]').length > 0,
+    late: text('.relay-title.lost') ?? text('.lost-chip'),
+    head: document.querySelector('#app .teams.field') ? null : text('.teams-head > :first-child'),
+    mass: text('.mass'),
+  };
+});
+
+// 分の数を、テストの中だけ小さく替える（線の近くの場面は、ふつうの数では、まず出ない）。本番の数は config のまま
+export const setHandoff = (browser, massStartSec, limitSec) => browser.evaluate(([m, l]) => { Object.assign(globalThis.Dopa.config.race.handoff, { massStartSec: m, limitSec: l }); }, [massStartSec, limitSec]);

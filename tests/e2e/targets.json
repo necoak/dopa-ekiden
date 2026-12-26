@@ -149,11 +149,31 @@
  },
  {
   "screen": "race",
+  "preset": "plain"
+ },
+ {
+  "screen": "race",
+  "preset": "called"
+ },
+ {
+  "screen": "race",
+  "preset": "backfire"
+ },
+ {
+  "screen": "race",
+  "preset": "anchor"
+ },
+ {
+  "screen": "race",
   "preset": "top"
  },
  {
   "screen": "race",
   "preset": "handoff"
+ },
+ {
+  "screen": "race",
+  "preset": "mass"
  },
  {
   "screen": "race",
