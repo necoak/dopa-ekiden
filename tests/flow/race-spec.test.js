@@ -209,6 +209,7 @@ test('qa 6節：ランダムな300大会で、区間のタイム・順位・前�
         isPrize: sectionRank === 1, isRecord: sectionRank === 1 && times[s] < record,
         rankAfter: rankOf(mine, others), gapAfter: gap,
         weather: 'sunny', accident: null, // このファイルは晴れの日。天候とアクシデントは stage2-spec.test.js
+        like: null, // 晴れの日は、得意な天候で速くならない（T-651。天候の日は like-spec.test.js）
       };
       assert.deepEqual(run, want, `シード${seed} ${s + 1}区`);
       assert.equal(events[s][0].type, 'sectionRun');

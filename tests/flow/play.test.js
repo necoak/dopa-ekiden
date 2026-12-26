@@ -42,11 +42,25 @@ function legal(state, v, a) {
   if (a.type === 'deal') return v.phase === 'race' && !v.race.done && v.race.dealsLeft > 0;
   if (typeof a.type !== 'string' || a.type !== now) return false;
   if (now === 'recruit') return distinct(a.picks, 3) && Array.from(a.picks).every((i) => v.recruit.candidates.some((c) => c.index === i));
-  if (now === 'train') return ['speed', 'distance', 'hill', 'tune'].includes(a.policy);
+  if (now === 'train') return legalTrain(state, v, a);
   if (now === 'enter') return distinct(a.lineup, 8) && Array.from(a.lineup).every((id) => v.members.some((m) => m.id === id && m.canRun));
   // 声の札（T-649）：声なしか、いま手にある3枚のどれか
   if (now === 'run') return a.call === undefined || a.call === null || state.day.hand.includes(a.call);
   return true;
+}
+
+// 行き先と個人メニュー（docs/api.md 11.6節「操作」と断る条件の表）。menus・keep は省ける
+const COSTS = { home: 0, cross: 80, altitude: 80, abroad: 200, sales: 0 };
+function legalTrain(state, v, a) {
+  if (typeof a.place !== 'string' || !Object.hasOwn(COSTS, a.place)) return false;
+  if (a.place !== 'home' && v.season !== 'summer') return false;
+  if (COSTS[a.place] > v.money.amount) return false;
+  const menus = a.menus === undefined ? {} : a.menus;
+  if (menus === null || typeof menus !== 'object' || Array.isArray(menus)) return false;
+  if (!Object.keys(menus).every((id) => state.members.some((m) => m.id === id))) return false;
+  if (!Object.values(menus).every((no) => Number.isInteger(no) && no >= 1 && no <= 8)) return false;
+  const keep = a.keep === undefined ? [] : a.keep;
+  return Array.isArray(keep) && Array.from(keep).every((id) => Object.hasOwn(menus, id)) && new Set(Array.from(keep)).size === keep.length;
 }
 
 // 壊れた操作（型の違い、欠け、NaN、文字列の番号、穴のある配列、など）
@@ -69,7 +83,11 @@ function junk(rng, state) {
   const action = { type };
   if (type === 'recruit') action.picks = rng.next() < 0.9 ? list(3) : rng.pick(odd);
   if (type === 'enter') action.lineup = rng.next() < 0.9 ? list(8) : rng.pick(odd);
-  if (type === 'train' && rng.next() < 0.9) action.policy = item();
+  if (type === 'train') {
+    if (rng.next() < 0.9) action.place = rng.next() < 0.6 ? rng.pick(['home', 'home', 'cross', 'altitude', 'abroad', 'sales']) : item();
+    if (rng.next() < 0.5) action.menus = rng.next() < 0.3 ? item() : Object.fromEntries(Array.from(list(3), (id) => [id, rng.next() < 0.85 ? 1 + rng.int(8) : item()]));
+    if (rng.next() < 0.3) action.keep = rng.next() < 0.3 ? item() : rng.next() < 0.5 ? Object.keys(action.menus || {}).slice(0, 2) : list(2);
+  }
   if (type === 'run' && rng.next() < 0.9) action.call = item();
   return rng.next() < 0.97 ? action : rng.pick(odd);
 }
@@ -93,6 +111,10 @@ test(`でたらめな操作で ${RUNS} 回：例外なく契約の終わりに�
       let action = rng.pick(actions);
       if (action.type === 'enter') {
         action = { type: 'enter', lineup: rng.shuffle(state.members.filter((m) => m.rest === 0).map((m) => m.id)).slice(0, 8) };
+      }
+      if (action.type === 'train') {
+        const menus = Object.fromEntries(state.members.filter(() => rng.next() < 0.6).map((m) => [m.id, 1 + rng.int(8)]));
+        action = { ...action, menus, keep: Object.keys(menus).filter(() => rng.next() < 0.2) };
       }
       const year = state.year;
       const out = g.apply(state, action);
@@ -257,8 +279,13 @@ test('見せてはいけない値：候補の能力、これからの出来・�
       const dirty = poisoned(state);
       phases.add(state.phase);
       scan(game.view(dirty), `seed ${seed} ${state.phase} の view`);
-      // T-604 の2：候補の能力だけを変えた（総合は同じ）state と seed 違いから、勧誘の view は1つも変わらない
-      if (state.phase === 'recruit') assert.deepStrictEqual(game.view(dirty), game.view(state), `seed ${seed} ${state.year}年目の勧誘の view`);
+      // T-604 の2：候補の能力だけを変えた（総合は同じ）state から、勧誘の view は1つも変わらない。
+      // seed も違う state からは、seed と id で決まる顔と得意な天候（api.md 11.5・11.8節）のほかは変わらない
+      if (state.phase === 'recruit') {
+        assert.deepStrictEqual(game.view({ ...dirty, seed: state.seed }), game.view(state), `seed ${seed} ${state.year}年目の勧誘の view（候補の能力）`);
+        const strip = (view) => JSON.parse(JSON.stringify(view, (k, x) => (k === 'face' || k === 'like' ? undefined : x)));
+        assert.deepStrictEqual(strip(game.view(dirty)), strip(game.view(state)), `seed ${seed} ${state.year}年目の勧誘の view（seed も）`);
+      }
       scan(line.game.view(state), `seed ${seed} ${state.phase} の view（突破ライン）`);
       scan(game.apply(dirty, { type: 'x' }).events, '断ったイベント');
       const actions = game.actions(state);

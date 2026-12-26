@@ -58,12 +58,15 @@ const SHORTS = ['集団走', 'エース区間', '海風のつなぎ', '峠の上
 const sectionRef = (no) => ({ no, name: `${no}区`, short: SHORTS[no - 1] });
 const suitsView = (type) => SUITS[type].map(sectionRef);
 const GROWTH = { none: [0, 0], small: [1, 2], mid: [3, 4], big: [5, 6], huge: [8, 10], dopa: [14, 16] }; // 5節
-const POLICIES = [ // 5節
-  ['speed', 'スピード', { speed: 2 }, 1],
-  ['distance', '距離', { stamina: 2 }, 1],
-  ['hill', '山', { mountain: 1.5, rough: 1.5 }, 1],
-  ['tune', '調整', { speed: 0.7, stamina: 0.7, mountain: 0.7, rough: 0.7, nerve: 0.7 }, 0.25],
-];
+// 5節「練習の行き先」の表：key → [札の名前, 倍率, 故障]（方針4つと夏合宿の代わり。費用は money-spec）
+const PLACES = {
+  home: ['自校', {}, 1],
+  cross: ['クロカン', { mountain: 1.8, rough: 1.8 }, 1],
+  altitude: ['高所', { stamina: 2.2, speed: 1.6 }, 2],
+  abroad: ['海外', { speed: 1.3, stamina: 1.3, mountain: 1.3, rough: 1.3, nerve: 1.3 }, 1],
+  sales: ['営業', { speed: 0.5, stamina: 0.5, mountain: 0.5, rough: 0.5, nerve: 0.5 }, 1],
+};
+const LIKE_SEC = 60; // T-651・D-068：得意な天候の日は60秒速い
 const TIER_SEC = { ブレーキ: 90, 粘り: 20, 好走: 0, 快走: -30, 激走: -60 }; // 5節
 const hms = (t) => t.split(':').reduce((a, v) => a * 60 + Number(v), 0);
 const SECTIONS = [ // 6節：効く能力、係数、基準のタイム、記録の最初の値
@@ -173,17 +176,20 @@ test('2節：1年は 春（勧誘・練習）→夏→秋（練習・予選会�
   assert.ok(redealt > 100, `引き直した回数 ${redealt}`);
 });
 
-test('2・5節：最初の方針は「スピード」。回した方針が次も選ばれたままで、年が変わっても持ち越す', () => {
+test('2・5節・R3-6：行き先は覚えない。練習の回のはじめは、いつも自校（操作の先頭も、行き先の札の先頭も）。行き先を選べるのは夏だけ', () => {
+  let away = 0;
   for (const c of CAREERS) {
-    let policy = 'speed';
     for (const s of c.steps) {
       const v = game.view(s.before);
       if (v.phase !== 'train' || v.train.done) continue;
-      assert.equal(v.train.policy, policy, `seed ${c.seed} ${v.year}年目`);
-      assert.equal(game.actions(s.before)[0].policy, policy);
-      policy = s.action.policy;
+      assert.deepEqual(game.actions(s.before)[0], { type: 'train', place: 'home' }, `seed ${c.seed} ${v.year}年目`);
+      assert.equal(v.train.places[0].key, 'home');
+      if (v.season !== 'summer') assert.deepEqual(v.train.places.map((p) => p.key), ['home'], `seed ${c.seed} ${v.year}年目 ${v.season}`);
+      assert.ok(!('policy' in v.train) && !('policies' in v.train) && !('camp' in v.train));
+      if (s.action.place !== 'home') away += 1;
     }
   }
+  assert.ok(away > 100, String(away));
 });
 
 test('2・3節：1年目は2〜4年生が各3人の9人で、シード権はない。候補6人から3人で12人。正月のあと4年生3人が抜けて学年が上がる', () => {
@@ -199,7 +205,7 @@ test('2・3節：1年目は2〜4年生が各3人の9人で、シード権はな�
         assert.ok(before.recruit.weak.length <= 2);
         for (const cand of before.recruit.candidates) {
           // 見えるのは向く区間・総合・見立て・印（企画書3節「勧誘」）。5つの能力と素質は入部するまで分からない。
-          assert.deepEqual(Object.keys(cand).sort(), ['id', 'index', 'marks', 'name', 'rank', 'read', 'sections', 'total']);
+          assert.deepEqual(Object.keys(cand).sort(), ['face', 'id', 'index', 'like', 'marks', 'name', 'rank', 'read', 'sections', 'total']);
           const raw = s.before.candidates.find((x) => x.index === cand.index);
           assert.deepEqual([cand.id, cand.name, cand.total, cand.rank], [raw.id, raw.name, Math.floor(totalOf(raw)), rankOf(totalOf(raw))]);
           assert.deepEqual(cand.sections, suitsView(raw.type));
@@ -212,9 +218,9 @@ test('2・3節：1年目は2〜4年生が各3人の9人で、シード権はな�
           const person = s.out.state.members.find((m) => m.id === j.id);
           const shown = before.recruit.candidates.find((c) => c.id === j.id);
           // joined に素質は入れない（api.md 7節「見せてはいけない値」）
-          assert.deepEqual(Object.keys(j).sort(), ['id', 'marks', 'name', 'rank', 'read', 'sections', 'total']);
+          assert.deepEqual(Object.keys(j).sort(), ['face', 'id', 'like', 'marks', 'name', 'rank', 'read', 'sections', 'total']);
           assert.equal(j.total, Math.floor(totalOf(person)));
-          assert.deepEqual([j.total, j.rank, j.sections, j.read, j.marks], [shown.total, shown.rank, shown.sections, shown.read, shown.marks], '札に見えた値のまま入る');
+          assert.deepEqual([j.total, j.rank, j.sections, j.read, j.marks, j.face, j.like], [shown.total, shown.rank, shown.sections, shown.read, shown.marks, shown.face, shown.like], '札に見えた値のまま入る');
         }
       }
       if (s.view.phase === 'recruit' && s.view.year > before.year) {
@@ -247,14 +253,12 @@ test('docs/api.md 7節：季節、走れるか、故障中、新入生、増え�
         assert.equal(m.canRun, !trained || rest === 0, `seed ${c.seed} ${v.phase} ${m.id}`);
         if (!m.canRun) benched += 1;
       }
-      // 秋の練習が終わるまでの見込みは、故障中の部員も数える
-      if (v.qualifyChance !== null && !trained && state.members.some((m) => m.rest > 0)) {
-        const top = state.members.map(totalOf).sort((a, b) => b - a).slice(0, 8);
+      // 秋の練習が終わったら、見込みは、走れる部員だけの上位8人で数える（終わる前は、残りを自校で回したときの見込み。menu-spec と money-spec）
+      if (v.qualifyChance !== null && trained) {
+        const top = state.members.filter((m) => m.rest === 0).map(totalOf).sort((a, b) => b - a).slice(0, 8);
         const z = (avg(top) - 55.2) / 3;
-        if (Math.abs(z) < 1) {
-          assert.ok(Math.abs(v.qualifyChance - cdf(z) * 100) <= 0.6, `seed ${c.seed}：見込み ${v.qualifyChance}`);
-          early += 1;
-        }
+        assert.ok(Math.abs(v.qualifyChance - Math.min(99, Math.max(1, cdf(z) * 100))) <= 0.6, `seed ${c.seed}：見込み ${v.qualifyChance}`);
+        if (state.members.some((m) => m.rest > 0) && Math.abs(z) < 1) early += 1;
       }
       if (s.action.type === 'train') {
         const before = game.view(s.before);
@@ -302,17 +306,24 @@ test('4節：能力は5つ（この順）で、G〜S。総合は5つの平均で
   }
 });
 
-test('5節：練習は5本のリール。役の伸びは表の幅、方針4つの倍率と故障、夏だけ合宿', () => {
+test('5節：練習は5本のリール。役の伸びは表の幅。行き先の名前・倍率・故障は表のとおりで、回した行き先が結果に残る', () => {
+  const seen = new Set();
   for (const c of CAREERS) {
     for (const s of c.steps) {
       if (s.action.type !== 'train') continue;
+      for (const v of [game.view(s.before), s.view]) {
+        for (const p of v.train.places) {
+          assert.deepEqual([p.label, Object.fromEntries(p.effects.map((e) => [e.ability, e.times])), p.injuryTimes], PLACES[p.key]);
+          seen.add(p.key);
+        }
+      }
       const t = s.view.train;
-      assert.deepEqual(t.policies.map((p) => [p.key, p.label, Object.fromEntries(p.effects.map((e) => [e.ability, e.times])), p.injuryTimes]), POLICIES);
       assert.deepEqual(t.last.reels.map((r) => r.ability), ABILITIES.map(([k]) => k));
       for (const r of t.last.reels) assert.ok(r.base >= GROWTH[r.tier][0] && r.base <= GROWTH[r.tier][1], `${r.tier} ${r.base}`);
-      assert.equal(t.last.camp, t.last.index === 2);
+      assert.equal(t.last.place, s.action.place);
     }
   }
+  assert.deepEqual([...seen].sort(), Object.keys(PLACES).sort());
 });
 
 // 声の札（docs/backlog.md T-649、docs/api.md 11.5節「声の札」、D-060）。企画書5節は、PO がこのあと直す
@@ -349,6 +360,7 @@ test('6節：区間のタイム＝基準のタイム−係数×（天候込み�
   let records = 0;
   const skies = {};
   let fallen = 0;
+  let fast = 0;
   for (const c of CAREERS) {
     const best = SECTIONS.map((x) => hms(x[3])); // この契約の区間の記録（最初の値から）
     for (const s of c.steps) {
@@ -371,7 +383,11 @@ test('6節：区間のタイム＝基準のタイム−係数×（天候込み�
       const sec = slips ? 150 + Math.floor(length * 211) : 0;
       assert.deepEqual(run.accident, slips ? { key: sec >= 270 ? 'stuck' : 'fall', label: sec >= 270 ? '立ち往生' : '転倒', sec } : null, `seed ${c.seed} ${n}区のアクシデント`);
       fallen += slips ? 1 : 0;
-      assert.equal(run.time, Math.round(hms(SECTIONS[i][2]) - SECTIONS[i][1] * (fit - 50) + run.tierSec + sec), `seed ${c.seed} ${n}区`);
+      const liked = s.view.members.find((m) => m.id === who.id).like;
+      const faster = liked && liked.key === sky ? LIKE_SEC : 0;
+      assert.deepEqual(run.like, faster ? { key: sky, label: liked.label, sec: LIKE_SEC } : null, `seed ${c.seed} ${n}区の得意な天候`);
+      fast += faster ? 1 : 0;
+      assert.equal(run.time, Math.round(hms(SECTIONS[i][2]) - SECTIONS[i][1] * (fit - 50) + run.tierSec + sec - faster), `seed ${c.seed} ${n}区`);
       // 順位表：16校、合計の小さい順、同じ秒なら自分が上
       const table = race.standings;
       assert.equal(table.length, 16);
@@ -431,7 +447,7 @@ test('6節：区間のタイム＝基準のタイム−係数×（天候込み�
       assert.equal(y.exempt, i > 0 && c.view.history[i - 1].seeded, 'シード権の翌年だけ予選会が免除');
     }
   }
-  assert.ok(records > 0);
+  assert.ok(records > 0 && fast > 100, `${records} ${fast}`);
   assert.ok(['sunny', 'cold', 'hot', 'rain', 'snow'].every((k) => skies[k] > 50) && fallen > 10, `${JSON.stringify(skies)}／アクシデント ${fallen}`);
 });
 
@@ -632,9 +648,9 @@ test('8節：接待は勧誘の候補の初期能力+6、特大以上がおよ�
     }
   }
   const huge = (m) => count[m][0] / count[m][1]; // 通常 4%、接待 0.12/1.08＝11.1%
-  const hurt = (m) => count[m][2] / count[m][3]; // 通常 3%（夏は2倍）で平均 4%、接待はその半分
+  const hurt = (m) => count[m][2] / count[m][3]; // 通常 3%（先頭の操作は自校。夏だけの2倍は、行き先に替わってなくなった）、接待はその半分
   assert.ok(Math.abs(huge('normal') - 0.04) < 0.015 && Math.abs(huge('easy') - 0.111) < 0.025, `${huge('normal')} / ${huge('easy')}`);
-  assert.ok(Math.abs(hurt('normal') - 0.04) < 0.008 && Math.abs(hurt('easy') - 0.02) < 0.006, `${hurt('normal')} / ${hurt('easy')}`);
+  assert.ok(Math.abs(hurt('normal') - 0.03) < 0.006 && Math.abs(hurt('easy') - 0.015) < 0.005, `${hurt('normal')} / ${hurt('easy')}`);
 });
 
 test('1・2節（乱数の約束3）：並び方と声かけを変えても、翌年の候補と練習のリールは同じ', () => {

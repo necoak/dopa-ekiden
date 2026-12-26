@@ -40,7 +40,7 @@ const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 const avg = (xs) => sum(xs) / xs.length;
 const totalOf = (abilities) => avg(KEYS.map((k) => abilities[k]));
 
-const AI = (recruit) => ({ recruit, policy: 'random', lineup: 'fit', call: 'advised' });
+const AI = (recruit) => ({ recruit, place: 'random', menu: 'advised', lineup: 'fit', call: 'advised' });
 const RECRUITS = ['total', 'pace', 'type', 'mark', 'gamble', 'safe', 'random'];
 
 // 契約を最後まで進めて、途中の state を順に渡す
@@ -380,7 +380,7 @@ test('T-610 の1・T-611 の4：1000契約の全部の春で、候補は高い2�
           marks[c.marks.length] += 1;
         }
       }
-      state = game.apply(state, D.sim.choose(state, { recruit: 'random', policy: 'random', lineup: 'auto', call: 'none' })).state;
+      state = game.apply(state, D.sim.choose(state, { recruit: 'random', place: 'random', menu: 'advised', lineup: 'auto', call: 'none' })).state;
     }
   }
   assert.ok(springs > 3000, `${springs}`);
