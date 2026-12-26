@@ -1,5 +1,5 @@
 'use strict';
-// 部員の作成と勧誘（企画書3節、4節、7節の名門度、8節の接待）。期待する数字は企画書から写す。
+// 部員の作成と勧誘（企画書3節、4節、7節の評判、8節の接待）。期待する数字は企画書から写す。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -243,13 +243,13 @@ function assertShifted(over, bonus) {
   }
 }
 
-test('名門度：100 で候補の各能力が +8、50 で +4、0 で 0', () => {
+test('評判：100 で候補の各能力が +8、50 で +4、0 で 0', () => {
   assertShifted({ prestige: 100 }, 8);
   assertShifted({ prestige: 50 }, 4);
   assert.equal(member.prestigeBonus(0), 0);
 });
 
-test('接待：候補の各能力が +6。名門度の分と重なる', () => {
+test('接待：候補の各能力が +6。評判の分と重なる', () => {
   assertShifted({ mode: EASY }, 6);
   assertShifted({ mode: EASY, prestige: 100 }, 14);
 });
@@ -275,7 +275,7 @@ test('1年目に残っている部員：2〜4年生が3人ずつの9人。段は
     near(same.length / all.length, 0.2, 0.01, type);
     for (const k of KEYS) near(mean(same.map((m) => m.abilities[k] - initialOf(m) - 8 * TIMES[m.pace] * (m.grade - 1))), 24 + boost(type, k), 0.3, `${type} の ${k}`);
   }
-  // 名門度と接待の分は付かない：受け取る口がない（シードだけで決まる）
+  // 評判と接待の分は付かない：受け取る口がない（シードだけで決まる）
   assert.equal(member.createVeterans.length, 1);
 });
 

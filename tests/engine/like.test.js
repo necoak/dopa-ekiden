@@ -154,7 +154,7 @@ test('天候が決まるまでは入らない：区間エントリーの並び�
     play(Dopa, season.create({ seed }), {
       choose: randomChooser(Dopa, seed),
       visit: (s) => {
-        if (['race', 'result'].includes(s.phase)) return;
+        if (['race', 'result', 'review'].includes(s.phase)) return;
         assert.equal(strip(D.season.view(s)), strip(season.view(s)));
         if (s.phase === 'recruit') assert.equal(JSON.stringify(D.season.recruitBoard(s, [1])), JSON.stringify(season.recruitBoard(s, [1])));
         seen[s.phase] = (seen[s.phase] || 0) + 1;
@@ -166,7 +166,7 @@ test('天候が決まるまでは入らない：区間エントリーの並び�
 
 test('区間エントリーの lit：走れる部員のうち、得意な天候が、予報のどちらかの日に30%以上の人（一覧の順）', () => {
   const seen = { entries: 0, lit: 0, unlit: 0, edge: 0, injured: 0 };
-  for (let seed = 0; seed < 150; seed += 1) {
+  for (let seed = 0; seed < 70; seed += 1) {
     play(Dopa, season.create({ seed }), {
       choose: randomChooser(Dopa, seed),
       visit: (_, action, { state }) => {
@@ -212,14 +212,16 @@ test('朝の2択：理由が得意な天候のとき、入る人の印が付き�
 });
 
 test('去年の区間：去年走った人は区間と区間順位、控えだった人は ran: false。1年生・1年目・正月を走っていない年の翌年は null', () => {
-  const seen = { ran: 0, bench: 0, rookie: 0, first: 0, failed: 0, prize: 0 };
-  for (let seed = 0; seed < 120; seed += 1) {
+  const seen = { ran: 0, bench: 0, rookie: 0, first: 0, failed: 0, prize: 0, review: 0 };
+  for (let seed = 0; seed < 50; seed += 1) {
     let runs = null; // 去年の race.runs
+    let now = null; // 今年の。契約の更新を送ると「去年」になる（更新の画面では、まだ去年のまま）
     play(Dopa, season.create({ seed }), {
       choose: randomChooser(Dopa, seed),
       visit: (s, action, { state }) => {
-        if (s.phase === 'result') runs = season.view(s).race.runs;
-        if (s.phase === 'qualifier' && state.phase === 'recruit') runs = null;
+        if (s.phase === 'result') now = season.view(s).race.runs;
+        if (s.phase === 'review') [runs, now] = [now, null];
+        if (state.phase === 'review') seen.review += Boolean(now && runs);
         if (state.phase === 'contract') return;
         const view = season.view(state);
         const people = [...view.members, ...(view.result ? view.result.graduates : [])];

@@ -43,7 +43,7 @@ function fastest(members) {
   return best;
 }
 
-test('区間ごとの戦力：走者・適性の順・数とランク・弱点と伸びしろが、総当たりと、300契約の全部の春で合う', () => {
+test('区間ごとの戦力：走者・適性の順・数とランク・弱点と伸びしろが、総当たりと、120契約の全部の春で合う', () => {
   const seen = { springs: 0, second: 0, zero: 0 };
   const years = new Set();
   const look = (s) => {
@@ -78,8 +78,8 @@ test('区間ごとの戦力：走者・適性の順・数とランク・弱点�
     seen.second += gains.length === 2;
     seen.zero += rest.includes(0);
   };
-  for (let seed = 1; seed <= 300; seed += 1) play(Dopa, season.create({ seed }), { choose: randomChooser(Dopa, seed), visit: look });
-  assert.ok(years.size === 4 && seen.springs > 700 && seen.second > 50 && seen.second < seen.springs && seen.zero > 50, JSON.stringify(seen));
+  for (let seed = 1; seed <= 120; seed += 1) play(Dopa, season.create({ seed }), { choose: randomChooser(Dopa, seed), visit: look });
+  assert.ok(years.size === 10 && seen.springs > 700 && seen.second > 50 && seen.second < seen.springs && seen.zero > 50, JSON.stringify(seen));
 });
 
 test('手計算：全員がすべて50。並びは id の順、伸びしろは企画書の数を丸めたもの、足りている区間は0', () => {
@@ -174,7 +174,7 @@ test('練習の結果：部員の全員・5つの能力の前と後が、練習�
     seen.still += last.members.some((m) => m.abilities.every((a) => a.gain === 0));
     assert.ok(!('members' in out.state.train.last), 'state には足さない');
   };
-  for (let seed = 1; seed <= 300; seed += 1) play(Dopa, season.create({ seed }), { choose: randomChooser(Dopa, seed), visit });
+  for (let seed = 1; seed <= 120; seed += 1) play(Dopa, season.create({ seed }), { choose: randomChooser(Dopa, seed), visit });
   assert.ok(Object.values(seen).every((n) => n > 20), JSON.stringify(seen));
 });
 

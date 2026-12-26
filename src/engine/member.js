@@ -166,7 +166,7 @@
     return got ? got.key : null;
   };
 
-  // 名門度の分（新入生の各能力に足す数）
+  // 評判の分（新入生の各能力に足す数）
   member.prestigeBonus = function (prestige) {
     const cfg = Dopa.config.prestige;
     return (Dopa.util.clamp(prestige, cfg.range[0], cfg.range[1]) / cfg.range[1]) * cfg.rookieBonusMax;

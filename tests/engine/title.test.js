@@ -94,7 +94,7 @@ const nerveOf = (state) => Object.fromEntries(state.members.map((m) => [m.id, m.
 
 test('本番力 +3：初めて区間賞を取った、来年も残る部員だけ、年の終わりに1回。大会の途中と結果では増えない。honors に同じ数が出る', () => {
   const seen = { gained: 0, again: 0, last: 0, finalYear: 0, none: 0 };
-  for (let seed = 1; seed <= 60; seed += 1) {
+  for (let seed = 1; seed <= 40; seed += 1) {
     const D = Dopa;
     let entered = null;
     const gained = new Set();
@@ -104,6 +104,11 @@ test('本番力 +3：初めて区間賞を取った、来年も残る部員だ�
         if (a.type === 'enter') entered = nerveOf(s);
         if (['enter', 'run', 'swap'].includes(a.type) || state.phase === 'result') assert.deepEqual(nerveOf(state), entered, '大会のあいだと結果では、増えない');
         if (s.phase !== 'result') return;
+        // 10年目でなければ、契約の更新を送ったときに増える。更新の画面では、まだ
+        if (state.phase === 'review') {
+          assert.deepEqual(nerveOf(state), entered);
+          state = step(D, state, { type: 'next' }).state;
+        }
         const { honors } = D.season.view(s).result;
         const now = s.members.filter((m) => m.prizes.some((p) => p.year === s.year));
         assert.deepEqual(honors.map((h) => h.memberId).sort(), now.map((m) => m.id).sort());
@@ -111,7 +116,7 @@ test('本番力 +3：初めて区間賞を取った、来年も残る部員だ�
         for (const m of s.members) {
           const h = honors.find((x) => x.memberId === m.id);
           const before = m.prizes.filter((p) => p.year < s.year);
-          const want = h && before.length === 0 && m.grade < 4 && s.year < 4 ? 3 : 0;
+          const want = h && before.length === 0 && m.grade < 4 && s.year < 10 ? 3 : 0;
           if (h) {
             assert.deepEqual([h.name, h.section, h.nerveGain], [m.name, m.prizes.at(-1).section, want]);
             const had = D.member.titles(before).map((t) => t.key);
@@ -145,7 +150,7 @@ test('本番力は100で止まる。学年が上がるだけの年（区間賞�
   s = play(D, s, { until: at('result') });
   const { honors } = D.season.view(s).result;
   assert.equal(honors.length, 8);
-  const next = step(D, s, { type: 'next' }).state;
+  const next = step(D, step(D, s, { type: 'next' }).state, { type: 'next' }).state;
   let capped = 0;
   for (const m of next.members) {
     const was = s.members.find((x) => x.id === m.id);
@@ -163,6 +168,6 @@ test('本番力は100で止まる。学年が上がるだけの年（区間賞�
   force.fail(D);
   const failed = play(D, next, { until: (x) => x.qualifier && !x.qualifier.passed });
   assert.ok(failed.members.some((m) => m.prizes.length), '前の年に区間賞を取った部員がいる');
-  const after = step(D, failed, { type: 'next' }).state;
+  const after = step(D, step(D, failed, { type: 'next' }).state, { type: 'next' }).state;
   for (const m of after.members) assert.equal(m.abilities.nerve, nerveOf(failed)[m.id]);
 });

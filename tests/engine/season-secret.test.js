@@ -187,7 +187,7 @@ test('ライバルの悪路・スタミナ・転倒：ぶれの大きさを変�
     assert.equal(JSON.stringify(D.season.view(s)), JSON.stringify(season.view(s)));
     const roughs = (E) => E.race.drawRivals(s.seed, s.year, s.day.weather).map((r) => [r.rough, r.stamina]);
     assert.notDeepEqual(roughs(D), roughs(Dopa));
-    if (season.view(s).race.choices.length) asked += 1;
+    if (s.phase === 'race' && season.view(s).race.choices.length) asked += 1;
   });
   assert.ok(asked > 10);
 });
@@ -196,6 +196,8 @@ test('まだ走っていない区間のライバルのタイム：走るまで�
   walk(6, (s) => {
     if (s.phase !== 'race') return;
     const n = s.day.calls.length;
+    const eventsOf = (state) => step(Dopa, state, { type: 'run', call: null }).events;
+    let moved = 0; // その区間のタイムが違えば、走ったときのイベントが変わる（もとから区間1位なら、おそくしても同じ）
     for (const time of [1, 99999]) {
       const change = (from) => {
         const other = copy(s);
@@ -204,10 +206,10 @@ test('まだ走っていない区間のライバルのタイム：走るまで�
       };
       sameView(s, change(n), `${n}区まで走った`);
       if (n === 8) return;
-      const [x, y] = [s, change(n + 1)].map((v) => step(Dopa, v, { type: 'run', call: null }));
-      assert.deepEqual(y.events, x.events, `${n + 1}区のイベント`);
-      assert.notDeepEqual(step(Dopa, change(n), { type: 'run', call: null }).events, step(Dopa, s, { type: 'run', call: null }).events);
+      assert.deepEqual(eventsOf(change(n + 1)), eventsOf(s), `${n + 1}区のイベント`);
+      moved += JSON.stringify(eventsOf(change(n))) !== JSON.stringify(eventsOf(s));
     }
+    assert.ok(moved > 0);
   });
 });
 
@@ -374,5 +376,5 @@ test('seed：どの局面の view にも、断ったときのイベントにも�
     const same = { ...b.state, day: { ...b.state.day, likes: a.state.day.likes } };
     assert.deepEqual(withoutStrength(same), withoutStrength(a.state), '大会の始まり');
   });
-  assert.equal(phases.size, 7);
+  assert.equal(phases.size, 8);
 });

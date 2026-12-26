@@ -20,7 +20,7 @@
   // 保存（企画書7節「保存」）
   const storage = {
     key: 'dopaekiden.v1',
-    maxAlumni: 20, // 企画書7節「残るもの」：卒業生の名鑑は20人まで。超えたら古い順に消す
+    maxAlumni: 40, // 企画書7節「残るもの」：卒業生の名鑑は40人まで（1契約で最大30人が卒業する）。超えたら古い順に消す
   };
 
   // 能力の見せ方（企画書4節「能力」：G〜Sの8段階）。上から見て最初に min 以上になったもの
@@ -75,7 +75,7 @@
     range: [1, 100], // 能力の範囲（両端を含む）
     grades: 4, // 学年の数
     perGrade: 3, // 各学年の人数。部員は grades × perGrade ＝ 12人
-    // 新入生の初期能力＝ mean ＋ 能力ごとのぶれ ＋ 候補ごとの差（5能力共通）＋ 型の分 ＋ 段の分 ＋ 名門度の分 ＋ モードの分
+    // 新入生の初期能力＝ mean ＋ 能力ごとのぶれ ＋ 候補ごとの差（5能力共通）＋ 型の分 ＋ 段の分 ＋ 評判の分 ＋ モードの分
     rookie: {
       mean: 24, // 各能力の前後の中心
       abilitySpread: 3, // 能力ごとのぶれ（標準偏差）
@@ -135,7 +135,7 @@
     ],
     // 1年目に残っている2〜4年生：新入生と同じ作り方に、学年が1つ上がるごとに足す数（× 素質の growthTimes）。
     // 段は同じ確率で引き、見立てと素質は表の確率で引く。
-    // 名門度とモードの分は付かない
+    // 評判とモードの分は付かない
     veteran: { bonusPerGrade: 8 },
   };
 
@@ -164,6 +164,9 @@
       { count: 1, hit: 1.8, rest: 0.8 },
       { count: 2, hit: 1.6, rest: 0.6 },
     ],
+    // 高いほど伸びにくい（docs/decisions.md D-069）：能力が from から上にいるあいだ、伸び（行き先・メニュー・ぶれ・素質を掛けたあと）が times 倍。低い順。
+    // 覚醒の +8 と、年の終わりの本番力には掛けない
+    slowdown: [{ from: 80, times: 0.5 }],
     placeSeason: 'summer', // 行き先を選べるのは、この時期の1回だけ。ほかの回は自校
     // 企画書5節「練習の行き先」の表。先頭は自校（いつでも選べる）。
     //   label：札の短い名前。cost・income：使う部費と、入る部費（万円）。effects：伸びの倍率（書いていない能力は1倍）
@@ -175,7 +178,7 @@
         key: 'cross',
         label: 'クロカン',
         name: 'クロカン合宿',
-        cost: 80,
+        cost: 100,
         income: 0,
         effects: [
           { ability: 'mountain', times: 1.8 },
@@ -189,7 +192,7 @@
         key: 'altitude',
         label: '高所',
         name: '高所トレ',
-        cost: 80,
+        cost: 100,
         income: 0,
         effects: [
           { ability: 'stamina', times: 2.2 },
@@ -199,13 +202,14 @@
         injuryTimes: 2,
         sponsors: 0,
       },
-      { key: 'abroad', label: '海外', name: '海外トレ', cost: 200, income: 0, effects: everyAbility(1.3), hugeTimes: 3, injuryTimes: 1, sponsors: 0 },
-      { key: 'sales', label: '営業', name: '営業', cost: 0, income: 60, effects: everyAbility(0.5), hugeTimes: 1, injuryTimes: 1, sponsors: 1 },
+      { key: 'abroad', label: '海外', name: '海外トレ', cost: 330, income: 0, effects: everyAbility(1.6), hugeTimes: 3, injuryTimes: 1, sponsors: 0 },
+      { key: 'sales', label: '営業', name: '営業', cost: 0, income: 80, effects: everyAbility(0.9), hugeTimes: 1, injuryTimes: 1, sponsors: 1 },
     ],
     // 夏の「予算をどう使うか」の札と、先の回の見込み（docs/api.md 11.6節）
     //   closeShare：1つ目と2つ目の差が、1つ目のこの割合以内なら、いちばん補強したい区間に効くほうをすすめる
+    //   laterTimes：いちばん高い行き先の部費が足りない夏は、来年の夏の秒も足して比べる。その重さ（営業で増えたスポンサーは、そのあとの年も入るので、1より少し重く）
     //   camps：合宿。札にするのは、このうち1つだけ（速くなる秒の大きいほう）。まだ行き先を選んでいない夏は、この2つの倍率の平均で回すとみなす
-    advice: { closeShare: 0.1, camps: ['cross', 'altitude'] },
+    advice: { closeShare: 0.1, laterTimes: 1.1, camps: ['cross', 'altitude'] },
     awakening: { prob: 0.04, abilities: 2, gain: 8 }, // 覚醒：部員ごとに1回のスピンで。違う能力2つが +8（倍率は掛けない）
     injury: {
       prob: 0.03, // 故障：部員ごとに1回のスピンで
@@ -222,6 +226,7 @@
     base: 100, // 毎年の春、大学から
     results: { failed: 0, ran: 20, seeded: 40, top3: 60, won: 80 }, // 前の年の成績（いちばんよい1つ）：予選落ち・出場・シード権・3位以内・優勝
     topRank: 3, // 「3位以内」の順位
+    perReputation: 0.5, // 評判（prestige）1につき、いくら増えるか。1万円に満たない分は切り捨て
     // スポンサー：1社あたりの収入、はじめの社数、社数の範囲、成績での増減（優勝した年は seeded と won の両方が付く）
     sponsor: { income: 20, start: 1, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
   };
@@ -243,24 +248,25 @@
   };
 
   // =========================================================================
-  // 契約と名門度（企画書7節）
+  // 契約の更新と評判（企画書7節。docs/api.md 11.7節）
   // =========================================================================
   const contract = {
-    years: 4, // 契約の長さ（企画書1節の表：最長4年）
-    dismissFails: 2, // 続けてこの回数だけ予選会に落ちたら解任
-    // 終わり方の表の順。判定は解任を先に見る（優勝したあとでも解任。D-010）。cleared はクリアになるもの
+    years: 10, // 監督を務められる年数。毎年の契約更新で続投できれば、最長でこの年数で勇退
+    dismissFails: 2, // 続けてこの回数だけ予選会に落ちたら解任（最後の年は、落ちても勇退）
+    spare: { reputation: 40, cost: 20 }, // ただし、その年の評判（画面に出ていた数）が reputation 以上なら、評判を cost 使って1年だけ続投
+    // 終わり方。cleared はクリアになるもの
     endings: [
-      { key: 'legend', label: '名将', cleared: true }, // 4年目まで務め、総合優勝が1回以上
-      { key: 'renewal', label: '続投の打診', cleared: false }, // 優勝はないが、シード権を1回以上取った
-      { key: 'expired', label: '任期満了', cleared: false }, // シード権を一度も取れなかった
-      { key: 'dismissed', label: '解任', cleared: false }, // 2年続けて予選会に落ちた
+      { key: 'legend', label: '名将', cleared: true }, // 最後の年まで務め、総合優勝が1回以上
+      { key: 'retired', label: '勇退', cleared: false }, // 最後の年まで務めた
+      { key: 'dismissed', label: '解任', cleared: false }, // 続けて予選会に落ちた（優勝したあとでも。D-010）
     ],
   };
 
+  // 評判（中の名前は prestige）。毎年の終わりに動き、次の監督にも引き継ぐ
   const prestige = {
     range: [0, 100],
-    byEnding: { legend: 20, renewal: 8, expired: 3, dismissed: -5 }, // 契約の終わりに1回だけ動く。key は contract.endings
-    rookieBonusMax: 8, // 新入生の初期能力に足す数：名門度 ÷ 100（range の上）× これ
+    byYear: { failed: -8, ran: 1, seeded: 4, top3: 7, won: 12 }, // その年の成績（money.results と同じ分け方。いちばんよい1つ）で動く数
+    rookieBonusMax: 8, // 新入生の初期能力に足す数：その春の評判 ÷ 100（range の上）× これ
   };
 
   // =========================================================================

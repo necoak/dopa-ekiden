@@ -900,13 +900,14 @@
   }
 
   // 理由の key。上から見て、最初に当てはまるもの。best はおすすめの札、plain は声をかけないときの見込み、all は3枚の見込み。
-  // いない相手の見込み（null）は 0 と同じに数える。chase と guard は、その見込みが3枚の中でもいちばんよいときだけ（ほかの札の数と食い違わないように）
+  // いない相手の見込み（null）は 0 と同じに数える。chase と guard は、その見込みが3枚の中でいちばんよく、3枚とも同じではないときだけ（ほかの札の数と食い違わないように）
   function reasonKey(best, plain, all, isSure) {
     if (isSure) return 'sure'; // 快走以上が、かならず出る
     if (best.slip !== null && best.slip < plain.slip) return 'slip';
     const [chase, guard] = [best.pass - plain.pass + (best.top8 - plain.top8), plain.passed - best.passed];
-    const leads = all.every((c) => c.pass + c.top8 <= best.pass + best.top8);
-    const holds = all.every((c) => c.passed >= best.passed);
+    const isTop = (worth) => all.every((c) => worth(c) <= worth(best)) && all.some((c) => worth(c) < worth(best));
+    const leads = isTop((c) => c.pass + c.top8);
+    const holds = isTop((c) => -c.passed);
     if (chase > 0 && leads && (chase >= guard || !holds)) return 'chase';
     if (guard > 0 && holds) return 'guard';
     return chase > 0 || guard > 0 ? 'both' : 'even';

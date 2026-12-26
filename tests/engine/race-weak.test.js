@@ -65,12 +65,12 @@ function weakBySlow(members) {
   return second.sec > 0 && second.sec >= first.sec / 2 ? [first.no, second.no] : [first.no];
 }
 
-test('9人 × 8区間の全部の並べ方を試す素朴な計算と、20の春（1〜4年目）で同じ', () => {
+test('9人 × 8区間の全部の並べ方を試す素朴な計算と、20の春（1〜10年目）で同じ', () => {
   const springs = [];
   for (let seed = 1; springs.length < 20; seed += 1) {
     play(Dopa, Dopa.season.create({ seed }), { choose: randomChooser(Dopa, seed), visit: (s) => s.phase === 'recruit' && springs.length < 20 && springs.push(s) });
   }
-  assert.equal(new Set(springs.map((s) => s.year)).size, 4);
+  assert.equal(new Set(springs.map((s) => s.year)).size, 10);
   const kinds = new Set();
   for (const s of springs) {
     const got = weak(s.members);

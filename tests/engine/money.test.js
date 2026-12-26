@@ -19,46 +19,48 @@ const year = (rank) => ({ ran: rank !== null, rank, seeded: rank !== null && ran
 // ---------------------------------------------------------------------------
 
 test('収入：成績ごとの額が表のとおり。境目は 1位と2位、3位と4位、8位と9位。先に社数、次に収入', () => {
-  // はじめ1社。[順位, 社数, 今年の成績の分, 合計]
+  // はじめ1社、評判 37（1につき 0.5万円。切り捨てて 18）。[順位, 社数, 今年の成績の分, 合計]
   for (const [rank, sponsors, result, income] of [
-    [1, 3, 80, 240], [2, 2, 60, 200], [3, 2, 60, 200], [4, 2, 40, 180], [8, 2, 40, 180], [9, 1, 20, 140], [16, 1, 20, 140], [null, 0, 0, 100],
+    [1, 3, 80, 258], [2, 2, 60, 218], [3, 2, 60, 218], [4, 2, 40, 198], [8, 2, 40, 198], [9, 1, 20, 158], [16, 1, 20, 158], [null, 0, 0, 118],
   ]) {
-    assert.deepEqual(Dopa.money.budget(1, year(rank)), {
+    assert.deepEqual(Dopa.money.budget(1, year(rank), 37), {
       income,
-      items: [{ key: 'base', label: '大学から', amount: 100 }, { key: 'result', label: '今年の成績', amount: result }, { key: 'sponsor', label: 'スポンサー', amount: 20 * sponsors }],
+      items: [{ key: 'base', label: '大学から', amount: 100 }, { key: 'reputation', label: '評判', amount: 18 }, { key: 'result', label: '今年の成績', amount: result }, { key: 'sponsor', label: 'スポンサー', amount: 20 * sponsors }],
       sponsors: { before: 1, after: sponsors, max: 5 },
     }, `${rank}位`);
   }
-  // 1年目の春は「成績なし」：社数は減らず、大学 100 ＋ 1社 20
-  const first = Dopa.money.budget(1, null);
-  assert.deepEqual([first.income, first.items.map((x) => x.amount), first.sponsors], [120, [100, 0, 20], { before: 1, after: 1, max: 5 }]);
+  // 1年目の春は「成績なし」：社数は減らず、大学 100 ＋ 1社 20 ＋ 引き継いだ評判の分
+  const first = Dopa.money.budget(1, null, 0);
+  assert.deepEqual([first.income, first.items.map((x) => x.amount), first.sponsors], [120, [100, 0, 0, 20], { before: 1, after: 1, max: 5 }]);
+  assert.deepEqual([0, 1, 2, 99, 100].map((prestige) => Dopa.money.budget(1, null, prestige).income), [120, 120, 121, 169, 170]);
+  assert.equal(newGame(1, { carry: { prestige: 100 } }).money, 170);
 });
 
 test('スポンサーは 0〜5社で止まる。上限・下限では before と after が同じ', () => {
-  const after = (sponsors, rank) => Dopa.money.budget(sponsors, year(rank)).sponsors.after;
+  const after = (sponsors, rank) => Dopa.money.budget(sponsors, year(rank), 0).sponsors.after;
   assert.deepEqual([0, 1, 2, 3, 4, 5].map((n) => after(n, 1)), [2, 3, 4, 5, 5, 5], '優勝');
   assert.deepEqual([0, 4, 5].map((n) => after(n, 8)), [1, 5, 5], 'シード権');
   assert.deepEqual([0, 3, 5].map((n) => after(n, 9)), [0, 3, 5], '9位');
   assert.deepEqual([0, 1, 5].map((n) => after(n, null)), [0, 0, 4], '予選落ち');
-  assert.equal(Dopa.money.budget(5, year(1)).income, 280);
+  assert.equal(Dopa.money.budget(5, year(1), 100).income, 330);
 });
 
 test('1年目の春は 120万円と1社。夏の行き先ごとに引かれ・足され、残りは翌年に持ち越す', () => {
   let s = toSummer(Dopa, newGame());
   assert.deepEqual([s.money, s.sponsors], [120, 1]);
-  const after = (place) => step(Dopa, { ...s, money: 210 }, { type: 'train', place }).state;
-  assert.deepEqual(['home', 'cross', 'altitude', 'abroad', 'sales'].map((place) => [after(place).money, after(place).sponsors]), [[210, 1], [130, 1], [130, 1], [10, 1], [270, 2]]);
-  s = step(Dopa, s, { type: 'train', place: 'sales' }).state; // 120 ＋ 60
-  assert.deepEqual([s.money, s.sponsors], [180, 2]);
+  const after = (place) => step(Dopa, { ...s, money: 340 }, { type: 'train', place }).state;
+  assert.deepEqual(['home', 'cross', 'altitude', 'abroad', 'sales'].map((place) => [after(place).money, after(place).sponsors]), [[340, 1], [240, 1], [240, 1], [10, 1], [420, 2]]);
+  s = step(Dopa, s, { type: 'train', place: 'sales' }).state; // 120 ＋ 80
+  assert.deepEqual([s.money, s.sponsors], [200, 2]);
   // 9位以下・優勝・予選落ちの翌年
-  for (const [make, sponsors, income] of [['lose', 2, 160], ['win', 4, 260], ['fail', 1, 120]]) {
+  for (const [make, sponsors, income] of [['lose', 2, 160], ['win', 4, 266], ['fail', 1, 120]]) {
     const D = loadEngineFast();
     if (make !== 'fail') force.pass(D);
     force[make](D);
     const events = [];
     const spring = play(D, s, { until: at('recruit', 2), visit: (_, a, out) => events.push(...out.events) });
-    assert.deepEqual([spring.money, spring.sponsors], [180 + income, sponsors], make);
-    assert.deepEqual(events.filter((e) => e.type === 'yearStarted'), [{ type: 'yearStarted', year: 2, exempt: make === 'win', income, money: 180 + income }]);
+    assert.deepEqual([spring.money, spring.sponsors], [200 + income, sponsors], make);
+    assert.deepEqual(events.filter((e) => e.type === 'yearStarted'), [{ type: 'yearStarted', year: 2, exempt: make === 'win', income, money: 200 + income }]);
   }
 });
 
@@ -70,9 +72,9 @@ test('営業：sponsored は、5つの reelStopped のすぐあと。上限な�
     assert.equal(sales.sponsors, after - had);
     const out = step(Dopa, from, { type: 'train', place: 'sales' });
     assert.deepEqual(out.events.map((e) => e.type).slice(0, 6), [...Array(5).fill('reelStopped'), 'sponsored']);
-    assert.deepEqual(out.events[5], { type: 'sponsored', before: had, after, income: 60 });
+    assert.deepEqual(out.events[5], { type: 'sponsored', before: had, after, income: 80 });
     assert.deepEqual(season.view(out.state).train.last.sponsor, { before: had, after });
-    assert.deepEqual(season.view(out.state).money, { amount: 180, sponsors: after, sponsorsMax: 5 });
+    assert.deepEqual(season.view(out.state).money, { amount: 200, sponsors: after, sponsorsMax: 5 });
   }
   const home = step(Dopa, s, { type: 'train', place: 'home' });
   assert.ok(!home.events.some((e) => e.type === 'sponsored'));
@@ -93,7 +95,7 @@ test('断る：知らない行き先・春と秋の自校のほか・部費が�
   const cases = [
     [spring, 'moon', '知らない行き先'], [summer, undefined, '知らない行き先'], [autumn, 'toString', '知らない行き先'],
     ...['cross', 'altitude', 'abroad', 'sales'].flatMap((place) => [[spring, place, only], [autumn, place, only]]), [{ ...spring, money: 0 }, 'cross', only],
-    [{ ...summer, money: 79 }, 'cross', '部費が足りない'], [{ ...summer, money: 79 }, 'altitude', '部費が足りない'], [{ ...summer, money: 199 }, 'abroad', '部費が足りない'],
+    [{ ...summer, money: 99 }, 'cross', '部費が足りない'], [{ ...summer, money: 99 }, 'altitude', '部費が足りない'], [{ ...summer, money: 329 }, 'abroad', '部費が足りない'],
     [recruit, 'home', 'いまは出せない操作'], [done, 'home', 'いまは出せない操作'],
   ];
   for (const [state, place, reason] of cases) {
@@ -102,14 +104,14 @@ test('断る：知らない行き先・春と秋の自校のほか・部費が�
     assert.deepEqual(out.events, [{ type: 'rejected', reason }]);
   }
   // ちょうどなら払える
-  for (const [money, place] of [[80, 'cross'], [80, 'altitude'], [200, 'abroad']]) assert.equal(step(Dopa, { ...summer, money }, { type: 'train', place }).state.money, 0);
+  for (const [money, place] of [[100, 'cross'], [100, 'altitude'], [330, 'abroad']]) assert.equal(step(Dopa, { ...summer, money }, { type: 'train', place }).state.money, 0);
 });
 
-test('1500契約：いつでも自校を選べて、部費は負にならず、出した行き先は全部そのまま通る。画面の「来年の部費」は、次の春に増える額と同じ', () => {
+test('500契約：いつでも自校を選べて、部費は負にならず、出した行き先は全部そのまま通る。画面の「来年の部費」は、次の春に増える額と同じ', () => {
   let springs = 0;
   const seen = { some: 0, all: 0, failed: 0, last: 0 };
-  let cap = 0; // 上限の5社で迎える年は、めったにない
-  for (let seed = 1; seed <= 1500; seed += 1) {
+  let cap = 0; // 上限の5社で迎える年
+  for (let seed = 1; seed <= 500; seed += 1) {
     const choose = randomChooser(Dopa, seed);
     let shown = null; // 今年の「来年の部費」
     const end = play(Dopa, newGame(seed, { mode: seed % 4 ? 'normal' : 'easy' }), {
@@ -124,8 +126,8 @@ test('1500契約：いつでも自校を選べて、部費は負にならず、�
           if (s.train.done !== 1) assert.equal(keys.length, 1, '春と秋は自校だけ');
           else {
             assert.ok(keys.includes('sales'));
-            assert.deepEqual(keys, ['home', 'cross', 'altitude', 'abroad', 'sales'].filter((key) => ({ cross: 80, altitude: 80, abroad: 200 }[key] || 0) <= s.money));
-            // 部費は毎年 100万円以上入るので、合宿の 80万円が払えない夏は来ない
+            assert.deepEqual(keys, ['home', 'cross', 'altitude', 'abroad', 'sales'].filter((key) => ({ cross: 100, altitude: 100, abroad: 330 }[key] || 0) <= s.money));
+            // 部費は毎年 100万円以上入るので、合宿の 100万円が払えない夏は来ない
             seen[{ 4: 'some', 5: 'all' }[keys.length]] += 1;
           }
           if (seed % 10 === 0) for (const x of open) step(Dopa, s, x);
@@ -134,11 +136,12 @@ test('1500契約：いつでも自校を選べて、部費は負にならず、�
           const view = season.view(state);
           const { budget } = view[state.phase];
           if (state.phase === 'qualifier' && state.qualifier.passed) return assert.equal(budget, null, '予選会に通った年');
-          const ends = state.year === 4 || state.failStreak === 2;
+          const ends = state.year === 10 || (state.failStreak >= 2 && state.prestige < 40);
           assert.equal(budget === null, ends);
           if (ends) seen.last += 1;
           shown = budget;
         }
+        if (state.phase === 'review') assert.deepEqual(season.view(state).review.budget, shown, '更新の画面も同じ');
         const started = events.find((e) => e.type === 'yearStarted');
         if (!started) return undefined;
         springs += 1;
@@ -152,7 +155,7 @@ test('1500契約：いつでも自校を選べて、部費は負にならず、�
     });
     assert.equal(end.phase, 'contract');
   }
-  assert.ok(springs > 3000 && cap > 0 && Object.values(seen).every((n) => n > 10), JSON.stringify([springs, cap, seen]));
+  assert.ok(springs > 2000 && cap > 0 && Object.values(seen).every((n) => n > 10), JSON.stringify([springs, cap, seen]));
 });
 
 // ---------------------------------------------------------------------------

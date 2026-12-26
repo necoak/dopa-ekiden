@@ -23,6 +23,23 @@
     return Dopa.member.perAbility((key) => (weights.some((w) => w.ability === key) ? hit : rest));
   };
 
+  // 能力 value に、伸び gain を足したあと。高い所は伸びにくく（config.train.slowdown）、能力の上限で止まる
+  train.raise = function (value, gain) {
+    let now = value;
+    let left = gain;
+    let rate = 1;
+    for (const { from, times } of Dopa.config.train.slowdown) {
+      if (now < from) {
+        const needed = (from - now) / rate;
+        if (left <= needed) break;
+        now = from;
+        left -= needed;
+      }
+      rate = times;
+    }
+    return Math.min(Dopa.config.member.range[1], now + left * rate);
+  };
+
   // 部員1人が1回の練習で故障する確率（行き先 × モード）
   train.injuryProb = function (place, mode) {
     return Dopa.config.train.injury.prob * place.injuryTimes * mode.injuryTimes;
@@ -40,18 +57,18 @@
     return Dopa.slot.tierProbabilities(ctx).map(({ tier, prob }) => ({ prob, growth: average(tier.growth) * spread }));
   };
 
-  // 1人の、能力 key の、1回の伸びの期待値 ＝ 役の伸び × 行き先の倍率 × メニューの倍率 × 素質 の平均 ＋ 覚醒。上限で止まるぶんは、役ごとに引く。故障中は 0。
+  // 1人の、能力 key の、1回の伸びの期待値 ＝ 役の伸び × 行き先の倍率 × メニューの倍率 × 素質 の平均 ＋ 覚醒。高い所の伸びにくさと、上限で止まるぶんは、役ごとに引く。故障中は 0。
   // person：{ abilities, rest, paceTimes（素質の倍率。開く前は見立ての期待値）, menuTimes（メニューの倍率。能力ごと） }。
   // round：{ times（能力ごとの倍率。growthTimes）, rolls（expectedRolls） }
   train.expectedGain = function (person, round, key) {
     if (Dopa.member.isInjured(person)) return 0;
     const { awakening } = Dopa.config.train;
     const wake = (awakening.prob * awakening.abilities * awakening.gain) / Dopa.config.member.abilities.length;
-    const room = Dopa.config.member.range[1] - person.abilities[key];
+    const now = person.abilities[key];
     const times = round.times[key] * person.menuTimes[key] * person.paceTimes;
     let growth = 0;
-    for (const roll of round.rolls) growth += roll.prob * Math.min(room, roll.growth * times);
-    return Math.min(room, growth + wake);
+    for (const roll of round.rolls) growth += roll.prob * (train.raise(now, roll.growth * times) - now);
+    return Math.min(Dopa.config.member.range[1] - now, growth + wake);
   };
 
   // リール5本。流れは年と時期だけで決まり、引く数と順も変わらない（行き先は、特大以上の重みだけを変える）
@@ -125,9 +142,9 @@
         continue;
       }
       const wakes = luck.awakenRoll < cfg.awakening.prob;
-      // 伸び＝役 × 行き先 × メニュー × 部員のぶれ × 素質
+      // 伸び＝役 × 行き先 × メニュー × 部員のぶれ × 素質（高い所は伸びにくい）
       const grow = (abilities, menuTimes) =>
-        Dopa.member.perAbility((key) => Dopa.member.clampAbility(abilities[key] + bases[key] * times[key] * menuTimes[key] * luck.spread * pace.growthTimes));
+        Dopa.member.perAbility((key) => train.raise(abilities[key], bases[key] * times[key] * menuTimes[key] * luck.spread * pace.growthTimes));
       // 覚醒（どの倍率も掛けない）
       const wake = (abilities) =>
         Dopa.member.perAbility((key) => (wakes && luck.awakenAbilities.includes(key) ? Dopa.member.clampAbility(abilities[key] + cfg.awakening.gain) : abilities[key]));

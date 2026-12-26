@@ -186,7 +186,9 @@ test('おすすめは1枚：抜く − 抜かれる（1区は8位以内）がい
     else if (plain.slip !== null && slip < plain.slip) assert.deepEqual([reason.key, call], ['slip', 'calm']);
     else {
       // 「抜く」「抜かれにくい」と言うのは、3枚の中でもいちばんのときだけ
-      const [leads, holds] = [choices.every((c) => (c.pass || 0) + (c.top8 || 0) <= (pass || 0) + (top8 || 0)), choices.every((c) => (c.passed || 0) >= (passed || 0))];
+      const isTop = (worth) => choices.every((c) => worth(c) <= worth(want)) && new Set(choices.map(worth)).size > 1; // 3枚とも同じなら「いちばん」ではない
+      const [leads, holds] = [isTop((c) => (c.pass || 0) + (c.top8 || 0)), isTop((c) => -(c.passed || 0))];
+      if (gain > 0 && !leads && choices.every((c) => (c.pass || 0) + (c.top8 || 0) === (pass || 0) + (top8 || 0))) count('same');
       const says = [gain > 0 && leads && 'chase', guard > 0 && holds && 'guard'].filter(Boolean);
       const key = says.length === 2 ? (gain >= guard ? 'chase' : 'guard') : says[0] || (gain > 0 || guard > 0 ? 'both' : 'even');
       assert.equal(reason.key, key);

@@ -45,7 +45,7 @@ test('suggestSchool：同じシードなら同じ。名前は一覧から8文字
   assert.ok(rows.every((r) => Array.from(r.name).length <= 8));
 });
 
-test('create：モードと名門度は1年目の候補に効く。知らないモードは通常。carry を省くと名門度0・記録なし', () => {
+test('create：モードと評判は1年目の候補に効く。知らないモードは通常。carry を省くと名門度0・記録なし', () => {
   const mean = (s) => Dopa.util.average(s.candidates.map(Dopa.member.total));
   const plain = newGame();
   const gain = (over) => mean(newGame(over)) - mean(plain);
@@ -66,15 +66,15 @@ function trace(D, seed = 1) {
   return { rows, end };
 }
 const upToTraining = ['recruit:recruit', 'train:train', 'train:train', 'train:train', 'train:next'];
-const racing = ['entry:enter', ...new Array(8).fill('race:run'), 'race:next', 'result:next'];
+const racing = ['entry:enter', ...new Array(8).fill('race:run'), 'race:next', 'result:next', 'review:next'];
 
-test('局面：突破した年は api.md 4節の並びで、翌年の春へ。落ちた年は result に行かない', () => {
+test('局面：突破した年は api.md 4節の並びで、契約の更新を通って翌年の春へ。落ちた年は result に行かず、更新へ', () => {
   const D = loadEngineFast();
   force.pass(D);
   assert.deepEqual(trace(D).rows, [...upToTraining, 'qualifier:qualify', 'qualifier:next', ...racing]);
   force.fail(D);
   const failed = trace(D);
-  assert.deepEqual(failed.rows, [...upToTraining, 'qualifier:qualify', 'qualifier:next']);
+  assert.deepEqual(failed.rows, [...upToTraining, 'qualifier:qualify', 'qualifier:next', 'review:next']);
   assert.deepEqual([failed.end.phase, failed.end.year, failed.end.failStreak], ['recruit', 2, 1]);
 });
 
@@ -122,7 +122,7 @@ test('actions：勧誘は20通りを番号順、練習の春と秋は自校だ�
   s = step(Dopa, s, season.actions(s)[0]).state;
   assert.deepEqual(season.actions(s), [{ type: 'train', place: 'home' }], '春');
   s = toSummer(Dopa, s);
-  for (const [money, places] of [[60, ['home', 'sales']], [79, ['home', 'sales']], [80, ['home', 'cross', 'altitude', 'sales']], [199, ['home', 'cross', 'altitude', 'sales']], [200, ['home', 'cross', 'altitude', 'abroad', 'sales']]]) {
+  for (const [money, places] of [[60, ['home', 'sales']], [99, ['home', 'sales']], [100, ['home', 'cross', 'altitude', 'sales']], [329, ['home', 'cross', 'altitude', 'sales']], [330, ['home', 'cross', 'altitude', 'abroad', 'sales']]]) {
     assert.deepEqual(season.actions({ ...s, money }), places.map((place) => ({ type: 'train', place })), `${money}万円`);
   }
   s = step(Dopa, s, { type: 'train', place: 'cross' }).state;
@@ -198,7 +198,7 @@ test('断るべき操作は rejected を返し、state は渡されたものそ�
     },
   });
   seen['contract:なし'] = end;
-  assert.equal(Object.keys(seen).length, 11); // 「局面：操作」10通り（race の途中を含む）＋ 契約の終わり
+  assert.equal(Object.keys(seen).length, 12); // 「局面：操作」11通り（race の途中を含む）＋ 契約の終わり
   for (const [key, s] of Object.entries(seen)) {
     const now = D.season.actions(s).map((a) => a.type);
     for (const a of all) if (!now.includes(a.type)) refuse(s, a, `${key} に ${a.type}`);
@@ -290,7 +290,7 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
     const action = Dopa.sim.choose(s, { recruit: 'random', place: 'random', menu: 'none', lineup: 'random', call: 'none' });
     return action.picks ? { ...action, picks: [...action.picks].sort((a, b) => a - b) } : action;
   };
-  for (const seed of [...Array(60).keys(), 118]) {
+  for (const seed of [...Array(30).keys(), 118]) {
     play(Dopa, newGame({ seed }), {
       choose: seed === 118 ? weak : randomChooser(Dopa, seed),
       visit: (s, a, { state, events }) => {
@@ -365,6 +365,7 @@ test('今年の並べ方と声を変えても、翌年からの候補（能力�
   // 去年の区間賞で増える本番力だけは、並べ方で変わり、伸びの平均と秒に出る（上限の 100 で止まるぶん）。抽選ではないので、0 にして比べる
   const D = loadEngineFast();
   D.config.title.nerveGain = 0;
+  D.config.prestige.rookieBonusMax = 0; // 評判も、成績で動いて候補の能力に足される
   // 勧誘と行き先は同じにして（毎年の春に 100万円は入るので、夏はいつでも行ける3つ）、並べ方と声だけを変える
   const chooser = (style, seed) => {
     const rng = D.rng.stream(seed, 'test-lineup', style);
@@ -379,7 +380,7 @@ test('今年の並べ方と声を変えても、翌年からの候補（能力�
   };
   let pairs = 0;
   let exemptDiffers = 0;
-  for (let seed = 0; seed < 100; seed += 1) {
+  for (let seed = 0; seed < 80; seed += 1) {
     const plays = [0, 1, 2].map((style) => {
       const springs = {};
       play(D, newGame({ seed }), {
@@ -392,7 +393,7 @@ test('今年の並べ方と声を変えても、翌年からの候補（能力�
       return springs;
     });
     for (const other of plays.slice(1)) {
-      for (const year of [2, 3, 4]) {
+      for (const year of [2, 3, 4, 7, 10]) {
         const [a, b] = [plays[0][year], other[year]];
         if (!a || !b) continue; // 解任の年は、並べ方で変わる
         assert.deepEqual(b.candidates, a.candidates, `シード${seed} ${year}年目の候補`);

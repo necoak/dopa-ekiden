@@ -73,8 +73,8 @@
   // 勧誘
   // =========================================================================
 
-  // 契約の最後の正月までに、1つの能力（総合も同じ）がどれだけ伸びるかの目安。候補を並べるためのもの（見せる見込みは Dopa.advice.grow）
-  const growthLeft = (view, person) => Dopa.config.sim.growthPerYear * (Dopa.config.contract.years - view.year + 1) * Dopa.advice.paceTimes(person);
+  // この春の1年生が4年の正月（契約の終わりが先なら、最後の正月）になるまでに、1つの能力（総合も同じ）がどれだけ伸びるかの目安。候補を並べるためのもの（見せる見込みは Dopa.advice.grow）
+  const growthLeft = (view, person) => Dopa.config.sim.growthPerYear * Dopa.advice.rookieYears(view.year) * Dopa.advice.paceTimes(person);
   // 候補の見積もり：目安の伸びを足した総合
   const estimate = (view) => (c) => c.total + growthLeft(view, c);
 
@@ -85,7 +85,7 @@
   }
   const topPicks = (view, ...scores) => ranked(view, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
 
-  // 契約の最後の正月の、区間ごとの、適性 × 係数の見積もり（小さいほど速いように、負で返す）。
+  // その正月（growthLeft）の、区間ごとの、適性 × 係数の見積もり（小さいほど速いように、負で返す）。
   // 天候の平均の効きも入れる：shares（weatherShares）の割合で、天候込みの適性と、アクシデントの見込み × 平均の長さを足し合わせる
   function lastYearCosts(view, person, now, shares) {
     const grown = growthLeft(view, person);
@@ -107,13 +107,13 @@
     },
     // 見積もりの高い順
     pace: (view) => topPicks(view, estimate(view)),
-    // 向く区間も見る：契約の最後の正月に残っている部員と合わせて、区間の適性 × 係数の合計がいちばん大きくなる3人。
+    // 向く区間も見る：この春の1年生が4年の正月（契約の終わりが先なら、最後の正月）に、まだ残っている部員と合わせて、区間の適性 × 係数の合計がいちばん大きくなる3人。
     // 残る部員ぶんの最適化は1回だけ済ませ、候補は1人ずつ足して、組どうしで途中の表を使い回す。
     // 部員が足りなければ、置ける区間だけの合計になる（適性の分はアクシデントの分よりずっと大きいので、置けるだけ置くのがいちばん大きい）
     type(view) {
       const { pick, candidates } = view.recruit;
-      const { contract, member, race } = Dopa.config;
-      const stays = view.members.filter((m) => m.grade + contract.years - view.year <= member.grades);
+      const { member, race } = Dopa.config;
+      const stays = view.members.filter((m) => m.grade + Dopa.advice.rookieYears(view.year) - 1 <= member.grades);
       const shares = weatherShares();
       const settled = stays.reduce((best, m) => Dopa.util.addCosts(best, lastYearCosts(view, m, valuesOf(m), shares)), Dopa.util.emptyBest(race.sections.length));
       const costs = candidates.map((c) => lastYearCosts(view, c, Dopa.member.typical(Dopa.member.typeOfSections(c.sections), c.total), shares));
@@ -336,6 +336,7 @@
         return redeals(view, ai.call) ? { type: 'deal' } : { type: 'run', call: known(callers, ai.call, '声の札の決め方')(view, draw) };
       }
       case 'result':
+      case 'review':
         return { type: 'next' };
       default:
         return null;
@@ -380,7 +381,7 @@
   // weak はその春の弱点の区間の番号、marked は印の付いた候補の数。fitSec は、enter で渡した並びの entry.fits の sec の合計（走らなかった年は null）。
   // weather は2日の天候（{ out, back }）、power は実力順位（どちらも、走らなかった年は null）。slips・rivalSlips は自校・ライバルのアクシデントの数、
   // topSlip は力の上位3校のどれかに起きたか、swaps は朝の入れ替えの数、calls は1区から順の声の札（key は声なしなら null）と引き直した回数、handoffsLost は繰り上げの数。
-  // places は3回の行き先の key（1つ目と3つ目は、いつも自校）、menuSec は個人メニューで8人が速くなった秒（season.menuSec。走らなかった年は null）、huge は特大以上が1本でも出たか（回ごと）、income はその春の収入。
+  // prestige はその年の評判の前と後、spared は評判で続投した年か。places は3回の行き先の key（1つ目と3つ目は、いつも自校）、menuSec は個人メニューで8人が速くなった秒（season.menuSec。走らなかった年は null）、huge は特大以上が1本でも出たか（回ごと）、income はその春の収入。
   // money・sponsors は、その年を終える直前（成績で動く前）の部費と社数。moneyLeft は契約の終わりの部費の残り
   sim.career = function (options) {
     const { seed, mode, prestige, ai } = options;
@@ -450,6 +451,8 @@
         marked: springs[y.year].marked,
         ...races[y.year],
         handoffsLost: y.handoffsLost,
+        prestige: y.prestige,
+        spared: y.spared,
         ...funds[y.year],
         menuSec: y.ran ? menuSec[y.year] : null,
       })),
@@ -470,12 +473,15 @@
     return Dopa.config.train.count + (row.exempt ? 0 : 1) + (row.ran ? Dopa.config.race.sections.length : 0);
   }
 
-  // 率は 0〜1。平均順位は正月を走った年だけで数える（1つもなければ null）
+  // 率は 0〜1。平均順位は正月を走った年だけで数える（1つもなければ null）。
+  // yearWinRate は、優勝の数 ÷ 務めた年の数。ByYear は年ごと（n：その年を務めた契約の数、winRate はその中での割合）
   sim.summary = function (rows) {
     const rate = (test) => (rows.length ? rows.filter(test).length / rows.length : 0);
     const years = rows.flatMap((r) => r.years);
     const meanRank = (list) => (list.length ? Dopa.util.average(list.map((y) => y.rank)) : null);
     const ran = years.filter((y) => y.ran);
+    const winRateOf = (list) => (list.length ? list.filter((y) => y.rank === 1).length / list.length : 0);
+    const byYear = (valueOf) => Array.from({ length: Dopa.config.contract.years }, (_, i) => valueOf(years.filter((y) => y.year === i + 1)));
     return {
       n: rows.length,
       winRate: rate((r) => r.wins > 0),
@@ -483,7 +489,9 @@
       dismissedRate: rate((r) => r.ending === 'dismissed'),
       firstQualifierFailRate: rate((r) => r.years.length > 0 && r.years[0].passed === false),
       meanRank: meanRank(ran),
-      meanRankByYear: Array.from({ length: Dopa.config.contract.years }, (_, i) => meanRank(ran.filter((y) => y.year === i + 1))),
+      yearWinRate: winRateOf(years),
+      meanRankByYear: byYear((list) => meanRank(list.filter((y) => y.ran))),
+      winsByYear: byYear((list) => ({ n: list.length, winRate: winRateOf(list) })),
       unfinished: rows.filter((r) => !r.ended).length,
       spinsOk: years.every((y) => y.spins === spinsOfYear(y)),
     };
