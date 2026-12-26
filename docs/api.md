@@ -910,6 +910,14 @@ Run += { swapSec }                                     // 入れ替えた（か�
   - 練習のおすすめ：見込みの秒が大きい順に3つ。1つ目と2つ目の差が1割以内なら、いちばん弱い区間（`gain` が最大）の秒が大きいほうを `order: 1` に
   - `last.sections`・`sec`・`expected` は、回す操作の中で計算して `state.train.last` に入れる（春はいつも `null` なので、保存の形も版も変わらない）
   - 段2の `light` をやめ、段3と同じ `lazy`（読まれたときに作る）に
+  - 作ってみて決まったこと（relay。検証前）：
+    - `policies[]` の `reason` は `order: 1` の1枚だけ（ほかは `null`）。3回終わったあとは `sec`・`sections`・`order`・`reason` が `null`、`best` が `false`
+    - `weak` は、いちばん弱い区間に効くとき（その区間の秒は必ず1以上）。いちばん速い札とは限らない。その区間が0秒なら `fast`
+    - `fillNext`：弱点のどれにも向く子がいない春に、次に `gain` の大きい区間に向く子を先頭に入れる
+    - `picks` は選んだ順（`fill` は向く子、`gamble` は `spread` の1人が先頭）。案の順は、おすすめ、あとは `fill` → `now` → `gamble`
+    - `next` は1〜3年目は2〜3件、最後の年は `[]` のことがある。`last.sections`・`sec`・`expected` は、前の版の保存では `null`
+    - `season.apply(state, action, { brief: true })`：自動プレイだけが使う。結果の秒の計算を省く。画面は渡さない
+    - 数は `config.train.advice`（`cards`・`closeShare`・`basis`）
 - 自動プレイ：`ai.recruit`・`ai.policy`（段3のエンジンでは `ai.place`）・`ai.lineup`・`ai.call`・`ai.swap` に `'advised'`（いつもおすすめ）を足す。いまあるのは `ai.call` だけ：`choices` の `best` の `call` を返し、聞かれない区間は声なし。4節の表の、声かけの行は「聞く区間だけ」に直す
 
 #### 本番（T-641）
