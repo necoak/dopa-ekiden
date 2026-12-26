@@ -152,45 +152,74 @@
     },
   };
 
-  // 練習の行き先（docs/backlog.md「段3の不変条件と、自動プレイ」）→ 行き先（view.train.places の1つ）。
-  // 部費が入る行き先（営業）は、sell・sellAlways のときだけ選ぶ
+  // 個人メニュー（docs/api.md 11.6節「自動プレイ」）→ { 部員の id: めざす区間の番号 }。いつも12人ぶん
+  const menusFrom = (rows, noOf) => Object.fromEntries(rows.map((row) => [row.memberId, noOf(row)]));
+  const planners = {
+    // いつもおすすめ
+    advised: (view) => menusFrom(view.train.menus, (m) => m.suggested.no),
+    // メニューなし（参考だけ。画面からは、だれもできない）
+    none: () => ({}),
+    // 得意を伸ばす：いまの適性がいちばん高い区間。同じなら番号の小さいほう
+    suit: (view) => menusFrom(view.train.grid, ({ now }) => 1 + now.reduce((top, cell, i) => (cell.value > now[top].value ? i : top), 0)),
+    // 来年に向けて育てる：1〜3年は、来年の並び（いまの1〜3年を、区間ごとに「その区間のメニューで育てたら」で並べたもの）で走る区間。
+    // 並びに入らない人と、4年と、契約の最後の年は、おすすめ
+    next(view) {
+      const menus = planners.advised(view);
+      const stays = view.train.board.members.filter((m) => m.options[0].next);
+      if (!stays.length) return menus;
+      const { sections } = Dopa.config.race;
+      const fits = Object.fromEntries(stays.map((m) => [m.memberId, m.options.map((o, i) => ({ sec: -sections[i].secPerPoint * o.next.value }))]));
+      bestLineup(fits, sections.length).forEach((id, i) => (menus[id] = sections[i].no));
+      return menus;
+    },
+  };
+
+  // 練習の行き先（docs/api.md 11.6節「自動プレイ」）→ 行き先の key。効くのは夏だけ（春と秋は、自校しか受けない）。
+  // 部費が入る行き先（営業）は、sell・sellAlways と、すすめられたときだけ選ぶ。board()：その個人メニューでの見込み（Dopa.engine.trainBoard）
   const isSales = (place) => place.income > 0;
   const placers = {
-    // 選べる行き先から、同じ確率で。全部を混ぜて、選べる先頭を取る（部費が違って選べるものが違っても、なるべく同じ所になる。同じシードどうしの差を測るため）
-    random: (view, draw) => draw('place', view.train.index).shuffle(view.train.places.filter((p) => !isSales(p))).find((p) => !p.blocked),
-    // 使い切り：残りの回の行き先の組のうち、部費に収まり、費用の合計がいちばん多いもの（同じなら、違う行き先が多い組、表の先のものが多い組）。
-    // その組の中では、費用の高いものから回る。前の回に行った所も「違う行き先」に数えるので、春に選んだ組のとおりに回る
-    use(view) {
-      const places = view.train.places.filter((p) => !isSales(p));
-      const left = view.train.count - view.train.index + 1;
-      const been = view.train.last ? [places.findIndex((p) => p.key === view.train.last.place)] : [];
-      const costOf = (plan) => plan.reduce((sum, i) => sum + places[i].cost, 0);
-      let best = null;
-      // plan：行き先の番号の、小さい順の組。番号の小さいものが多い組から順に作るので、同点なら先に見つけたものを残す
-      const search = (plan, from) => {
-        if (plan.length === left) {
-          const cost = costOf(plan);
-          const kinds = new Set([...been, ...plan]).size;
-          if (cost <= view.money.amount && (!best || cost > best.cost || (cost === best.cost && kinds > best.kinds))) best = { cost, kinds, plan };
-          return;
-        }
-        for (let i = from; i < places.length; i += 1) search([...plan, i], i);
-      };
-      search([], 0);
-      return best.plan.map((i) => places[i]).reduce((a, b) => (b.cost > a.cost ? b : a));
+    // 同じ確率で。営業を除く全部を混ぜて、いま受ける先頭を取る（部費が違って選べるものが違っても、なるべく同じ所になる。同じシードどうしの差を測るため）
+    random(view, draw) {
+      const open = view.train.places.map((p) => p.key);
+      return draw('place', view.train.index).shuffle(Dopa.config.train.places.filter((p) => !isSales(p)).map((p) => p.key)).find((key) => open.includes(key));
     },
-    // 1年目の春の1回目だけ営業。ほかは使い切り
-    sell: (view) => (view.year === 1 ? placers.sellAlways(view) : placers.use(view)),
-    // 毎年の春の1回目に営業。ほかは使い切り
-    sellAlways: (view) => (view.train.index === 1 && view.train.places.find((p) => isSales(p) && !p.blocked)) || placers.use(view),
-    // いつもおすすめ（view.train.places の best）
-    advised: (view) => view.train.places.find((p) => p.best),
+    // 営業を除いて、費用がいちばん高い所。同じなら、速くなる見込みの大きいほう（それも同じなら、表の先）
+    use(view, draw, board) {
+      const open = view.train.places.filter((p) => !isSales(p));
+      const top = Math.max(...open.map((p) => p.cost));
+      const secOf = ({ key }) => board().places.find((p) => p.key === key).sec;
+      return open.filter((p) => p.cost === top).reduce((a, b) => (secOf(b) > secOf(a) ? b : a)).key;
+    },
+    // 1年目の夏だけ営業。ほかは use
+    sell: (view, draw, board) => placers[view.year === 1 ? 'sellAlways' : 'use'](view, draw, board),
+    // 毎年の夏に営業
+    sellAlways: (view) => view.train.places.find(isSales).key,
+    // いつもおすすめ
+    advised: (view, draw, board) => board().places.find((p) => p.best).key,
+    // いつも合宿の札。払えなければ、おすすめ
+    camp(view, draw, board) {
+      const card = board().places.find((p) => p.order !== null && Dopa.config.train.advice.camps.includes(p.key));
+      return card ? card.key : placers.advised(view, draw, board);
+    },
   };
-  // kind：上のどれかか、行き先の key（いつもそこ。選べない回は、先頭の自校）
-  function placeOf(kind, view, draw) {
-    if (placers[kind]) return placers[kind](view, draw).key;
-    const place = Dopa.util.find(view.train.places, kind);
-    return (place.blocked ? view.train.places[0] : place).key;
+
+  const isSameMenus = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((id) => a[id] === b[id]);
+
+  // 決め方の表から1つ。省いたり、知らない名前を渡したりしたら例外（既定に落とすと、測ったものの中身が分からなくなる）
+  function known(table, kind, what) {
+    if (!Object.hasOwn(table, kind)) throw new Error('知らない' + what + '：' + kind);
+    return table[kind];
+  }
+
+  // 練習の操作。place は placers のどれかか、行き先の key（いつもそこ。受けない回は自校）
+  function trainAction(view, state, ai, draw) {
+    const menus = known(planners, ai.menu, '個人メニューの決め方')(view);
+    const always = Object.fromEntries(Dopa.config.train.places.map(({ key }) => [key, () => (view.train.places.some((p) => p.key === key) ? key : view.train.places[0].key)]));
+    const placer = known({ ...always, ...placers }, ai.place, '行き先の決め方');
+    const [home, ...others] = view.train.places;
+    // はじめの選びのままなら、画面にはじめから出ているものと同じ
+    const boardOf = () => (isSameMenus(menus, view.train.board.menus) ? view.train.board : Dopa.season.trainBoard(state, { menus }, { lazy: true }));
+    return { type: 'train', place: others.length ? placer(view, draw, boardOf) : home.key, menus, keep: [] };
   }
 
   const lineups = {
@@ -278,21 +307,24 @@
 
   // 次の操作を1つ。終わっていれば null。
   // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random' | 'advised',
-  //       place: 'random' | 'use' | 'sell' | 'sellAlways' | 'advised' | 行き先の key,
-  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto' | 'advised', call: 'none' | 'advised' | 'dealer' | 'early' | 'rarest' | 'random' | 'snow', swap: 'none' | 'morning' | 'advised'（省いたら 'none'） }
+  //       place: 'random' | 'use' | 'sell' | 'sellAlways' | 'advised' | 'camp' | 行き先の key, menu: 'advised' | 'none' | 'suit' | 'next',
+  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto' | 'advised', call: 'none' | 'advised' | 'dealer' | 'early' | 'rarest' | 'random' | 'snow', swap: 'none' | 'morning' | 'advised'（省いたら 'none'）,
+  //       reader: true（読む人：勧誘は config.sim.reader.gambleUntil 年目まで 'gamble'、声の札は 'dealer' に替える。省いてよい） }
   sim.choose = (state, ai) => decide(viewOf(state), state, ai);
 
   // 中身は画面が読む view と同じ。どの決め方も一部しか読まないので、読んだ所だけを作らせる
   const viewOf = (state) => Dopa.season.view(state, { lazy: true });
 
-  // view と、画面からも呼べる問い合わせ（recruitBoard）だけから決める。state は、それと抽選の種にだけ使う
-  function decide(view, state, ai) {
+  // view と、画面からも呼べる問い合わせ（recruitBoard・trainBoard）だけから決める。state は、それと抽選の種にだけ使う
+  function decide(view, state, options) {
     const draw = drawerOf(state, view.year);
+    const isReader = options.reader === true;
+    const ai = isReader ? { ...options, call: 'dealer', recruit: view.year <= Dopa.config.sim.reader.gambleUntil ? 'gamble' : options.recruit } : options;
     switch (view.phase) {
       case 'recruit':
         return { type: 'recruit', picks: recruiters[ai.recruit](view, draw, (picks) => Dopa.season.recruitBoard(state, picks)) };
       case 'train':
-        return view.train.done ? { type: 'next' } : { type: 'train', place: placeOf(ai.place, view, draw) };
+        return view.train.done ? { type: 'next' } : trainAction(view, state, ai, draw);
       case 'qualifier':
         return { type: view.qualifier.done ? 'next' : 'qualify' };
       case 'entry':
@@ -301,7 +333,7 @@
         if (view.race.done) return { type: 'next' };
         const swap = swappers[ai.swap || 'none'](view);
         if (swap) return { type: 'swap', ...swap };
-        return redeals(view, ai.call) ? { type: 'deal' } : { type: 'run', call: callers[ai.call](view, draw) };
+        return redeals(view, ai.call) ? { type: 'deal' } : { type: 'run', call: known(callers, ai.call, '声の札の決め方')(view, draw) };
       }
       case 'result':
         return { type: 'next' };
@@ -348,7 +380,7 @@
   // weak はその春の弱点の区間の番号、marked は印の付いた候補の数。fitSec は、enter で渡した並びの entry.fits の sec の合計（走らなかった年は null）。
   // weather は2日の天候（{ out, back }）、power は実力順位（どちらも、走らなかった年は null）。slips・rivalSlips は自校・ライバルのアクシデントの数、
   // topSlip は力の上位3校のどれかに起きたか、swaps は朝の入れ替えの数、calls は1区から順の声の札（key は声なしなら null）と引き直した回数、handoffsLost は繰り上げの数。
-  // places は3回の行き先の key、huge は特大以上が1本でも出たか（回ごと）、income はその春の収入。
+  // places は3回の行き先の key（1つ目と3つ目は、いつも自校）、menuSec は個人メニューで8人が速くなった秒（season.menuSec。走らなかった年は null）、huge は特大以上が1本でも出たか（回ごと）、income はその春の収入。
   // money・sponsors は、その年を終える直前（成績で動く前）の部費と社数。moneyLeft は契約の終わりの部費の残り
   sim.career = function (options) {
     const { seed, mode, prestige, ai } = options;
@@ -357,6 +389,7 @@
     const springs = {}; // 年 → { picked, weak, marked }
     const fitSec = {}; // 年 → 並びの秒の合計
     const races = {}; // 年 → 正月の数え
+    const menuSec = {}; // 年 → 個人メニューで速くなった秒
     const funds = { [state.year]: { places: [], huge: [], income: state.money, money: state.money, sponsors: state.sponsors } }; // 年 → 部費と行き先
     // 上限は無限ループの歯止め（ゲームの数値ではない）
     for (let guard = 0; guard < 10000; guard += 1) {
@@ -382,6 +415,7 @@
         const { fits } = view.entry;
         fitSec[year] = action.lineup.reduce((sum, id, i) => sum + fits[id][i].sec, 0);
       }
+      if (state.phase === 'result') menuSec[year] = Dopa.season.menuSec(state);
       if (action.type === 'train') {
         funds[year].places.push(action.place);
         funds[year].huge.push(out.state.train.last.reels.some((r) => Dopa.slot.tierIndex(r.tier) >= Dopa.slot.tierIndex(Dopa.config.reel.hugeTierFrom)));
@@ -417,6 +451,7 @@
         ...races[y.year],
         handoffsLost: y.handoffsLost,
         ...funds[y.year],
+        menuSec: y.ran ? menuSec[y.year] : null,
       })),
       moneyLeft: state.money,
       spins: Object.values(spins).reduce((a, b) => a + b, 0),

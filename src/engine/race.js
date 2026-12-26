@@ -121,6 +121,12 @@
   // 得意な天候の日に、速くなる秒数（そうでなければ 0）。like は得意な天候の key か null
   const likeSec = (like, weather) => (like === weather ? Dopa.config.race.likes.sec : 0);
 
+  // ライバルの走者が、得意な天候で速くなる秒数の平均（だれが得意かは分からないので、割合 × 秒。見込みに使う）
+  function meanLikeSec(weather) {
+    const { kinds } = Dopa.config.race.likes;
+    return kinds.reduce((total, { key, share }) => total + share * likeSec(key, weather), 0);
+  }
+
   // 基準のタイム − 係数 ×（天候込みの適性 − 50）＋ 足す秒数（役・アクシデント・得意な天候）。整数の秒に丸める
   race.sectionTime = function (section, fit, addSec) {
     return Math.round(section.baseSec - section.secPerPoint * (fit - Dopa.config.race.baseFit) + addSec);
@@ -134,7 +140,7 @@
 
   // 1人が、天候 weather（config.race.weathers の key）の日に、1区間を走る → { tier, accident, time }。accident は { key, label, sec } か null。
   // runner：{ fit：天候を見ない適性, abilities：本番力と、天候で混ざる能力, form：当日の出来, slip：[起きるかの数, 長さの数],
-  //   like：得意な天候の key か null（省いてもよい。ライバルにはない） }。callKey は声の札（なしは null）
+  //   like：得意な天候の key か null }。callKey は声の札（なしは null）
   race.outcome = function (section, runner, callKey, weather) {
     const fit = race.fitUnder(section, runner.fit, runner.abilities, weather);
     const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, race.effectOn(section, weather).tierTimes, weather);
@@ -183,8 +189,8 @@
   // 大会（day）には入れていない。本番の相手の強さ（view.race の field など）に使う
   race.rivalFits = (seed, year) => rivalNames().map((_, i) => drawStrength(rivalStream(seed, year, i), i).fits);
 
-  // ライバル15校。中の値：{ name, power, fits, tiers, rough, stamina, times, accidents }。校ごとに別の流れから、いつも同じ数を同じ順に引く
-  //（天候にだけ使う数は、また別の流れから。晴れでも引く）。weather：{ out, back }（天候の key）。省いたら2日とも晴れ
+  // ライバル15校。中の値：{ name, power, fits, tiers, rough, stamina, likes, times, accidents }。校ごとに別の流れから、いつも同じ数を同じ順に引く
+  //（天候にだけ使う数と、走者の得意な天候は、また別の流れから。晴れでも引く）。だれが何を得意かは、どこにも出さない。weather：{ out, back }（天候の key）。省いたら2日とも晴れ
   race.drawRivals = function (seed, year, weather = perLeg(fine)) {
     const cfg = Dopa.config.race;
     return rivalNames().map((name, i) => {
@@ -199,11 +205,14 @@
       const slips = {};
       for (const no of cfg.accident.sections) slips[no] = [sky.next(), sky.next()];
 
+      const liking = Dopa.rng.stream(seed, 'rival-like', year, i);
+      const likes = cfg.sections.map(() => Dopa.member.drawLike(liking));
+
       const abilities = { nerve: cfg.rivals.nerve, rough, stamina };
       const runs = cfg.sections.map((section, s) =>
-        race.outcome(section, { fit: fits[s], abilities, form: forms[s], slip: slips[section.no] }, null, weather[section.leg]));
+        race.outcome(section, { fit: fits[s], abilities, form: forms[s], slip: slips[section.no], like: likes[s] }, null, weather[section.leg]));
       return {
-        name, power, fits, rough, stamina,
+        name, power, fits, rough, stamina, likes,
         tiers: runs.map((r) => r.tier.key),
         times: runs.map((r) => r.time - cfg.rivals.paceSec),
         accidents: runs.flatMap((r, s) => (r.accident ? [{ section: cfg.sections[s].no, sec: r.accident.sec }] : [])),
@@ -531,11 +540,16 @@
   // 部員たちの弱点の区間（config.race.sections のうちのもの）
   race.weakSections = (members) => weakOf(sectionGains(members));
 
-  // 区間ごとの、部員の全員 [[{ at, id, fit, total }]]。適性の高い順、同じなら総合の高い順、それも同じなら id の順（autoLineup と同じ）。at は members の何番目か
-  function rankings(members) {
-    const people = members.map((m, at) => ({ at, id: m.id, total: Dopa.member.total(m) }));
-    return sectionsOf().map((section) =>
-      people.map((p) => ({ ...p, fit: Dopa.member.fit(members[p.at], section) })).sort((a, b) => b.fit - a.fit || b.total - a.total || compareId(a, b)));
+  // 区間ごとの適性 [適性 × 8]
+  race.fitsOf = (person) => sectionsOf().map((section) => Dopa.member.fit(person, section));
+  // 並べるときの、部員の形
+  const sheetOf = (m) => ({ id: m.id, total: Dopa.member.total(m), fits: race.fitsOf(m) });
+
+  // 区間ごとの、全員 [[{ at, id, fit, total }]]。適性の高い順、同じなら総合の高い順、それも同じなら id の順（autoLineup と同じ）。
+  // sheets は [{ id, total, fits: 区間ごとの適性 }]、at はその何番目か
+  function rankings(sheets) {
+    return sectionsOf().map((_, i) =>
+      sheets.map(({ id, total, fits }, at) => ({ at, id, total, fit: fits[i] })).sort((a, b) => b.fit - a.fit || b.total - a.total || compareId(a, b)));
   }
 
   // 組（ビットで表す）の人数。大きさごとに1度だけ作る
@@ -580,14 +594,16 @@
     });
   }
 
-  // いちばん速い並び（id × 8。1区から順に）。members は { id, abilities } があればよい。故障中の部員も数え、天候を見ない
-  race.fastestRunners = (members) => fastestLineup(rankings(members), members.length).map((r) => r.id);
+  // いちばん速い並び（id × 8。1区から順に）。sheets は [{ id, total, fits }]（適性が、区間ごとに別の育て方をしたときのものでもよい）
+  race.fastestSheets = (sheets) => fastestLineup(rankings(sheets), sheets.length).map((r) => r.id);
+  // members は { id, abilities } があればよい。故障中の部員も数え、天候を見ない
+  race.fastestRunners = (members) => race.fastestSheets(members.map(sheetOf));
 
   // 区間ごとの戦力 [{ no, name, short, gain, weak, runner, ranking }]（1区から順に）。どれも故障中の部員を数え、天候を見ない
   race.viewStrength = function (members) {
     const gains = sectionGains(members);
     const weak = weakOf(gains);
-    const ranked = rankings(members);
+    const ranked = rankings(members.map(sheetOf));
     const lineup = fastestLineup(ranked, members.length);
     const viewRunner = ({ id, fit }) => ({ memberId: id, value: Dopa.util.show(fit), rank: Dopa.util.rankOf(fit) });
     return gains.map(({ section, sec }, i) => ({
@@ -849,23 +865,23 @@
     return chance;
   }
 
-  // この区間のタイムの差（自分 − ライバル）が limit 秒以下になる確率。lead：見えている強さの差（自分 − ライバル）
+  // この区間のタイムの差（自分 − ライバル）が limit 秒以下になる確率。lead：見えている強さの差（自分 − ライバル）。
+  // theirs は rivalOdds の戻り値（faster は、役とアクシデントのほかに速くなる秒）
   function diffAtMost(limit, section, lead, mine, theirs) {
-    const { paceSec } = Dopa.config.race.rivals;
     let chance = 0;
     for (const a of mine.tiers) {
       for (const b of theirs.tiers) {
-        const rest = limit + section.secPerPoint * lead - a.tier.sec + b.tier.sec - paceSec;
+        const rest = limit + section.secPerPoint * lead - a.tier.sec + b.tier.sec - theirs.faster;
         chance += a.prob * b.prob * slipDiffAtMost(rest, mine.slip, theirs.slip);
       }
     }
     return Dopa.util.clamp(chance, 0, 1); // 足す順による小数の誤差のぶん
   }
 
-  // 相手の走者の、役とアクシデントの見込み。声なし・ライバルの本番力で、悪路は、見えている強さから見込んだもの（本当の悪路は使わない）
+  // 相手の走者の見込み → oddsOf の形に、ほかに速くなる秒 faster（強さ合わせの paceSec と、得意な天候の平均）を足したもの。声なし・ライバルの本番力で、悪路は、見えている強さから見込んだもの（本当の悪路は使わない）
   function rivalOdds(section, weather, strength) {
-    const { nerve, rough } = Dopa.config.race.rivals;
-    return oddsOf(section, weather, { nerve, rough: rough.base + rough.pull * (strength - rough.base) }, null);
+    const { nerve, rough, paceSec } = Dopa.config.race.rivals;
+    return { ...oddsOf(section, weather, { nerve, rough: rough.base + rough.pull * (strength - rough.base) }, null), faster: paceSec + meanLikeSec(weather) };
   }
 
   // 走者の見込み mine で、シード圏（race.seedRank 位以内）で1区を終える確率。faster：ほかに速くなる秒数（得意な天候）。自分の役ごとに、自分より速い校の数の分布を1校ずつ足して作る。

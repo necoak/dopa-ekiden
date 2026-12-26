@@ -74,6 +74,11 @@
     return out;
   };
 
+  // オブジェクトの値を fn(値, key) に替えたもの（key の順はそのまま）
+  util.mapValues = function (object, fn) {
+    return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, fn(value, key)]));
+  };
+
   // 小数の見た目をそろえる（イベントに入れる数字など）
   util.round = function (value, digits) {
     const p = Math.pow(10, digits || 0);

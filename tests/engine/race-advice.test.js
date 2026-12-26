@@ -94,7 +94,7 @@ function expected(i, { abilities }, weather, likes) {
     weather: ability ? -PER_POINT[i] * abilities[ability] * share : 0,
     tier: sum(weights.map((w, k) => w * TIER_SEC[k])) / sum(weights),
     slip: chance * MEAN_SLIP,
-    like: likes ? -45 : 0,
+    like: likes ? -60 : 0,
     chance,
   };
 }

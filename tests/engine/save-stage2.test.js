@@ -40,9 +40,10 @@ test('版4 の途中の契約200通りが broken: false で読め、部費とス
     assert.equal(JSON.stringify(kept), JSON.stringify(profile), '名鑑・記録・名門度');
     const want = byHand(old.history);
     assert.deepEqual([run.v, run.money, run.sponsors], [5, want.money, want.sponsors], JSON.stringify(old.history));
-    assert.deepEqual(run.train, { done: 0, sold: false, last: null, teamDelta: old.train.teamDelta });
+    assert.deepEqual(run.train, { done: 0, base: null, last: null, teamDelta: old.train.teamDelta });
+    assert.deepEqual(run.menus, {}, '個人メニューは、まだだれも替えていない');
     assert.equal(run.lastRanks, null, '去年の区間順位は残っていない（区間だけ出る）');
-    const same = ({ v, money, sponsors, train, lastRanks, ...rest }) => JSON.stringify(rest);
+    const same = ({ v, money, sponsors, train, lastRanks, menus, ...rest }) => JSON.stringify(rest);
     assert.equal(same(run), same(old));
     // 版5 で書き直して読んでも同じ
     assert.deepEqual(save.unpack(save.pack({ profile: kept, run })), { profile: kept, run, broken: false });

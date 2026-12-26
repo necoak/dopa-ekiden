@@ -19,7 +19,7 @@ const OLD = fs.readFileSync(path.join(__dirname, '..', 'helpers', 'save-stage1.j
 const raw = JSON.parse(OLD);
 // 読み替えた途中の契約：終わった3年は 3位・優勝・優勝。スポンサーは 1 → 2 → 4 → 5社（上限）、この春の部費は 大学100 ＋ 優勝80 ＋ 20 × 5社
 const { policy, ...oldTrain } = raw.run.train;
-const RUN = { ...raw.run, v: 5, lastRanks: null, money: 280, sponsors: 5, train: { ...oldTrain, sold: false } };
+const RUN = { ...raw.run, v: 5, lastRanks: null, money: 280, sponsors: 5, menus: {}, train: { ...oldTrain, base: null } };
 const change = (edit) => {
   const data = JSON.parse(OLD);
   edit(data);
@@ -35,10 +35,10 @@ test('段1の保存データ（名鑑20人と途中の契約）が broken なし
   // 書き直しても、profile は1文字も変わらず、途中の契約は部費・スポンサーと練習のほかは変わらない。もう一度読んでも同じ
   const packed = save.pack(read);
   assert.equal(JSON.stringify(JSON.parse(packed).profile), JSON.stringify(raw.profile));
-  const { v, money, sponsors, train, lastRanks, ...kept } = JSON.parse(packed).run;
+  const { v, money, sponsors, train, lastRanks, menus, ...kept } = JSON.parse(packed).run;
   const { v: oldVersion, train: before, ...was } = raw.run;
   assert.equal(JSON.stringify(kept), JSON.stringify(was));
-  assert.deepEqual([v, lastRanks, money, sponsors, train, before.last, policy], [5, null, 280, 5, { done: 0, last: null, teamDelta: before.teamDelta, sold: false }, null, before.policy]);
+  assert.deepEqual([v, lastRanks, menus, money, sponsors, train, before.last, policy], [5, null, {}, 280, 5, { done: 0, last: null, teamDelta: before.teamDelta, base: null }, null, before.policy]);
   assert.deepEqual(save.unpack(packed), read);
   assert.equal(season.FORMAT, 5);
   // 天候の称号は付かず、ほかは区間賞から付く

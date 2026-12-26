@@ -78,7 +78,7 @@ test('候補のときと、入部したあと、卒業までで同じ。能力�
   assert.ok(Object.values(seen).every((n) => n > 50), JSON.stringify(seen));
 });
 
-test('その天候の日に走ると、どの区間でも、ちょうど45秒速い。ほかの日・ほかの人・ライバル・役・アクシデントは変わらない。Run の like は、その日だけ', () => {
+test('その天候の日に走ると、どの区間でも、ちょうど60秒速い。ほかの日・ほかの人・役・アクシデントは変わらない。Run の like は、その日だけ', () => {
   const sections = new Set();
   const seen = { liked: 0, other: 0, none: 0 };
   for (const weather of ['sunny', 'cold', 'hot', 'rain', 'snow']) {
@@ -90,21 +90,45 @@ test('その天候の日に走ると、どの区間でも、ちょうど45秒速
       race.runs.forEach((run, i) => {
         const like = member.likeOf(s.seed, run.memberId);
         const isDay = like === weather;
-        assert.deepEqual(run.like, isDay ? { key: like, label: VIEWS[like].label, sec: 45 } : null);
-        assert.equal(plain.runs[i].time - run.time, isDay ? 45 : 0);
+        assert.deepEqual(run.like, isDay ? { key: like, label: VIEWS[like].label, sec: 60 } : null);
+        assert.equal(plain.runs[i].time - run.time, isDay ? 60 : 0);
         for (const key of ['tier', 'tierSec', 'accident', 'callSec']) assert.deepEqual(run[key], plain.runs[i][key]);
         seen[isDay ? 'liked' : like ? 'other' : 'none'] += 1;
         if (isDay) sections.add(run.section);
       });
-      const rivals = D.race.drawRivals(s.seed, s.year, s.day.weather);
-      assert.deepEqual(s.day.rivals.map((r) => r.times), rivals.map((r) => r.times));
     });
   }
   assert.equal(sections.size, 8);
   assert.ok(Object.values(seen).every((n) => n > 500), JSON.stringify(seen));
 });
 
-test('ライバルのタイムと、ほかの抽選は1つも動かない：効く秒を0にしたエンジンと、だれにも付かないエンジンで、契約がまるごと同じ（印のほかは）', () => {
+test('ライバルの走者も、同じ割合で得意な天候を持ち、その日はちょうど60秒速い。ほかの抽選は動かず、だれが得意かは、どこにも出ない', () => {
+  const zero = loadEngineFast();
+  zero.config.race.likes.sec = 0;
+  const counts = { rain: 0, snow: 0, hot: 0, cold: 0, null: 0 };
+  let same = 0; // 1つの学校の、となりの区間どうしが同じ
+  let n = 0;
+  for (let seed = 0; seed < 1000; seed += 1) {
+    const weather = { out: ['sunny', 'cold', 'hot', 'rain', 'snow'][seed % 5], back: ['snow', 'rain', 'sunny', 'hot', 'cold'][seed % 5] };
+    const [rivals, plain] = [Dopa, zero].map((D) => D.race.drawRivals(seed, 1 + (seed % 4), weather));
+    rivals.forEach((r, k) => {
+      const faster = r.likes.map((like, i) => (like === (i < 4 ? weather.out : weather.back) ? 60 : 0));
+      assert.deepEqual({ ...plain[k], times: plain[k].times.map((t, i) => t - faster[i]) }, r);
+      r.likes.forEach((like, i) => {
+        counts[like] += 1;
+        n += 1;
+        same += i > 0 && like === r.likes[i - 1];
+      });
+    });
+  }
+  for (const [key, count] of Object.entries(counts)) assert.ok(Math.abs(count / n - 0.2) < 0.005, `${key} ${count / n}`);
+  assert.ok(Math.abs((same * 8) / (n * 7) - 0.2) < 0.01, '区間ごとに別に引く');
+  // 大会の中の値にも残さない（view・イベントは、ここからしか作られない）
+  const s = play(Dopa, season.create({ seed: 3 }), { choose: randomChooser(Dopa, 3), until: (x) => x.phase === 'race' });
+  assert.deepEqual(Object.keys(s.day.rivals[0]), ['name', 'times', 'accidents']);
+});
+
+test('ほかの抽選は1つも動かない：効く秒を0にしたエンジンと、だれにも付かないエンジンで、契約がまるごと同じ（印のほかは）', () => {
   const zero = loadEngineFast();
   zero.config.race.likes.sec = 0;
   const nobody = loadEngineFast();
@@ -163,13 +187,13 @@ test('区間エントリーの lit：走れる部員のうち、得意な天候�
   assert.ok(seen.entries > 200 && Object.values(seen).every((n) => n > 5), JSON.stringify(seen));
 });
 
-test('朝の2択：理由が得意な天候のとき、入る人の印が付き、替えて走ると、その人は印のとおり45秒速い。出ていく人は、その天候を得意でない', () => {
+test('朝の2択：理由が得意な天候のとき、入る人の印が付き、替えて走ると、その人は印のとおり60秒速い。出ていく人は、その天候を得意でない', () => {
   let taken = 0;
   for (const weather of ['rain', 'snow', 'hot', 'cold']) {
     const D = weatherEngine(weather);
     for (let seed = 1; seed <= 40; seed += 1) {
       play(D, D.season.create({ seed }), {
-        choose: (_, s) => D.sim.choose(s, { recruit: 'advised', place: 'advised', lineup: 'advised', call: 'none', swap: 'none' }),
+        choose: (_, s) => D.sim.choose(s, { recruit: 'advised', place: 'advised', menu: 'advised', lineup: 'advised', call: 'none', swap: 'none' }),
         visit: (s) => {
           const advice = s.phase === 'race' && D.season.view(s).race.advice;
           if (!advice || advice.reason.key !== 'like') return;
@@ -178,7 +202,7 @@ test('朝の2択：理由が得意な天候のとき、入る人の印が付き�
           let swapped = step(D, s, { type: 'swap', section: advice.section, memberId: advice.in.id }).state;
           while (swapped.day.calls.length < advice.section) swapped = step(D, swapped, { type: 'run', call: null }).state;
           const run = D.season.view(swapped).race.runs.at(-1);
-          assert.deepEqual([run.memberId, run.like], [advice.in.id, { key: weather, label: VIEWS[weather].label, sec: 45 }]);
+          assert.deepEqual([run.memberId, run.like], [advice.in.id, { key: weather, label: VIEWS[weather].label, sec: 60 }]);
           taken += 1;
         },
       });
@@ -189,7 +213,7 @@ test('朝の2択：理由が得意な天候のとき、入る人の印が付き�
 
 test('去年の区間：去年走った人は区間と区間順位、控えだった人は ran: false。1年生・1年目・正月を走っていない年の翌年は null', () => {
   const seen = { ran: 0, bench: 0, rookie: 0, first: 0, failed: 0, prize: 0 };
-  for (let seed = 0; seed < 60; seed += 1) {
+  for (let seed = 0; seed < 120; seed += 1) {
     let runs = null; // 去年の race.runs
     play(Dopa, season.create({ seed }), {
       choose: randomChooser(Dopa, seed),

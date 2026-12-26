@@ -10,7 +10,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { play, at, deepFreeze } = require('../helpers/season.js');
 const { mixOf } = require('../helpers/naive-race.js');
 
-const BASE = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
+const BASE = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
 const create = (D, seed, mode = 'normal') => D.season.create({ seed, mode });
 const walk = (D, seed, ai, visit, until) => play(D, create(D, seed), { choose: (_, s) => D.sim.choose(s, ai), visit, until });
 
@@ -35,7 +35,7 @@ function chooseFrom(view, ai) {
 
 test('choose が読むのは view だけ。state から読むのは、抽選で決めるときの種（state.seed）だけで、同じ操作を選ぶ', () => {
   const D = loadEngineFast();
-  const ais = [BASE, { recruit: 'random', place: 'random', lineup: 'random', call: 'random' }, { ...BASE, lineup: 'total', call: 'dealer' }, { ...BASE, call: 'early' }, { ...BASE, call: 'rarest' }, { ...BASE, call: 'advised', place: 'advised' }, { ...BASE, lineup: 'auto' }, { ...BASE, recruit: 'pace', place: 'cross' }, { ...BASE, recruit: 'type', place: 'use' }, { ...BASE, recruit: 'mark', place: 'sell' }, { ...BASE, recruit: 'gamble', place: 'sellAlways' }, { ...BASE, recruit: 'safe' }, { ...BASE, recruit: 'rough', lineup: 'forecast', call: 'snow', swap: 'morning' }];
+  const ais = [BASE, { recruit: 'random', place: 'random', menu: 'none', lineup: 'random', call: 'random' }, { ...BASE, lineup: 'total', call: 'dealer' }, { ...BASE, menu: 'next' }, { ...BASE, menu: 'suit' }, { ...BASE, place: 'camp' }, { ...BASE, reader: true }, { ...BASE, call: 'early' }, { ...BASE, call: 'rarest' }, { ...BASE, call: 'advised', place: 'advised' }, { ...BASE, lineup: 'auto' }, { ...BASE, recruit: 'pace', place: 'cross' }, { ...BASE, recruit: 'type', place: 'use' }, { ...BASE, recruit: 'mark', place: 'sell' }, { ...BASE, recruit: 'gamble', place: 'sellAlways' }, { ...BASE, recruit: 'safe' }, { ...BASE, recruit: 'rough', lineup: 'forecast', call: 'snow', swap: 'morning' }];
   const phases = new Set();
   for (const ai of ais) {
     const E = loadEngineFast();
@@ -44,8 +44,8 @@ test('choose が読むのは view だけ。state から読むのは、抽選で�
     walk(D, 3, ai, (state, action) => {
       view = deepFreeze(D.season.view(state));
       phases.add(state.phase);
-      // 抽選で決めるのは、行き先と、勧誘・並べ方・札が random のとき。ほかは seed も読まない
-      const draws = (action.type === 'train' && ai.place === 'random') || (action.type === 'recruit' && ai.recruit === 'random') || (action.type === 'enter' && ai.lineup === 'random') || (action.type === 'run' && ai.call === 'random');
+      // 抽選で決めるのは、夏の行き先と、勧誘・並べ方・札が random のとき。ほかは seed も読まない
+      const draws = (action.type === 'train' && ai.place === 'random' && view.train.index === 2) || (action.type === 'recruit' && ai.recruit === 'random') || (action.type === 'enter' && ai.lineup === 'random') || (action.type === 'run' && ai.call === 'random');
       assert.deepEqual(E.sim.choose(draws ? guarded(state.seed) : untouchable, ai), action);
       assert.deepEqual(D.sim.choose(state, ai), action, '2回聞いても同じ');
     });
@@ -71,35 +71,6 @@ test('勧誘 total：見えている総合の高い順に3人。同じなら番�
     for (const i of picks) counts[i] += 1;
   }
   for (const c of counts) assert.ok(Math.abs(c / n - 0.5) < 0.04, counts.join());
-});
-
-test('行き先 random：選べるもの（営業を除く）から毎回、同じ確率で抽選。年と時期が変われば引きなおす', () => {
-  const D = loadEngineFast();
-  const counts = {}; // 選べたもの → 選んだもの → 回数
-  let same = 0;
-  const n = 2000;
-  for (let seed = 1; seed <= n; seed += 1) {
-    const list = [];
-    walk(D, seed, BASE, (state, action) => {
-      if (action.type !== 'train') return;
-      const open = D.season.actions(state).map((a) => a.place).filter((key) => key !== 'sales');
-      assert.ok(open.includes(action.place));
-      const row = (counts[open.join()] ||= {});
-      row[action.place] = (row[action.place] || 0) + 1;
-      list.push([open.length, action.place]);
-    }, at('train', 2));
-    assert.equal(list.length, 3);
-    if (list[0][1] === list[1][1]) same += 1;
-  }
-  // 1年目は 120万円：全部（はじめ）・海外が高い・自校だけ、の3通り
-  assert.deepEqual(Object.keys(counts).sort(), ['home', 'home,cross,altitude', 'home,cross,altitude,abroad']);
-  for (const [open, row] of Object.entries(counts)) {
-    const total = Object.values(row).reduce((a, b) => a + b, 0);
-    const kinds = open.split(',');
-    for (const key of kinds) assert.ok(Math.abs(row[key] / total - 1 / kinds.length) < 0.04, `${open} ${JSON.stringify(row)}`);
-  }
-  // 春が自校（1/4）なら夏も4つから、クロカンか高所（1/2）なら夏は3つから、海外なら自校だけ：1/16 ＋ 1/6 ＋ 0
-  assert.ok(Math.abs(same / n - (1 / 16 + 1 / 6)) < 0.04, '春と夏は別の抽選');
 });
 
 // 勧誘の場面の view。list：候補の [総合, 見立て, 型]。weak：弱点の区間の番号
@@ -246,7 +217,7 @@ test('勧誘 type：総合と見立てが同じなら、型で足りない所を
   assert.ok(others.has('sprint') && others.has('marathon'), '山は足りているので、スピードとスタミナを入れる');
 });
 
-test('行き先：key を渡すと、いつもそこ。選べない回は自校', () => {
+test('行き先：key を渡すと、夏はいつもそこ。払えない夏と、春と秋は自校', () => {
   const D = loadEngineFast();
   for (const { key } of D.config.train.places) {
     let went = 0;
@@ -262,60 +233,134 @@ test('行き先：key を渡すと、いつもそこ。選べない回は自校'
   }
 });
 
-// 練習の場面の view。index：次が何回目か
-const trainView = (amount, index = 1, { year = 1, sold = false, last = null } = {}) => {
-  const D = loadEngineFast();
-  const places = D.config.train.places.map(({ key, cost, income }) => ({ key, cost, income, blocked: key === 'sales' && sold ? 'used' : cost > amount ? 'money' : null }));
-  return { phase: 'train', year, members: [], money: { amount, sponsors: 1, sponsorsMax: 5 }, train: { done: false, index, count: 3, places, last: last && { place: last } } };
+// 練習の場面の view。secs：見込みの秒（並びは config の表の順。払えない行き先は並べない）、index：次が何回目か
+const trainView = (amount, secs, { index = 2, year = 1, best = null, order = {} } = {}) => {
+  const all = loadEngineFast().config.train.places.map(({ key, cost, income }, i) => ({ key, cost, income, sec: secs[i] }));
+  const places = index === 2 ? all.filter((p) => p.cost <= amount) : all.slice(0, 1);
+  const board = { menus: {}, places: places.map(({ key, sec }) => ({ key, sec, best: key === best, order: order[key] || null })) };
+  return { phase: 'train', year, members: [], money: { amount, sponsors: 1, sponsorsMax: 5 }, train: { done: false, index, count: 3, places, menus: [], board, last: null } };
 };
+const pickPlace = (view, place) => chooseFrom(view, { place }).place;
 
-test('行き先 use：残りの回の組のうち、部費に収まって費用がいちばん多いもの。同じなら違う行き先が多い組、表の先のもの。高いものから回る', () => {
-  // [部費, 次の回, その年の残りの行き先]（組を手で並べて選んだ）
-  const cases = [
-    [40, 1, 'home home home'],
-    [50, 1, 'cross home home'], // クロカン1回と高所1回は同じ 50万円。表の先のクロカン
-    [120, 1, 'cross altitude home'], // 海外1回、クロカン2回、高所2回も 100万円。違う行き先が3つなのはこれだけ
-    [150, 1, 'abroad cross home'], // 150万円の組のうち、3つとも違い、表の先のもの
-    [200, 1, 'abroad cross altitude'],
-    [250, 1, 'abroad abroad cross'],
-    [299, 1, 'abroad abroad cross'],
-    [300, 1, 'abroad abroad abroad'],
-    [900, 1, 'abroad abroad abroad'],
-    [100, 2, 'abroad home'], // 残り2回。クロカン＋高所も 100万円で2種類だが、表の先頭の自校が入る組
-    [120, 2, 'abroad home'],
-    [150, 2, 'abroad cross'],
-    [100, 3, 'abroad'], // 残り1回
-    [99, 3, 'cross'],
-  ];
-  const D = loadEngineFast();
-  const costOf = (key) => D.config.train.places.find((p) => p.key === key).cost;
-  for (const [amount, from, want] of cases) {
-    const went = [];
-    let left = amount;
-    for (let index = from; index <= 3; index += 1) {
-      const { place } = chooseFrom(trainView(left, index, { last: went[went.length - 1] }), { place: 'use' });
-      went.push(place);
-      left -= costOf(place);
-    }
-    assert.equal(went.join(' '), want, `${amount}万円 残り${4 - from}回`);
+test('行き先 use：夏に、営業を除いて費用がいちばん高い所。同じなら、速くなる見込みの大きいほう', () => {
+  const [low, high] = [[50, 60, 70, 80, 99], [50, 70, 60, 80, 99]];
+  for (const [amount, secs, want] of [[0, low, 'home'], [79, low, 'home'], [80, low, 'altitude'], [80, high, 'cross'], [199, high, 'cross'], [200, low, 'abroad'], [900, high, 'abroad']]) {
+    assert.equal(pickPlace(trainView(amount, secs), 'use'), want, `${amount}万円`);
   }
+  assert.equal(pickPlace(trainView(80, [50, 60, 60, 80, 99]), 'use'), 'cross', '秒も同じなら、表の先');
+  for (const index of [1, 3]) for (const kind of ['use', 'sell', 'sellAlways', 'random', 'advised', 'camp', 'abroad']) assert.equal(pickPlace(trainView(900, low, { index }), kind), 'home');
 });
 
-test('行き先 sell は1年目の春の1回目だけ、sellAlways は毎年の春の1回目に営業。ほかの回は使い切り', () => {
-  const pick = (view, place) => chooseFrom(view, { place }).place;
+test('行き先 sell は1年目の夏だけ、sellAlways は毎年の夏に営業。ほかの夏は use。advised はおすすめ、camp は合宿の札（なければおすすめ）', () => {
+  const secs = [50, 60, 70, 80, 99];
   for (const year of [1, 2, 3, 4]) {
-    assert.equal(pick(trainView(120, 1, { year }), 'sell'), year === 1 ? 'sales' : 'cross', `${year}年目`);
-    assert.equal(pick(trainView(120, 1, { year }), 'sellAlways'), 'sales');
-    for (const kind of ['sell', 'sellAlways']) for (const index of [2, 3]) assert.equal(pick(trainView(180, index, { year, sold: true }), kind), 'abroad');
+    assert.equal(pickPlace(trainView(120, secs, { year }), 'sell'), year === 1 ? 'sales' : 'altitude', `${year}年目`);
+    assert.equal(pickPlace(trainView(120, secs, { year }), 'sellAlways'), 'sales');
   }
+  const shown = { best: 'abroad', order: { abroad: 1, cross: 2, sales: 3 } };
+  assert.equal(pickPlace(trainView(240, secs, shown), 'advised'), 'abroad');
+  assert.equal(pickPlace(trainView(240, secs, shown), 'camp'), 'cross');
+  assert.equal(pickPlace(trainView(60, secs, { best: 'home', order: { home: 1, sales: 2 } }), 'camp'), 'home');
   const D = loadEngineFast();
   for (const [place, years] of [['sell', [1]], ['sellAlways', [1, 2, 3, 4]], ['use', []], ['random', []]]) {
     for (const row of D.sim.careers({ n: 20, mode: 'normal', prestige: 0, ai: { ...BASE, place } })) {
       const sold = row.years.filter((y) => y.places.includes('sales'));
       assert.deepEqual(sold.map((y) => y.year), years.filter((no) => no <= row.years.length), place);
-      assert.ok(sold.every((y) => y.places[0] === 'sales' && y.places.filter((key) => key === 'sales').length === 1));
+      assert.ok(row.years.every((y) => y.places.length === 3 && y.places[0] === 'home' && y.places[2] === 'home'), '春と秋は自校');
     }
   }
+});
+
+test('行き先 random：部費の足りる所から、かたよりなく（営業のほか）。払えないものも入れた4つを混ぜるので、同じ種なら、払えるようになっても行き先が替わるのは、そこが先頭のときだけ。年が変われば引きなおす', () => {
+  const D = loadEngineFast();
+  const counts = { 120: {}, 240: {} };
+  let kept = 0;
+  let moved = 0;
+  const summers = Array.from({ length: 600 }, (_, seed) => play(D, create(D, seed), { until: (s) => s.phase === 'train' && s.train.done === 1 }));
+  for (const s of summers) {
+    const [some, all] = [120, 240].map((money) => D.sim.choose({ ...s, money }, BASE).place);
+    counts[120][some] = (counts[120][some] || 0) + 1;
+    counts[240][all] = (counts[240][all] || 0) + 1;
+    if (all === some) kept += 1;
+    else {
+      moved += 1;
+      assert.equal(all, 'abroad');
+    }
+  }
+  assert.deepEqual([Object.keys(counts[120]).sort(), Object.keys(counts[240]).sort()], [['altitude', 'cross', 'home'], ['abroad', 'altitude', 'cross', 'home']]);
+  for (const n of Object.values(counts[120])) assert.ok(Math.abs(n / 600 - 1 / 3) < 0.07, JSON.stringify(counts));
+  for (const n of Object.values(counts[240])) assert.ok(Math.abs(n / 600 - 1 / 4) < 0.07, JSON.stringify(counts));
+  assert.ok(kept > 400 && moved > 100);
+  // 同じ契約の1年目と2年目の夏は、別の抽選（同じになるのは4回に1回）
+  const pairs = summers.slice(0, 300).map((s) => [s, play(D, s, { until: (x) => x.phase === 'contract' || (x.year === 2 && x.phase === 'train' && x.train.done === 1) })]).filter(([, next]) => next.phase === 'train');
+  const same = pairs.filter((pair) => new Set(pair.map((s) => D.sim.choose({ ...s, money: 240 }, BASE).place)).size === 1).length;
+  assert.ok(pairs.length > 250 && Math.abs(same / pairs.length - 1 / 4) < 0.08, `${same} ${pairs.length}`);
+});
+
+test('個人メニュー：advised はおすすめ、none はなし、suit はいまの適性がいちばん高い区間、next は1〜3年を来年の並びの区間に。いつも12人ぶんで、残す人（keep）はいない', () => {
+  const D = loadEngineFast();
+  const seen = { moved: 0, bench: 0, last: 0 };
+  for (let seed = 1; seed <= 12; seed += 1) {
+    walk(D, seed, BASE, (state, action) => {
+      if (action.type !== 'train') return;
+      const { menus, grid, board } = D.season.view(state).train;
+      const of = (menu) => {
+        const chosen = D.sim.choose(state, { ...BASE, menu, place: 'home' });
+        assert.deepEqual(Object.keys(chosen), ['type', 'place', 'menus', 'keep']);
+        assert.deepEqual([chosen.place, chosen.keep, Object.keys(chosen.menus)], ['home', [], menu === 'none' ? [] : state.members.map((m) => m.id)]);
+        return chosen.menus;
+      };
+      const suggested = Object.fromEntries(menus.map((m) => [m.memberId, m.suggested.no]));
+      assert.deepEqual(of('advised'), suggested);
+      assert.deepEqual(of('none'), {});
+      assert.deepEqual(of('suit'), Object.fromEntries(grid.map(({ memberId, now }) => [memberId, now.findIndex((c) => c.value === Math.max(...now.map((x) => x.value))) + 1])));
+      const next = of('next');
+      const young = board.members.filter((m) => m.options[0].next);
+      if (state.year === 4) {
+        seen.last += 1;
+        assert.equal(young.length, 0);
+        return assert.deepEqual(next, suggested);
+      }
+      assert.equal(young.length, 9);
+      const lineup = [1, 2, 3, 4, 5, 6, 7, 8].map((no) => young.filter((m) => next[m.memberId] === no));
+      const total = (nos) => nos.reduce((sum, [m, no]) => sum + D.config.race.sections[no - 1].secPerPoint * m.options[no - 1].next.value, 0);
+      // 8区間に1人ずつ。残りの1人と4年は、おすすめのまま
+      const rest = young.filter((m) => next[m.memberId] === suggested[m.memberId]);
+      assert.ok(lineup.every((people) => people.length >= 1), JSON.stringify(next));
+      for (const { id, grade } of state.members) if (grade === 4) assert.equal(next[id], suggested[id]);
+      // 見えている数の合計は、おすすめのメニューより小さくならない
+      const runners = young.filter((m) => lineup[next[m.memberId] - 1].length === 1).map((m) => [m, next[m.memberId]]);
+      assert.ok(total(runners) > 0);
+      seen.moved += rest.length < 9;
+      seen.bench += lineup.some((people) => people.length > 1);
+      return undefined;
+    });
+  }
+  assert.ok(Object.values(seen).every((n) => n > 10), JSON.stringify(seen));
+});
+
+test('決め方を省くか、知らない名前なら例外：行き先・個人メニュー・声の札。既定に落とさない', () => {
+  const D = loadEngineFast();
+  const spring = play(D, create(D, 1), { until: at('train') });
+  const race = play(D, create(D, 1), { until: at('race') });
+  for (const [state, key, reason] of [[spring, 'place', /行き先の決め方/], [spring, 'menu', /個人メニューの決め方/], [race, 'call', /声の札の決め方/]]) {
+    for (const bad of [undefined, 'x', 'toString', null]) assert.throws(() => D.sim.choose(state, { ...BASE, [key]: bad }), reason, `${key} ${bad}`);
+  }
+});
+
+test('reader：勧誘は2年目まで賭けの大きい3人、声の札は dealer。ほかは渡したとおり', () => {
+  const D = loadEngineFast();
+  const ai = { recruit: 'advised', place: 'advised', menu: 'advised', lineup: 'advised', call: 'advised', swap: 'advised' };
+  const seen = { gamble: 0, advised: 0, deal: 0 };
+  for (let seed = 1; seed <= 8; seed += 1) {
+    walk(D, seed, { ...ai, reader: true }, (state, action) => {
+      const usual = { ...ai, call: 'dealer', recruit: state.year <= 2 ? 'gamble' : 'advised' };
+      assert.deepEqual(action, D.sim.choose(state, usual));
+      if (action.type === 'recruit') seen[usual.recruit] += 1;
+      if (action.type === 'deal') seen.deal += 1;
+    });
+  }
+  assert.ok(Object.values(seen).every((n) => n > 5), JSON.stringify(seen));
 });
 
 // fits の sec の合計の最小を、全部の並びを試して出す（途中で、残りが全部いちばん速くても届かない枝だけを切る）
@@ -490,7 +535,7 @@ test('同じ seed なら、どの AI でもライバル・リール・当日の�
 // ---- AI の抽選の種（H-012） ----
 
 test('部員の名前は結果に関係しない：姓と名の一覧を入れ替えても、careers の結果が1つも変わらない', () => {
-  const ais = [BASE, { recruit: 'random', place: 'random', lineup: 'random', call: 'random' }];
+  const ais = [BASE, { recruit: 'random', place: 'random', menu: 'advised', lineup: 'random', call: 'random' }];
   const D = loadEngineFast();
   const nameOf = (E) => create(E, 1).members.map((m) => m.name).join();
   const rows = (E) => ais.map((ai) => E.sim.careers({ n: 120, mode: 'normal', prestige: 0, ai }));
@@ -508,12 +553,12 @@ test('部員の名前は結果に関係しない：姓と名の一覧を入れ�
   }
 });
 
-test('同じ seed で、選べる行き先が同じなら、勧誘・並べ方・声の決め方が違っても、行き先の抽選は同じ。seed が違えば変わる', () => {
+test('同じ seed で、選べる行き先が同じなら、勧誘・個人メニュー・並べ方・声の決め方が違っても、夏の行き先の抽選は同じ。seed が違えば変わる', () => {
   const D = loadEngineFast();
   const drawn = (seed, change) => {
     const out = {};
     walk(D, seed, { ...BASE, ...change }, (state, action) => {
-      if (action.type === 'train') out[`${state.year}年目 ${state.train.done + 1}回目 ${D.season.actions(state).map((a) => a.place)}`] = action.place;
+      if (action.type === 'train' && state.train.done === 1) out[`${state.year}年目 ${D.season.actions(state).map((a) => a.place)}`] = action.place;
     });
     return out;
   };
@@ -521,8 +566,8 @@ test('同じ seed で、選べる行き先が同じなら、勧誘・並べ方�
   let compared = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
     const base = drawn(seed, {});
-    all.add(Object.values(base).slice(0, 6).join());
-    for (const change of [{ recruit: 'random' }, { lineup: 'random' }, { call: 'rarest' }, { recruit: 'random', lineup: 'total', call: 'dealer' }]) {
+    all.add(Object.values(base).join());
+    for (const change of [{ recruit: 'random' }, { menu: 'none' }, { menu: 'suit' }, { lineup: 'random' }, { call: 'rarest' }, { recruit: 'random', lineup: 'total', call: 'dealer' }]) {
       const other = drawn(seed, change);
       // 解任で早く終わる年と、部費が違って選べる行き先が違う回は、片方にしかない
       for (const key of Object.keys(base).filter((k) => k in other)) {
@@ -531,7 +576,7 @@ test('同じ seed で、選べる行き先が同じなら、勧誘・並べ方�
       }
     }
   }
-  assert.ok(compared > 40 * 4 * 6 && all.size > 30);
+  assert.ok(compared > 40 * 6 * 2 && all.size > 20, `${compared} ${all.size}`);
 });
 
 // ---- career・careers・summary ----
@@ -554,7 +599,8 @@ test('career：api.md の形で、数え方が合う。同じ seed なら同じ�
       assert.equal(row.bestRank, ran.length ? Math.min(...ran.map((y) => y.rank)) : null);
       assert.equal(row.spins, row.years.reduce((sum, y) => sum + y.spins, 0));
       row.years.forEach((y, i) => {
-        assert.deepEqual(Object.keys(y), ['year', 'exempt', 'passed', 'ran', 'rank', 'spins', 'picked', 'fitSec', 'weak', 'marked', 'weather', 'power', 'calls', 'slips', 'swaps', 'rivalSlips', 'topSlip', 'handoffsLost', 'places', 'huge', 'income', 'money', 'sponsors']);
+        assert.deepEqual(Object.keys(y), ['year', 'exempt', 'passed', 'ran', 'rank', 'spins', 'picked', 'fitSec', 'weak', 'marked', 'weather', 'power', 'calls', 'slips', 'swaps', 'rivalSlips', 'topSlip', 'handoffsLost', 'places', 'huge', 'income', 'money', 'sponsors', 'menuSec']);
+        assert.equal(Number.isInteger(y.menuSec), y.ran, '走らなかった年は null');
         assert.equal(y.picked.length, 3);
         assert.equal(Number.isInteger(y.fitSec), y.ran, '走らなかった年は null');
         if (!y.ran) assert.equal(y.fitSec, null);
@@ -610,8 +656,9 @@ test('career：部費の数え（places・huge・income・money・sponsors・mon
   const D = loadEngineFast();
   let abroad = 0;
   for (let seed = 1; seed <= 30; seed += 1) {
-    const ai = { ...BASE, place: ['random', 'use', 'sell', 'sellAlways', 'home'][seed % 5] };
+    const ai = { ...BASE, place: ['random', 'use', 'sell', 'sellAlways', 'home'][seed % 5], menu: seed % 6 ? 'advised' : 'none' };
     const want = [];
+    const menuSec = [];
     const end = walk(D, seed, ai, (state, action, out) => {
       // money・sponsors は、年を終える直前のもの。income は、その春に増えた部費
       if (state.phase === 'recruit') want.push({ places: [], huge: [], income: state.money - (want.length ? want[want.length - 1].money : 0) });
@@ -622,13 +669,17 @@ test('career：部費の数え（places・huge・income・money・sponsors・mon
         if (action.place === 'abroad') abroad += 1;
       }
       Object.assign(year, { money: state.money, sponsors: state.sponsors });
+      if (action.type === 'recruit') menuSec.push(null);
+      if (state.phase === 'result') menuSec[menuSec.length - 1] = D.season.menuSec(state);
     });
     const row = D.sim.career({ seed, mode: 'normal', prestige: 0, ai });
     assert.deepEqual(row.years.map(({ places, huge, income, money, sponsors }) => ({ places, huge, income, money, sponsors })), want, `seed ${seed}`);
+    assert.deepEqual(row.years.map((y) => y.menuSec), menuSec);
+    if (ai.menu === 'none') assert.ok(menuSec.every((sec) => sec === null), 'だれもメニューを使わなければ null');
     assert.equal(row.moneyLeft, end.money);
     assert.equal(row.years[0].income, 120);
   }
-  assert.ok(abroad > 20);
+  assert.ok(abroad > 5, `${abroad}`);
 });
 
 test('career：名門度が候補の能力に効く', () => {

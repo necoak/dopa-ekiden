@@ -146,7 +146,8 @@ test('練習の結果：部員の全員・5つの能力の前と後が、練習�
     if (action.type !== 'train') return;
     const before = season.view(s).members;
     const now = season.view(out.state);
-    const { last } = now.train;
+    // menu（めざす区間の前と後）は menu.test.js で見る
+    const last = { ...now.train.last, members: now.train.last.members.map(({ menu, ...row }) => row) };
     seen.spins += 1;
     assert.equal(last.members.length, 12);
     assert.deepEqual(last.members, now.members.map((m, n) => {

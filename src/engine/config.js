@@ -158,17 +158,24 @@
     seasons: trainSeasons,
     count: trainSeasons.length, // 1年の練習の回数（3回）
     memberSpread: [0.8, 1.44], // 部員ごとの伸びのぶれ（倍率の幅。1回に1つ、5能力共通）
-    // 企画書5節「練習の行き先」の表。先頭は自校（いつでも選べて、いつもはじめに選ばれている）。
+    // 選手ごとの個人メニュー（docs/api.md 11.6節「計算」）：めざす区間に効く能力の数（count）ごとの、伸びの倍率。
+    //   hit：効く能力、rest：ほかの能力。5つの合計は、どれも 5.0（自校なら、総合の伸びはメニューで変わらない。count × hit ＋ (5 − count) × rest）
+    menu: [
+      { count: 1, hit: 1.8, rest: 0.8 },
+      { count: 2, hit: 1.6, rest: 0.6 },
+    ],
+    placeSeason: 'summer', // 行き先を選べるのは、この時期の1回だけ。ほかの回は自校
+    // 企画書5節「練習の行き先」の表。先頭は自校（いつでも選べる）。
     //   label：札の短い名前。cost・income：使う部費と、入る部費（万円）。effects：伸びの倍率（書いていない能力は1倍）
     //   hugeTimes：特大以上の重みの倍率（モードの倍率と掛け合わせる）。injuryTimes：故障の倍率
-    //   sponsors：行くと増えるスポンサーの社数。perYear：1年に行ける回数（決まりがなければ null）
+    //   sponsors：行くと増えるスポンサーの社数
     places: [
-      { key: 'home', label: '自校', name: '自校グラウンド', cost: 0, income: 0, effects: [], hugeTimes: 1, injuryTimes: 1, sponsors: 0, perYear: null },
+      { key: 'home', label: '自校', name: '自校グラウンド', cost: 0, income: 0, effects: [], hugeTimes: 1, injuryTimes: 1, sponsors: 0 },
       {
         key: 'cross',
         label: 'クロカン',
         name: 'クロカン合宿',
-        cost: 50,
+        cost: 80,
         income: 0,
         effects: [
           { ability: 'mountain', times: 1.8 },
@@ -177,13 +184,12 @@
         hugeTimes: 1,
         injuryTimes: 1,
         sponsors: 0,
-        perYear: null,
       },
       {
         key: 'altitude',
         label: '高所',
         name: '高所トレ',
-        cost: 50,
+        cost: 80,
         income: 0,
         effects: [
           { ability: 'stamina', times: 2.2 },
@@ -192,16 +198,14 @@
         hugeTimes: 1,
         injuryTimes: 2,
         sponsors: 0,
-        perYear: null,
       },
-      { key: 'abroad', label: '海外', name: '海外トレ', cost: 100, income: 0, effects: everyAbility(1.3), hugeTimes: 3, injuryTimes: 1, sponsors: 0, perYear: null },
-      { key: 'sales', label: '営業', name: '営業', cost: 0, income: 60, effects: everyAbility(0.5), hugeTimes: 1, injuryTimes: 1, sponsors: 1, perYear: 1 },
+      { key: 'abroad', label: '海外', name: '海外トレ', cost: 200, income: 0, effects: everyAbility(1.3), hugeTimes: 3, injuryTimes: 1, sponsors: 0 },
+      { key: 'sales', label: '営業', name: '営業', cost: 0, income: 60, effects: everyAbility(0.5), hugeTimes: 1, injuryTimes: 1, sponsors: 1 },
     ],
-    // 企画書5節「練習の行き先」の見込みと、すすめる3枚（docs/api.md 11.5節）
-    //   cards：見せる札の数。closeShare：1つ目と2つ目の差が、1つ目のこの割合以内なら、いちばん弱い区間に効くほうをすすめる
-    //   basis：何回も先までの見込み（勧誘の表）で、どの行き先を回すとみなすか（倍率は、この平均）。
-    //     自校と合宿2つを1回ずつ ＝ 1年の費用が、毎年かならず入る部費（money.base）と同じ。海外と営業は、毎年は回せないので入れない
-    advice: { cards: 3, closeShare: 0.1, basis: ['home', 'cross', 'altitude'] },
+    // 夏の「予算をどう使うか」の札と、先の回の見込み（docs/api.md 11.6節）
+    //   closeShare：1つ目と2つ目の差が、1つ目のこの割合以内なら、いちばん補強したい区間に効くほうをすすめる
+    //   camps：合宿。札にするのは、このうち1つだけ（速くなる秒の大きいほう）。まだ行き先を選んでいない夏は、この2つの倍率の平均で回すとみなす
+    advice: { closeShare: 0.1, camps: ['cross', 'altitude'] },
     awakening: { prob: 0.04, abilities: 2, gain: 8 }, // 覚醒：部員ごとに1回のスピンで。違う能力2つが +8（倍率は掛けない）
     injury: {
       prob: 0.03, // 故障：部員ごとに1回のスピンで
@@ -368,10 +372,10 @@
     },
     // 得意な天候（docs/api.md 11.5節「得意な天候」、docs/decisions.md D-062・D-065）。1人に1つか「なし」。
     //   kinds：key は天候の key。label は意味、mark は1文字の印。share：その人がこれを得意な確率（足して1に足りないぶんが「なし」）
-    //   sec：得意な天候の日に、どの区間でも速くなる秒数（整数）
+    //   sec：得意な天候の日に、どの区間でも速くなる秒数（整数）。ライバルの走者にも、同じ割合・同じ秒で付く（D-068）
     //   litPercent：区間エントリーで印を光らせるのは、予報でその天候になる確率（%）がこの数以上の日があるとき
     likes: {
-      sec: 45,
+      sec: 60,
       litPercent: 30,
       kinds: [
         { key: 'rain', label: '雨に強い', mark: '雨', share: 0.2 },
@@ -447,6 +451,7 @@
     // 声の札の引き直し：fromSection 区から先で、手に rare 以上の札がなければ、残りがあるかぎり引き直す
     deal: { rare: 'super', dealer: { fromSection: 4 }, early: { fromSection: 1 } },
     morning: { minGainSec: 1 }, // 朝の入れ替え：期待値がこの秒数以上よくなるときだけ
+    reader: { gambleUntil: 2 }, // 読む人（ai.reader）：この年まで、勧誘は賭けの大きい3人
   };
 
   Dopa.config = {

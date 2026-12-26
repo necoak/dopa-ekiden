@@ -69,7 +69,8 @@ function slipDiffs(p, q) {
   if (p && q) diffs.push(...[...PAIRS].map(([d, n]) => [d, (p * q * n) / 211 ** 2]));
   return diffs;
 }
-// faster：ほかに速くなる秒（得意な天候の日）
+// faster：ほかに速くなる秒（得意な天候の日）。相手は、だれが得意か分からないので、割合 20% × 60秒 ＝ 12秒（晴れは 0）
+const rivalLikes = (weather) => (weather === 'sunny' ? 0 : 0.2 * LIKE_SEC);
 const likesOf = (s, i, weather) => (s.day.likes[s.day.lineup[i]] === weather ? LIKE_SEC : 0);
 function naiveOdds({ i, weather, lead, nerve, slip, rivalSlip, call, faster }) {
   const shares = (weights) => weights.map((w) => w / weights.reduce((a, b) => a + b, 0));
@@ -80,7 +81,7 @@ function naiveOdds({ i, weather, lead, nerve, slip, rivalSlip, call, faster }) {
   return (test) => {
     let sum = 0;
     mine.forEach((p, a) => theirs.forEach((q, b) => {
-      for (const [sec, share] of diffs) if (test(TIER_SEC[a] - TIER_SEC[b] + sec - PER_POINT[i] * lead - faster)) sum += p * q * share;
+      for (const [sec, share] of diffs) if (test(TIER_SEC[a] - TIER_SEC[b] + sec - PER_POINT[i] * lead - faster + rivalLikes(weather))) sum += p * q * share;
     }));
     return 100 * sum;
   };
@@ -147,7 +148,7 @@ test('1区の「8位以内で渡す」見込み：見えている16校の強さ�
       let hits = 0;
       for (let k = 0; k < 20000; k += 1) {
         const time = own() - mine - likesOf(s, 0, weather);
-        if (rivals.filter((v) => theirs() - v < time).length <= 7) hits += 1;
+        if (rivals.filter((v) => theirs() - v - rivalLikes(weather) < time).length <= 7) hits += 1;
       }
       assert.ok(Math.abs(top8 - hits / 200) <= 2, `${call} ${top8}（${hits / 200}）`);
       checked += 1;
@@ -201,7 +202,7 @@ test('おすすめは1枚：抜く − 抜かれる（1区は8位以内）がい
   for (let seed = 1; seed <= 60; seed += 1) {
     let s = newGame(seed, D);
     for (;;) {
-      const a = D.sim.choose(s, { recruit: 'type', place: 'random', lineup: 'fit', call: 'advised' });
+      const a = D.sim.choose(s, { recruit: 'type', place: 'random', menu: 'advised', lineup: 'fit', call: 'advised' });
       if (!a) break;
       if (a.type === 'run') assert.equal(a.call, D.season.view(s).race.choices.find((c) => c.best).call);
       s = step(D, s, a).state;

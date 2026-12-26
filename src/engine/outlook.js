@@ -113,12 +113,16 @@
   // 2. 部員ごとの、秋の総合
   // =========================================================================
 
-  // 部員の、いまの回数だけで決まること。素質が開いていない人は、見立ての確率で分ける（pace は読まない）
-  function personOf(m, done) {
+  // 部員の、いまの回数だけで決まること。素質が開いていない人は、見立ての確率で分ける（pace は読まない）。
+  // growthTimes：次の回の行き先の倍率、no：次の回の個人メニュー（なければ undefined）。リールの分布は部員で共通なので、
+  // メニューの効きは「総合の伸びが、メニューなしの何倍か」（menuShare）にまとめる。残りの回は自校で、メニューの倍率の合計はなしと同じなので、入れない
+  function personOf(m, done, growthTimes, no) {
     const talents = Dopa.member.isPaceHidden(m, done)
       ? Dopa.member.viewRead(m.read).odds.map((o) => ({ share: o.percent / 100, times: Dopa.member.paceOf({ pace: o.key }).growthTimes }))
       : [{ share: 1, times: Dopa.member.paceOf(m).growthTimes }];
-    return { total: Dopa.member.total(m), resting: Dopa.member.isInjured(m), talents };
+    const total = (times) => sum(Object.keys(growthTimes).map((key) => growthTimes[key] * times[key]));
+    const menuShare = no === undefined ? 1 : total(Dopa.train.menuTimes(no)) / sum(Object.values(growthTimes));
+    return { total: Dopa.member.total(m), resting: Dopa.member.isInjured(m), talents, menuShare };
   }
 
   // 残り left 回のあとの総合 → { out（走れない確率）, parts: [{ share, mean, sd }] }
@@ -128,7 +132,7 @@
     const spread = { mean: (low + high) / 2, square: ((high - low) * (high - low)) / 12 };
     const wake = (awakening.abilities * awakening.gain) / Dopa.config.member.abilities.length; // 1回の覚醒で、総合がいくつ増えるか
     const later = left - 1;
-    const own = person.resting ? 0 : node.first;
+    const own = person.resting ? 0 : node.first * person.menuShare;
     const each = later ? node.rest / later : 0;
     const active = left - (person.resting ? 1 : 0);
     // 故障で休む回の数の平均：次の回の故障（いま休んでいれば起きない）と、そのあとの回の故障。最後の回のものは入らない
@@ -192,13 +196,14 @@
     return { mean: total / runners, square: sum(spreads.slice(0, runners).map((s) => s.square)) / (runners * runners) };
   }
 
-  // options：{ members, done（今年の練習を終えた回数。全部終わる前）, mode・place（config の modes と train.places の1つ） } → 1〜99 の整数（%）
-  outlook.chance = function ({ members, done, mode, place }) {
+  // options：{ members, done（今年の練習を終えた回数。全部終わる前）, mode・place（config の modes と train.places の1つ）,
+  //   menus（次の回の個人メニュー。部員の id → 区間の番号） } → 1〜99 の整数（%）
+  outlook.chance = function ({ members, done, mode, place, menus }) {
     const { train, qualifier } = Dopa.config;
     const [home] = train.places;
     const left = train.count - done;
     const injury = { first: Dopa.train.injuryProb(place, mode), home: Dopa.train.injuryProb(home, mode) };
-    const people = members.map((m) => personOf(m, done));
+    const people = members.map((m) => personOf(m, done, Dopa.train.growthTimes(place), menus[m.id]));
     const growth = (train.memberSpread[0] + train.memberSpread[1]) / 2; // リールの伸び1点で、上位の平均がいくつ増えるか
     const passing = nodesFor(place, home, mode, left).map((node) => {
       const { mean, square } = topMean(people.map((p) => autumnOf(p, node, left, injury)), qualifier.runners);

@@ -43,9 +43,9 @@ function slipSec(i, rough, call, weather, [happens, length]) {
   return happens < chance ? 150 + Math.floor(length * 211) : 0; // 150〜360 の整数
 }
 
-const LIKE_SEC = 45; // 得意な天候の日に、どの区間でも速くなる秒（docs/api.md 11.5節「得意な天候」）
+const LIKE_SEC = 60; // 得意な天候の日に、どの区間でも速くなる秒（docs/decisions.md D-068）
 
-// like：得意な天候の key（なければ null。ライバルは省く）。fit を省いたら、abilities から出す（ライバルは、区間の適性が別に決まっている）→ { tierSec, slipSec, time }
+// like：得意な天候の key（なければ null）。fit を省いたら、abilities から出す（ライバルは、区間の適性が別に決まっている）→ { tierSec, slipSec, time }
 function run({ i, abilities, fit = FIT[i](abilities), form, call, weather, slip, like = null }) {
   const w = weightsOf(i, abilities.nerve, call, weather);
   let left = form * w.reduce((x, y) => x + y);

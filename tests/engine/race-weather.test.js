@@ -184,7 +184,7 @@ test('ライバルにも同じ決まりが効く：どの天候でも、タイ�
         const fit = ability ? r.fits[i] * (1 - share) + r[ability] * share : r.fits[i];
         const tierSec = { brake: 90, hold: 20, good: 0, fast: -30, blaze: -60 }[r.tiers[i]];
         const slip = r.accidents.find((a) => a.section === i + 1);
-        assert.equal(time, Math.round(naiveRace.BASE[i] - naiveRace.PER_POINT[i] * (fit - 50) + tierSec + (slip ? slip.sec : 0)), `シード${seed} ${i + 1}区 ${sky}`);
+        assert.equal(time, Math.round(naiveRace.BASE[i] - naiveRace.PER_POINT[i] * (fit - 50) + tierSec + (slip ? slip.sec : 0)) - (r.likes[i] === sky ? naiveRace.LIKE_SEC : 0), `シード${seed} ${i + 1}区 ${sky}`);
         const key = `${sky} ${i + 1}`;
         brakes[key] = brakes[key] || [0, 0];
         brakes[key][0] += r.tiers[i] === 'brake' ? 1 : 0;

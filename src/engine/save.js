@@ -106,7 +106,8 @@
       candidates: listOf(shape(Object.assign({ grade: same(1), index: whole(0) }, person)), recruit.candidates),
       money: whole(0),
       sponsors: whole(money.sponsor.range[0], money.sponsor.range[1]),
-      train: shape({ done: same(0), sold: same(false), last: same(null), teamDelta: perAbility(Number.isInteger) }),
+      menus: (v) => isObject(v) && Object.values(v).every(whole(1, race.sections.length)),
+      train: shape({ done: same(0), base: same(null), last: same(null), teamDelta: perAbility(Number.isInteger) }),
       qualifier: same(null),
       lastLineup: orNull(listOf(text, race.sections.length)),
       lastRanks: orNull(listOf(form.teamRank, race.sections.length)),
@@ -129,6 +130,7 @@
       members.every((m, i) => m.grade === member.grades - Math.floor(i / member.perGrade)) && // 学年の高い順に、3人ずつ
       candidates.every((c, i) => c.index === i) &&
       unique([...members, ...candidates].map((m) => m.id)) &&
+      Object.keys(run.menus).every((id) => members.some((m) => m.id === id)) &&
       (lastLineup === null) === !(last && last.ran) &&
       (lastLineup === null || isLastLineup(lastLineup, members, candidates)) &&
       (lastRanks === null || (lastLineup !== null && lastRanks.filter((r) => r === 1).length === last.prizes)) // 版4 から読んだ年は、並びだけがある
@@ -150,11 +152,11 @@
 
   // 版4（部費と行き先が入る前。改造の段2まで）→ 版5。ほかにおかしな所があれば null。
   // スポンサーは、はじめの社数から、終わった年の成績を順に当てて数え直す。部費は、その春の収入だけ。前回の方針（train.policy）は捨てる。
-  // 去年の区間順位（lastRanks）は残っていないので null
+  // 去年の区間順位（lastRanks）は残っていないので null。個人メニュー（menus）は、まだだれも替えていない
   const OLD_RUN = 4;
   function upgraded(raw) {
     const { policy, ...train } = raw.train;
-    const run = { ...raw, v: Dopa.season.FORMAT, money: 0, sponsors: Dopa.config.money.sponsor.start, lastRanks: null, train: { ...train, sold: false } };
+    const run = { ...raw, v: Dopa.season.FORMAT, money: 0, sponsors: Dopa.config.money.sponsor.start, lastRanks: null, menus: {}, train: { ...train, base: null } };
     if (!isRun(run)) return null; // 成績を数える前に、history の形を確かめる
     const budget = run.history.reduce((before, row) => Dopa.money.budget(before.sponsors.after, row), Dopa.money.budget(run.sponsors, null));
     return { ...run, money: budget.income, sponsors: budget.sponsors.after };
