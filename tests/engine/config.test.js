@@ -356,12 +356,10 @@ test('企画書6節：アクシデントの数。「落ち着け」で見込み�
   assert.deepEqual(config.call.kinds.map((k) => [k.key, k.accidentTimes]), [['push', 1], ['calm', 0.5]]);
 });
 
-test('企画書6節：シード権と繰り上げ。数えないのは、往路から復路に変わる区間だけ', () => {
-  const { sections, seedRank, handoff } = config.race;
+test('企画書6節：シード権と、襷がつながらない決まり（復路の中継所だけ。一斉スタート10分、繰り上げ20分）', () => {
+  const { seedRank, handoff } = config.race;
   assert.equal(seedRank, 8);
-  assert.deepEqual(handoff, { limitSec: 480, exemptSections: [5] });
-  const dayChange = sections.filter((s, i) => i > 0 && s.leg !== sections[i - 1].leg).map((s) => s.no);
-  assert.deepEqual(handoff.exemptSections, dayChange);
+  assert.deepEqual(handoff, { leg: 'back', massStartSec: 600, limitSec: 1200 });
 });
 
 test('企画書5節：声かけは3回まで、2つの声と重みの倍率', () => {

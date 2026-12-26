@@ -358,23 +358,56 @@ test('区間新：区間賞で、かつ記録を破ったときだけ。同じ�
   assert.deepEqual(plain(end.records), [3751, 4080, 3689, 4355, 3465, 3675, 4245, 4020]);
 });
 
-test('繰り上げ：渡すときに先頭から480秒以上なら、次の区間。4区から5区は数えない。順位とタイムは変えない', () => {
-  // 1校だけが、1区で479秒・2区でさらに1秒速く、あとは同じ
-  const { members, day } = flatDay((i, s) => (i === 0 ? [-479, -1][s] || 0 : 0));
-  let d = race.run(day, members, null).day;
-  assert.equal(race.viewRace(d, members, 'x').nextHandoffLost, false);
-  const second = race.run(d, members, null);
-  d = second.day;
-  assert.deepEqual(plain(second.events).map((e) => e.type), ['sectionRun', 'handoffLost']);
-  assert.deepEqual(plain(second.events)[1], { type: 'handoffLost', section: 3 });
-  const view = race.viewRace(d, members, 'x');
-  assert.deepEqual([view.nextHandoffLost, view.rank], [true, 2]);
+// 1校だけが速い（自分とほかの14校は、BASE のとおり）。fast：区間ごとに、その校が何秒速いか
+const oneFast = (fast) => flatDay((i, s) => (i === 0 ? -(fast[s] || 0) : 0));
+const walk = (day, members) => {
+  const seen = [plain(race.viewRace(day, members, 'x'))];
+  const events = [];
+  for (let d = day; !race.isDone(d); ) {
+    const next = race.run(d, members, null);
+    d = next.day;
+    events.push(...plain(next.events).filter((e) => e.type === 'handoffLost'));
+    seen.push(plain(race.viewRace(d, members, 'x')));
+  }
+  return { seen, events: events.map((e) => e.section), last: seen[seen.length - 1] };
+};
 
-  const { day: end, events } = runAll(day, members);
-  assert.deepEqual(events.filter((e) => e.type === 'handoffLost').map((e) => e.section), [3, 4, 6, 7, 8]);
-  const last = race.viewRace(end, members, 'x');
-  assert.deepEqual([plain(last.handoffsLost), last.nextHandoffLost, last.rank], [[3, 4, 6, 7, 8], false, 2]);
-  assert.deepEqual(plain(last.runs.map((r) => r.time)), BASE);
+test('襷：往路では、どんなにおくれても途切れない。線も出さない', () => {
+  const { members, day } = oneFast([3000]);
+  const { seen, last } = walk(day, members);
+  for (const v of seen.slice(0, 4)) assert.deepEqual([v.handoff, v.nextHandoffLost, v.massStart], [{ limitSec: 1200, leftSec: null, lineSec: null, counts: false }, false, null]);
+  assert.deepEqual(last.runs.map((r) => r.time), BASE, '順位とタイムは変えない');
+  assert.deepEqual([last.rank, last.leaderGap], [2, 3000]);
+});
+
+test('襷：復路の一斉スタート。往路で600秒以上おくれた校は、道の上では600秒あとから出る。襷は途切れず、差は本当の差のまま', () => {
+  for (const [sec, mine] of [[599, false], [600, true], [3000, true]]) {
+    const { members, day } = oneFast([sec]);
+    const { seen, events, last } = walk(day, members);
+    const before5 = seen[4];
+    assert.deepEqual(before5.massStart, mine ? { limitSec: 600, names: ['x', ...day.rivals.slice(1).map((r) => r.name)], mine: true } : null, `${sec}秒`);
+    const road = Math.min(sec, 600);
+    assert.deepEqual(before5.handoff, { limitSec: 1200, leftSec: 1200 - road, lineSec: sec + 1200 - road, counts: true });
+    assert.deepEqual([before5.leaderGap, before5.nextHandoffLost, events, last.handoffsLost], [sec, false, [], []]);
+    assert.ok(seen.every((v, i) => i === 4 || v.massStart === null));
+  }
+});
+
+test('襷：復路の中継所で、先頭が通ってから1200秒たっても来なければ途切れる。繰り上げのあとは、道の上では1200秒差から', () => {
+  // 往路で3000秒おくれ（一斉スタートで、道の上は600秒）。5区で599秒ひらいても途切れず、600秒なら途切れる
+  const near = oneFast([3000, 0, 0, 0, 599]);
+  const a = walk(near.day, near.members);
+  assert.deepEqual([a.events, a.seen[5].handoff], [[], { limitSec: 1200, leftSec: 1, lineSec: 3600, counts: true }]);
+
+  const late = oneFast([3000, 0, 0, 0, 600, -200, 100, 5000]);
+  const b = walk(late.day, late.members);
+  assert.deepEqual([b.seen[5].nextHandoffLost, b.seen[5].handoff], [true, { limitSec: 1200, leftSec: 0, lineSec: 3600, counts: true }]);
+  // 6区で200秒つめると、6→7区はつながる。7区で100秒ひらいても、まだ1100秒。最後の区間のあとは、渡す相手がいない
+  assert.deepEqual([b.seen[6].nextHandoffLost, b.seen[6].handoff.leftSec, b.seen[7].handoff.counts], [false, 200, false]);
+  assert.deepEqual([b.events, b.last.handoffsLost, b.last.nextHandoffLost], [[6], [6], false]);
+
+  const always = oneFast([0, 0, 0, 0, 1200, 1, 1, 9999]);
+  assert.deepEqual(walk(always.day, always.members).events, [6, 7, 8]);
 });
 
 // ---------------------------------------------------------------------------

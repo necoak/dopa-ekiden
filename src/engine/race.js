@@ -325,7 +325,7 @@
     const { leg } = sectionsOf()[n - 1];
     const finished = race.viewLegs(next, runs)[leg];
     if (finished) events.push({ type: 'legFinished', leg, rank: finished.rank, won: finished.won });
-    const lost = race.viewHandoffsLost(runs);
+    const lost = race.viewHandoffsLost(next, runs);
     if (lost.includes(run.section + 1)) events.push({ type: 'handoffLost', section: run.section + 1 });
     const following = sectionsOf()[n];
     if (following && following.leg !== leg) events.push(race.weatherEvent(next, following.leg));
@@ -607,18 +607,57 @@
     return { out: legOf('out'), back: legOf('back') };
   };
 
-  // 襷がつながらず、繰り上げスタートになる区間（まだ走っていない、次の区間も入る）
-  race.viewHandoffsLost = function (runs) {
-    return runs
-      .filter((r) => leftSecOf(r) <= 0)
-      .map((r) => r.section + 1)
-      .filter(countsHandoff);
+  // 復路の、道の上での差。[自分, ...ライバル] の順。往路を走り終えるまでは null。
+  // 道の上の差は、一斉スタートと繰り上げで縮む。順位とタイム（本当の差）は、ここでは変えない
+  // → { gaps：いまの道の上の、先頭との差（秒）, mass：一斉スタートになったか, lost：[襷が途切れた区間 no] }（どれも校ごと）
+  function roadOf(day, runs) {
+    const { leg, massStartSec, limitSec } = Dopa.config.race.handoff;
+    const from = sectionsOf().findIndex((s) => s.leg === leg);
+    if (runs.length < from) return null;
+    const behind = (totals) => {
+      const top = Math.min(...totals);
+      return totals.map((t) => t - top);
+    };
+    const times = [runs.map((r) => r.time), ...day.rivals.map((r) => r.times)];
+    const start = behind(times.map((t) => sum(t.slice(0, from))));
+    const mass = start.map((gap) => gap >= massStartSec);
+    const lost = times.map(() => []);
+    let gaps = start.map((gap) => Math.min(gap, massStartSec));
+    for (let i = from; i < runs.length; i += 1) {
+      gaps = behind(gaps.map((gap, k) => gap + times[k][i]));
+      if (i + 1 === sectionsOf().length) break; // 最後の区間のあとは、渡す相手がいない
+      gaps.forEach((gap, k) => {
+        if (gap >= limitSec) lost[k].push(sectionsOf()[i + 1].no);
+      });
+      gaps = gaps.map((gap) => Math.min(gap, limitSec));
+    }
+    return { gaps, mass, lost };
+  }
+
+  // 自分の大学の襷が途切れて、繰り上げスタートになった区間（まだ走っていない、次の区間も入る）
+  race.viewHandoffsLost = function (day, runs) {
+    const road = roadOf(day, runs);
+    return road ? road.lost[0] : [];
   };
 
-  // 区間 no へ襷を渡すとき、繰り上げを数えるか（翌日に出発する区間と、最後の区間のあとは数えない）
-  const countsHandoff = (no) => no <= sectionsOf().length && !Dopa.config.race.handoff.exemptSections.includes(no);
-  // 走り終えた区間（Run）のあとの、繰り上げの線までの残り（秒）。0以下なら線に届いている
-  const leftSecOf = (run) => Dopa.config.race.handoff.limitSec - run.gapAfter;
+  // 襷がつながらない線。counts：次に走る区間のあとの中継所で、襷が途切れることがあるか。ないときは leftSec・lineSec は null
+  // leftSec：自分の大学が線まであと何秒か（道の上の差で）。lineSec：合計の差の表の中で、自分の大学にとっての線の位置
+  function viewHandoff(day, runs) {
+    const { leg, limitSec } = Dopa.config.race.handoff;
+    const [next, after] = sectionsOf().slice(runs.length);
+    const counts = Boolean(after) && next.leg === leg;
+    const leftSec = counts ? limitSec - roadOf(day, runs).gaps[0] : null;
+    return { limitSec, leftSec, lineSec: counts ? runs[runs.length - 1].gapAfter + leftSec : null, counts };
+  }
+
+  // 復路の一斉スタート。復路の最初の区間の前だけ。だれもいなければ null
+  function viewMassStart(day, runs, schoolName) {
+    const { leg, massStartSec } = Dopa.config.race.handoff;
+    if (runs.length !== sectionsOf().findIndex((s) => s.leg === leg)) return null;
+    const { mass } = roadOf(day, runs);
+    const names = [schoolName, ...day.rivals.map((r) => r.name)].filter((_, i) => mass[i]);
+    return names.length ? { limitSec: massStartSec, names, mine: mass[0] } : null;
+  }
 
   // 走り終えた区間までの16校。1区の前は null
   race.viewStandings = function (day, runs, schoolName) {
@@ -775,7 +814,7 @@
       const team = at < 0 ? undefined : standings[at + offset];
       return team ? { name: team.name, gapSec: Math.abs(team.total - standings[at].total) } : null;
     };
-    const handoffsLost = race.viewHandoffsLost(runs);
+    const handoffsLost = race.viewHandoffsLost(day, runs);
     const next = done ? null : sectionsOf()[n].no;
     const [ahead, behind] = [neighbor(-1), neighbor(1)];
     return {
@@ -787,7 +826,8 @@
       }),
       next,
       nextHandoffLost: handoffsLost.includes(next),
-      handoff: { limitSec: Dopa.config.race.handoff.limitSec, leftSec: last ? leftSecOf(last) : null, counts: next !== null && countsHandoff(next + 1) },
+      handoff: viewHandoff(day, runs),
+      massStart: viewMassStart(day, runs, schoolName),
       callsLeft: race.callsLeft(day),
       callsMax: Dopa.config.call.max,
       calls: Dopa.config.call.kinds.map((c) => ({ key: c.key, label: c.label, note: c.note })),

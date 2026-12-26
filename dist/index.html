@@ -429,7 +429,8 @@ swapsPerDay: 1,
 seedRank: 8,
 
 
-handoff: { limitSec: 480, exemptSections: [5] },
+
+handoff: { leg: 'back', massStartSec: 600, limitSec: 1200 },
 
 
 firstRecord: { fit: 80, tier: 'blaze' },
@@ -1734,7 +1735,7 @@ if (run.isRecord) events.push({ type: 'sectionRecord', section: run.section, tim
 const { leg } = sectionsOf()[n - 1];
 const finished = race.viewLegs(next, runs)[leg];
 if (finished) events.push({ type: 'legFinished', leg, rank: finished.rank, won: finished.won });
-const lost = race.viewHandoffsLost(runs);
+const lost = race.viewHandoffsLost(next, runs);
 if (lost.includes(run.section + 1)) events.push({ type: 'handoffLost', section: run.section + 1 });
 const following = sectionsOf()[n];
 if (following && following.leg !== leg) events.push(race.weatherEvent(next, following.leg));
@@ -2017,17 +2018,56 @@ return { out: legOf('out'), back: legOf('back') };
 };
 
 
-race.viewHandoffsLost = function (runs) {
-return runs
-.filter((r) => leftSecOf(r) <= 0)
-.map((r) => r.section + 1)
-.filter(countsHandoff);
+
+
+function roadOf(day, runs) {
+const { leg, massStartSec, limitSec } = Dopa.config.race.handoff;
+const from = sectionsOf().findIndex((s) => s.leg === leg);
+if (runs.length < from) return null;
+const behind = (totals) => {
+const top = Math.min(...totals);
+return totals.map((t) => t - top);
+};
+const times = [runs.map((r) => r.time), ...day.rivals.map((r) => r.times)];
+const start = behind(times.map((t) => sum(t.slice(0, from))));
+const mass = start.map((gap) => gap >= massStartSec);
+const lost = times.map(() => []);
+let gaps = start.map((gap) => Math.min(gap, massStartSec));
+for (let i = from; i < runs.length; i += 1) {
+gaps = behind(gaps.map((gap, k) => gap + times[k][i]));
+if (i + 1 === sectionsOf().length) break;
+gaps.forEach((gap, k) => {
+if (gap >= limitSec) lost[k].push(sectionsOf()[i + 1].no);
+});
+gaps = gaps.map((gap) => Math.min(gap, limitSec));
+}
+return { gaps, mass, lost };
+}
+
+
+race.viewHandoffsLost = function (day, runs) {
+const road = roadOf(day, runs);
+return road ? road.lost[0] : [];
 };
 
 
-const countsHandoff = (no) => no <= sectionsOf().length && !Dopa.config.race.handoff.exemptSections.includes(no);
 
-const leftSecOf = (run) => Dopa.config.race.handoff.limitSec - run.gapAfter;
+function viewHandoff(day, runs) {
+const { leg, limitSec } = Dopa.config.race.handoff;
+const [next, after] = sectionsOf().slice(runs.length);
+const counts = Boolean(after) && next.leg === leg;
+const leftSec = counts ? limitSec - roadOf(day, runs).gaps[0] : null;
+return { limitSec, leftSec, lineSec: counts ? runs[runs.length - 1].gapAfter + leftSec : null, counts };
+}
+
+
+function viewMassStart(day, runs, schoolName) {
+const { leg, massStartSec } = Dopa.config.race.handoff;
+if (runs.length !== sectionsOf().findIndex((s) => s.leg === leg)) return null;
+const { mass } = roadOf(day, runs);
+const names = [schoolName, ...day.rivals.map((r) => r.name)].filter((_, i) => mass[i]);
+return names.length ? { limitSec: massStartSec, names, mine: mass[0] } : null;
+}
 
 
 race.viewStandings = function (day, runs, schoolName) {
@@ -2184,7 +2224,7 @@ const at = standings ? standings.findIndex((t) => t.isMine) : -1;
 const team = at < 0 ? undefined : standings[at + offset];
 return team ? { name: team.name, gapSec: Math.abs(team.total - standings[at].total) } : null;
 };
-const handoffsLost = race.viewHandoffsLost(runs);
+const handoffsLost = race.viewHandoffsLost(day, runs);
 const next = done ? null : sectionsOf()[n].no;
 const [ahead, behind] = [neighbor(-1), neighbor(1)];
 return {
@@ -2196,7 +2236,8 @@ return { section: sectionsOf()[i].no, memberId: id, name: m.name, grade: m.grade
 }),
 next,
 nextHandoffLost: handoffsLost.includes(next),
-handoff: { limitSec: Dopa.config.race.handoff.limitSec, leftSec: last ? leftSecOf(last) : null, counts: next !== null && countsHandoff(next + 1) },
+handoff: viewHandoff(day, runs),
+massStart: viewMassStart(day, runs, schoolName),
 callsLeft: race.callsLeft(day),
 callsMax: Dopa.config.call.max,
 calls: Dopa.config.call.kinds.map((c) => ({ key: c.key, label: c.label, note: c.note })),
@@ -2663,7 +2704,7 @@ row.seeded = Dopa.race.isSeeded(row.rank);
 row.won = row.rank === 1;
 row.prizes = count(runs, (r) => r.isPrize);
 row.records = count(runs, (r) => r.isRecord);
-row.handoffsLost = Dopa.race.viewHandoffsLost(runs).length;
+row.handoffsLost = Dopa.race.viewHandoffsLost(state.day, runs).length;
 return row;
 }
 

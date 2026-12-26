@@ -386,7 +386,7 @@ Leg = { rank, time, won }     // 往路は1〜4区、復路は5〜8区だけの�
     - 声の向き不向き：`calls[].note`（「本番力A以上に。低いと大失速しやすい」など）を、そのまま出す
     - 次に走る部員の本番力のランク：`view.members` のうち `id` が `lineup[next - 1].memberId` の部員の、`abilities` の `key: 'nerve'` の `rank`（`value` もある）。`next` が `null`（8区間終わった）なら出さない
     - 「この部員には得・賭け・損」の判定は、view にない。UI がランクから判定しない（1節）。要るなら、約束に足してから使う
-- 繰り上げは、襷を渡すときに先頭から8分（480秒）以上遅れていたら、次の区間に付く。4区から5区は翌日の出発なので数えない。順位とタイムは変えない
+- 襷が途切れるのは復路の中継所だけ（D-052）。道の上で、先頭から `config.race.handoff.limitSec` 以上おくれていたら、次の区間に付く。往路で `massStartSec` 以上おくれた校は、復路をその秒数あとから出る（道の上の差が縮む）。順位とタイムは変えない
 - **区間のタイム**＝ 基準のタイム − 係数 ×（天候込みの適性 − 50）＋ 役の秒数 ＋ アクシデントの秒数。丸めるのは最後に1回だけ。天候込みの適性＝ 適性 ×（1 − 割合）＋ 混ぜる能力 × 割合。自分の大学・ライバル・悔い・記録の最初の値の、全部が同じ関数を通る
 - **アクシデントが起きるのは、雪の4区と5区だけ**（1日目に1つ、2日目に1つなので「1校につき1日1回まで」は、いつも成り立つ）
 - **入れ替えると何秒速くなるかは、view に入っていない**。画面が `swap.fits` の `sec` を、いまの走者のものから引き算して出す。転倒の見込みは、その秒に入らない（`slip` を並べて見せる）
@@ -880,7 +880,9 @@ view.train.last += {
 }
 
 // 本番（T-640・T-641）
-view.race.handoff = { limitSec, leftSec, counts }      // 襷がつながらない線（先頭から何秒か）、自分の大学が線まであと何秒か（1区の前は null。0 以下なら線に届いている）、次に走る区間のあとの襷渡しで数えるか（4区・8区と、走り終えたあとは false）
+view.race.handoff = { limitSec, leftSec, lineSec, counts }   // 襷が途切れる線（D-052。復路の中継所だけ）。counts：次に走る区間のあとの中継所で、途切れることがあるか（5・6・7区の前だけ true）。false なら leftSec・lineSec は null
+                                                       // leftSec：線まであと何秒か（道の上の差で。0 なら線に届いている）。lineSec：順位表（合計の差）の中の、線の位置。ふだんは limitSec と同じ。差が縮んでいる校では、それより大きい
+view.race.massStart = null | { limitSec, names: [校名], mine }   // 復路の一斉スタート。5区の前だけ。だれもいなければ null
 view.race.field = null | { section, order, rows: [{ order, name, isMine, value, rank }] }   // 次の区間を走る16校の強さ（強い順。同じなら自分 → 一覧の順）。外の order は自分が何番目か、rows の order は1から16。value は 1〜100 の整数。走り終えたら null
 view.race.ours = [{ section, memberId, value, rank, order }]                                // うちの8区間。order は16校の中で何番目か。朝の入れ替えで変わる
 view.race.ask                                          // 次の区間の前に、声を聞くか（config.call.ask ＝ [4, 5, 8]）。声の残りが 0 なら false

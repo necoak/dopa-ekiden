@@ -76,7 +76,7 @@ test('年の記録：走った年と落ちた年', () => {
   assert.deepEqual([win.exempt, win.qualifier.passed], [false, true]);
   assert.deepEqual([lose.exempt, lose.qualifier], [true, null], '優勝の翌年は免除');
   assert.deepEqual([lose.rank, lose.seeded, lose.won, lose.prizes], [16, false, false, 0]);
-  assert.equal(lose.handoffsLost, 6, '4区から5区は数えない');
+  assert.equal(lose.handoffsLost, 3, '復路の3つの中継所だけ');
   assert.deepEqual(fail, {
     year: 3, exempt: false, qualifier: fail.qualifier, ran: false, rank: null, outRank: null, backRank: null,
     seeded: false, won: false, prizes: 0, records: 0, handoffsLost: 0,
