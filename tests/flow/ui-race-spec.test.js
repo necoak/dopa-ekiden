@@ -12,7 +12,7 @@ const vm = require('node:vm');
 const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
-const { teamsAt, windowOf, pinsText, boardText } = require('./relay-expected.js');
+const { teamsAt, windowOf, pinsText, boardText, countsLine, withLine, marginText } = require('./relay-expected.js');
 
 const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 const SEEDS = 1200; // 4区の繰り上げ（3区までに8分差）はまれなので、この数で見る
@@ -171,7 +171,7 @@ function expected(D, state, view, chosen) {
 
   // 台（直前の区間の役）と、順位表（1区の前は今日の天候と一言）
   const machine = `${n || 1}区の走り${tier}`;
-  const board = n ? boardText(teams) : SKY[day.weather.out].join('');
+  const board = n ? boardText(teams, { line: countsLine(next) }) : SKY[day.weather.out].join('');
 
   const used = day.calls.filter((c) => c !== null).length;
   const left = CALL_MAX - used;
@@ -180,6 +180,7 @@ function expected(D, state, view, chosen) {
   let lost = false;
   let band2 = '';
   let note = '';
+  let margin = '';
   if (done) {
     lower = `8区間を走り終えた総合${rank}位合計 ${clock(sum(times))}`;
     primary = '結果へ';
@@ -203,7 +204,8 @@ function expected(D, state, view, chosen) {
     // 襷がつながらず、転倒の見込みもあるときは、入れ替えた印は知らせの行に入る
     const title = lost ? (slipOdds && note ? `襷がつながらない${note}` : '襷がつながらない（繰り上げスタート）') : '次の走者';
     const honor = titlesOf(m.prizes)[0]; // T-628 の1：称号は1つだけ
-    lower = `${title}${m.name}${m.grade}年${honor ? honor.label : ''}本番力 ${nerve.rank} ${nerve.value}` +
+    margin = marginText(next, n ? teams[at].total - teams[0].total : null, lost);
+    lower = `${title}${margin}${m.name}${m.grade}年${honor ? honor.label : ''}本番力 ${nerve.rank} ${nerve.value}` +
       band2 + CALLS.map((c) => `${c.note}${c.label}`).join('') + `残り${left}回` +
       (offer ? '補欠と入れ替える' : lost ? '' : note);
     primary = chosen ? `「${CALLS.find((c) => c.key === chosen).label}」でスピン` : 'スピン';
@@ -214,6 +216,7 @@ function expected(D, state, view, chosen) {
     teams,
     facts: {
       n, rank, sectionRank, lost, left, outRank, backRank, record,
+      line: !!n && countsLine(next), margin: !!margin, behind: margin.startsWith('線の後ろ'), past: !!n && teams.some((t) => t.total - teams[0].total >= HANDOFF),
       slipped: !!slipped, rivalSlips: others.length, band: !done && band2.includes('落ち着けなら'), swapped: !done && !!note,
       titled: !done && titlesOf(state.members.find((x) => x.id === day.lineup[n]).prizes).length > 0,
     },
@@ -240,7 +243,8 @@ function expectedLog(state, view) {
   const mineSec = canSlip(day.weather[legOf(n)], n) && luck[0] < chanceOf(who.abilities.rough) * (day.calls[n - 1] === 'calm' ? 0.5 : 1) ? 150 + Math.floor(luck[1] * 211) : null;
   const fell = new Map(day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n).map((a) => [t.name, a.sec])));
   if (mineSec) fell.set(view.school.name, mineSec);
-  const rows = teams.map((t) => `${t.rank}${t.name}${fell.has(t.name) ? `${fallName(fell.get(t.name))} ${diff(fell.get(t.name))}` : ''}${span(t.total - teams[0].total)}`).join('');
+  // 完了条件4（T-640）：「これまで」の全16校にも、いま走る区間の襷渡しで数えるときは線が入る（全部終わったら出さない）
+  const rows = withLine(teams.map((t) => `${t.rank}${t.name}${fell.has(t.name) ? `${fallName(fell.get(t.name))} ${diff(fell.get(t.name))}` : ''}${span(t.total - teams[0].total)}`), teams, n < 8 && countsLine(n + 1));
   return { text: `${hud}${half('往路', 0)}${half('復路', 4)}${rows}本番にもどる`, fell: fell.size };
 }
 
@@ -269,7 +273,7 @@ function check(D, state, tree, chosen, where) {
 
 test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から数え直した順位・秒差・区間賞・繰り上げ・残りの回数と合い、選んだ声がその区間に渡る', () => {
   const { D, ui } = loadUi();
-  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, none: 0, prize: 0, record: 0, outWin: 0, backWin: 0, used: 0, zero: 0, easy: 0, underHour: 0, overHour: 0, slipped: 0, rivalSlips: 0, band: 0, swapped: 0, titled: 0 };
+  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, none: 0, prize: 0, record: 0, outWin: 0, backWin: 0, used: 0, zero: 0, easy: 0, underHour: 0, overHour: 0, slipped: 0, rivalSlips: 0, band: 0, swapped: 0, titled: 0, line: 0, lineBottom: 0, lineAmong: 0, margin: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const pick = rngOf(seed);
     const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
@@ -307,6 +311,9 @@ test('T-204 の1・2・4・6〜9：大会の画面の文字は、中の値から
         if (facts.band) seen.band += 1;
         if (facts.swapped) seen.swapped += 1;
         if (facts.titled) seen.titled += 1;
+        if (facts.line) seen[facts.past ? 'lineAmong' : 'lineBottom'] += 1;
+        if (facts.line) seen.line += 1;
+        if (facts.margin) seen.margin += 1;
         if (mode === 'easy') seen.easy += 1;
 
         // 声を何度か押し替える（選ぶだけで、走らない）

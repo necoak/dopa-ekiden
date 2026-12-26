@@ -244,7 +244,7 @@ test('CSS：タップする場所の最小は 44px、文字の最小は 12px（�
   }
 });
 
-test('自己テスト：全画面に共通の11項目が登録されている（消えていない）', () => {
+test('自己テスト：全画面に共通の12項目が登録されている（消えていない）', () => {
   const code = read('src', 'ui', 'selftest.js');
   const names = [...code.matchAll(/ui\.registerSelfTest\('([^']+)',\s*function/g)].map((m) => m[1]);
   assert.deepEqual(names, [
@@ -253,6 +253,7 @@ test('自己テスト：全画面に共通の11項目が登録されている（
     '画面が描かれた',
     '横スクロールなし',
     '縦に1画面に収まる',
+    '主ボタンと上の帯が、使える場所に見えている', // T-640：端末の使えない場所
     'はみ出しなし',
     '名前が1行で枠に収まる',
     '1行の文字が折れていない',
@@ -263,6 +264,9 @@ test('自己テスト：全画面に共通の11項目が登録されている（
   // 共通の項目は、画面を絞らない（{ screen } を付けると、その画面でしか動かない）
   assert.ok(!/registerSelfTest\([^;]*\{\s*screen\s*:/.test(code.replace(/\/\/.*$/gm, '')), 'selftest.js の共通の項目に screen の絞り込みがある');
   assert.match(code, /var EPSILON_PX = 1;/, '誤差の許し（EPSILON_PX）は 1px');
+  // 企画書「画面構成・UI」：プレイ中の画面は高さ560でも1画面。縦に送ってよいのは、使える高さがそれより低いときだけ
+  assert.match(code, /var FIT_FROM = 560;/, '1画面に収める約束の高さ（FIT_FROM）は 560');
+  assert.equal((code.match(/< FIT_FROM\b/g) || []).length, 2, '約束の高さより低いときの扱いは2か所だけ');
 });
 
 // ---- 持ち場（誰がどのファイルを書いてよいか） ----

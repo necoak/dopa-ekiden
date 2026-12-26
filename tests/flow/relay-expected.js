@@ -2,6 +2,8 @@
 // 本番の中継の画面（T-637）に出るはずの文字を、大会の中の値から組み立てる道具（持ち主：qa。ui-race-spec と motion-spec が使う）。
 // 正は docs/backlog.md の T-637 の完了条件2・3・6・7・8・14 と、企画書10節。画面のファイルは読まない。
 
+const assert = require('node:assert/strict');
+
 const span = (sec) => {
   const s = Math.abs(sec);
   const m = Math.floor(s / 60);
@@ -45,13 +47,33 @@ function pinsText(teams, { bare = false, unnamed = false, down = new Map() } = {
     return `${t.rank}位${name}${down.get(t.name) || gapLabel(teams, t)}`;
   }).join('');
 }
+// 襷がつながらない線（T-640、D-048。企画書6節「繰り上げスタート」：先頭から8分（480秒）以上。4区から5区は数えない）
+const LINE_SEC = 480;
+const LINE_TEXT = 'ここから襷がつながらない';
+// n 区の走者が襷を渡すところで、繰り上げを数えるか。4区（翌日の出発）と8区（次がない）は数えない
+const countsLine = (n) => n !== null && n !== 4 && n !== 8;
+// 順位の順の行（rows）に、線を入れる。先頭から8分以上の校のすぐ上。だれも超えていなければ、いちばん下
+function withLine(rows, teams, line) {
+  if (!line) return rows.join('');
+  const over = teams.filter((t) => t.total - teams[0].total >= LINE_SEC).length;
+  const at = rows.length - over;
+  return [...rows.slice(0, at), LINE_TEXT, ...rows.slice(at)].join('');
+}
+// 次の走者の見出しの「線まであと ○分○秒」。gapSec は自分の先頭との差（走る前は null）。
+// 出さないのは：数えない区間、1区の前、もう襷がつながらない（lost）とき。日をまたいで超えているときは「線の後ろ」
+function marginText(next, gapSec, lost) {
+  if (!countsLine(next) || gapSec === null || lost) return '';
+  const left = LINE_SEC - gapSec;
+  return `${left > 0 ? '線まであと ' : '線の後ろ '}${span(left)}`;
+}
 // 順位表の文字（16校ぶんが、高さに関係なく画面の中にある。どれを見せるかは CSS。e2e と自己テストが見る）。
-// secs：差の代わりに秒を出す校（slip の段）。move：自分の行に差の代わりに出す「▲2」
-function boardText(teams, { secs = new Map(), move = '' } = {}) {
-  return '8位までシード権これまで' + teams.map((t) => {
+// secs：差の代わりに秒を出す校（slip の段）。move：自分の行に差の代わりに出す「▲2」。line：襷がつながらない線を出すか
+function boardText(teams, { secs = new Map(), move = '', line } = {}) {
+  assert.equal(typeof line, 'boolean'); // 線の有無は、呼ぶ側が必ず決める
+  return '8位までシード権これまで' + withLine(teams.map((t) => {
     const right = secs.has(t.name) ? diff(secs.get(t.name)) : t.mine && move ? move : span(t.total - teams[0].total);
     return `${t.rank}${t.name}${right}`;
-  }).join('');
+  }), teams, line);
 }
 
-module.exports = { span, diff, sum, teamsAt, mineIndex, windowOf, shortName, gapLabel, pinsText, boardText };
+module.exports = { span, diff, sum, teamsAt, mineIndex, windowOf, shortName, gapLabel, pinsText, boardText, countsLine, withLine, marginText, LINE_SEC, LINE_TEXT };
