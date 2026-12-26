@@ -231,13 +231,14 @@ test('おすすめ：足すと合計の秒がいちばん縮む候補（同じ�
         assert.equal(key, grid.isLastYear ? 'bench' : 'grow');
         assert.equal(suggest.sec, 0);
         assert.ok(n === 2 || grid.isLastYear, '「抜け」があるうちは、だれを足しても縮む');
-        assert.ok(after.every((x) => x.id !== mine.c.id), '控えの見込み');
         // だれを足しても、表の数がよくならない（めったにないが、1秒か2秒だけ縮むことはある）
         const top = Math.max(...rows.map((r) => r.gain));
         assert.ok(top < 3, `${top}`);
         seen.invisible += top > 1e-6;
-        const bench = rows.filter((r) => engine.recruitBoard(s, [...picks, r.c.index]).next.every((x) => x.id !== r.c.id));
-        assert.ok(bench.every((r) => r.end <= mine.end + 1e-9), '4年の正月の見込みが、いちばん高い');
+        assert.ok(rows.every((r) => r.end <= mine.end + 1e-9), '4年の正月の見込みが、いちばん高い');
+        const grownOf = (index) => grid.candidates.find((c) => c.index === index).grown.value;
+        assert.ok(rows.every((r) => grownOf(r.c.index) <= grownOf(suggest.index)), '表に見えている数でも、いちばん高い');
+        seen.runs = (seen.runs || 0) + after.some((x) => x.id === mine.c.id);
       }
       picks.push(suggest.index);
     }

@@ -770,6 +770,33 @@
     return Dopa.advice.menuSec(state.members, state.day.lineup, Dopa.util.mapValues(state.train.base, ({ plain }) => plain));
   };
 
+  // 結果の画面の、個人メニューの行（docs/api.md 11.6節「結果の画面」）→ { sec, pick }。だれもメニューを使っていなければ null。
+  // めざす区間は、秋の練習のもの。brief で回した state には残っていないので、自分で替えた人の分だけになる
+  function viewMenuResult(state, runs) {
+    const sec = season.menuSec(state);
+    if (sec === null) return null;
+    const pick = Dopa.advice.menuPick({
+      members: state.members,
+      lineup: state.day.lineup,
+      ranks: runs.map((r) => r.sectionRank),
+      aims: { ...Dopa.util.mapValues(state.train.last.menus || {}, ({ no }) => no), ...state.menus },
+      own: Object.keys(state.menus),
+      base: state.train.base,
+      isOut: (m) => !Dopa.member.canRun(m),
+    });
+    return { sec, pick };
+  }
+
+  // この春に取った3人の、開いた素質（改心したあとなら、いまの素質）
+  const viewRookies = (state) =>
+    state.members.filter((m) => m.grade === 1).map((m) => ({ memberId: m.id, name: m.name, pace: Dopa.member.viewPace(m.pace), mood: Dopa.member.paceOf(m).mood }));
+
+  // 声の札の数と、速くなった秒の合計（正が速い）。声なしだけなら null
+  function viewCallResult(runs) {
+    const called = runs.filter((r) => r.callSec !== null);
+    return called.length ? { count: called.length, sec: Dopa.advice.sumOf(called.map((r) => -r.callSec)) + 0 } : null;
+  }
+
   // 得意な天候になる見込みが、予報（race.viewForecasts）のどちらかの日にあるか
   function isLit(state, m, forecast) {
     const like = Dopa.member.likeOf(state.seed, m.id);
@@ -860,12 +887,16 @@
       const result = Dopa.race.viewResult(state.day, state.members);
       const best = bestRankOf(state);
       const before = [state.carryBest, best].filter((r) => r !== null);
+      const runs = Dopa.race.viewRuns(state.day, state.members);
       return Object.assign(result, {
         isLastYear: isLastYear(state),
         newBestRank: before.every((r) => result.rank < r), // 初めて走った年も true
         honors: viewHonors(state),
         graduates: viewGraduates(state),
         budget: settledNow(state).budget,
+        menus: viewMenuResult(state, runs),
+        rookies: viewRookies(state),
+        calls: viewCallResult(runs),
       });
     },
 

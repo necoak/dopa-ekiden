@@ -158,6 +158,15 @@ const PARTS = {
     honors: [{ memberId: text, name: text, section: int, titles: [Title], nerveGain: oneOf(0, 3) }],
     graduates: [Member],
     budget: orNull(Budget),
+    menus: orNull({
+      sec: int,
+      pick: orNull({
+        memberId: text, name: text, isOwn: bool, section: SectionRef, from: Grown, to: Grown,
+        ran: orNull({ section: SectionRef, rank: int, sec: int }), out: orNull(oneOf('injured', 'bench')),
+      }),
+    }),
+    rookies: [{ memberId: text, name: text, pace: Pace, mood: oneOf('hit', 'even', 'miss') }],
+    calls: orNull({ count: int, sec: int }),
   },
   review: {
     verdict: oneOf('renewed', 'spared', 'dismissed'), result: oneOf('failed', 'ran', 'seeded', 'top3', 'won'), rank: orNull(int), reputation: { before: int, delta: int, after: int },

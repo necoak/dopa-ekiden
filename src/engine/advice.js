@@ -176,7 +176,7 @@
   }
 
   // 残りの候補 left から、足すと並びの合計の秒がいちばん縮む1人（同じなら、4年の正月の見込みが高いほう、番号の小さいほう）。next：いまの team の表。
-  // だれを足しても、1秒も縮まないか、表の数がよくならなければ、並びに入らない人の中で、4年の正月の見込みがいちばん高い人
+  // だれを足しても、1秒も縮まないか、表の数がよくならなければ、4年の正月の見込みが、表に見えている数でいちばん高い人（同じ数なら、小数まで見て高いほう、番号の小さいほう）
   function suggestOne(spring, stays, team, next, left) {
     const { addCosts, emptyBest, round } = Dopa.util;
     const costsOf = (sheet) => sectionsOf().map((s, i) => -s.secPerPoint * sheet.fits[i]);
@@ -190,8 +190,7 @@
     const sec = Math.round(best.gain);
     const reason = sec > 0 && reasonFor(next, viewNext(spring, stays, [...team, best.c.next]), best.c.next.id);
     if (reason) return { index: best.c.index, reason, sec };
-    const bench = rows.filter(({ c }) => !lineUp([...team, c.next]).some((p) => p && p.id === c.next.id));
-    const { c } = (bench.length ? bench : rows).reduce((a, b) => (b.end > a.end || (b.end === a.end && b.c.index < a.c.index) ? b : a));
+    const { c } = rows.reduce((a, b) => (b.end > a.end || (b.end === a.end && b.c.index < a.c.index) ? b : a));
     return { index: c.index, reason: { key: isLastSpring(spring.year) ? 'bench' : 'grow', section: null }, sec: 0 };
   }
 
@@ -375,10 +374,39 @@
   advice.menuSec = function (members, lineup, plain) {
     const isSame = (m) => everyKey().every((key) => m.abilities[key] === plain[m.id][key]);
     if (members.every(isSame)) return null;
-    return advice.sumOf(sectionsOf().map((section, i) => {
-      const m = byId(members, lineup[i]);
-      return toSec(section.secPerPoint * (Dopa.member.fit(m, section) - Dopa.member.fit({ abilities: plain[m.id] }, section)));
-    }));
+    return advice.sumOf(sectionsOf().map((section, i) => plainSec(byId(members, lineup[i]), section, plain)));
+  };
+  // 部員 m が、区間 section で、メニューなしで進めていたとき（plain）より何秒速いか（負もある）
+  const plainSec = (m, section, plain) => toSec(section.secPerPoint * (Dopa.member.fit(m, section) - Dopa.member.fit({ abilities: plain[m.id] }, section)));
+
+  // 結果の画面で名前を出す1人（docs/api.md 11.6節「結果の画面」の pick）。いなければ null。
+  // aims：部員の id → めざす区間の番号（秋の練習のメニュー。ない人は書かない）、own：自分で替えて残してある人の id、base：state.train.base、
+  // ranks：lineup の順の区間順位、isOut：故障で走れないか。
+  // 自分で替えた人のうち、走って sec がいちばん大きい人 → 自分で替えたが走らなかった人 → 全員のうち、走って sec がいちばん大きい人（同じなら、一覧で先の人）
+  advice.menuPick = function ({ members, lineup, ranks, aims, own, base, isOut }) {
+    const plain = Dopa.util.mapValues(base, (b) => b.plain);
+    const rows = members.filter((m) => aims[m.id] !== undefined).map((m) => {
+      const at = lineup.indexOf(m.id);
+      const section = sectionsOf()[at];
+      const ran = section ? { section: Dopa.member.viewSection(section), rank: ranks[at], sec: plainSec(m, section, plain) } : null;
+      return { m, isOwn: own.includes(m.id), ran };
+    });
+    const top = (list) => list.filter((r) => r.ran).reduce((a, b) => (a && a.ran.sec >= b.ran.sec ? a : b), null);
+    const mine = rows.filter((r) => r.isOwn);
+    const pick = top(mine) || mine[0] || top(rows);
+    if (!pick) return null;
+    const { m, isOwn, ran } = pick;
+    const aim = sectionsOf().find((s) => s.no === aims[m.id]);
+    return {
+      memberId: m.id,
+      name: m.name,
+      isOwn,
+      section: Dopa.member.viewSection(aim),
+      from: shown(Dopa.member.fit({ abilities: base[m.id].start }, aim)),
+      to: shown(Dopa.member.fit(m, aim)),
+      ran,
+      out: ran ? null : isOut(m) ? 'injured' : 'bench',
+    };
   };
 
   Dopa.advice = advice;
