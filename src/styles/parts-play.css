@@ -295,3 +295,79 @@
 }
 .reel:first-child .window::before { left: 0; border-left-color: var(--accent); }
 .reel:last-child .window::after { right: 0; border-right-color: var(--accent); }
+
+/* ---- 3択の札（parts.picks）：横に並べる形（.across）と、縦に積む形（.down）。高さは、置く側が決める（置く側の中で、伸びて埋める） ----
+   おすすめは金の札。選んでいる札は、太い枠・塗った見出し・チェックの印 */
+.picks { display: flex; flex-direction: column; gap: 3px; min-height: 0; }
+.pick-list { flex: 1; display: grid; gap: 6px; min-height: 0; }
+.picks.across .pick-list { grid-auto-flow: column; grid-auto-columns: 1fr; }
+.pick { position: relative; display: block; min-width: 0; min-height: var(--tap-min); }
+/* ラジオボタンは札いっぱいに広げて、見えなくする（押す場所と、読み上げと、キーボードの操作は残る） */
+.pick input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; touch-action: manipulation; cursor: pointer; }
+.pick-face {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  padding-bottom: 2px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--card);
+  text-align: center;
+}
+.pick-head { flex: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: center; }
+.pick-best { background: #ffd34d; color: #10233f; font-size: var(--fs-min); font-weight: 800; line-height: 14px; }
+.pick-name { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; color: var(--accent-deep); font-size: var(--fs-body); font-weight: 800; line-height: 16px; }
+.pick-figure { flex: none; display: flex; align-items: center; justify-content: space-between; height: 20px; padding: 0 4px; font-size: var(--fs-min); line-height: 20px; white-space: nowrap; }
+.pick-figure strong { color: var(--ink-weak); font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pick-figure strong { letter-spacing: -.2px; }
+.pick-figure[data-good] strong { color: #0a6b35; font-size: var(--fs-head); font-weight: 800; }
+@media (min-width: 390px) {
+  .pick-figure { padding: 0 7px; font-size: var(--fs-label); }
+  .pick-figure strong { font-size: var(--fs-lead); }
+  .pick-figure[data-good] strong { font-size: 20px; }
+}
+.pick-note { padding: 0 6px; font-size: var(--fs-label); line-height: 18px; }
+.pick input:checked + .pick-face { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.pick input:checked + .pick-face .pick-name { background: var(--accent); color: var(--on-accent); }
+.pick input:checked + .pick-face .pick-name::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: calc(50% - 7px);
+  width: 5px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+.pick input:focus-visible + .pick-face { outline: 3px solid var(--ink); outline-offset: 1px; }
+/* 演出のあいだ：選んでいない札は、沈む */
+.picks[data-resting] input:not(:checked) + .pick-face { border-color: var(--line); background: #e4eaf2; }
+.pick-reason { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: var(--fs-label); font-weight: 700; line-height: 17px; white-space: nowrap; }
+.pick-reason .pick-best { padding: 0 5px; border-radius: 4px; line-height: 16px; }
+/* 横に並べた札の、大きな数が1つだけなら、言葉の下に大きく。3つなら詰める */
+.across .pick-list .pick .pick-figure:nth-child(2):last-child { flex-direction: column; justify-content: center; height: 42px; line-height: 14px; }
+.across .pick-list .pick .pick-figure:nth-child(2):last-child strong { font-size: 26px; line-height: 27px; }
+.across .pick-figure:nth-child(2):nth-last-child(3),
+.across .pick-figure:nth-child(2):nth-last-child(3) ~ .pick-figure { height: 15px; line-height: 15px; }
+.across .pick-figure:nth-child(2):nth-last-child(3) strong,
+.across .pick-figure:nth-child(2):nth-last-child(3) ~ .pick-figure strong { font-size: var(--fs-body); }
+@media (max-width: 359px) {
+  .pick input:checked + .pick-face .pick-name::before { left: 4px; }
+  .across .pick-name { font-size: 14px; }
+  .across .pick-figure { padding: 0 3px; }
+  .across .pick-figure strong { font-size: 14px; }
+  .across .pick-figure[data-good] strong { font-size: var(--fs-body); }
+  .across .pick-list { gap: 4px; }
+}
+/* 「100%」 */
+.across .pick-list .pick .pick-figure strong[data-long] { font-size: var(--fs-label); letter-spacing: -.5px; }
+@media (min-width: 390px) { .across .pick-list .pick .pick-figure strong[data-long] { font-size: var(--fs-body); } }
+/* 縦に積む形：見出しは左に寄せて、印と並べる */
+.picks.down .pick-face { text-align: left; }
+.picks.down .pick-head { flex: none; flex-direction: row; justify-content: flex-start; align-items: stretch; }
+.picks.down .pick-head .pick-best { padding: 0 6px; line-height: 24px; }
+.picks.down .pick-name { justify-content: flex-start; padding-left: 24px; line-height: 24px; }
+.picks.down .pick-figure { justify-content: flex-start; gap: 6px; padding: 0 8px; }

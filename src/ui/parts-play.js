@@ -100,6 +100,31 @@
     return sections.map(function (s, i) { return i < sections.length - 1 ? s.no : s.name; }).join('・');
   };
 
+  // 3択の札（docs/backlog.md「3択の札」）。どの選びも、この形。おすすめの1枚をはじめから選んでおくのは、呼ぶ側（value）。
+  // o：{ group: まとまりの key, label: 何を選ぶか（読み上げ）, value: 選んでいる札の key, look: 'across'（横に並べる）か 'down'（縦に積む）,
+  //      options: [{ key, label: 見出し, best: おすすめか, figures: [{ label, value, good: くらべて、いちばん良いか }]（大きな数。3つまで）, notes: [文字か要素]（小さい行） }],
+  //      reason: おすすめの理由（短い1行。なければ null）, onchange(key), resting: 演出のあいだの、選べない見た目 }
+  // 選んでいる札は、太い枠・塗った見出し・チェックの印で分かる（色だけに頼らない）。押す所は data-key="<group>-<key>" のラジオボタン
+  parts.picks = function (o) {
+    function text(cls, t) { return el('span', { class: cls, 'data-nowrap': true, text: t }); }
+    return el('div', { class: 'picks ' + (o.look || 'across'), 'data-resting': !!o.resting }, [
+      el('div', { class: 'pick-list', role: 'radiogroup', 'aria-label': o.label }, o.options.map(function (opt) {
+        return el('label', { class: 'pick', 'data-best': !!opt.best }, [
+          el('input', {
+            type: 'radio', name: o.group, value: opt.key, checked: opt.key === o.value, 'data-key': o.group + '-' + opt.key,
+            'aria-disabled': o.resting ? 'true' : null, onchange: function () { o.onchange(opt.key); },
+          }),
+          el('span', { class: 'pick-face' }, [
+            el('span', { class: 'pick-head' }, [opt.best ? text('pick-best', 'おすすめ') : null, el('span', { class: 'pick-name' }, [text(null, opt.label)])]),
+          ].concat((opt.figures || []).map(function (f) {
+            return el('span', { class: 'pick-figure', 'data-good': !!f.good }, [text('', f.label), el('strong', { 'data-nowrap': true, 'data-long': f.value.length > 3, text: f.value })]);
+          }), (opt.notes || []).map(function (n) { return el('span', { class: 'pick-note' }, [n]); }))),
+        ]);
+      })),
+      o.reason ? el('p', { class: 'pick-reason' }, [text('pick-best', 'おすすめ'), text('', o.reason)]) : null,
+    ]);
+  };
+
   // 素質の印。まだ開いていない部員は、代わりに見立てを、賭けの大きさの見た目で出す。m は view の部員
   parts.talent = function (m) {
     return el('span', { class: 'talent', 'data-stake': m.pace ? null : m.read.stake.key, 'data-nowrap': true, text: (m.pace || m.read).label });

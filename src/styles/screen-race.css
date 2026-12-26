@@ -1,5 +1,5 @@
 /* 本番の画面のうち、窓（race-view.css）と順位表（race-board.css）のほか：画面の地、リールの台、次の走者と声かけ、朝の入れ替え、天候の発表。
-   高さ560に収める：帯58・ボタン78・次の走者の高さは、何が起きても変わらない。声のボタンは次の走者の札の下端にそろえる。
+   高さ560に収める：帯58・ボタン78・次の走者の高さは、何が起きても変わらない。声を聞く区間では、次の走者の札の中に3枚の札が入る。
 
    高さの割り振りは、画面の高さ（@media の min-height）では決めない。端末には使えない場所（時計や操作の帯。--inset-*）があり、
    画面の高さで決めると、台と順位表が場所を取りすぎて、走る姿の窓がつぶれる。.body（帯とボタンと使えない場所を引いた残り）を
@@ -57,7 +57,7 @@
   display: grid;
   grid-template-columns: 108px 1fr;
   gap: 6px;
-  height: 131px; /* 見出し18・6校×16・襷がつながらない線15・枠2 */
+  height: 131px; /* 見出し16・6校×16・襷がつながらない線15・枠2 */
 }
 
 /* ---- リールの台：窓が1つ ---- */
@@ -107,12 +107,7 @@
   color: #ffffff;
   justify-content: center;
 }
-.relay-runner {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-label);
-}
+.relay-runner { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); white-space: nowrap; }
 /* 襷がつながらない線まで、あと何秒か。順位表の線（.cutoff）と同じ色と、切れた襷の帯。1分を切ったら赤い札 */
 .margin {
   --torn: #6d28b8;
@@ -126,35 +121,48 @@
 .margin strong { font-weight: 800; font-variant-numeric: tabular-nums; }
 .margin[data-hurry] { background: var(--danger); color: #ffffff; }
 .margin[data-hurry] strong { font-size: var(--fs-body); }
-/* 襷がつながらない知らせと、入れ替えた印が、1行に並ぶ形 */
-.relay-title.squeezed { justify-content: space-between; margin: 0 -6px; padding: 0 4px; }
-.lost .swap-note { color: inherit; }
-.relay-no { font-weight: 700; }
-.relay-runner { height: 34px; line-height: 34px; }
+.relay-no { color: var(--accent-deep); font-weight: 800; }
+.relay-runner { flex: none; height: 24px; line-height: 24px; }
 .relay-name { font-size: var(--fs-body); font-weight: 700; }
-.relay-nerve { margin-left: auto; }
 .relay-runner .honor { line-height: 19px; }
-.relay-nerve .rank { font-size: var(--fs-body); font-weight: 700; }
-.relay-nerve .rank strong { font-size: var(--fs-head); }
 
-/* 帯のあるとき：上の2行を詰めて、帯の分を空ける */
-.banded .relay-title { height: 18px; line-height: 18px; }
-.banded .relay-runner { height: 22px; line-height: 22px; }
-.odds-band,
-.note-band { flex: none; height: 20px; line-height: 20px; text-align: center; }
-/* 転倒の見込み：雪の色の帯。声を選ぶ前はいまの見込みが、「落ち着け」を選ぶとそちらの数が、強く出る */
-.odds-band {
-  border-radius: 6px;
-  background: #1c2f57;
-  color: #ffffff;
-  font-size: var(--fs-label);
+/* 聞かない区間：後ろの校・自分・前の校の強さ（窓と同じ向き） */
+.rivals { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.rival {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  border-radius: 9px;
+  background: var(--canvas);
+  font-size: var(--fs-min);
+  line-height: 17px;
+  text-align: center;
+  white-space: nowrap;
 }
-.odds-band strong { font-weight: 800; }
-.odds-band .odds-now,
-.odds-band[data-calm] .odds-calm { color: #ffd34d; font-size: var(--fs-lead); }
-.odds-band[data-calm] .odds-now { color: inherit; font-size: inherit; text-decoration: line-through; }
-.note-band { font-size: var(--fs-min); font-weight: 700; white-space: nowrap; }
-.note-band .swap-note { line-height: inherit; }
+.rival-head { display: flex; justify-content: center; gap: 4px; }
+.rival-name { font-weight: 700; }
+.rival-body { font-size: var(--fs-lead); font-weight: 700; line-height: 25px; }
+.rival-body .rank strong { font-size: 21px; }
+.rival.empty { color: var(--ink-weak); }
+.rival.mine { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.rival.mine .rank strong { color: inherit; }
+.next-ask { flex: none; height: 21px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 21px; text-align: center; }
+
+/* 聞く区間：1行目に走者と強さ、2行目に後ろと前の校、その下に3枚の札と、おすすめの理由 */
+.ask .relay-runner { height: 21px; line-height: 21px; }
+.ask .rank { font-size: var(--fs-label); font-weight: 700; }
+.ask .relay-runner .rank strong { font-size: var(--fs-lead); }
+.order { display: inline-block; }
+.order strong { font-weight: 700; }
+.neighbors { flex: none; display: flex; justify-content: space-between; height: 18px; font-size: var(--fs-min); line-height: 18px; white-space: nowrap; }
+.neighbors .rank { font-size: var(--fs-min); }
+.relay.ask { overflow: visible; }
+.relay .picks { flex: 1; padding: 1px 0 2px; }
+/* 復路の一斉スタートに、自分の大学が入っている */
+.mass { flex: none; padding: 0 8px; border-radius: 5px; background: #6b3a00; color: #ffffff; font-size: var(--fs-min); font-weight: 700; line-height: 18px; text-align: center; white-space: nowrap; }
+.lost-chip { margin-left: auto; padding: 0 5px; border-radius: 5px; background: var(--danger); color: #ffffff; font-size: var(--fs-min); font-weight: 700; line-height: 18px; }
+.ask[data-lost] .order-of { display: none; }
 
 /* ---- 朝の入れ替え：札の右上の小さなボタン（押せる場所は44px）。入れ替えたあとは、同じ場所に、その日のあいだ残る印 ---- */
 .relay { position: relative; }
@@ -182,9 +190,8 @@
 .swap-open:active .swap-face { transform: translateY(1px); box-shadow: 0 1px 0 var(--accent-deep); }
 .screen .swap-open:focus-visible { outline: 0; }
 .swap-open:focus-visible .swap-face { outline: 3px solid var(--ink); }
-.swap-note { color: var(--accent-deep); font-size: var(--fs-min); font-weight: 700; line-height: 17px; }
-.relay > .swap-note { position: absolute; top: 3px; right: 8px; }
-.relay.banded > .swap-note { top: 0; line-height: 16px; }
+.swap-note { margin-left: auto; color: var(--accent-deep); font-size: var(--fs-min); font-weight: 700; }
+.ask .swap-open { top: -4px; padding-top: 6px; }
 
 /* 開いているあいだ：リールから次の走者までの場所に、左に走者、右に補欠 */
 .swap {
@@ -227,49 +234,6 @@
 .screen .swap-cell[aria-pressed="true"] { border-color: var(--accent); background: #dbe9ff; box-shadow: inset 0 0 0 2px var(--accent); }
 [aria-pressed="true"] .swap-no { background: var(--accent-deep); color: var(--on-accent); }
 .screen .swap-cell:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
-
-/* 残りの回数を、2つのボタンのあいだに置く。一言は半分ずつの幅を使う */
-.calls {
-  margin-top: auto;
-  display: grid;
-  grid-template-columns: 1fr 22px 22px 1fr;
-  row-gap: 2px;
-}
-.calls .action { display: contents; }
-.calls .btn {
-  grid-row: 1;
-  min-height: 44px;
-  margin-bottom: 3px;
-  padding: 4px;
-  font-size: var(--fs-lead);
-}
-.calls .note {
-  grid-row: 2;
-  height: 34px;
-  color: var(--ink);
-  line-height: 17px;
-  word-break: keep-all; /* 文の切れ目（。のあとの wbr）でだけ折る */
-}
-.calls .action:nth-child(1) .btn { grid-column: 1; }
-.calls .action:nth-child(2) .btn { grid-column: 4; }
-.calls .action:nth-child(1) .note { grid-column: 1 / 3; }
-.calls .action:nth-child(2) .note { grid-column: 3 / 5; }
-.calls-left {
-  grid-row: 1;
-  grid-column: 2 / 4;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--fs-label);
-  line-height: 18px;
-}
-.calls-left strong { font-size: var(--fs-body); }
-.calls .btn[aria-pressed="true"] {
-  border-color: var(--accent-deep);
-  background: var(--accent-deep);
-  color: var(--on-accent);
-}
 
 /* ---- 演出の途中（src/ui/motion.js）。どの段でも、まとまりの高さは変わらない ---- */
 
@@ -381,20 +345,19 @@
   line-height: 60px;
 }
 
-/* 幅の狭いスマホ：名前と称号がどちらも長いときの1行は、字を詰める */
-@media (max-width: 359px) {
-  /* 右上に、入れ替えのボタンか印がある日は、「線まで」の字を省く */
-  .cornered .margin-what { display: none; }
-  .relay-runner[data-tight] { gap: 4px; margin: 0 -4px; font-size: var(--fs-min); }
-  .race [data-tight] .relay-name,
-  .race [data-tight] .rank { font-size: 14px; }
-  .race [data-tight] .honor { padding: 0 5px; font-size: var(--fs-min); }
-  .race [data-tight] .rank strong { font-size: var(--fs-body); }
-}
-
-/* 右上に、入れ替えた印がある日は、「次の走者」の字を省いて、「線まであと」と並べる */
+/* 幅の狭いスマホ：せまい所では、「16校で」と、窓にも出ている差を省く。名前が長ければ、字を詰める */
 @media (max-width: 389px) {
-  .cornered:has(> .swap-note) .relay-what:has(+ .margin) { display: none; }
+  .ask[data-swap] .order-of { display: none; }
+  .relay-title:has(.swap-note) .relay-what:has(+ .margin) { display: none; }
+}
+@media (max-width: 359px) {
+  .near-gap { display: none; }
+  .relay.ask { padding: 1px 5px 0; }
+  .ask[data-lost] .relay-no { display: none; }
+  .ask[data-tight] .relay-name { font-size: var(--fs-label); }
+  .relay[data-swap] .margin-what,
+  .relay-title:has(.swap-note) .margin-what { display: none; }
+  .relay-title:has(.margin + .swap-note) { gap: 3px; margin: 0 -4px; }
 }
 
 @media (min-width: 360px) {
@@ -437,8 +400,7 @@
   .swap-slip { line-height: 21px; }
 }
 /* 順位表が全16校になる高さ */
-@container stage (min-height: 604px) {
-  .middle { height: 294px; }
+@container stage (min-height: 644px) {
   .race .tier[data-length="1"] { font-size: 72px; line-height: 84px; }
   .race .tier[data-length="2"] { font-size: 48px; line-height: 64px; }
   .race .tier[data-length="4"] { line-height: 64px; }
@@ -450,23 +412,20 @@
   .swap-slip { line-height: 24px; }
   .relay { height: 170px; padding-top: 6px; }
   .relay-title { height: 24px; line-height: 24px; }
-  .relay-runner { height: 40px; line-height: 40px; }
-  .relay-name { font-size: var(--fs-lead); }
-  .banded .relay-title { height: 20px; line-height: 20px; }
-  .banded .relay-runner { height: 26px; line-height: 26px; }
-  .odds-band,
-  .note-band { height: 24px; line-height: 24px; }
-  .odds-band { font-size: 14px; }
-  .odds-band .odds-now,
-  .odds-band[data-calm] .odds-calm { font-size: var(--fs-head); }
+  .relay-runner { height: 28px; line-height: 28px; }
+  .rival { line-height: 19px; }
+  .rival-body { line-height: 28px; }
+  .rival-body .rank strong { font-size: 25px; }
+  .ask .relay-runner { height: 24px; line-height: 24px; }
+  .neighbors { height: 20px; line-height: 20px; }
+  .pick-figure { height: 25px; }
+  .across .pick-figure:nth-child(2):nth-last-child(3),
+  .across .pick-figure:nth-child(2):nth-last-child(3) ~ .pick-figure { height: 20px; line-height: 20px; }
   .screen .swap-open { padding: 4px 8px 0 0; }
   .swap-face { padding: 1px 9px; line-height: 16px; }
-  .relay > .swap-note { top: 7px; }
-  .relay.banded > .swap-note { top: 6px; }
   .baton { height: 52px; }
   .baton-side { line-height: 22px; }
   .baton-side .relay-name { line-height: 28px; }
-  .calls .btn { min-height: 48px; }
 }
 /* もっと縦に長いスマホ：順位表の行も広げる */
 @container stage (min-height: 754px) { .middle { height: 358px; } }
@@ -477,12 +436,6 @@
     .swap-sec { font-size: 20px; }
     .middle { grid-template-columns: 140px 1fr; }
     .race .tier[data-length="4"] { font-size: 31px; }
-  }
-}
-/* 縦に長くて幅の狭いスマホ（360×800、375×812 など） */
-@media (max-width: 389px) {
-  @container stage (min-height: 564px) {
-    [data-tight] .relay-name { font-size: var(--fs-body); }
   }
 }
 @media (max-width: 359px) {
