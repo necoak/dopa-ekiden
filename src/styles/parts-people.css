@@ -1,31 +1,12 @@
 /* 選手を選ぶ画面に共通の部品（src/ui/parts-people.js）の見た目。 */
 
-:root { --weak: #b33c00; --weak-bg: #ffe6d6; }
-
-/* ---- 戦力の表。.eight は、左の字と8つの列。下に並べる札の8マスにも使い、縦にそろえる ---- */
+/* .eight は、左の字と8つの列。見出し・段・人の行のどれにも使い、縦にそろえる */
 .eight {
   --strength-label: 42px;
   --strength-pad: 4px;
   display: grid;
   grid-template-columns: var(--strength-label) repeat(8, minmax(0, 1fr));
 }
-.strength {
-  position: relative;
-  align-items: center;
-  padding: 0 var(--strength-pad);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--card);
-  text-align: center;
-}
-.strength-weak { align-self: stretch; margin: 0 1px; border: 2px solid var(--weak); border-radius: 6px; background: var(--weak-bg); }
-.strength-no { color: var(--ink-weak); font-size: var(--fs-min); font-weight: 700; line-height: 19px; }
-.strength-no[data-weak] { color: var(--weak); font-size: var(--fs-label); font-weight: 800; }
-.strength-label { color: var(--ink-weak); font-size: var(--fs-min); line-height: 20px; text-align: left; white-space: nowrap; word-spacing: -1px; }
-.strength-cell { min-width: 0; font-size: var(--fs-label); line-height: 20px; }
-.strength .rank { font-size: 14px; letter-spacing: -.3px; word-spacing: -2px; }
-.strength-cell[data-long] .rank { font-size: var(--fs-min); letter-spacing: -.6px; word-spacing: -3px; }
-.strength-whole { white-space: nowrap; font-size: var(--fs-min); line-height: 20px; }
 
 /* ---- 人 × 1〜8区の表（parts.matrix）。見出し・段・人の行は、どれも同じ左右の余白なので、列がそろう ---- */
 .matrix {
@@ -166,8 +147,6 @@ div.matrix-row > .matrix-cell > .rank { margin: 1px; padding: 1px 0; }
 }
 @media (max-width: 359px) {
   .eight { --strength-label: 38px; --strength-pad: 1px; }
-  .strength .rank { font-size: var(--fs-label); letter-spacing: -.5px; }
-  .strength-label { letter-spacing: -.5px; }
   .matrix .eight { --strength-label: 78px; --strength-pad: 1px; }
   .matrix-head { padding-left: 1px; }
   .matrix-cell { font-size: var(--fs-min); }

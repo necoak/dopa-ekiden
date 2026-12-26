@@ -110,16 +110,17 @@
 .relay-no { color: var(--accent-deep); font-weight: 800; }
 .relay-runner { flex: none; height: 24px; line-height: 24px; }
 .relay-name { font-size: var(--fs-body); font-weight: 700; }
-.relay-runner .honor { line-height: 19px; }
 
 .relay { position: relative; }
 .relay.hand { overflow: visible; --corner: 0px; }
 .hand[data-redeal] { --corner: 76px; } /* 右上の「引き直す」のぶん、2行をせまくする */
 /* 1行目に走者と強さ、2行目に後ろと前の校、その下に3枚の札と、おすすめの理由 */
-/* 称号は、いちばん後ろに置く。入らなければ、次の行へ折れて、見えなくなる（途中で切れない） */
-.hand .relay-runner { flex-wrap: wrap; align-items: flex-start; overflow: hidden; height: 21px; margin-right: var(--corner); line-height: 21px; }
+/* 左に、2行ぶんの高さの顔 */
+.relay.hand { --side: 43px; }
+.relay-face { position: absolute; top: 2px; left: 7px; }
+.hand :is(.relay-runner, .neighbors, .mass, .lost-chip) { margin-left: var(--side); }
+.hand .relay-runner { align-items: flex-start; overflow: hidden; height: 21px; margin-right: var(--corner); line-height: 21px; }
 .hand .relay-runner > * { flex: none; line-height: inherit; }
-.hand .relay-runner .honor { margin-top: 1px; line-height: 19px; }
 .relay-grade { margin-left: -2px; font-size: var(--fs-min); }
 .hand .rank { font-size: var(--fs-label); font-weight: 700; }
 .hand .relay-runner .rank strong { font-size: var(--fs-lead); }
@@ -127,7 +128,6 @@
 .order strong { font-weight: 700; }
 .neighbors { flex: none; display: flex; justify-content: space-between; gap: 6px; height: 18px; margin-right: var(--corner); font-size: var(--fs-min); line-height: 18px; white-space: nowrap; }
 .neighbors .rank { font-size: var(--fs-min); }
-.neighbors[data-long] .near-gap { display: none; }
 .neighbors.noted { justify-content: center; }
 .relay .picks { flex: 1; padding: 1px 0 2px; }
 /* 復路の一斉スタートに、自分の大学が入っている */
@@ -324,15 +324,24 @@
 
 /* 幅の狭いスマホ：せまい所では、「16校で」と、窓にも出ている差を省く。名前が長ければ、字を詰める */
 @media (max-width: 389px) {
-  .near-gap, .hand[data-tight] .order-of, .hand[data-tight] .relay-no { display: none; } /* 区間の番号は窓の帯に、秒差は窓の札にも出ている */
+  .hand[data-tight] .order-of { display: none; }
 }
+.hand .neighbors { gap: 4px; letter-spacing: -.3px; }
+/* 秒差は、入るときだけ。先に、後ろの校のほうを省く（前を抜く見込みを選ぶ所なので） */
+.near-one { flex: 0 1 auto; min-width: 0; height: inherit; overflow: hidden; white-space: normal; }
+.near-one:first-child:not(:last-child) { flex-shrink: 1000; }
+.near-one > span { display: inline-block; white-space: pre; }
 @media (max-width: 401px) {
-  .neighbors { gap: 3px; letter-spacing: -.2px; }
-  .neighbors[data-longish] .near-gap { display: none; }
+  .hand .neighbors { gap: 3px; }
 }
 @media (max-width: 429px) { .hand[data-tighter] .order-of { display: none; } }
+@media (max-width: 389px) {
+  .hand[data-tight] .relay-name { font-size: 14px; }
+  .hand[data-tighter] .relay-runner { gap: 3px; }
+}
 @media (max-width: 359px) {
-  .relay.hand { padding: 1px 5px 0; }
+  .relay.hand { --side: 0px; padding: 1px 5px 0; }
+  .relay-face { display: none; } /* 幅320 には、顔を置く場所がない */
   .hand[data-redeal] { --corner: 70px; }
   .screen .redeal { right: 4px; width: 68px; }
   .order-of, .lost-more { display: none; }
@@ -383,7 +392,8 @@
   .relay-runner { height: 28px; line-height: 28px; }
   .hand .relay-runner { height: 24px; line-height: 24px; }
   .screen .redeal { top: 0; height: 48px; padding: 4px 0 2px; }
-  .neighbors { height: 20px; line-height: 20px; }
+  .neighbors, .mass, .lost-chip { height: 20px; line-height: 20px; }
+  .relay-face { top: 7px; }
   .pick-figure { height: 25px; }
   .across .pick-figure:nth-child(2):nth-last-child(3),
   .across .pick-figure:nth-child(2):nth-last-child(3) ~ .pick-figure { height: 19px; line-height: 19px; }

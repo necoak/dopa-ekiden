@@ -15,98 +15,216 @@
   function press(ctx, key) {
     ctx.root.querySelector('input[value="' + key + '"]').click();
   }
+  function click(ctx, key) {
+    var node = ctx.root.querySelector('[data-key="' + key + '"]');
+    if (!node) throw new Error(key + ' が画面にない');
+    node.click();
+  }
   function figure(x) {
     return x.rank + ' ' + x.value;
+  }
+  function short(x) {
+    return x.rank + x.value;
   }
   function family(name) {
     return name.split(' ')[0];
   }
-  // 契約の最初の練習（どの見本からでも同じ所）から始める
+  function by(list, key, value) {
+    return list.filter(function (x) { return x[key] === value; })[0];
+  }
+  // どの見本から始めても、まったく同じことをする項目：見本なしの画面でだけ走らせる（画面の大きさごとには、いつも走る）。同じことを見本の数だけくり返さないため
+  function once(fn) {
+    return function (ctx) {
+      return ctx.params.preset ? { ok: true, detail: '見本なしの画面で見る' } : fn(ctx);
+    };
+  }
+  // 契約の最初の練習から始める
   function first(fn) {
-    return kit.restoring(function (ctx) {
+    return once(kit.restoring(function (ctx) {
       ui.sample.phase('train', ui.previewSeed());
       ui.show('train');
       return fn(ctx);
-    });
+    }));
   }
-  // 主ボタン・リールの窓・表・問い・札（終わったあとは、その場所の枠）・一覧の、上端と下端
+  // 主ボタンと、リールの窓の、上端と下端（春・夏・秋・結果・演出のどこでも同じ）
   function places(ctx) {
-    return [kit.primary(ctx)].concat(kit.all(ctx, '.window, .strength, .train-ask, .pick-list, .finished, .roster')).map(function (n) {
+    return [kit.primary(ctx)].concat(kit.all(ctx, '.window, .train-outcome')).map(function (n) {
       var r = n.getBoundingClientRect();
-      var top = Math.round(r.top) + '-';
-      return top + (n.classList.contains('finished') ? Math.round(r.bottom) - 20 : Math.round(r.bottom)); // 終わったあとの枠は、理由の行（20px）の所まで
+      return Math.round(r.top) + '-' + Math.round(r.bottom);
     }).join();
   }
 
-  // ---- view のとおりなら、画面に出るはずの文字 ----
+  // ---- view と、エンジンの問い合わせのとおりなら、画面に出るはずの文字 ----
 
-  // 出す札：order のある方針を、その順に
-  function cardsOf(v) {
-    return v.train.places.filter(function (p) { return p.order !== null; }).sort(function (a, b) { return a.order - b.order; });
+  // いまの選び。o：{ tab, own: { id: 区間 }, place }（省いたら、何も触っていないとき）。エンジンに、じかに聞く
+  function planOf(v, o) {
+    if (v.train.done) return null;
+    var own = o.own || v.train.menus.reduce(function (all, m) { if (m.own) all[m.memberId] = m.own; return all; }, {});
+    function board(mine, place) {
+      var menus = {};
+      v.train.menus.forEach(function (m) { menus[m.memberId] = mine[m.memberId] || m.suggested.no; });
+      return Dopa.engine.trainBoard(ui.app.state, { menus: menus, place: place });
+    }
+    var now = o.board || board(own, o.place);
+    return { own: own, board: now, base: o.board ? now : board({}, now.place) };
   }
-  function cardText(v, p) {
-    var reason = cardsOf(v)[0].reason;
-    return (p.order === 1 ? 'おすすめ' : '') + p.label + '約' + p.sec + '秒速い' + (reason.key === 'weak' ? reason.section.name + ' ' + p.sections[reason.section.no - 1] + '秒' : '');
+  function cardsOf(board) {
+    return board ? board.places.filter(function (p) { return p.order !== null; }).sort(function (a, b) { return a.order - b.order; }) : [];
   }
-  function reasonText(v) {
-    var r = cardsOf(v)[0].reason;
-    return 'おすすめ' + { weak: '補強したい' + (r.section && r.section.name) + 'が速くなる', fast: 'いちばん速くなる' }[r.key];
-  }
-  // 札の場所（3回終わったあとは、走れる人の数）
-  function cardsProblem(ctx, v) {
+  function placeOf(board) { return by(board.places, 'key', board.place); }
+
+  // 札の場所（夏だけ）
+  function cardsProblem(ctx, v, plan) {
+    var list = cardsOf(plan && plan.board);
     var got = kit.texts(ctx, '.pick').join('／');
-    if (v.train.done) {
-      var out = v.members.filter(function (m) { return !m.canRun; });
-      var want = '走れる部員は' + (v.members.length - out.length) + '人' + (out.length ? '今年は走れない ' + out.map(function (m) { return family(m.name); }).join('・') : '') + (v.exempt ? 'シード権があるので、予選会はない' : '');
-      return !got && kit.texts(ctx, '.finished').join() === want ? '' : '終わったあとの枠が「' + kit.texts(ctx, '.finished').join() + '」（「' + want + '」のはず）' + got;
-    }
-    var list = cardsOf(v);
-    if (list.length > 3 || list.map(function (p) { return p.order; }).join() !== [1, 2, 3].slice(0, list.length).join()) return '札が ' + list.length + '枚';
-    if (got !== list.map(function (p) { return cardText(v, p); }).join('／')) return '札が違う: ' + got;
-    if (kit.all(ctx, '.pick').map(function (n) { return n.hasAttribute('data-best'); }).join() !== list.map(function (p) { return p.order === 1; }).join()) return 'おすすめが先頭の1枚でない';
-    return kit.texts(ctx, '.pick-reason').join() === reasonText(v) ? '' : '理由が「' + kit.texts(ctx, '.pick-reason').join() + '」';
+    if (!list.length) return got || kit.all(ctx, '.pick-reason, .fund').length ? '夏でないのに、予算の札がある: ' + got : '';
+    if (list.length > 3 || list[0].key !== by(plan.board.places, 'best', true).key) return '札が ' + list.length + '枚で、先頭が ' + list[0].key;
+    var home = plan.board.places[0];
+    var want = list.map(function (p) {
+      var place = by(v.train.places, 'key', p.key);
+      var more = p.sections.map(function (x, i) { return x - home.sections[i]; });
+      var most = Math.max.apply(null, more);
+      var line = place.sponsors ? 'スポンサー＋' + place.sponsors + '社' : place.income ? 'スポンサー上限' : p.key === 'home' ? ''
+        : place.jackpot > v.train.places[0].jackpot ? '大当たり ' + place.jackpot + '%'
+          : null;
+      var head = (p.order === 1 ? 'おすすめ' : '') + place.label + (place.income ? '＋' + place.income + '万円' : place.cost ? place.cost + '万円' : '0円') + '約' + p.sec + '秒速い';
+      if (line !== null) return head + line;
+      // 合宿：自校より速くなる秒の、大きい順に3つまで（いちばん大きい所の半分から）
+      var nos = more.map(function (x, i) { return [x, i + 1]; }).filter(function (x) { return x[0] > 0 && x[0] >= most / 2; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 3).map(function (x) { return x[1]; }).sort();
+      return head + nos.join('・') + '区に効く';
+    }).join('／');
+    if (got !== want) return '札が「' + got + '」（「' + want + '」のはず）';
+    var r = list[0].reason;
+    var why = 'おすすめ' + { weak: '補強したい' + (r.section && r.section.name) + 'が速くなる', fast: 'いちばん速くなる', home: '部費が足りない。今年は自校で' }[r.key];
+    if (kit.texts(ctx, '.pick-reason').join() !== why) return '理由が「' + kit.texts(ctx, '.pick-reason').join() + '」（「' + why + '」のはず）';
+    if (policy(ctx) !== plan.board.place) return '選んでいる札が ' + policy(ctx) + '（' + plan.board.place + ' のはず）';
+    return kit.texts(ctx, '.fund').join() === '部費 ' + v.money.amount + '万円' ? '' : '部費が「' + kit.texts(ctx, '.fund').join() + '」';
   }
-  // 戦力の表。key：秒の段に出ているはずの方針（null なら、直前の回の結果）
-  function tableProblem(ctx, v, key) {
+
+  // 問いの行と切り替えの行。state：'menu' か 'result'（出ている表）、running：演出のあいだ
+  function barProblem(ctx, v, plan, state, running) {
     var t = v.train;
-    var names = {};
-    v.members.forEach(function (m) { names[m.id] = family(m.name); });
-    var list = cardsOf(v);
-    var plan = key && t.places.filter(function (p) { return p.key === key; })[0];
-    var want = plan
-      ? t.sections.map(function (s, i) {
-        var most = list.every(function (p) { return p === plan || p.sections[i] < plan.sections[i]; });
-        return [figure(s.runner), names[s.runner.memberId], plan.sections[i] + '秒' + (plan.sections[i] && most ? '!' : '')];
-      })
-      : t.last.sections.map(function (r) { return [figure(r), names[r.memberId], r.sec + '秒' + (r.sec > 0 ? '!' : '')]; });
-    var rows = ['fit', 'runner', plan ? 'plan' : 'gain'];
-    var got = rows.map(function (row) {
-      return kit.all(ctx, '.strength-cell[data-row="' + row + '"]').map(function (n) { return n.textContent + (n.querySelector('[data-top], [data-up]') ? '!' : ''); });
-    });
-    for (var i = 0; i < 3; i++) {
-      var line = want.map(function (x) { return x[i]; }).join();
-      if (got[i].join() !== line) return '表の ' + rows[i] + ' の段が ' + got[i].join() + '（' + line + ' のはず）';
+    var chance = plan ? placeOf(plan.board).chance : v.qualifyChance;
+    var odds = chance === null ? '' : '突破 ' + chance + '%';
+    var budget = cardsOf(plan && plan.board).length > 0;
+    if (kit.texts(ctx, '.chance').join() !== odds) return '突破が「' + kit.texts(ctx, '.chance').join() + '」（「' + odds + '」のはず）';
+    var head = t.done ? '今年の練習は終わり' : running || t.last ? '結果個人メニュー' : '個人メニュー';
+    var count = plan ? Object.keys(plan.own).length : 0;
+    var diff = plan ? plan.board.diffSec : 0;
+    var note = state === 'menu'
+      ? (!count ? 'おすすめのままでOK' : !diff ? '自分で替えた ' + count + '人' : 'おすすめより正月 ' + Math.abs(diff) + '秒' + (diff > 0 ? '速い' : 'おそい'))
+      : !running && !t.done && t.last.extraSec > 0 ? 'うち個人メニュー ' + t.last.extraSec + '秒' : '';
+    var got = kit.texts(ctx, '.train-bar').join();
+    if (got !== head + note + (budget ? '' : odds)) return '切り替えの行が「' + got + '」（「' + head + note + (budget ? '' : odds) + '」のはず）';
+    var on = kit.all(ctx, '.tab[aria-pressed="true"]').map(function (n) { return n.getAttribute('data-key'); }).join();
+    if (on !== (t.done || !(running || t.last) ? '' : 'tab-' + state)) return '出ている表の印が ' + on;
+    var s = running ? null : t.last && t.last.sponsor;
+    var income = s && by(Dopa.config.train.places, 'key', t.last.place).income;
+    var deal = s ? '営業部費 ＋' + income + '万円スポンサー ' + (s.after > s.before ? s.before + ' → ' + s.after + '社' : s.after + '社（上限）') : '';
+    if (kit.texts(ctx, '.deal-note').join() !== deal) return '営業の知らせが「' + kit.texts(ctx, '.deal-note').join() + '」（「' + deal + '」のはず）';
+    if (!t.done || running) return kit.all(ctx, '.finished').length ? '終わったあとの枠がある' : '';
+    var out = v.members.filter(function (m) { return !m.canRun; });
+    var want = '走れる部員は' + (v.members.length - out.length) + '人' + (out.length ? '今年は走れない ' + out.map(function (m) { return family(m.name); }).join('・') : '') + (v.exempt ? 'シード権があるので、予選会はない' : '');
+    return kit.texts(ctx, '.finished').join() === want ? '' : '終わったあとの枠が「' + kit.texts(ctx, '.finished').join() + '」（「' + want + '」のはず）';
+  }
+
+  function band(ctx, key) {
+    return kit.all(ctx, '[data-band="' + key + '"] .matrix-cell').map(function (n) { return n.textContent + (n.getAttribute('data-look') === 'up' ? '+' : n.getAttribute('data-look') === 'down' ? '-' : ''); }).join();
+  }
+  // 個人メニューの表。2つの段と、12人の行（数・育てる区間・走る区間・自分で替えた印）
+  function menuProblem(ctx, v, plan) {
+    if (kit.all(ctx, '.growth').length) return '結果の表が出ている';
+    var t = v.train;
+    var now = t.sections.map(function (s) { return figure(s.runner); }).join();
+    if (band(ctx, 'now') !== now) return '「いま」の段が ' + band(ctx, 'now') + '（' + now + ' のはず）';
+    var then = plan.board.team.map(function (x, i) {
+      var from = plan.base.team[i].then.value;
+      return figure(x.then) + (x.then.value > from ? '+' : x.then.value < from ? '-' : '');
+    }).join();
+    if (band(ctx, 'then') !== then) return '「正月」の段が ' + band(ctx, 'then') + '（' + then + ' のはず）';
+    var rows = kit.all(ctx, '[data-roster="menus"] > [data-person]');
+    if (rows.length !== t.grid.length) return '表の人数が ' + rows.length;
+    var lastYear = v.year === v.years;
+    for (var i = 0; i < rows.length; i++) {
+      var g = t.grid[i];
+      var m = by(v.members, 'id', g.memberId);
+      var mine = by(plan.board.members, 'memberId', g.memberId);
+      var own = !!plan.own[g.memberId];
+      var want = family(m.name) + m.grade + '年' + (m.like ? m.like.mark : '') + mine.section + '区' + (m.injured ? '故障' : mine.runs ? '' : '控え');
+      var head = rows[i].querySelector('.matrix-head').textContent;
+      if (rows[i].getAttribute('data-person') !== g.memberId || head !== want) return (i + 1) + '人目の行が「' + head + '」（「' + want + '」のはず）';
+      if ((rows[i].getAttribute('data-tone') === 'leave') !== (g.leaves && !lastYear)) return want + '：今年までの色が違う';
+      var cells = Array.prototype.map.call(rows[i].querySelectorAll('.matrix-cell'), function (n) {
+        return n.textContent + '|' + (n.getAttribute('data-look') || '') + '|' + (n.hasAttribute('data-frame') ? '枠' : '');
+      });
+      var right = g.now.map(function (x, k) {
+        var no = t.sections[k].no;
+        var aim = no === mine.section;
+        return figure(x) + (aim ? figure(mine.then) : '') + '|' + (aim ? (own ? 'own' : 'aim') : '') + '|' + (no === mine.runs ? '枠' : '');
+      });
+      if (cells.join() !== right.join()) return want + ' の行が ' + cells.join() + '（' + right.join() + ' のはず）';
     }
-    if (kit.texts(ctx, '.strength-label').join() !== '適性,走者,' + (plan ? '見込' : '結果')) return '段の名前が違う: ' + kit.texts(ctx, '.strength-label').join();
-    var weak = kit.all(ctx, '.strength-weak').map(function (n) { return n.getAttribute('data-weak'); }).join();
-    return weak === t.sections.filter(function (s) { return s.weak; }).map(function (s) { return s.no; }).join() ? '' : '補強したい区間の枠が違う: ' + weak;
+    return ui.rosterProblems(ctx.root)[0] || '';
   }
-  function chanceText(v) {
-    return v.qualifyChance === null ? '' : '突破 ' + v.qualifyChance + '%';
+
+  // 板。open：開いているはずの部員の id（なければ、板がない）
+  function sheetProblem(ctx, v, plan, open) {
+    var box = ctx.root.querySelector('.menu-sheet');
+    var pressed = kit.all(ctx, '.matrix-row[aria-pressed="true"]').map(function (n) { return n.getAttribute('data-person'); }).join();
+    if (pressed !== (open || '')) return '選んでいる行が ' + pressed;
+    if (!open) return box ? '板が開いている' : '';
+    if (!box) return '板が開いていない';
+    var m = by(v.members, 'id', open);
+    var tip = by(v.train.menus, 'memberId', open).suggested;
+    var now = by(v.train.grid, 'memberId', open).now;
+    var mine = by(plan.board.members, 'memberId', open);
+    var own = !!plan.own[open];
+    if (box.querySelector('.menu-name').textContent !== m.name + m.grade + '年' + (m.pace || m.read).label) return '板の名前が「' + box.querySelector('.menu-name').textContent + '」';
+    var aims = kit.all(ctx, '.aim').map(function (n) { return n.textContent + (n.getAttribute('aria-pressed') === 'true' ? '*' : '') + (n.hasAttribute('data-own') ? '自' : ''); }).join('／');
+    var want = mine.options.map(function (x, i) {
+      return x.no + '区' + short(now[i]) + '→' + short(x.then) + (x.no === tip.no ? 'おすすめ' : '') + (x.no === mine.section ? '*' + (own ? '自' : '') : '');
+    }).join('／');
+    if (aims !== want) return '8つの札が ' + aims + '（' + want + ' のはず）';
+    var why = own ? 'おすすめは' + tip.no + '区' : 'おすすめ' + {
+      run: '今年走る' + tip.no + '区を伸ばす', near: 'いちばん出番に近い' + tip.no + '区へ',
+      next: '来年、' + family(by(v.members, 'id', v.train.sections[tip.no - 1].runner.memberId).name) + 'が抜ける' + tip.no + '区へ',
+    }[tip.reason.key];
+    if (box.querySelector('.menu-why').textContent !== why) return '理由が「' + box.querySelector('.menu-why').textContent + '」（「' + why + '」のはず）';
+    var then = (mine.runs ? '正月は' + mine.runs + '区を走る見込み' : '正月は控え') + (mine.next ? '来年の正月 ' + figure(mine.next) : '');
+    if (box.querySelector('.menu-then').textContent !== then) return '見込みが「' + box.querySelector('.menu-then').textContent + '」（「' + then + '」のはず）';
+    return !!box.querySelector('.menu-back') === own ? '' : '「おすすめに戻す」の出方が違う';
   }
-  function askProblem(ctx, v) {
-    var want = (v.train.done ? '今年の練習は終わり' : (v.train.last ? '次は' : '') + 'どこを伸ばす？') + chanceText(v);
-    return kit.texts(ctx, '.train-ask').join() === want ? '' : '問いが「' + kit.texts(ctx, '.train-ask').join() + '」（「' + want + '」のはず）';
-  }
-  // 一覧。running：演出のあいだ（押す前の view の、いまの適性。前の回の伸びも、出来事の札も残さない）
+
   var EVENTS = [['injured', '故障'], ['reformed', '改心'], ['awakened', '覚醒'], ['recovered', '回復']];
-  function listProblem(ctx, v, running) {
-    var last = running ? null : v.train.last;
-    var at = last && last.sections ? last.sections : v.train.sections.map(function (s) { return Object.assign({ no: s.no }, s.runner); });
+  function eventOf(last, id) {
+    return EVENTS.filter(function (e) { return last[e[0]].some(function (x) { return x.memberId === id; }); }).map(function (e) { return e[1]; })[0];
+  }
+  // 結果の表。v：能力の側（演出のあいだは、押す前）。last：この回の結果。running：まだ伸びを出さない
+  function growthProblem(ctx, v, last, running) {
+    if (kit.all(ctx, '.matrix').length) return '個人メニューの表が出ている';
+    var most = Math.max.apply(null, last.members.map(function (m) { return Math.max.apply(null, m.abilities.map(function (a) { return a.gain; })); }));
+    var got = kit.all(ctx, '[data-roster="growth"] > [data-person]').map(function (n) {
+      return Array.prototype.map.call(n.querySelectorAll('[data-field]'), function (f) { return f.textContent + (f.hasAttribute('data-top') ? '!' : ''); }).join();
+    });
+    for (var i = 0; i < v.members.length; i++) {
+      var m = v.members[i];
+      var grew = by(last.members, 'memberId', m.id);
+      var aim = running ? grew.menu.before : grew.menu;
+      var want = [family(m.name), (!running && eventOf(last, m.id)) || m.grade + '年'].concat(m.abilities.map(function (a) {
+        var gain = running ? 0 : by(grew.abilities, 'key', a.key).gain;
+        return short(a) + (gain ? '+' + gain : '') + (gain && gain >= most / 2 ? '!' : '');
+      }), grew.menu.section.no + '区' + short(aim) + (!running && aim.value > grew.menu.before.value ? '+' + (aim.value - grew.menu.before.value) : '')).join();
+      if (got[i] !== want) return '結果の表の ' + (i + 1) + '人目が ' + got[i] + '（' + want + ' のはず）';
+    }
+    return got.length === v.members.length ? ui.rosterProblems(ctx.root)[0] || '' : '結果の表が ' + got.length + '人';
+  }
+  // 一覧。last：伸びと出来事を出す回（なければ、いまの適性だけ。前の回の伸びも、出来事の札も残さない）
+  function listProblem(ctx, v, last) {
+    var at = last ? last.sections : v.train.sections.map(function (s) { return Object.assign({ no: s.no }, s.runner); });
     var want = v.members.map(function (m) {
-      var r = at.filter(function (x) { return x.memberId === m.id; })[0];
-      var event = last ? EVENTS.filter(function (e) { return last[e[0]].some(function (x) { return x.memberId === m.id; }); }).map(function (e) { return e[1]; })[0] : m.injured ? '故障' : null;
-      var gains = last ? last.members.filter(function (x) { return x.memberId === m.id; })[0].abilities : [];
+      var r = by(at, 'memberId', m.id);
+      var event = last ? eventOf(last, m.id) : m.injured ? '故障' : null;
+      var gains = last ? by(last.members, 'memberId', m.id).abilities : [];
       var side = last && !m.canRun ? '今年は走れない' : !r ? '—' : r.before ? figure(r.before) + ' → ' + figure(r) + r.sec + (r.sec ? '秒速い' : '秒') : '適性' + figure(r);
       var plus = {};
       gains.forEach(function (g) { plus[g.key] = g.gain; });
@@ -114,22 +232,26 @@
     });
     var got = kit.texts(ctx, '[data-roster="train"] > [data-person]');
     var bad = want.filter(function (t, i) { return got[i] !== t; });
-    return got.length === want.length && !bad.length ? ui.rosterProblems(ctx.root)[0] || '' : '一覧の行が「' + got.filter(function (t) { return want.indexOf(t) < 0; })[0] + '」（「' + bad[0] + '」のはず）';
+    return got.length === want.length && !bad.length ? '' : '一覧の行が「' + got.filter(function (t) { return want.indexOf(t) < 0; })[0] + '」（「' + bad[0] + '」のはず）';
   }
 
-  // 使える高さが 510 以上なら（約束は 560。H-023 の 517 でも）、いちばん上から見たとき、台・表・問い・札・理由の全部が、帯と主ボタンのあいだにあるか
+  // 使える高さが 510 以上なら（約束は 560。H-023 の 517 でも）、いちばん上から見たとき、台・問い・札・切り替え・表の見出しと2つの段が、帯と主ボタンのあいだにあるか。
+  // 春と秋の個人メニューは、4人以上も。上下が使えない 402×874（使える 724）の夏の結果は、12人の全部も
   function firstLook(ctx) {
-    if (kit.room() < 510) return '';
+    if (kit.room() < 510 || ctx.root.querySelector('.menu-sheet')) return '';
     globalThis.scrollTo(0, 0);
     var top = ctx.root.querySelector('.hud').getBoundingClientRect().bottom;
     var foot = ctx.root.querySelector('.foot').getBoundingClientRect().top;
-    var hidden = kit.all(ctx, '.machine, .strength, .train-ask, .pick, .pick-reason, .finished, .show').filter(function (n) {
+    function hidden(n) {
       var r = n.getBoundingClientRect();
       return r.top < top || r.bottom > foot;
-    })[0];
-    if (hidden) return hidden.className + ' が ' + Math.round(hidden.getBoundingClientRect().bottom) + 'px まであり、送らないと見えない（見えるのは ' + Math.round(foot) + 'px まで）';
-    // 約束の高さ（560）からは、一覧の1人目も
-    return kit.room() < 560 || ctx.root.querySelector('.person').getBoundingClientRect().bottom <= foot ? '' : '一覧の1人目が、送らないと見えない';
+    }
+    var bad = kit.all(ctx, '.machine, .train-ask, .pick, .pick-reason, .deal-note, .finished, .matrix-top, .growth-top, .show').filter(hidden)[0];
+    if (bad) return bad.className + ' が ' + Math.round(bad.getBoundingClientRect().bottom) + 'px まであり、送らないと見えない（見えるのは ' + Math.round(foot) + 'px まで）';
+    var seen = kit.all(ctx, '[data-roster="menus"] > *').filter(function (n) { return !hidden(n); }).length;
+    if (ctx.root.querySelector('.matrix') && !ctx.root.querySelector('.pick') && kit.room() >= 560 && seen < 4) return '個人メニューの行が ' + seen + '人しか見えない';
+    var grown = kit.all(ctx, '[data-roster="growth"] > *');
+    return kit.room() < 700 || !grown.some(hidden) ? '' : '結果の表の全員が、送らないと見えない';
   }
 
   // 役と数の字が窓に入り、どの役も数も、左右に4px 以上の余りを持つか。違えば理由、合っていれば ''
@@ -174,19 +296,19 @@
     return lucky === (first < 0 ? null : first === step ? 'new' : 'on') ? '' : '大当たりの光が ' + lucky;
   }
 
-  // 演出の途中では、帯・表・問い・札・一覧が、押す前のまま。リールの下の1行に、秒を出さない
+  // 演出の途中では、帯・問い・札・表・一覧が、押す前のまま。リールの下の1行に、秒を出さない。plan：押す前の選び（省いたら、おすすめのまま）
   function beatProblem(ctx, cue) {
     var v = ui.view();
     var old = cue.before;
     var last = v.train.last;
     var beat = cue.name;
     var stopped = beat === 'reel' ? Math.max(0, cue.step - 1) : 5;
-    function label(key) { return v.train.reels.filter(function (r) { return r.key === key; })[0].label; }
+    function label(key) { return by(v.train.reels, 'key', key).label; }
     var hits = last.reels.filter(function (r) { return r.tier === beat; });
     var people = last.awakened.length > 4 ? last.awakened.slice(0, 3) : last.awakened;
     var want = {
       '.reel': v.train.reels.map(function (r, i) { return r.label + (i < stopped ? last.reels[i].tierLabel + '+' + last.reels[i].gain.toFixed(1) : ''); }).join('｜'),
-      '.train-outcome': (last.index + '回目の練習') + '中',
+      '.train-outcome': last.index + '回目の練習中',
       '.stage-title': beat === 'reel' ? '' : beat === 'open' ? SHOUTS[last.opened[cue.step].mood] : beat === 'awake' ? (last.awakened.length > 1 ? last.awakened.length + '人が' : '') + '覚醒！' : { huge: '特大！', dopa: 'ドパ級！' }[beat],
       '.stage-list li': beat === 'reel' ? '' : beat === 'open'
         ? last.opened.map(function (m, i) { return m.name + (i <= cue.step ? m.pace.label : '？') + m.read.label; }).join('｜') : beat === 'awake'
@@ -197,13 +319,13 @@
       var got = kit.texts(ctx, selector).join('｜');
       if (got !== want[selector]) return beat + '：' + selector + ' が「' + got + '」（「' + want[selector] + '」のはず）';
     }
-    var still = tableProblem(ctx, old, last.place) || askProblem(ctx, old) || cardsProblem(ctx, old) || listProblem(ctx, old, true);
+    var plan = planOf(old, { board: Object.assign({}, old.train.board, { place: last.place }) });
+    var still = barProblem(ctx, old, plan, 'result', true) || cardsProblem(ctx, old, plan) || growthProblem(ctx, old, last, true) || listProblem(ctx, old, null);
     if (still) return beat + '：' + still;
-    if (kit.all(ctx, '.person-gain, [data-up], .side-from').length) return beat + '：伸びの印が残っている';
-    // 見せ場は、札と一覧の場所に。下のものは、見えない
-    var hidden = kit.all(ctx, '.picks, .roster').map(function (n) { return getComputedStyle(n).visibility; }).join();
-    if (hidden !== (beat === 'reel' ? 'visible,visible' : 'hidden,hidden')) return beat + '：札と一覧が ' + hidden;
-    if (beat !== 'reel' && Math.abs(ctx.root.querySelector('.show').getBoundingClientRect().top - ctx.root.querySelector('.picks').getBoundingClientRect().top) > 1) return beat + '：見せ場が、札の場所にない';
+    if (kit.all(ctx, '.person-gain, [data-up], .side-from, .growth b, .growth [data-top], .growth-tag[data-tone]').length) return beat + '：伸びの印が残っている';
+    // 見せ場は、リールの下に。下のものは、見えない
+    var under = kit.all(ctx, '.lower > :not(.show)').map(function (n) { return getComputedStyle(n).visibility; });
+    if (under.some(function (x) { return x !== (beat === 'reel' ? 'visible' : 'hidden'); })) return beat + '：リールの下が ' + under.join();
     if (kit.all(ctx, '.spin').length !== 5 - stopped) return beat + '：回っている窓が ' + kit.all(ctx, '.spin').length + ' 本';
     // 光るのは、止まったばかりの1本か、当たった窓だけ。はずれの回には、何も付かない
     var lit = kit.all(ctx, '.reel').map(function (n) { return n.getAttribute('data-hit') || '-'; }).join();
@@ -214,17 +336,32 @@
     if (lit !== wantLit) return beat + '：当たりの印が ' + lit;
     if (ctx.root.getAttribute('data-beat') !== beat) return 'data-beat が ' + ctx.root.getAttribute('data-beat');
     if (beat === 'open' && openingProblem(ctx, last.opened, cue.step)) return openingProblem(ctx, last.opened, cue.step);
-    // disabled の札は、押しても演出を飛ばせない
-    var inputs = kit.all(ctx, 'input');
-    if (inputs.length !== cardsOf(old).length || inputs.some(function (n) { return n.disabled || n.getAttribute('aria-disabled') !== 'true'; })) return '方針が選べるように見える';
-    if (policy(ctx) !== last.place) return '回している方針が違う';
+    // disabled だと、押しても演出を飛ばせない
+    if (kit.all(ctx, 'input, .tab').some(function (n) { return n.disabled || n.getAttribute('aria-disabled') !== 'true'; })) return '選べるように見える';
     return kit.hudProblem(ctx, old) || kit.primaryProblem(ctx, ui.motion.skipLabel) || layoutProblem(ctx);
   }
 
   function layoutProblem(ctx) {
     var bad = [];
-    kit.all(ctx, '.machine, .window, .strength, .train-ask, .pick-face, .finished, .stage, .stage li').forEach(function (n) {
-      if (n.scrollHeight > n.clientHeight + 1) bad.push(n.className + ' の中身が縦にはみ出す');
+    kit.all(ctx, '.machine, .window, .train-ask, .pick-face, .finished, .matrix-row, .aim, .menu-who, .menu-say, .growth-line, .stage, .stage li').forEach(function (n) {
+      if (n.scrollHeight > n.clientHeight + 1 && !n.matches('.train-bar, .aim')) bad.push(n.className + ' の中身が縦にはみ出す');
+    });
+    // 切り替えの行は、押す所（44px）だけが、上下にはみ出す。見えている形は、行の中
+    kit.all(ctx, '.tab-face').forEach(function (n) {
+      var r = n.getBoundingClientRect();
+      var box = n.closest('.train-bar').getBoundingClientRect();
+      if (r.top < box.top - 1 || r.bottom > box.bottom + 1) bad.push('切り替えが行からはみ出す');
+    });
+    // 1行に並ぶものが、重ならない
+    kit.all(ctx, '.train-ask, .menu-name, .growth-line, .matrix-head, .menu-say').forEach(function (row) {
+      var kids = Array.prototype.filter.call(row.children, function (n) { return n.getClientRects().length && n.textContent; });
+      kids.forEach(function (n, i) {
+        var next = kids[i + 1];
+        if (!next) return;
+        var a = kit.inkRect(n);
+        var b = kit.inkRect(next);
+        if (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4 && a.right > b.left + 1.5) bad.push(row.className + ' の「' + n.textContent + '」と「' + next.textContent + '」が重なる');
+      });
     });
     // 見せ場の中身は、枠の内側に入っている（中央にそろえると、上へのはみ出しは scrollHeight に出ない）
     kit.all(ctx, '.stage').forEach(function (s) {
@@ -262,6 +399,12 @@
     }
   });
 
+  // 見本の、いまの選び（画面の local のまま）
+  function shownNow() {
+    var l = ui.app.local;
+    return { tab: l.tab, own: l.own, place: l.place, open: l.open };
+  }
+
   test('見本の条件', function (ctx) {
     var t = ui.view().train;
     var cue = ui.app.cue;
@@ -286,100 +429,241 @@
         if (ctx.params.preset === 'reform') return tags.indexOf('改心') >= 0 || '改心した人が見えていない: ' + tags;
         return kit.room() < 700 || (tags.indexOf('覚醒') >= 0 && tags.indexOf('故障') >= 0 && seen.some(function (n) { return n.querySelector('.person-honor small'); })) || '覚醒・故障・称号の多い人が見えていない: ' + tags;
       case 'result':
-        return kit.all(ctx, '[data-row="gain"]').length === 8 || '結果の秒が出ていない';
+        return kit.all(ctx, '.growth').length === 1 && kit.all(ctx, '.pick').length === 3 || '春の結果と、夏の3枚が並んでいない';
+      case 'summer':
+        return policy(ctx) === 'abroad' && kit.all(ctx, '.pick').length === 3 && kit.all(ctx, '.matrix').length === 1 || '夏の3枚と、個人メニューの表が並んでいない';
+      case 'sales':
+        return kit.all(ctx, '.deal-note').length === 1 || '営業の知らせがない';
       case 'done':
         return kit.primaryProblem(ctx, '予選会へ') || true;
+      case 'menu':
+        return /^おすすめ来年、.+が抜ける\d区へ$/.test(kit.texts(ctx, '.menu-why').join()) && /正月は控え/.test(kit.texts(ctx, '.menu-then').join()) || '控えの2年の板でない: ' + kit.texts(ctx, '.menu-say').join();
+      case 'own':
+        return kit.all(ctx, '[data-look="own"]').length === 2 && kit.all(ctx, '.menu-note[data-diff="slow"]').length === 1 || '2人を替えて、おそくなった所でない: ' + kit.texts(ctx, '.menu-note').join();
     }
     if (t.last || t.index !== 1) return '1回目を回す前でない';
-    if (ctx.params.preset === 'pick') return policy(ctx) === cardsOf(ui.view())[1].key || '2枚目の札が選ばれていない';
-    return policy(ctx) === cardsOf(ui.view())[0].key || '選ばれている方針: ' + policy(ctx);
+    return kit.texts(ctx, '.train-bar').join().indexOf('個人メニューおすすめのままでOK') === 0 && kit.primaryProblem(ctx, '練習する') === '' || '何も触っていない春でない';
   });
 
-  test('台・表・問い・札・一覧が view のとおり（演出の途中は、その段までの値だけ）', function (ctx) {
+  test('台・問い・札・表・板・一覧が、view と trainBoard のとおり（演出の途中は、その段までの値だけ）', function (ctx) {
     if (ui.app.cue) return beatProblem(ctx, ui.app.cue) || true;
-    return restProblem(ctx, ctx.params.preset === 'pick' ? policy(ctx) : undefined) || true;
+    return restProblem(ctx, shownNow()) || true;
   });
 
-  // 「弱い」は、どこにも出さない（D-053 の4）
-  test('「弱い」の字が、画面にも読み上げの文にもない', function (ctx) {
-    var hit = kit.spoken(ctx.root).match(/.{0,12}弱[い点].{0,12}/);
+  // 「弱い」は、どこにも出さない（D-053 の4）。前の、全体の方針（D-058 で消した）の言葉も
+  test('「弱い」の字も、前の全体の方針の言葉も、画面にも読み上げの文にもない', function (ctx) {
+    var hit = kit.spoken(ctx.root).match(/.{0,12}(?:弱[い点]|どこを伸ばす|方針|を伸ばす練習|ふつうの1\.\d倍).{0,12}/);
     return !hit || '残っている: ' + hit[0];
   });
 
-  // 演出していない画面が view のとおりか。違えば理由、合っていれば ''。
-  // key：秒の段に出ているはずの方針。省いたら、まだ札に触っていないとき（回したあとは結果、回す前はおすすめ）
-  function restProblem(ctx, key) {
+  // 演出していない画面が、view とエンジンのとおりか。違えば理由、合っていれば ''。o：いまの選び { tab, own, place, open }。省いたら、何も触っていないとき
+  function restProblem(ctx, o) {
+    o = o || {};
     if (ctx.root.hasAttribute('data-beat') || ctx.root.hasAttribute('data-live') || ctx.root.hasAttribute('aria-busy')) return '演出の印が残っている';
     if (kit.all(ctx, '.show, .stage, .spin, [data-covered], [data-resting], [data-hit], [aria-disabled]').length) return '演出の要素が残っている';
     var v = ui.view();
-    var last = v.train.last;
-    var reels = v.train.reels.map(function (r, i) {
+    var t = v.train;
+    var last = t.last;
+    var state = t.done ? 'result' : o.tab || (last ? 'result' : 'menu');
+    var plan = planOf(v, o);
+    var reels = t.reels.map(function (r, i) {
       return r.label + (last ? last.reels[i].tierLabel + '+' + last.reels[i].gain.toFixed(1) : '？');
     }).join('／');
     if (kit.texts(ctx, '.reel').join('／') !== reels) return 'リールが違う: ' + kit.texts(ctx, '.reel').join('／');
-    var line = last ? '見込み ' + last.expected + '秒→実際 ' + last.sec + '秒速くなった' : (v.train.index + '回目の練習') + '（全' + v.train.count + '回）';
+    var line = state === 'menu' ? t.index + '回目の練習（全' + t.count + '回）約' + placeOf(plan.board).sec + '秒速くなる' : '見込み ' + last.expected + '秒→実際 ' + last.sec + '秒速くなった';
     if (kit.texts(ctx, '.train-outcome').join() !== line) return 'リールの下が「' + kit.texts(ctx, '.train-outcome').join() + '」（「' + line + '」のはず）';
-    if (!v.train.done && policy(ctx) !== (key || cardsOf(v)[0].key)) return '選んでいる札が ' + policy(ctx);
-    return tableProblem(ctx, v, key || (last ? null : cardsOf(v)[0].key)) || askProblem(ctx, v) || cardsProblem(ctx, v) || listProblem(ctx, v) || windowProblem(ctx);
+    return barProblem(ctx, v, plan, state) || cardsProblem(ctx, v, plan) || kit.primaryProblem(ctx, goText(v, plan)) ||
+      (state === 'menu' ? menuProblem(ctx, v, plan) || sheetProblem(ctx, v, plan, o.open) : growthProblem(ctx, v, last)) || listProblem(ctx, v, state === 'menu' ? null : last) || windowProblem(ctx);
+  }
+  function goText(v, plan) {
+    if (v.train.done) return v.exempt ? '区間エントリーへ' : '予選会へ';
+    if (!cardsOf(plan.board).length) return '練習する';
+    return { home: '自校で練習する', sales: '営業に行く', cross: 'クロカンへ行く', altitude: '高所へ行く', abroad: '海外へ行く' }[plan.board.place];
   }
 
-  test('主ボタン・表・札の全部が、送らずに見える。はみ出しもない', kit.restoring(function (ctx) {
+  test('台・問い・札・表の見出しが、送らずに見える。はみ出しも、重なりもない', kit.restoring(function (ctx) {
     var y = globalThis.scrollY;
     var bad = layoutProblem(ctx);
     globalThis.scrollTo(0, y);
     return bad || true;
   }));
 
-  test('札を押すと、表の秒の段と主ボタンの言葉が、その札のものに替わる（回す前も、あとも。おすすめをもう一度押しても）', first(function (ctx) {
-    for (var n = 0; n < 3; n++) {
+  test('何も触らずに、3タップで1年が回る。いつも12人ぶんのおすすめのメニューと、おすすめの行き先で回る。リールも主ボタンも動かない', first(function (ctx) {
+    var at = places(ctx);
+    var used = [];
+    for (var n = 1; n <= 3; n++) {
       var v = ui.view();
-      var list = cardsOf(v);
-      if (restProblem(ctx)) return n + '回のあと：' + restProblem(ctx);
-      if (kit.primaryProblem(ctx, list[0].label + 'を伸ばす')) return kit.primaryProblem(ctx, list[0].label + 'を伸ばす');
-      for (var i = 0; i <= list.length; i++) { // おすすめから順に押して、最後におすすめへ戻る
-        var p = list[i % list.length];
-        press(ctx, p.key);
-        var bad = restProblem(ctx, p.key) || kit.primaryProblem(ctx, p.label + 'を伸ばす') || layoutProblem(ctx);
-        if (bad) return n + '回のあと、' + p.label + '：' + bad;
-      }
+      if (restProblem(ctx)) return n + '回目の前：' + restProblem(ctx);
+      if (cardsOf(v.train.board).length !== (n === 2 ? 3 : 0)) return n + '回目の札が ' + kit.all(ctx, '.pick').length + '枚';
+      globalThis.scrollTo(0, 300);
+      if (!globalThis.scrollY) return '送れない';
       kit.primary(ctx).click();
+      if (globalThis.scrollY) return '回しても、上に戻らない';
+      var t = ui.view().train;
+      if (!t.last || t.last.index !== n || t.last.place !== v.train.board.place) return n + '回目の行き先が ' + (t.last && t.last.place);
+      var wrong = v.train.menus.filter(function (m) { var menu = by(t.last.members, 'memberId', m.memberId).menu; return !menu || menu.section.no !== m.suggested.no; });
+      if (wrong.length) return n + '回目に、おすすめのメニューで回らなかった人が ' + wrong.length + '人';
+      if (places(ctx) !== at) return n + '回目で動いた: ' + at + ' → ' + places(ctx);
+      used.push(t.last.place);
+    }
+    if (kit.all(ctx, 'input, .matrix, .tab').length) return '3回終わっても、選ぶものが出ている';
+    kit.primary(ctx).click();
+    return { ok: ui.view().phase === 'qualifier', detail: used.join() };
+  }));
+
+  test('結果と個人メニューの切り替え：表・リールの下の秒・一覧が、いっしょに替わる', first(function (ctx) {
+    for (var n = 1; n <= 2; n++) {
+      kit.primary(ctx).click();
+      var keys = ['menu', 'result', 'menu'];
+      for (var i = 0; i < keys.length; i++) {
+        click(ctx, 'tab-' + keys[i]);
+        var bad = restProblem(ctx, { tab: keys[i] }) || layoutProblem(ctx);
+        if (bad) return n + '回のあと、' + keys[i] + '：' + bad;
+      }
+      // 個人メニューを見たまま回しても、また結果から
     }
     return true;
   }));
 
-  test('何も触らずに、1タップで1回進む。回す方針はおすすめ。替えたら、その札。送った位置は、回すと上に戻る', first(function (ctx) {
-    var used = [];
-    for (var n = 1; n <= 3; n++) {
-      var list = cardsOf(ui.view());
-      var key = list[n === 2 ? list.length - 1 : 0].key;
-      if (n === 2) press(ctx, key);
-      globalThis.scrollTo(0, 300);
-      if (!globalThis.scrollY) return '送れない';
-      kit.primary(ctx).click();
-      var t = ui.view().train;
-      if (!t.last || t.last.index !== n || t.last.place !== key) return n + '回目の方針が ' + (t.last && t.last.place) + '（' + key + ' のはず）';
-      if (globalThis.scrollY) return '回しても、上に戻らない';
-      used.push(key);
+  // 数が替わる所が、押す前に見えること。どの人のどの区間でも、エンジンの答えのとおり
+  test('人を押して区間を選ぶと、すぐ入って、正月の段・秒・札・板が替わる。おすすめと同じ区間なら、おすすめに戻る', first(function (ctx) {
+    var v = ui.view();
+    var own = {};
+    var changed = 0;
+    // 走る4年の先頭と、いちばん下の1年
+    var ids = [v.train.grid[0].memberId, v.train.grid[v.train.grid.length - 1].memberId];
+    for (var k = 0; k < ids.length; k++) {
+      var id = ids[k];
+      var tip = by(v.train.menus, 'memberId', id).suggested.no;
+      click(ctx, 'member-' + id);
+      if (restProblem(ctx, { own: own, open: id })) return '開いたとき：' + restProblem(ctx, { own: own, open: id });
+      for (var no = 1; no <= 9; no++) {
+        var aim = no > 8 ? tip : no;
+        var then = band(ctx, 'then');
+        click(ctx, 'aim-' + aim);
+        if (aim === tip) delete own[id]; else own[id] = aim;
+        var bad = restProblem(ctx, { own: own, open: id }) || kit.layoutProblem(ctx);
+        if (bad) return (k + 1) + '人目を ' + aim + '区で：' + bad;
+        // いま替わった数だけが光る
+        var flash = kit.all(ctx, '[data-band="then"] [data-fresh]').length;
+        var moved = band(ctx, 'then').replace(/[+-]/g, '').split(',').filter(function (x, i) { return x !== then.replace(/[+-]/g, '').split(',')[i]; }).length;
+        if (flash !== moved) return aim + '区で、替わったのは ' + moved + '区間なのに、光ったのは ' + flash;
+        changed += moved;
+      }
+      if (k) continue;
+      own[id] = tip === 8 ? 7 : 8;
+      click(ctx, 'aim-' + own[id]); // 1人目は替えたまま、2人目へ（ほかの行を押すと、板が替わる）
     }
-    return { ok: true, detail: used.join() };
+    if (!changed) return 'どこを押しても、正月の数が替わらない';
+    click(ctx, 'member-' + ids[1]); // 同じ行で、とじる
+    if (restProblem(ctx, { own: own })) return 'もう一度押したあと：' + restProblem(ctx, { own: own });
+    click(ctx, 'member-' + ids[0]);
+    click(ctx, 'menu-back');
+    delete own[ids[0]];
+    if (restProblem(ctx, { own: own, open: ids[0] })) return 'おすすめに戻したあと：' + restProblem(ctx, { own: own, open: ids[0] });
+    click(ctx, 'menu-close');
+    return restProblem(ctx, { own: own }) || kit.all(ctx, '[data-key="reset"]').length === 0 || '替えた人がいないのに、「全員をおすすめに戻す」がある';
   }));
 
-  test('回しても、主ボタン・リール・表・札・一覧の場所は動かない。3回で札が消え、次へ進める', first(function (ctx) {
-    function at() { // 終わったあとの札は、札3枚と同じ場所
-      return places(ctx).split(',');
+  test('板を開くと、「いま」「正月」の段が、板に隠れずに見えている（夏も、送ったあとも）', first(function (ctx) {
+    function look(where) {
+      var ids = ui.view().train.grid.map(function (g) { return g.memberId; });
+      for (var i = 0; i < 2; i++) {
+        globalThis.scrollTo(0, i ? 9999 : 0);
+        click(ctx, 'member-' + ids[i ? ids.length - 1 : 0]);
+        var box = ctx.root.querySelector('.matrix-top').getBoundingClientRect();
+        var limit = ctx.root.querySelector('.foot').getBoundingClientRect().top;
+        // いちばん下（一覧）まで送った所からは、押せない。表が見えている所で確かめる
+        if (!i && (box.top < ui.usable().top - 1 || box.bottom > limit)) return where + '：段が ' + Math.round(box.top) + '〜' + Math.round(box.bottom) + '（見えるのは ' + ui.usable().top + '〜' + Math.round(limit) + '）';
+        if (kit.primaryProblem(ctx, kit.primary(ctx).textContent)) return where + '：' + kit.primaryProblem(ctx, kit.primary(ctx).textContent);
+        click(ctx, 'menu-close');
+      }
+      return '';
     }
-    var start = at().join();
-    for (var n = 1; n <= 3; n++) {
-      kit.primary(ctx).click();
-      if (at().join() !== start) return n + '回目で動いた: ' + start + ' → ' + at().join();
-    }
-    if (kit.all(ctx, 'input').length) return '3回終わっても札が出ている';
+    var bad = look('春');
+    if (bad) return bad;
     kit.primary(ctx).click();
-    return ui.view().phase === 'qualifier' || '次の局面: ' + ui.view().phase;
+    click(ctx, 'tab-menu');
+    return look('夏') || true;
   }));
 
-  // 一覧は送った所にあり、読まなくても選べる。伸びた数は、その回の能力の前と後の差（覚醒の +8 も入る）
-  test('結果の「+」が、覚醒も入れて、その回に伸びた数と同じ。伸びなかった所は、値だけ', kit.restoring(function (ctx) {
+  test('自分で替えた人は、次の回も、次の年の春も、保存して開き直しても、そのまま。「全員をおすすめに戻す」で全部消える', first(function (ctx) {
+    var v = ui.view();
+    var id = v.train.grid.filter(function (g) { return !g.leaves; })[0].memberId;
+    function aimOf() { var m = by(ui.view().train.menus, 'memberId', id); return m.suggested.no; }
+    var no = aimOf() === 4 ? 5 : 4;
+    click(ctx, 'member-' + id);
+    click(ctx, 'aim-' + no);
+    kit.primary(ctx).click();
+    if (by(ui.view().train.last.members, 'memberId', id).menu.section.no !== no) return '替えたメニューで回っていない';
+    click(ctx, 'tab-menu');
+    var kept = by(ui.view().train.menus, 'memberId', id);
+    var row = ctx.root.querySelector('[data-roster="menus"] [data-person="' + id + '"] .mate-aim');
+    if (kept.own !== no || row.textContent !== no + '区' || !row.hasAttribute('data-own')) return '次の回に、残っていない: ' + kept.own;
+    if (restProblem(ctx, { tab: 'menu' })) return '次の回：' + restProblem(ctx, { tab: 'menu' });
+    var state = ui.app.state;
+    // 次の年の春まで進める（ほかはおすすめのまま、替えた人は残す）
+    for (var i = 0; i < 40 && !(ui.view().phase === 'train' && ui.view().year === 2); i++) {
+      var action = Dopa.sim.choose(ui.app.state, AI);
+      if (action.type === 'train') action = Object.assign({}, action, { keep: [id], menus: Object.assign({}, action.menus, one(id, no)) });
+      ui.step(action);
+      if (ui.view().phase === 'recruit') ui.app.state = Dopa.save.unpack(Dopa.save.pack({ profile: ui.app.profile, run: Dopa.save.checkpoint(ui.app.state) })).run;
+      if (!ui.app.state) return '保存の往復で、契約が消えた';
+    }
+    ui.show('train');
+    if (ui.view().year !== 2 || by(ui.view().train.menus, 'memberId', id).own !== no) return '次の年の春に、残っていない';
+    if (restProblem(ctx)) return '次の年：' + restProblem(ctx);
+    ui.app.state = state;
+    ui.show('train');
+    click(ctx, 'tab-menu');
+    click(ctx, 'reset');
+    if (restProblem(ctx, { tab: 'menu', own: {} })) return '全員を戻したあと：' + restProblem(ctx, { tab: 'menu', own: {} });
+    kit.primary(ctx).click();
+    return by(ui.view().train.menus, 'memberId', id).own === null || '全員を戻しても、残っている';
+  }));
+  function one(key, value) { var o = {}; o[key] = value; return o; }
+
+  test('夏の札を押すと、表と秒と主ボタンが、その行き先のものに。触るまでは、メニューを替えるとおすすめに付いて替わる', once(kit.restoring(function (ctx) {
+    ui.sample.find(kit.sampleOf('train', 'summer'));
+    ui.show('train');
+    var keys = cardsOf(ui.view().train.board).map(function (p) { return p.key; });
+    var id = ui.view().train.grid[0].memberId;
+    var tip = by(ui.view().train.menus, 'memberId', id).suggested.no;
+    var own = one(id, tip === 4 ? 1 : 4);
+    click(ctx, 'tab-menu');
+    click(ctx, 'member-' + id);
+    click(ctx, 'aim-' + own[id]);
+    if (restProblem(ctx, { tab: 'menu', own: own, open: id })) return 'メニューを替えたあと：' + restProblem(ctx, { tab: 'menu', own: own, open: id });
+    click(ctx, 'menu-close');
+    for (var i = keys.length - 1; i >= 0; i--) {
+      press(ctx, keys[i]);
+      var o = { tab: 'menu', own: own, place: keys[i] };
+      if (restProblem(ctx, o) || layoutProblem(ctx)) return keys[i] + '：' + (restProblem(ctx, o) || layoutProblem(ctx));
+    }
+    press(ctx, keys[1]);
+    kit.primary(ctx).click();
+    return ui.view().train.last.place === keys[1] || '回した行き先が ' + ui.view().train.last.place;
+  })));
+
+  test('営業のあとは、部費とスポンサーが増えた分が出る', once(kit.restoring(function (ctx) {
+    ui.sample.find(kit.sampleOf('train', 'sales'));
+    ui.show('train');
+    var v = ui.view();
+    if (restProblem(ctx)) return restProblem(ctx);
+    if (v.money.sponsors !== v.train.last.sponsor.after) return 'スポンサーの数が ' + v.money.sponsors;
+    // 上限に着いていたとき（文字がいちばん多い）
+    var original = ui.view;
+    try {
+      ui.view = function () { return Object.assign({}, v, { train: Object.assign({}, v.train, { last: Object.assign({}, v.train.last, { sponsor: { before: 5, after: 5 } }) }) }); };
+      ui.show('train');
+      return restProblem(ctx) || layoutProblem(ctx) || true;
+    } finally {
+      ui.view = original;
+    }
+  })));
+
+  // 伸びた数は、その回の能力の前と後の差（覚醒の +8 も入る）
+  test('結果の「+」が、覚醒も入れて、その回に伸びた数と同じ。伸びなかった所は、値だけ（結果の表も、一覧も）', once(kit.restoring(function (ctx) {
     ui.sample.find(AWAKE);
     var before = ui.view().members;
     ui.step(Dopa.sim.choose(ui.app.state, AI));
@@ -387,37 +671,19 @@
     var last = ui.view().train.last;
     if (!last.awakened.length) return '覚醒した人がいない';
     var bad = before.filter(function (m) {
-      var row = ctx.root.querySelector('[data-person="' + m.id + '"]');
-      var now = ui.view().members.filter(function (x) { return x.id === m.id; })[0];
+      var now = by(ui.view().members, 'id', m.id);
       return m.abilities.some(function (a, i) {
         var gain = now.abilities[i].value - a.value;
-        return row.querySelector('[data-field="' + a.key + '"]').textContent !== figure(now.abilities[i]) + (gain ? '+' + gain : '');
+        return kit.all(ctx, '[data-person="' + m.id + '"] [data-field="' + a.key + '"]').map(function (n) { return n.textContent.replace(' ', ''); }).join() !==
+          [0, 0].map(function () { return short(now.abilities[i]) + (gain ? '+' + gain : ''); }).join();
       });
     });
     if (bad.length) return bad[0].name + ' の伸びが違う';
     var hero = last.awakened[0];
-    var gains = last.members.filter(function (m) { return m.memberId === hero.memberId; })[0].abilities.filter(function (a) { return hero.abilities.indexOf(a.key) >= 0 && a.value < 100; });
+    var gains = by(last.members, 'memberId', hero.memberId).abilities.filter(function (a) { return hero.abilities.indexOf(a.key) >= 0 && a.value < 100; });
     if (gains.some(function (a) { return a.gain < hero.gain; })) return '覚醒の +' + hero.gain + ' が入っていない';
     return restProblem(ctx) || true;
-  }));
-
-  test('前の版の保存（結果の秒がない）でも、崩れずに、次の札を選べる', kit.restoring(function (ctx) {
-    var original = ui.view;
-    ui.sample.find(MISS);
-    ui.step(Dopa.sim.choose(ui.app.state, AI));
-    try {
-      ui.view = function () {
-        var v = JSON.parse(JSON.stringify(original()));
-        if (v.train.last) Object.assign(v.train.last, { sections: null, sec: null, expected: null });
-        return v;
-      };
-      ui.show('train');
-      var v = ui.view();
-      return tableProblem(ctx, v, cardsOf(v)[0].key) || cardsProblem(ctx, v) || listProblem(ctx, v) || layoutProblem(ctx) || true;
-    } finally {
-      ui.view = original;
-    }
-  }));
+  })));
 
   // m の素質が開いた結果：i と n をずらすと、見立てと、素質と、当たり外れの組が変わる（ありえない組も。mood だけで見え方が決まるのを見る）
   function openedAs(m, i, n) {
@@ -430,8 +696,10 @@
   }
 
   // ふつうのシードではまず出ない、文字と数のいちばん多い状態を、view の写しで作って描く（state には触らない）
-  test('名前・数・称号・出来事がいちばん多くても、崩れず、札の全部が送らずに見える。「今年は走れない」は全員出る', kit.restoring(function (ctx) {
+  test('名前・数・称号・出来事がいちばん多くても、崩れず、問いと札と表の見出しが送らずに見える', once(kit.restoring(function (ctx) {
     var original = ui.view;
+    ui.sample.find(kit.sampleOf('train', 'summer'));
+    ui.show('train');
     var base = original();
     if (!ui.longName.on()) base = ui.longName.apply(base);
     var full = { rank: 'S', value: 100 };
@@ -445,50 +713,54 @@
         var t = v.train;
         var people = v.members;
         var done = n % 4 === 3;
-        var weak = [3, 6].map(function (i) { return { no: i + 1, name: (i + 1) + '区', short: '' }; });
-        Object.assign(v, { exempt: n % 2 === 1, qualifyChance: n % 2 ? null : 99, failStreak: 1, year: 2 });
+        Object.assign(v, { exempt: n % 2 === 1, qualifyChance: n % 2 ? null : 99, failStreak: 1, year: 2, money: { amount: 1240, sponsors: 5, sponsorsMax: 5 } });
         people.forEach(function (m, i) {
-          Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits, canRun: !(done && i < 4), injured: false, isNew: false });
+          Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits, canRun: !(done && i < 4), injured: i % 5 === 1, isNew: false, grade: 4, like: kit.likes[i % kit.likes.length], last: kit.longLast() });
           if (n === 1 && i % 2) Object.assign(m, { pace: null, read: kit.longRead });
           else Object.assign(m, { pace: Dopa.member.viewPace(paces[(i + n) % paces.length].key), read: null });
           m.titles = i % 3 === 2 ? [] : kit.longTitles.slice(i % 3 ? -1 : 0);
           m.abilities.forEach(function (a) { Object.assign(a, full); });
         });
-        t.sections.forEach(function (s, i) { s.weak = i === 3 || i === 6; s.runner = Object.assign({ memberId: people[i].id }, full); });
-        t.places.forEach(function (p, i) {
-          Object.assign(p, done ? { sec: null, sections: null, order: null, best: false, reason: null } : {
-            sec: 288, sections: [100, 100, 100, 100, 100, 100, 100, 100].map(function (x, k) { return k % 4 === i ? 188 : x; }), order: i < 3 ? i + 1 : null, best: i === 0,
-            reason: i ? null : n % 3 === 2 ? { key: 'fast', section: null } : { key: 'weak', section: weak[0] },
-          });
-        });
-        Object.assign(t, { done: done, index: done ? 3 : 2 });
+        t.sections.forEach(function (s, i) { s.runner = Object.assign({ memberId: people[i].id }, full); });
+        t.grid.forEach(function (g) { g.now.forEach(function (x) { Object.assign(x, full); }); g.leaves = true; });
+        if (done) {
+          Object.assign(t, { done: true, index: 3, places: [], board: null });
+        } else {
+          t.board.members.forEach(function (m) { m.options.forEach(function (o) { o.then = full; o.next = full; }); m.then = full; m.next = full; });
+          t.board.team.forEach(function (x) { x.then = full; });
+          t.board.places.forEach(function (p, i) { Object.assign(p, { sec: 288, sections: [100, 100, 100, 100, 100, 100, 100, 100].map(function (x, k) { return i ? x + k : x; }), chance: n % 2 ? null : 99 }); });
+          cardsOf(t.board)[0].reason = n % 3 === 2 ? { key: 'home', section: null } : { key: 'weak', section: { no: 4, name: '4区', short: '' } };
+          t.menus.forEach(function (m) { m.suggested.reason.key = 'next'; });
+        }
         t.last = {
-          index: 1, place: 'altitude', expected: 288, sec: n % 2 ? 388 : 0,
+          index: 1, place: 'sales', expected: 288, sec: n % 2 ? 388 : 0, extraSec: 188, sponsor: null, // 営業は夏だけなので、予算の札とも、終わったあとの枠とも並ばない
           reels: t.reels.map(function (r, k) { return Object.assign({ ability: r.key }, k % 2 ? { tier: 'dopa', tierLabel: 'ドパ級', base: 16, gain: 38.4 } : { tier: 'none', tierLabel: '伸びなし', base: 0, gain: 0 }); }),
           sections: t.sections.map(function (s, i) { return Object.assign({ no: s.no, memberId: people[i].id, before: i % 2 ? { rank: 'A', value: 79 } : full, sec: i % 2 ? 188 : 0 }, full); }),
-          members: people.map(function (m) { return { memberId: m.id, abilities: m.abilities.map(function (a) { return Object.assign({ key: a.key, before: 66, gain: 34 }, full); }) }; }),
+          members: people.map(function (m) {
+            return { memberId: m.id, menu: Object.assign({ section: { no: 8, name: '8区', short: '' }, before: { value: 66, rank: 'B' }, extraSec: 88 }, full), abilities: m.abilities.map(function (a) { return Object.assign({ key: a.key, before: 66, gain: 34 }, full); }) };
+          }),
           injured: some(people.slice(0, 4), { outForRace: done }), reformed: some(people.slice(2, 6), { pace: Dopa.member.viewPace('normal') }),
           awakened: some(people.slice(3, 9), { abilities: ['speed', 'stamina'], gain: 8 }), recovered: some(people.slice(8, 11), {}),
           opened: people.slice(9).map(function (m, i) { return openedAs(m, i, n); }),
         };
-        if (n === 0) t.last = null;
         ui.view = function () { return v; };
         ui.show('train');
-        var problem = kit.primaryProblem(ctx, done ? (v.exempt ? '区間エントリーへ' : '予選会へ') : cardsOf(v)[0].label + 'を伸ばす') || kit.hudProblem(ctx) ||
-          (t.last ? restProblem(ctx) : tableProblem(ctx, v, cardsOf(v)[0].key)) || layoutProblem(ctx);
+        var problem = kit.hudProblem(ctx) || growthProblem(ctx, v, t.last) || listProblem(ctx, v, t.last) || layoutProblem(ctx);
         // 重なったら、故障 → 改心 → 覚醒 → 回復の順で1つ
         var tags = kit.texts(ctx, '.person-tag').join();
-        if (!problem && t.last && tags !== '故障,故障,故障,故障,改心,改心,覚醒,覚醒,覚醒,回復,回復,控え') problem = '左の札が ' + tags;
+        if (!problem && tags !== '故障,故障,故障,故障,改心,改心,覚醒,覚醒,覚醒,回復,回復,控え') problem = '左の札が ' + tags;
         if (problem) return (n + 1) + '：' + problem;
         if (done) continue;
-        press(ctx, cardsOf(v)[1].key);
-        if (layoutProblem(ctx)) return (n + 1) + 'の、別の札：' + layoutProblem(ctx);
+        ui.show('train', { tab: 'menu', open: people[n % 12].id });
+        if (layoutProblem(ctx) || ui.rosterProblems(ctx.root)[0]) return (n + 1) + 'の、個人メニュー：' + (layoutProblem(ctx) || ui.rosterProblems(ctx.root)[0]);
+        ui.show('train', { tab: 'menu', own: one(people[0].id, 7), open: people[0].id });
+        if (layoutProblem(ctx)) return (n + 1) + 'の、替えたあと：' + layoutProblem(ctx);
       }
       return true;
     } finally {
       ui.view = original;
     }
-  }));
+  })));
 
   // ---- 演出（motion.js）。人の押しは作れないので、始める所からあとを確かめる。押したときの効き方は e2e が見る ----
 
@@ -567,7 +839,7 @@
     return (ms.reel <= 1000 && ms.reel + ms.huge <= 1500 && ms.open <= 1200 && ms.reel + Math.max(ms.huge, ms.dopa) + ms.awake <= 2400) || '長すぎる: ' + JSON.stringify(ms);
   });
 
-  test('演出：どの段も、その段までの値だけで描かれ、主ボタン・リール・表・札・一覧が動かない', kit.restoring(function (ctx) {
+  test('演出：どの段も、その段までの値だけで描かれ、主ボタン・リールが動かない', once(kit.restoring(function (ctx) {
     function look(s) {
       ui.show('train');
       var at = places(ctx);
@@ -586,10 +858,10 @@
       if (why) return SPINS[i].what + '：' + why;
     }
     return true;
-  }));
+  })));
 
   // あとの段の値を別のものにしても、いまの段の画面は、文字も属性も1つも変わらない
-  test('演出：あとの段の結果が、画面のどこにも（属性にも）出ていない', kit.restoring(function (ctx) {
+  test('演出：あとの段の結果が、画面のどこにも（属性にも）出ていない', once(kit.restoring(function (ctx) {
     function fake(v, cue) {
       var last = v.train.last;
       if (cue.name === 'reel') {
@@ -602,17 +874,20 @@
       last.reformed = [{ memberId: v.members[3].id, name: v.members[3].name, pace: { key: 'x', label: '別の素質', note: '別の説明' } }];
       if (cue.name !== 'awake') last.awakened = last.awakened.length ? [] : [{ memberId: v.members[0].id, name: v.members[0].name, abilities: ['speed', 'nerve'], gain: 9 }];
       // 速くなった秒と、伸びた能力
-      Object.assign(last, { sec: 77, expected: 66 });
+      Object.assign(last, { sec: 77, expected: 66, extraSec: 55, sponsor: { before: 3, after: 4 } });
       last.sections.forEach(function (r) { Object.assign(r, { value: 1, rank: 'X', sec: 55 }); });
-      last.members.forEach(function (m) { m.abilities.forEach(function (a) { Object.assign(a, { value: 1, rank: 'X', gain: 44 }); }); });
+      last.members.forEach(function (m) {
+        m.abilities.forEach(function (a) { Object.assign(a, { value: 1, rank: 'X', gain: 44 }); });
+        Object.assign(m.menu, { value: 1, rank: 'X', extraSec: 44 });
+      });
       v.train.sections.forEach(function (s) { Object.assign(s, { weak: !s.weak, gain: 1 }); s.runner = { memberId: v.members[0].id, value: 1, rank: 'X' }; });
-      v.train.places.forEach(function (p) { Object.assign(p, { label: '別の方針', sec: 33, sections: [1, 1, 1, 1, 1, 1, 1, 1], order: null, reason: null }); });
+      Object.assign(v.train, { board: null, places: [], menus: [], grid: [] });
       last.injured = [{ memberId: v.members[1].id, name: v.members[1].name, outForRace: true }];
       last.recovered = [{ memberId: v.members[2].id, name: v.members[2].name }];
       v.members.forEach(function (m) { Object.assign(m, { total: 1, rank: 'X', canRun: false, isNew: !m.isNew, read: null, pace: { key: 'x', label: '別の素質', note: '別の説明' } }); });
       Object.assign(v.team, { total: 1, rank: 'X' });
       v.team.abilities.forEach(function (a) { Object.assign(a, { value: 1, rank: 'X', delta: 55 }); });
-      Object.assign(v, { qualifyChance: 1, season: 'newyear' });
+      Object.assign(v, { qualifyChance: 1, season: 'newyear', money: { amount: 7, sponsors: 4, sponsorsMax: 5 } });
       v.train.done = !v.train.done;
       return v;
     }
@@ -634,9 +909,9 @@
       if (bad) return SPINS[i].what + '：' + bad;
     }
     return true;
-  }));
+  })));
 
-  test('演出：最後まで待っても、途中で止めても、最後の見た目は演出がないときと同じ', kit.withMs('train', 20, function (ctx) {
+  test('演出：最後まで待っても、途中で止めても、最後の見た目は演出がないときと同じ', once(kit.withMs('train', 20, function (ctx) {
     return [[MISS, true], [HUGE, true], [BOTH, true], [LAST_DOPA, true], [OPEN_ALL, true], [DOPA, false], [LAST_DOPA, false], [OPEN, false]].reduce(function (chain, x) {
       return chain.then(function (bad) {
         if (bad !== true) return bad;
@@ -644,9 +919,31 @@
         return kit.playThrough(ctx, 'train', AI, x[0].beats, x[1]).then(function (why) { return why ? x[0].what + '：' + why : true; });
       });
     }, Promise.resolve(true));
-  }));
+  })));
 
-  test('演出：途中の click() は、終わらせてからボタンと札に効く', kit.withMs('train', 60, function (ctx) {
+  test('演出：替えたメニューと行き先で回しているあいだも、札の秒は、押したときのまま', once(kit.withMs('train', 60, function (ctx) {
+    ui.sample.find(kit.sampleOf('train', 'summer'));
+    ui.show('train');
+    var id = ui.view().train.grid[0].memberId;
+    var tip = by(ui.view().train.menus, 'memberId', id).suggested.no;
+    click(ctx, 'tab-menu');
+    click(ctx, 'member-' + id);
+    click(ctx, 'aim-' + (tip === 4 ? 1 : 4));
+    press(ctx, cardsOf(ui.view().train.board)[1].key);
+    var cards = kit.texts(ctx, '.pick').join('／');
+    var chance = kit.texts(ctx, '.chance').join();
+    var act = ui.act;
+    try {
+      // 人が押したときと同じに、演出を通す（click() は isTrusted にならない）
+      ui.act = function (action) { var before = ui.view(); ui.motion.start(before, ui.step(action)); };
+      kit.primary(ctx).click();
+    } finally {
+      ui.act = act;
+    }
+    return Promise.resolve(!ui.app.cue ? '演出が始まらない' : kit.texts(ctx, '.pick').join('／') !== cards || kit.texts(ctx, '.chance').join() !== chance ? '札が「' + kit.texts(ctx, '.pick').join('／') + '」に替わった（「' + cards + '」のはず）' : true);
+  })));
+
+  test('演出：途中の click() は、終わらせてからボタンに効く', once(kit.withMs('train', 60, function (ctx) {
     function start(s) {
       ui.sample.find(s);
       var before = ui.view();
@@ -656,15 +953,11 @@
     var index = ui.view().train.last.index;
     kit.primary(ctx).click();
     if (ui.app.cue || ui.view().train.last.index !== index + 1 || restProblem(ctx)) return Promise.resolve('主ボタンの click() が次の回に効かない ' + restProblem(ctx));
-    start(MISS);
-    var other = kit.all(ctx, 'input:not(:checked)')[0].value;
-    ctx.root.querySelector('input[value="' + other + '"]').click();
-    if (ui.app.cue || ui.view().train.last.index !== index || policy(ctx) !== other || restProblem(ctx, other)) return Promise.resolve('札の click() が効かない ' + restProblem(ctx, other));
     start(LAST_DOPA);
-    kit.all(ctx, 'input')[0].click();
+    kit.all(ctx, '.tab')[1].click();
     if (ui.app.cue || !ui.view().train.done || restProblem(ctx)) return Promise.resolve('3回目の途中の click() で崩れる ' + restProblem(ctx));
     return Promise.resolve(true);
-  }));
+  })));
 
   // 1年の1回目だけ、素質が開く段がある。タップの数は増えない
   test('演出：素質は、その年の1回目にだけ、新入生3人ぶん開く。2回目からは段がない', first(function (ctx) {
@@ -686,7 +979,7 @@
     return true;
   }));
 
-  test('演出：素質が開く動きは、1区切りのうちに1回で終わる', kit.restoring(function (ctx) {
+  test('演出：素質が開く動きは、1区切りのうちに1回で終わる', once(kit.restoring(function (ctx) {
     ui.sample.find(kit.sampleOf('train', 'talent'));
     var before = ui.view();
     var events = ui.step(Dopa.sim.choose(ui.app.state, AI));
@@ -703,12 +996,12 @@
     } finally {
       ui.motion.finish();
     }
-  }));
+  })));
 
-  test('?name=long のとき、一覧と見せ場の部員の名前が、どれもいちばん長い見本', function (ctx) {
+  test('?name=long のとき、表・一覧・見せ場の部員の名前が、どれもいちばん長い見本', function (ctx) {
     if (!ui.longName.on()) return { ok: true, detail: '付いていない' };
-    var short = kit.texts(ctx, '.roster [data-name], .stage [data-name]').filter(function (t) { return t.length !== 7; }).concat(kit.texts(ctx, '.strength [data-name]').filter(function (t) { return t.length !== 3; }));
-    return !short.length || '短い名前: ' + short.join();
+    var bad = kit.texts(ctx, '.roster [data-name], .stage [data-name]').filter(function (t) { return t.length !== 7; }).concat(kit.texts(ctx, '.matrix [data-name], .growth [data-name]').filter(function (t) { return t.length !== 3; }));
+    return !bad.length || '短い名前: ' + bad.join();
   });
 
   // くり返してよいのは、回る窓の帯（明るさの差が小さく、点滅に数えない。parts-play.css）と、本番の中継の #app[data-running] の中
@@ -727,7 +1020,7 @@
   });
 
   // まず出ない、いちばん長い文字と多い数を、view の写しで描く（state には触らない）
-  test('演出：大当たりが5本でも、覚醒が何人でも、どの素質が開いても、名前が長くても崩れない', kit.restoring(function (ctx) {
+  test('演出：大当たりが5本でも、覚醒が何人でも、どの素質が開いても、名前が長くても崩れない', once(kit.restoring(function (ctx) {
     var original = ui.view;
     ui.sample.find(HUGE);
     var before = original();
@@ -760,5 +1053,5 @@
     } finally {
       ui.view = original;
     }
-  }));
+  })));
 })();

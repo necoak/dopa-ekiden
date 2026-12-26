@@ -100,8 +100,10 @@
   }
 
   // 飛ばしても見せる段（画面の skipTo。札をめくる所など）で、まだ来ていないもの。なければ undefined
+  // その段まで来ていたら、もう飛ばし先はない：押すのは、多くて2回（ドパ級の、めくれる前の一拍があっても。H-030）
   function skipTarget(cue) {
     var keep = ui.findScreen(cue.screen).skipTo || [];
+    if (keep.indexOf(cue.name) >= 0) return undefined;
     return cue.beats.slice(cue.beats.indexOf(cue.name) + 1).filter(function (beat) { return keep.indexOf(beat) >= 0; })[0];
   }
 
