@@ -170,7 +170,7 @@ const PARTS = {
   },
   review: {
     verdict: oneOf('renewed', 'spared', 'dismissed'), result: oneOf('failed', 'ran', 'seeded', 'top3', 'won'), rank: orNull(int), reputation: { before: int, delta: int, after: int },
-    budget: orNull(Budget), next: orNull({ year: int, left: int, leaves: [{ memberId: text, name: text, section: orNull(int) }] }),
+    budget: orNull(Budget), next: orNull({ year: int, left: int, exempt: bool, leaves: [{ memberId: text, name: text, section: orNull(int) }] }),
   },
   contract: {
     ending: oneOf('legend', 'retired', 'dismissed'), endingLabel: text, cleared: bool, years: [Year], bestRank: orNull(int),
@@ -394,10 +394,10 @@ test('練習：次の回・受ける行き先（春と秋は自校だけ、夏�
   look();
   const all = 'home cross altitude abroad sales';
   assert.deepEqual(rows, [
-    [false, 1, 340, 1, 'home', 'home', null, null],
-    [false, 2, 340, 1, all, all, 'home', null],
-    [false, 3, 420, 2, 'home', 'home', 'sales', { before: 1, after: 2 }],
-    [true, 3, 420, 2, '', null, 'home', null],
+    [false, 1, 340, 2, 'home', 'home', null, null],
+    [false, 2, 340, 2, all, all, 'home', null],
+    [false, 3, 420, 3, 'home', 'home', 'sales', { before: 2, after: 3 }],
+    [true, 3, 420, 3, '', null, 'home', null],
   ]);
   const { count, last, reels } = season.view(s).train;
   assert.equal(count, 3);
@@ -448,10 +448,10 @@ test('突破の見込み：秋の練習が終わるまでは故障中の部員�
   const withStars = (s, done) => ({
     ...s,
     train: { ...s.train, done },
-    // 上位の4人（総合63.7）が故障中、残りは総合53.7
-    members: s.members.map((m, i) => ({ ...m, rest: i < 4 ? 1 : 0, abilities: Object.fromEntries(KEYS.map((k) => [k, i < 4 ? 63.7 : 53.7])) })),
+    // 上位の4人（総合62）が故障中、残りは総合52
+    members: s.members.map((m, i) => ({ ...m, rest: i < 4 ? 1 : 0, abilities: Object.fromEntries(KEYS.map((k) => [k, i < 4 ? 62 : 52])) })),
   });
-  // (58.7 − 55.2) ÷ 3 ＝ +1.17σ → 88%、(53.7 − 55.2) ÷ 3 ＝ −0.5σ → 31%
+  // (57 − 53.5) ÷ 3 ＝ +1.17σ → 88%、(52 − 53.5) ÷ 3 ＝ −0.5σ → 31%
   // 残りの練習で伸びも覚醒も故障もないエンジンなら、いまの力のままの見込みになる
   const still = loadEngineFast();
   for (const t of still.config.reel.tiers) t.growth = [0, 0];
@@ -495,8 +495,8 @@ test('予選会：回す前と後。落ちた年だけ、走らずに卒業す�
   assert.deepEqual(look(s), { ...before, failStreak: 0 });
   s = step(D, s, { type: 'qualify' }).state;
   const budget = {
-    income: 100, sponsors: { before: 1, after: 0, max: 5 },
-    items: [{ key: 'base', label: '大学から', amount: 100 }, { key: 'reputation', label: '評判', amount: 0 }, { key: 'result', label: '今年の成績', amount: 0 }, { key: 'sponsor', label: 'スポンサー', amount: 0 }],
+    income: 120, sponsors: { before: 2, after: 1, max: 5 },
+    items: [{ key: 'base', label: '大学から', amount: 100 }, { key: 'reputation', label: '評判', amount: 0 }, { key: 'result', label: '今年の成績', amount: 0 }, { key: 'sponsor', label: 'スポンサー', amount: 20 }],
   };
   assert.deepEqual(look(s), { ...before, done: true, result: s.qualifier, graduates: [4, 4, 4], budget, failStreak: 1 });
   s = play(D, s, { until: at('qualifier', 2) });

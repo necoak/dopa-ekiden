@@ -17,13 +17,13 @@ const Dopa = loadEngineFast();
 const { save, season } = Dopa;
 const OLD = fs.readFileSync(path.join(__dirname, '..', 'helpers', 'save-stage1.json'), 'utf8').trim();
 const raw = JSON.parse(OLD);
-// 読み替えた途中の契約：終わった3年は 3位・優勝・優勝。スポンサーは 1 → 2 → 4 → 5社（上限）、評判は契約の始まりから +7・+12・+12、
+// 読み替えた途中の契約：終わった3年は 3位・優勝・優勝。スポンサーは 2 → 3 → 5 → 5社（上限）、評判は契約の始まりから +7・+12・+12、
 // この春の部費は 大学100 ＋ 評判 ＋ 優勝80 ＋ 20 × 5社
 const { policy, ...oldTrain } = raw.run.train;
 const START = raw.run.prestige;
 const REPUTATION = [0, 7, 19, 31].map((n) => Math.min(100, START + n));
 const incomeOf = (i, result, sponsors) => 100 + Math.floor(REPUTATION[i] / 2) + result + 20 * sponsors;
-const HISTORY = raw.run.history.map((y, i) => ({ ...y, prestige: { before: REPUTATION[i], after: REPUTATION[i + 1] }, income: [incomeOf(1, 60, 2), incomeOf(2, 80, 4), incomeOf(3, 80, 5)][i], spared: false }));
+const HISTORY = raw.run.history.map((y, i) => ({ ...y, prestige: { before: REPUTATION[i], after: REPUTATION[i + 1] }, income: [incomeOf(1, 60, 3), incomeOf(2, 80, 5), incomeOf(3, 80, 5)][i], spared: false }));
 const MONEY = HISTORY[2].income;
 const RUN = { ...raw.run, v: 5, prestige: REPUTATION[3], prestigeStart: START, history: HISTORY, lastRanks: null, money: MONEY, sponsors: 5, menus: {}, train: { ...oldTrain, base: null } };
 const change = (edit) => {

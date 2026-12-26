@@ -3,10 +3,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineEven } = require('../helpers/engine.js');
 const { first, randomChooser, play } = require('../helpers/season.js');
 
-const Dopa = loadEngineFast();
+const Dopa = loadEngineEven(); // 強さ合わせの手を外す（でたらめに選んでも、3つの終わり方が全部出るように）
 const { season } = Dopa;
 const N = 500;
 const VIEW_EVERY = 4; // view は重いので、4回に1回の人だけ1歩ごとに見る（形の検査は season-view.test.js）
