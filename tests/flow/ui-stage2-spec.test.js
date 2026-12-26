@@ -321,7 +321,8 @@ test('T-626 の5・T-628：リールが止まるまで、その区間のタイ�
     if (snow) assert.equal(texts(all[0][2].tree, 'run-time').length, 0);
     const before = D.engine.view(state);
     const runner = before.members.find((m) => m.id === state.day.lineup[n]);
-    const want = runner.titles.slice(0, 1).map((t) => t.label);
+    // 声を聞く区間（4区・5区・8区）の次の走者の札は、画面の案 (D) のとおり「区・名前・強さ・何番目」と3枚の札で、称号の札がない（D-050、T-641）
+    const want = [4, 5, 8].includes(no) ? [] : runner.titles.slice(0, 1).map((t) => t.label);
     for (const list of all) {
       for (const f of list) {
         if (!['reel', 'slip', 'gap', 'rank'].includes(f.beat)) continue;
@@ -330,7 +331,7 @@ test('T-626 の5・T-628：リールが止まるまで、その区間のタイ�
       }
     }
     const newTitle = views[0].members.find((m) => m.id === runner.id).titles[0];
-    if (newTitle && newTitle.label !== want[0]) seen.gained += 1;
+    if (newTitle && newTitle.label !== runner.titles.map((t) => t.label)[0]) seen.gained += 1;
     seen.states += 1;
     seen.prize += views[0].race.runs[n].isPrize ? 1 : 0;
   });
@@ -447,7 +448,10 @@ test('T-627 の2・3・4：4タップで決まる。「やめる」は何も変�
       assert.equal(after.day.calls.length, state.day.calls.length);
       assert.equal(after.day.swaps.length, state.day.swaps.length + 1);
       // すぐもう一度（同じ場所の主ボタン）：走らない。0.4秒のあとは走る
-      assert.equal(primary(env.root)[0].textContent, 'スピン');
+      // 1区の前は「スピン」。5区の前は声を聞くので、おすすめの声が主ボタンに出る（T-641）
+      const asked = D.engine.view(after).race.choices.find((c) => c.best);
+      assert.equal(!!asked, after.day.calls.length === 4);
+      assert.equal(primary(env.root)[0].textContent, !asked ? 'スピン' : asked.call ? `「${asked.call === 'push' ? '行け！' : '落ち着け'}」でスピン` : '声なしでスピン');
       click(env, primary(env.root)[0], true);
       advance(env, GUARD - 1);
       click(env, primary(env.root)[0], true);
@@ -594,7 +598,9 @@ test('T-628 の2・3・4・7：結果の札・区間の行・翌年の一覧・�
       if (view.phase === 'race' && state.day.calls.length < 8) {
         show(one, state);
         const id = state.day.lineup[state.day.calls.length];
-        assert.deepEqual(texts(byClass(env.root, 'relay')[0], 'honor'), titlesOf(prizes.get(id) || []).slice(0, 1).map((t) => t.label), '次の走者');
+        // 声を聞く区間（4区・5区・8区）の札には、称号の札がない（画面の案 (D)。T-641）
+        const asked = [4, 5, 8].includes(state.day.calls.length + 1);
+        assert.deepEqual(texts(byClass(env.root, 'relay')[0], 'honor'), asked ? [] : titlesOf(prizes.get(id) || []).slice(0, 1).map((t) => t.label), '次の走者');
       }
       const done = D.engine.apply(state, D.sim.choose(state, AI));
       state = done.state;

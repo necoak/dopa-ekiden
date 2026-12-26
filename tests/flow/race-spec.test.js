@@ -147,6 +147,24 @@ test('qa 5節：役の確率の境目が、本番力と声かけの重みのと�
   }
 });
 
+// 企画書6節・D-052：襷が途切れるのは復路だけ。往路で先頭から10分（600秒）以上おくれた校は、5区を先頭の10分後に出る。
+// 5→6・6→7・7→8区の中継所では、先頭が通ってから20分（1200秒）たっても来ない校の次の走者が、先に出る。
+// all は [自分, ...ライバル] の区間の秒、n は走り終えた区間の数 → 自分の襷が途切れた区間の番号
+function backLost(all, n) {
+  if (n < 5) return [];
+  const out = all.map((t) => sum(t.slice(0, 4)));
+  const winner = Math.min(...out);
+  let clock = out.map((o) => Math.min(o, winner + 600));
+  const lost = [];
+  for (let section = 5; section <= Math.min(n, 7); section += 1) {
+    const come = clock.map((c, k) => c + all[k][section - 1]);
+    const shut = Math.min(...come) + 1200;
+    if (come[0] >= shut) lost.push(section + 1);
+    clock = come.map((c) => Math.min(c, shut));
+  }
+  return lost;
+}
+
 test('qa 6節：ランダムな300大会で、区間のタイム・順位・前後の秒差・往路復路・区間賞・区間新・繰り上げが、企画書の式と合う', () => {
   const rnd = random(1020);
   const covered = new Set();
@@ -173,6 +191,8 @@ test('qa 6節：ランダムな300大会で、区間のタイム・順位・前�
       const gap = Math.max(0, mine - Math.min(...others));
       const want = {
         section: s + 1, memberId: lineup[s], name: map.get(lineup[s]).name, grade: map.get(lineup[s]).grade, call: calls[s],
+        // 声をかけたので、声なしより何秒変わったか（T-641 の5。負が速い）。声なしなら null
+        callSec: calls[s] === null ? null : times[s] - timeOf(s, map.get(lineup[s]), start.forms[lineup[s]], null),
         tier: run.tier, tierLabel: TIERS[tier], tierSec: TIER_SEC[tier], time: times[s], sectionRank,
         isPrize: sectionRank === 1, isRecord: sectionRank === 1 && times[s] < record,
         rankAfter: rankOf(mine, others), gapAfter: gap,
@@ -184,8 +204,9 @@ test('qa 6節：ランダムな300大会で、区間のタイム・順位・前�
       assert.equal(events[s].some((e) => e.type === 'sectionRecord'), want.isRecord);
       if (want.isRecord) seen.record += 1;
       if (want.isPrize && !want.isRecord) seen.prizeNoRecord += 1;
-      if (gap >= 480 && s < 7 && s !== 3) lost.push(s + 2);
-      assert.equal(events[s].some((e) => e.type === 'handoffLost'), gap >= 480 && s < 7 && s !== 3);
+      const late = backLost([times, ...rivals.map((r) => r.times)], s + 1).includes(s + 2);
+      if (late) lost.push(s + 2);
+      assert.equal(events[s].some((e) => e.type === 'handoffLost'), late, `シード${seed} ${s + 1}区のあとの襷`);
     });
     seen.handoff += lost.length;
     assert.deepEqual(view.handoffsLost, lost);
@@ -207,6 +228,8 @@ test('qa 6節：ランダムな300大会で、区間のタイム・順位・前�
     seen[at + 1 <= 8 ? 'seeded' : 'notSeeded'] += 1;
   }
   assert.equal(covered.size, 24, '8区間 × 声かけ3通りがすべて出た');
+  // ふつうの力のチームでは、20分の繰り上げはまず起きない（数え直しと同じならよい。境目は、すぐ下の試験と sash-line-spec が作って見る）
+  delete seen.handoff;
   for (const [key, count] of Object.entries(seen)) assert.ok(count >= 10, `${key} が ${count} 回`);
 });
 
@@ -248,13 +271,13 @@ function flatDay(offset, records) {
   return { members, day };
 }
 
-test('qa 6節：繰り上げは、襷を渡す所で先頭から480秒以上。479秒はつながる。4区→5区とゴールは数えない', () => {
+test('qa 6節：繰り上げは、復路の中継所で先頭から1200秒以上。1199秒はつながる。往路の中継所とゴールは数えない', () => {
   for (let k = 0; k < 8; k += 1) {
-    for (const [gap, late] of [[480, true], [479, false]]) {
+    for (const [gap, late] of [[1200, true], [1199, false]]) {
       // 1校だけが、k+1区で gap 秒速く走り、次の区間で同じだけ遅くなる（遅れは k+1区のあとだけ）
       const { members, day } = flatDay((i, s) => (i === 3 ? (s === k ? -gap : s === k + 1 ? gap : 0) : 0));
       const { day: end, events } = runAll(day, members, new Array(8).fill(null));
-      const want = late && k !== 3 && k !== 7 ? [k + 2] : [];
+      const want = late && k >= 4 && k < 7 ? [k + 2] : []; // 5→6・6→7・7→8区だけ
       assert.deepEqual(plain(race.viewRace(end, members, 'x').handoffsLost), want, `${k + 1}区のあと ${gap}秒`);
       assert.deepEqual(events.flat().filter((e) => e.type === 'handoffLost').map((e) => e.section), want);
       assert.deepEqual(plain(race.viewRuns(end, members).map((r) => r.time)), BASE, '順位の計算（タイム）は変えない');

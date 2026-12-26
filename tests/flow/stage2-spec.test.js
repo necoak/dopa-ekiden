@@ -587,7 +587,15 @@ test('7節の表・11.2節：まだ来ていない天候、走っていない部
           return s;
         };
         const changed = tamper(n, ran, n < 4);
-        assert.equal(outside(changed), outside(state), `seed ${seed}：${n}区のあと`);
+        // ライバルの区間ごとの強さ（晴れの値）は、見せてよい値で、seed から決まる（T-641 の7、D-047）。
+        // seed を替えても view が同じかは、強さだけを元の seed のものに固定して確かめる（強さ以外に、seed から引いて見せるものがないこと）
+        const realFits = D.race.rivalFits;
+        D.race.rivalFits = (_, year) => realFits(state.seed, year);
+        try {
+          assert.equal(outside(changed), outside(state), `seed ${seed}：${n}区のあと`);
+        } finally {
+          D.race.rivalFits = realFits;
+        }
         seen.race += 1;
         // 次の区間を走ったときのイベントも、そのさらに先の値に左右されない
         const action = D.sim.choose(state, ai);
@@ -597,7 +605,10 @@ test('7節の表・11.2節：まだ来ていない天候、走っていない部
           later.seed = state.seed;
           assert.deepEqual(game.apply(later, action).events, game.apply(state, action).events, `seed ${seed}：${n + 1}区のイベント`);
           seen.ran += 1;
-          if (outside(game.apply(tamper(n, ran, n < 4), action).state) !== outside(game.apply(state, action).state)) seen.effective += 1;
+          // 書き換えた値が、走ったあとの画面には出ること（書き換えが空振りでないこと）。seed は戻して比べる
+          const tampered = tamper(n, ran, n < 4);
+          tampered.seed = state.seed;
+          if (outside(game.apply(tampered, action).state) !== outside(game.apply(state, action).state)) seen.effective += 1;
         }
       }
       state = game.apply(state, D.sim.choose(state, ai)).state;

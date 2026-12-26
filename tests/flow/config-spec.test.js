@@ -112,6 +112,8 @@ function actual() {
     繰り上げ: c.race.handoff,
     記録の最初: c.race.firstRecord,
     声かけの回数: c.call.max,
+    声を聞く区間: c.call.ask,
+    声なしをすすめる差: c.call.adviceMargin,
     声かけ: c.call.kinds.map((k) => [k.label, k.note, byKey(c.race.tiers.map((t) => ({ key: t.key })), (t) => k.weightTimes[t.key] ?? 1), k.accidentTimes]),
     自動プレイ: c.sim,
     モード: c.modes.map((m) => [m.key, m.label, m.hugeMultiplier, m.recruitBonus, m.injuryTimes]),
@@ -245,9 +247,13 @@ const DESIGN = {
     { key: 'section', labels: ['号砲の一番槍', '大黒柱', '海風切り', '峠の特急', '朝駆けの疾風', 'つなぎの名人', '鉄の脚', '締めの鬼'] },
   ]],
   シード権の順位: 8,
-  繰り上げ: { limitSec: 480, exemptSections: [5] },
+  // D-052（ユーザーの指定）：復路だけ。一斉スタートは10分、中継所の繰り上げは20分
+  繰り上げ: { leg: 'back', massStartSec: 600, limitSec: 1200 },
   記録の最初: { fit: 80, tier: 'blaze' },
   声かけの回数: 3,
+  // 企画書5節「声かけ」・D-050：声を聞くのは4区・5区・8区。声なしとの差が2以内なら、声なしをすすめる（api.md 11.5節）
+  声を聞く区間: [4, 5, 8],
+  声なしをすすめる差: 2,
   声かけ: [
     // ボタンに添える一言は、企画書5節のとおり（下の別のテストで、本文の文とも突き合わせる）
     // 最後の数は、アクシデントの見込みの倍率（5節「落ち着け」は雪の4・5区で半分）

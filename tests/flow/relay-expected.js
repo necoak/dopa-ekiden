@@ -47,33 +47,61 @@ function pinsText(teams, { bare = false, unnamed = false, down = new Map() } = {
     return `${t.rank}位${name}${down.get(t.name) || gapLabel(teams, t)}`;
   }).join('');
 }
-// 襷がつながらない線（T-640、D-048。企画書6節「繰り上げスタート」：先頭から8分（480秒）以上。4区から5区は数えない）
-const LINE_SEC = 480;
-const LINE_TEXT = 'ここから襷がつながらない';
-// n 区の走者が襷を渡すところで、繰り上げを数えるか。4区（翌日の出発）と8区（次がない）は数えない
-const countsLine = (n) => n !== null && n !== 4 && n !== 8;
-// 順位の順の行（rows）に、線を入れる。先頭から8分以上の校のすぐ上。だれも超えていなければ、いちばん下
+// 襷がつながらない決まり（D-052。企画書6節のユーザーの指定）。分の数は、画面の試験が小さくして場面を作ることがあるので、引数で受ける。
+// 往路では起きない。5区は、往路で先頭から massSec 以上おくれた校が、先頭の massSec あとに出る。
+// 5→6・6→7・7→8区の中継所で、先頭が通ってから limitSec たっても来ない校の次の走者が、先に出る。順位とタイムは本当の差のまま
+const RULE = { massSec: 600, limitSec: 1200 };
+// all は [自分, ...ライバル] の区間の秒、n は走り終えた区間の数（4未満は null）
+function road(all, n, { massSec, limitSec } = RULE) {
+  if (n < 4) return null;
+  const out = all.map((t) => sum(t.slice(0, 4)));
+  const winner = Math.min(...out);
+  const mass = out.map((o) => o - winner >= massSec);
+  let clock = out.map((o, k) => (mass[k] ? winner + massSec : o));
+  let gap = clock[0] - Math.min(...clock);
+  const lost = all.map(() => []);
+  for (let section = 5; section <= n; section += 1) {
+    const come = clock.map((c, k) => c + all[k][section - 1]);
+    const top = Math.min(...come);
+    gap = come[0] - top;
+    if (section < 8) come.forEach((c, k) => { if (c - top >= limitSec) lost[k].push(section + 1); });
+    clock = come.map((c) => Math.min(c, top + limitSec));
+  }
+  return { mass, lost, gap };
+}
+const allTimes = (state, times, n) => [times.slice(0, n), ...state.day.rivals.map((t) => t.times.slice(0, n))];
+// 順位表の線を出すのは、5・6・7区を走る前（その区間の終わりの中継所で、途切れることがある）
+const countsLine = (next) => next === 5 || next === 6 || next === 7;
+// 線まであと何秒か（道の上の差で）。線を数えないときは null
+const leftOf = (state, times, n, rule = RULE) => (countsLine(n + 1) ? rule.limitSec - road(allTimes(state, times, n), n, rule).gap : null);
+// 線の場所（合計の差の中）と字。hurry：声を聞く区間の前で、1分を切っている（「あと」を線に書く）
+function lineAt(teams, left, { asks = false, rule = RULE } = {}) {
+  if (left === null) return null;
+  const me = teams.find((t) => t.mine);
+  const sec = me.total - teams[0].total + left;
+  const head = asks && left > 0 && left < 60 ? `あと${span(left)}で` : sec === rule.limitSec ? `先頭から${span(rule.limitSec)}で` : 'ここから';
+  return { sec, text: `${head}襷がつながらない` };
+}
+// 順位の順の行（rows）に、線を入れる。線の場所より後ろの校のすぐ上。だれも超えていなければ、いちばん下
 function withLine(rows, teams, line) {
   if (!line) return rows.join('');
-  const over = teams.filter((t) => t.total - teams[0].total >= LINE_SEC).length;
+  const over = teams.filter((t) => t.total - teams[0].total >= line.sec).length;
   const at = rows.length - over;
-  return [...rows.slice(0, at), LINE_TEXT, ...rows.slice(at)].join('');
+  return [...rows.slice(0, at), line.text, ...rows.slice(at)].join('');
 }
-// 次の走者の見出しの「線まであと ○分○秒」。gapSec は自分の先頭との差（走る前は null）。
-// 出さないのは：数えない区間、1区の前、もう襷がつながらない（lost）とき。日をまたいで超えているときは「線の後ろ」
-function marginText(next, gapSec, lost) {
-  if (!countsLine(next) || gapSec === null || lost) return '';
-  const left = LINE_SEC - gapSec;
-  return `${left > 0 ? '線まであと ' : '線の後ろ '}${span(left)}`;
+// 次の走者の見出しの「線まであと ○分○秒」。声を聞く区間の前は、場所がないので出ない
+function marginText(next, left, lost) {
+  if (!countsLine(next) || next === 5 || left === null || left <= 0 || lost) return '';
+  return `線まであと ${span(left)}`;
 }
 // 順位表の文字（16校ぶんが、高さに関係なく画面の中にある。どれを見せるかは CSS。e2e と自己テストが見る）。
 // secs：差の代わりに秒を出す校（slip の段）。move：自分の行に差の代わりに出す「▲2」。line：襷がつながらない線を出すか
-function boardText(teams, { secs = new Map(), move = '', line } = {}) {
-  assert.equal(typeof line, 'boolean'); // 線の有無は、呼ぶ側が必ず決める
-  return '8位までシード権これまで' + withLine(teams.map((t) => {
+function boardText(teams, { secs = new Map(), move = '', line, mass = 0 } = {}) {
+  assert.notEqual(line, undefined); // 線の有無は、呼ぶ側が必ず決める（lineAt の戻り値か null）
+  return `${mass ? `${mass}校が一斉スタート` : '8位までシード権'}これまで` + withLine(teams.map((t) => {
     const right = secs.has(t.name) ? diff(secs.get(t.name)) : t.mine && move ? move : span(t.total - teams[0].total);
     return `${t.rank}${t.name}${right}`;
   }), teams, line);
 }
 
-module.exports = { span, diff, sum, teamsAt, mineIndex, windowOf, shortName, gapLabel, pinsText, boardText, countsLine, withLine, marginText, LINE_SEC, LINE_TEXT };
+module.exports = { span, diff, sum, teamsAt, mineIndex, windowOf, shortName, gapLabel, pinsText, boardText, RULE, road, allTimes, countsLine, leftOf, lineAt, withLine, marginText };
