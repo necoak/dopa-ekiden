@@ -399,9 +399,9 @@ test('襷：復路の中継所で、先頭が通ってから1200秒たっても�
   const a = walk(near.day, near.members);
   assert.deepEqual([a.events, a.seen[5].handoff], [[], { limitSec: 1200, leftSec: 1, lineSec: 3600, counts: true }]);
 
-  const late = oneFast([3000, 0, 0, 0, 600, -200, 100, 5000]);
+  const late = oneFast([3000, 0, 0, 0, 640, -200, 100, 5000]);
   const b = walk(late.day, late.members);
-  assert.deepEqual([b.seen[5].nextHandoffLost, b.seen[5].handoff], [true, { limitSec: 1200, leftSec: 0, lineSec: 3600, counts: true }]);
+  assert.deepEqual([b.seen[5].nextHandoffLost, b.seen[5].handoff], [true, { limitSec: 1200, leftSec: -40, lineSec: 3600, counts: true }], '線は、途切れた中継所のときの場所のまま');
   // 6区で200秒つめると、6→7区はつながる。7区で100秒ひらいても、まだ1100秒。最後の区間のあとは、渡す相手がいない
   assert.deepEqual([b.seen[6].nextHandoffLost, b.seen[6].handoff.leftSec, b.seen[7].handoff.counts], [false, 200, false]);
   assert.deepEqual([b.events, b.last.handoffsLost, b.last.nextHandoffLost], [[6], [6], false]);

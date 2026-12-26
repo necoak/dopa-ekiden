@@ -157,6 +157,8 @@
 .order strong { font-weight: 700; }
 .neighbors { flex: none; display: flex; justify-content: space-between; height: 18px; font-size: var(--fs-min); line-height: 18px; white-space: nowrap; }
 .neighbors .rank { font-size: var(--fs-min); }
+.neighbors.noted { justify-content: center; }
+.noted .swap-note { margin: 0; }
 .relay.ask { overflow: visible; }
 .relay .picks { flex: 1; padding: 1px 0 2px; }
 /* 復路の一斉スタートに、自分の大学が入っている */

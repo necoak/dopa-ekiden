@@ -881,7 +881,7 @@ view.train.last += {
 
 // 本番（T-640・T-641）
 view.race.handoff = { limitSec, leftSec, lineSec, counts }   // 襷が途切れる線（D-052。復路の中継所だけ）。counts：次に走る区間のあとの中継所で、途切れることがあるか（5・6・7区の前だけ true）。false なら leftSec・lineSec は null
-                                                       // leftSec：線まであと何秒か（道の上の差で。0 なら線に届いている）。lineSec：順位表（合計の差）の中の、線の位置。ふだんは limitSec と同じ。差が縮んでいる校では、それより大きい
+                                                       // leftSec：線まであと何秒か（道の上の差で。0以下なら、いまの中継所で線に届いて途切れた。差が縮むのは次の区間から）。lineSec：順位表（合計の差）の中の、線の位置。ふだんは limitSec と同じ。差が縮んでいる校では、それより大きい
 view.race.massStart = null | { limitSec, names: [校名], mine }   // 復路の一斉スタート。5区の前だけ。だれもいなければ null
 view.race.field = null | { section, order, rows: [{ order, name, isMine, value, rank }] }   // 次の区間を走る16校の強さ（強い順。同じなら自分 → 一覧の順）。外の order は自分が何番目か、rows の order は1から16。value は 1〜100 の整数。走り終えたら null
 view.race.ours = [{ section, memberId, value, rank, order }]                                // うちの8区間。order は16校の中で何番目か。朝の入れ替えで変わる

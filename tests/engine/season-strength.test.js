@@ -184,13 +184,13 @@ function roadLog(times, MASS, LIMIT) {
   const top = Math.min(...out);
   const mass = out.map((t, k) => (t - top >= MASS ? k : -1)).filter((k) => k >= 0);
   let clock = out.map((t) => Math.min(t - top, MASS)); // 5区を出る時刻（先頭が 0）
-  const left = {};
+  const left = { 5: LIMIT - clock[0] };
   const lost = [];
   for (let no = 5; no <= 7; no += 1) {
-    left[no] = LIMIT - (clock[0] - Math.min(...clock));
     const come = clock.map((t, k) => t + times[k][no - 1]);
     const shut = Math.min(...come) + LIMIT; // 中継所で、次の走者が先に出る時刻
     if (come[0] >= shut) lost.push(no + 1);
+    left[no + 1] = shut - come[0]; // 0以下なら途切れた
     clock = come.map((t) => Math.min(t, shut));
   }
   return { left, lost, mass };

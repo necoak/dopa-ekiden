@@ -65,11 +65,13 @@
     var want = { '.calls-left, .odds-band, .note-band': '' };
     if (r.ask) {
       var slipping = r.choices[0].slip !== null;
+      var note = noteText(r, r.sections[r.next - 1]); // 入れ替えた日は、前後の校の代わりに
       return Object.assign(want, {
-        '.relay-title, .margin, .rival, .next-ask, .swap-note': '',
+        '.relay-title, .margin, .rival, .next-ask': '',
+        '.swap-note': note,
         '.relay-runner': no + who.name + power(rowOf(r, null)) + order + (lost ? '襷がつながらない' : ''),
-        '.mass': massText(r),
-        '.near-one': massText(r) ? '' : [['後ろ', r.behind, 'いま最下位'], ['前', r.ahead, 'いま首位']].map(function (x) {
+        '.mass': note ? '' : massText(r),
+        '.near-one': note || massText(r) ? '' : [['後ろ', r.behind, 'いま最下位'], ['前', r.ahead, 'いま首位']].map(function (x) {
           return x[1] ? x[0] + ' ' + shortName(x[1].name) + ' ' + power(rowOf(r, x[1].name)) + ' ' + ui.span(x[1].gapSec) : x[2];
         }).join('｜'),
         '.pick': ['push', null, 'calm'].map(function (call) {
@@ -386,8 +388,8 @@
     var run = r.runs[r.runs.length - 1];
     var leg = !r.done && r.sections[r.next - 1].leg !== r.sections[run.section - 1].leg ? placed.legs.out : null;
     if (run.call && !(ui.app.cue && ui.app.cue.name === 'reel')) {
-      return (leg ? '往路' + (leg.won ? '優勝' : leg.rank + '位') : '') + r.sections[run.section - 1].name + run.name + (run.isRecord ? '区間新' : run.isPrize ? '区間賞' : '区間' + run.sectionRank + '位') +
-        ui.time(run.time) + effectText(r, run) + (run.accident && !leg ? run.accident.label : '');
+      return (leg ? '往路' + (leg.won ? '優勝' : leg.rank + '位') : '') + r.sections[run.section - 1].name + run.name + (run.accident ? fallText(run) : run.isRecord ? '区間新' : run.isPrize ? '区間賞' : '区間' + run.sectionRank + '位') +
+        ui.time(run.time) + effectText(r, run);
     }
     return (leg ? '往路' + (leg.won ? '優勝' : leg.rank + '位') : '') + r.sections[run.section - 1].name + run.name + callText(r, run) + ui.time(run.time) +
       (run.accident && run.isPrize ? '' : '区間' + run.sectionRank + '位') + (run.isPrize ? '区間賞' : '') + (run.isRecord ? '区間新' : '') + fallText(run) + othersText(r);

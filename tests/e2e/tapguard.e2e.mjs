@@ -98,6 +98,7 @@ const WAYS = {
 
 // 連打する。1回だけ進んで want で止まり、400ミリ秒が過ぎるまで動かず、見た目も変わらない。
 // 終わったときには400ミリ秒が過ぎているので、続けて呼べば、その1回目が「過ぎたら1タップで進む」を確かめる
+// want が正規表現なら、合っていればよい（声を聞く区間の主ボタンは、おすすめしだいで言葉が違う）
 // stuck：着いた先の主ボタンが、もともと押せない（勧誘の「あと3人選ぶ」）
 async function mash(browser, way, want, { css = PRIMARY, stuck = false, first = 0, now = mark } = {}) {
   const { aim, press } = WAYS[way];
@@ -111,15 +112,16 @@ async function mash(browser, way, want, { css = PRIMARY, stuck = false, first = 
   await waitUntil(browser, one.from + LATE);
   await press(browser, first);
   const list = await taps(browser);
+  const told = (x) => (want instanceof RegExp && want.test(x) ? String(want) : x);
   const got = await now(browser);
   const look = await html(browser);
   // 人の押しで、よけている間に押している（ここで落ちたら、機械が遅い）。止めた押しは、どれも主ボタンに当たっている（空振りで合格しない）
   expect(list.every((t) => t.trusted)).toBe(true);
   expect(list.at(-1).from - one.from).toBeLessThan(MS);
-  expect(got).toBe(want);
+  expect(told(got)).toBe(String(want));
   if (!stuck) expect(list.map((t) => t.hit)).toEqual(Array(MASH + 1).fill(true));
   await waitUntil(browser, one.to + MS + 1);
-  expect.soft(await now(browser)).toBe(want); // 止めた押しが、あとから効くこともない
+  expect.soft(await now(browser)).toBe(got); // 止めた押しが、あとから効くこともない
   expect.soft(await html(browser)).toBe(look); // よけている間と、過ぎたあとで、画面は同じ
 }
 
@@ -139,7 +141,7 @@ test('tapguard mash year', async ({ app, browser }) => {
     'qualifier 1年目 区間エントリーへ',
     'entry 1年目 この並びで走る',
     'race 1年目 0回 スピン',
-    ...[1, 2, 3, 4, 5, 6, 7].map((n) => `race 1年目 ${n}回 スピン`), // 1区間ずつ
+    ...[1, 2, 3, 4, 5, 6, 7].map((n) => ([3, 4, 7].includes(n) ? new RegExp(`^race 1年目 ${n}回 (「行け！」|「落ち着け」|声なし)でスピン$`) : `race 1年目 ${n}回 スピン`)), // 1区間ずつ。4・5・8区の前だけは、声の札が選ばれている
     'race 1年目 8回 結果へ', // 8区の結果を飛ばさない
     'result 1年目 来年の春へ',
   ];
@@ -219,7 +221,7 @@ const OTHERS = [
   { name: '部員の行', from: 'school', to: 'recruit 1年目', press: '#app .member-row', done: on('#app .member-row', 'aria-expanded', 'true') },
   { name: '方針', from: 'train 1年目 0回', to: 'train 1年目 1回', press: '#app input[value="hill"]', done: ['#app input[value="hill"]:checked'] },
   { name: '区間の行', from: 'qualifier 1年目 区間エントリーへ', to: 'entry 1年目', press: '#app [data-key="slot-0"]', done: on('#app [data-key="slot-0"]', 'aria-pressed', 'true') },
-  { name: '声', from: 'race 1年目 0回', to: 'race 1年目 1回', press: '#app [data-key="call-push"]', done: on('#app [data-key="call-push"]', 'aria-pressed', 'true') },
+  { name: '声', from: 'race 1年目 3回', to: 'race 1年目 4回', press: '#app .pick:not([data-best]) input', done: ['#app .pick:not([data-best]) input:checked'] }, // 5区の前。おすすめでない札に替える
 ];
 
 test('tapguard others', async ({ app, browser }) => {
