@@ -16,7 +16,7 @@ const PACE_TIMES = { genius: 1.25, early: 0.7, normal: 1, late: 1.8, lazy: 0.4 }
 const PACE_OF = ['genius', 'early', 'normal', 'late', 'lazy'];
 // その素質がありうる見立て（企画書3節の段と見立ての表）
 const READ_OF = { genius: 'promising', early: 'finished', normal: 'steady', late: 'upside', lazy: 'gamble' };
-const TIMES = { home: [1, 1, 1, 1, 1], cross: [1, 1, 1.8, 1.8, 1], altitude: [1.6, 2.2, 1, 1, 1], abroad: [1.3, 1.3, 1.3, 1.3, 1.3], sales: [0.5, 0.5, 0.5, 0.5, 0.5] };
+const TIMES = { home: [1, 1, 1, 1, 1], cross: [1, 1, 1.8, 1.8, 1], altitude: [1.6, 2.2, 1, 1, 1], abroad: [1.6, 1.6, 1.6, 1.6, 1.6], sales: [0.9, 0.9, 0.9, 0.9, 0.9] };
 
 const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const sd = (xs) => {
@@ -24,6 +24,8 @@ const sd = (xs) => {
   return Math.sqrt(avg(xs.map((x) => (x - m) ** 2)));
 };
 const near = (got, want, tol, label) => assert.ok(Math.abs(got - want) <= tol, `${label}：${got.toFixed(5)}（企画書からの値 ${want} ± ${tol}）`);
+// 80 から上は伸びが半分（企画書5節）
+const raised = (v, g) => (v >= 80 ? v + g / 2 : v + g <= 80 ? v + g : 80 + (v + g - 80) / 2);
 const rateNear = (hit, n, p, label) => near(hit / n, p, 4 * Math.sqrt((p * (1 - p)) / n), label);
 
 const squad = (value = 40, n = 12) =>
@@ -77,12 +79,13 @@ test('qa 5節：伸び＝役 × 行き先 × 部員のぶれ 0.8〜1.44 × 素�
   let awakenedSeen = 0;
   let reformedSeen = 0;
   let capped = 0;
+  let slowed = 0;
   for (const place of PLACES) {
     for (const index of [1, 2, 3]) {
       for (let seed = 1; seed <= 400; seed += 1) {
-        // 能力は1から、または60から（夏合宿の1.4倍がなくなり、1からでは100に届かないので、頭打ちは60からの契約で通る）。
+        // 能力は1・60・85から。80 から上のぶんは伸びが半分（D-069）なので、60からは途中で、85からははじめから半分。
         // 頭打ちの能力は比から外して、別に確かめる
-        const start = seed % 2 ? 1 : 60;
+        const start = [1, 60, 85][seed % 3];
         const input = squad(start);
         const { members, result } = spin({ seed, index, place, members: input });
         for (const m of members) {
@@ -104,12 +107,17 @@ test('qa 5節：伸び＝役 × 行き先 × 部員のぶれ 0.8〜1.44 × 素�
             const grown = m.abilities[k] - start - extra[i]; // 覚醒の +8 には、素質の倍率を掛けない
             if (m.abilities[k] >= 100) full.push(i);
             else if (units[i] === 0) near(grown, 0, 1e-9, `${place} 伸びなしの能力 ${k}`);
-            else ratios.push(grown / units[i]);
+            else {
+              // 伸び半分を戻して、掛けた数（役 × 行き先 × 素質 × ぶれ）を出す
+              const flat = start >= 80 ? grown * 2 : start + grown <= 80 ? grown : 80 - start + (grown - (80 - start)) * 2;
+              if (start + grown > 80) slowed += 1;
+              ratios.push(flat / units[i]);
+            }
           });
           for (const r of ratios) near(r, ratios[0], 1e-9, `${place} ${index}回目 5能力で同じぶれ`);
           for (const i of full) {
             capped += 1;
-            assert.ok(start + units[i] * (ratios.length ? ratios[0] : 1.44) + extra[i] >= 100 - 1e-9, `${place} 100で止まったのに、足りない`);
+            assert.ok(raised(start, units[i] * (ratios.length ? ratios[0] : 1.44)) + extra[i] >= 100 - 1e-9, `${place} 100で止まったのに、足りない`);
           }
           if (ratios.length) spreads.push(ratios[0]);
         }
@@ -118,6 +126,7 @@ test('qa 5節：伸び＝役 × 行き先 × 部員のぶれ 0.8〜1.44 × 素�
   }
   assert.ok(awakenedSeen > 500 && reformedSeen > 30, `${awakenedSeen} ${reformedSeen}`);
   assert.ok(capped > 0 && capped < spreads.length / 20, `頭打ちの能力 ${capped}`);
+  assert.ok(slowed > 1000, `80 を超えて伸びた能力 ${slowed}`);
   assert.ok(Math.min(...spreads) >= 0.8 - 1e-9 && Math.max(...spreads) <= 1.44 + 1e-9);
   near(avg(spreads), 1.12, 0.005, 'ぶれの平均');
   near(sd(spreads), 0.64 / Math.sqrt(12), 0.005, 'ぶれの散り（0.8〜1.44 の一様）');

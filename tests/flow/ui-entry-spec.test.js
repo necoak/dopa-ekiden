@@ -8,9 +8,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-qualifier.js', 'screen-entry.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'face.js', 'flow.js', 'samples.js', 'screen-qualifier.js', 'screen-entry.js'];
 const SEEDS = 400;
 
 // 企画書3節の型の表の「向く区間」（key は docs/api.md 7節・9.5節）。卒業生と補欠は、型の代わりに向く区間だけ（T-613 の5）
@@ -54,7 +55,7 @@ function loadUi() {
   const box = { Dopa: D, scrollTo() {} };
   for (const name of UI_FILES) {
     const code = fs.readFileSync(path.join(ROOT, 'src', 'ui', name), 'utf8');
-    vm.compileFunction(code, ['globalThis', 'document'], { filename: `src/ui/${name}` })(box, fakeDocument());
+    vm.compileFunction(code, ['globalThis', 'document'], { filename: `src/ui/${name}` })(box, withSvg(fakeDocument()));
   }
   D.ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
   D.ui.redraw = () => {};
@@ -92,7 +93,7 @@ const rngOf = (seed) => {
 
 function walk(D, seed, visit) {
   const pick = rngOf(seed);
-  const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+  const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
   let state = D.engine.create({ seed, mode: seed % 3 ? 'normal' : 'easy', school: D.engine.suggestSchool(seed) });
   for (let i = 0; i < 1000; i += 1) {
     visit(state, pick);

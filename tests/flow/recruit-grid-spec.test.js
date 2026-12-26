@@ -14,7 +14,7 @@ const C = require('./spec-calc.js');
 const { walk } = require('./spec-play.js');
 
 const D = loadEngineFast();
-const YEARS = 4; // 契約の長さ（T-650 で10年になる）
+const YEARS = C.YEARS; // 監督は最長10年
 
 const nosOf = (list) => list.map((s) => s.no).join(',');
 const typeOf = (sections) => Object.values(C.TYPES).find((t) => t.suits === nosOf(sections));
@@ -39,7 +39,7 @@ function expected(state, view) {
     const options = { mode: state.mode, paceTimes };
     const next = C.SECTIONS.map((s, i) => C.fit(C.growRounds(abilities, rounds, { ...options, menu: s.no }), C.SECTIONS[i]));
     const menu = next.indexOf(Math.max(...next)) + 1;
-    const toEnd = Array.from({ length: YEARS - state.year + 1 }, () => C.YEAR).flat(); // 1年生なので、卒業（4年）より契約の終わりが先か同じ
+    const toEnd = Array.from({ length: C.yearsLeft(state.year, 1) }, () => C.YEAR).flat(); // 「4年の正月」（契約の終わりが先なら、最後の正月）
     const endOf = (times) => C.total(C.growRounds(abilities, toEnd, { mode: state.mode, paceTimes: times, menu }));
     const odds = Object.entries(C.READS[c.read.key]);
     const meanEnd = (list) => list.reduce((sum, [p, prob]) => sum + prob * endOf(C.PACE_TIMES[p]), 0) / list.reduce((sum, [, prob]) => sum + prob, 0);

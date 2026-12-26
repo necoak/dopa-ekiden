@@ -4,6 +4,7 @@
 // 段ごとの画面の文字は、イベントや view を写さず、大会の中の値（state.day の秒）から自分で数え直して、全部の文字を比べる。
 // 時間は偽の時計で進める（実際のブラウザでの押し方と見え方は tests/e2e/motion.e2e.mjs が見る）。
 
+const { hudText } = require('./hud-text');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,7 +15,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
 const { teamsAt, mineIndex, windowOf, shortName, pinsText, boardText, road, allTimes, countsLine, leftOf, lineAt, RULE } = require('./relay-expected.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'face.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 
 // 企画書5・6節、api.md 9節、backlog の M4 から写した値
 const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '朝の峠の下り。凍りやすい', '海風の平地', 'いちばん長い区間', 'アンカー。シード権争い'];
@@ -211,8 +212,7 @@ function expectedStage(D, state, view, call, beat, step, pre, rule, shown) {
   const i = n - 1;
   const member = (k) => state.members.find((m) => m.id === day.lineup[k]);
   const settled = beat === 'charge' || beat === 'deal'; // 次の区間の札を配る段。順位表の線と帯は、次の区間のもの
-  const hud = `${view.school.name}正月${view.year}年目（全4年）` +
-    (view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '');
+  const hud = hudText(view, '正月');
   const spin = beat === 'reel' && step < 2;
   const acc = accidentsAt(state, n);
   const sky = day.weather[legOf(n)];
@@ -387,7 +387,7 @@ const copyAttrs = (node) => Object.assign({}, node.attrs);
 function eachSection(D, ui, env, seeds, fn, ruleOf = () => RULE) {
   for (const seed of seeds) {
     const pick = rngOf(seed + 77);
-    const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
+    const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
     const mode = seed % 3 ? 'normal' : 'easy';
     const rule = ruleOf(seed);
     Object.assign(D.config.race.handoff, { massStartSec: rule.massSec, limitSec: rule.limitSec });

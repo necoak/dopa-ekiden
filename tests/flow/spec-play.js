@@ -20,7 +20,7 @@ function walk(D, { seed, mode = 'normal', onState, onStep, pick = choose }) {
   const rng = D.rng.stream(seed, 'qa-spec-walk');
   let state = D.engine.create({ seed, mode, school: { name: '遠野', color: 'white' } });
   for (let n = 0; state.phase !== 'contract'; n += 1) {
-    if (n > 150) throw new Error(`契約が終わらない：seed ${seed}`);
+    if (n > 500) throw new Error(`契約が終わらない：seed ${seed}`); // 10年 × 1年に約25手＋引き直しと入れ替え
     if (onState) onState(state);
     const action = pick(D, state, rng);
     const out = D.engine.apply(state, action);

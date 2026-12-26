@@ -165,7 +165,7 @@ function frames(one, state, keys = []) {
 }
 
 // 契約を自動で進め、state を1つずつ fn に渡す。fn が 'stop' を返したら、その契約はそこまで
-const AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+const AI = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
 function walk(D, seeds, fn, ai = AI) {
   for (const seed of seeds) {
     let state = D.engine.create({ seed, mode: seed % 3 ? 'normal' : 'easy', school: D.engine.suggestSchool(seed) });

@@ -86,6 +86,7 @@ function actual() {
         p.injuryTimes,
         p.sponsors,
       ]),
+      高いほど伸びにくい: c.train.slowdown,
       行き先を選べる時期: c.train.placeSeason,
       個人メニュー: c.train.menu,
       行き先のおすすめ: c.train.advice,
@@ -99,9 +100,11 @@ function actual() {
     契約: {
       年数: c.contract.years,
       解任の連続落選: c.contract.dismissFails,
-      終わり方: c.contract.endings.map((e) => [e.label, e.cleared, c.prestige.byEnding[e.key]]),
-      名門度の範囲: c.prestige.range,
-      名門度の加算の最大: c.prestige.rookieBonusMax,
+      評判で続投: c.contract.spare,
+      終わり方: c.contract.endings.map((e) => [e.key, e.label, e.cleared]),
+      評判の範囲: c.prestige.range,
+      成績ごとの評判: c.prestige.byYear,
+      評判の加算の最大: c.prestige.rookieBonusMax,
     },
     予選会: c.qualifier,
     区間: c.race.sections.map((s) => [
@@ -134,7 +137,7 @@ function actual() {
 
 const DESIGN = {
   版: '0.1',
-  保存: { キー: 'dopaekiden.v1', 名鑑の上限: 20 },
+  保存: { キー: 'dopaekiden.v1', 名鑑の上限: 40 },
   能力の順: [['speed', 'スピード'], ['stamina', 'スタミナ'], ['mountain', '山'], ['rough', '悪路'], ['nerve', '本番力']],
   ランク: [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]],
   部員: {
@@ -187,19 +190,22 @@ const DESIGN = {
     時期: ['spring', 'summer', 'autumn'],
     回数: 3,
     部員のぶれ: [0.8, 1.44],
-    // 企画書5節「練習の行き先」の表。費用は docs/api.md 11.6節（クロカン・高所 80、海外 200。企画書の表の 50・100 は前の版の数）
+    // 企画書5節「夏の予算」の表（D-069・D-071）
     // [key, 札の名前, 名前, 費用, 収入, 倍率（能力の順）, 大当たりの重み, 故障, 増える社数]
     行き先: [
       ['home', '自校', '自校グラウンド', 0, 0, [1, 1, 1, 1, 1], 1, 1, 0],
-      ['cross', 'クロカン', 'クロカン合宿', 80, 0, [1, 1, 1.8, 1.8, 1], 1, 1, 0],
-      ['altitude', '高所', '高所トレ', 80, 0, [1.6, 2.2, 1, 1, 1], 1, 2, 0],
-      ['abroad', '海外', '海外トレ', 200, 0, [1.3, 1.3, 1.3, 1.3, 1.3], 3, 1, 0],
-      ['sales', '営業', '営業', 0, 60, [0.5, 0.5, 0.5, 0.5, 0.5], 1, 1, 1],
+      ['cross', 'クロカン', 'クロカン合宿', 100, 0, [1, 1, 1.8, 1.8, 1], 1, 1, 0],
+      ['altitude', '高所', '高所トレ', 100, 0, [1.6, 2.2, 1, 1, 1], 1, 2, 0],
+      ['abroad', '海外', '海外トレ', 330, 0, [1.6, 1.6, 1.6, 1.6, 1.6], 3, 1, 0],
+      ['sales', '営業', '営業', 0, 80, [0.9, 0.9, 0.9, 0.9, 0.9], 1, 1, 1],
     ],
+    // 企画書5節（D-069）：能力が 80 から上のぶんは、伸びが半分
+    高いほど伸びにくい: [{ from: 80, times: 0.5 }],
     行き先を選べる時期: 'summer',
     // docs/api.md 11.6節「計算」「持ち方」「config」
     個人メニュー: [{ count: 1, hit: 1.8, rest: 0.8 }, { count: 2, hit: 1.6, rest: 0.6 }],
-    行き先のおすすめ: { closeShare: 0.1, camps: ['cross', 'altitude'] },
+    // laterTimes（来年の夏の秒の重さ）の値は、約束の文にない（api.md 11.7節は名前だけ）。いまの値を控える
+    行き先のおすすめ: { closeShare: 0.1, laterTimes: 1.1, camps: ['cross', 'altitude'] },
     覚醒: { prob: 0.04, abilities: 2, gain: 8 },
     故障: { prob: 0.03, restTurns: 1, outSeason: 'autumn', outMax: 4 },
   },
@@ -208,6 +214,7 @@ const DESIGN = {
     base: 100,
     results: { failed: 0, ran: 20, seeded: 40, top3: 60, won: 80 },
     topRank: 3,
+    perReputation: 0.5,
     sponsor: { income: 20, start: 1, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
   },
   // D-062・D-065・D-068：60秒。4つが20%ずつ・なし20%。印が光るのは30%以上
@@ -218,12 +225,15 @@ const DESIGN = {
   },
   朝のすすめ: { minGainSec: 15 },
   大学: { 名前の長さ: 8, 色: ['藍', '緋', '金', '若草', '藤', '白'] },
+  // 企画書7節（D-061・D-071）
   契約: {
-    年数: 4,
+    年数: 10,
     解任の連続落選: 2,
-    終わり方: [['名将', true, 20], ['続投の打診', false, 8], ['任期満了', false, 3], ['解任', false, -5]],
-    名門度の範囲: [0, 100],
-    名門度の加算の最大: 8,
+    評判で続投: { reputation: 40, cost: 20 },
+    終わり方: [['legend', '名将', true], ['retired', '勇退', false], ['dismissed', '解任', false]],
+    評判の範囲: [0, 100],
+    成績ごとの評判: { failed: -8, ran: 1, seeded: 4, top3: 7, won: 12 },
+    評判の加算の最大: 8,
   },
   予選会: { runners: 8, spread: 3, line: 55.2, secPerPoint: 10, minMarginSec: 1, chanceRange: [1, 99] },
   区間: SECTION_ROWS.map(([trait, weights, k, base], i) => [
@@ -350,7 +360,10 @@ test('写し間違いの自己点検：区間の2つの時刻の行と確率の�
     '20 × 社数',
     '予選落ち 0、出場 20、シード権 40、3位以内 60、優勝 80（いちばんよい1つ）',
     '55.2 を超えたら突破',
-    '名門度 ÷ 100 × 8',
+    '評判 ÷ 100 × 8',
+    '予選落ち −8、出場 +1、シード権 +4、3位以内 +7、優勝 +12',
+    '80 から上のぶんは、伸びが半分',
+    '40人まで',
     '弱い校から順に 55、57.1、…、84.4（2.1刻み）',
     '各能力 24 前後（ぶれの標準偏差 3）。候補ごとの差（標準偏差 2）',
     '各能力 +8 × 素質の倍率',

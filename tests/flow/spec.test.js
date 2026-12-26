@@ -63,8 +63,8 @@ const PLACES = {
   home: ['自校', {}, 1],
   cross: ['クロカン', { mountain: 1.8, rough: 1.8 }, 1],
   altitude: ['高所', { stamina: 2.2, speed: 1.6 }, 2],
-  abroad: ['海外', { speed: 1.3, stamina: 1.3, mountain: 1.3, rough: 1.3, nerve: 1.3 }, 1],
-  sales: ['営業', { speed: 0.5, stamina: 0.5, mountain: 0.5, rough: 0.5, nerve: 0.5 }, 1],
+  abroad: ['海外', { speed: 1.6, stamina: 1.6, mountain: 1.6, rough: 1.6, nerve: 1.6 }, 1],
+  sales: ['営業', { speed: 0.9, stamina: 0.9, mountain: 0.9, rough: 0.9, nerve: 0.9 }, 1],
 };
 const LIKE_SEC = 60; // T-651・D-068：得意な天候の日は60秒速い
 const TIER_SEC = { ブレーキ: 90, 粘り: 20, 好走: 0, 快走: -30, 激走: -60 }; // 5節
@@ -79,7 +79,10 @@ const SECTIONS = [ // 6節：効く能力、係数、基準のタイム、記録
   [{ stamina: 1 }, 2.5, '1:13:00', '1:10:45'],
   [{ nerve: 0.5, stamina: 0.5 }, 2.0, '1:09:00', '1:07:00'],
 ];
-const ENDINGS = { legend: ['名将', 20], renewal: ['続投の打診', 8], expired: ['任期満了', 3], dismissed: ['解任', -5] }; // 7節
+const ENDINGS = { legend: '名将', retired: '勇退', dismissed: '解任' }; // 7節（D-061）
+const BY_YEAR = { failed: -8, ran: 1, seeded: 4, top3: 7, won: 12 }; // 7節の評判
+const resultKey = (y) => (!y.ran ? 'failed' : y.rank === 1 ? 'won' : y.rank <= 3 ? 'top3' : y.rank <= 8 ? 'seeded' : 'ran');
+const move = (reputation, y) => Math.max(0, Math.min(100, reputation + BY_YEAR[resultKey(y)] - (y.spared ? 20 : 0)));
 
 const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const rankOf = (v) => RANKS.find(([, min]) => Math.floor(v) >= min)[0];
@@ -161,12 +164,13 @@ test('2節：1年は 春（勧誘・練習）→夏→秋（練習・予選会�
       }
       (years[s.before.year - 1] ||= []).push(`${s.action.type}@${game.view(s.before).season}`);
     }
-    assert.ok(years.length >= 2 && years.length <= 4);
+    assert.ok(years.length >= 2 && years.length <= 10);
     years.forEach((got, i) => {
       const y = c.view.history[i];
       const want = ['recruit@spring', 'train@spring', 'train@summer', 'train@autumn', 'next@autumn'];
       if (!y.exempt) want.push('qualify@autumn', 'next@autumn');
       if (y.ran) want.push('enter@winter', ...Array(8).fill('run@newyear'), 'next@newyear', 'next@newyear');
+      if (i < 9) want.push('next@newyear'); // 契約更新の画面（10年目は通らない）
       assert.deepEqual(got, want, `seed ${c.seed} ${i + 1}年目`);
       seen.add(`${y.exempt}/${y.ran}`);
     });
@@ -240,11 +244,11 @@ test('docs/api.md 7節：季節、走れるか、故障中、新入生、増え�
       const v = s.view;
       const state = s.out.state;
       const trained = state.train.done >= 3;
-      const season = { recruit: 'spring', train: ['spring', 'summer', 'autumn', 'autumn'][state.train.done], qualifier: 'autumn', entry: 'winter', race: 'newyear', result: 'newyear', contract: 'newyear' }[v.phase];
+      const season = { recruit: 'spring', train: ['spring', 'summer', 'autumn', 'autumn'][state.train.done], qualifier: 'autumn', entry: 'winter', race: 'newyear', result: 'newyear', review: 'newyear', contract: 'newyear' }[v.phase];
       assert.equal(v.season, season, `${v.phase} の season`);
       // その局面の部分だけが入る（result では race も）。悔い（result）は、8区を走り終えた race にはまだ出ない
       const inside = v.phase === 'result' ? ['race', 'result'] : [v.phase];
-      for (const part of ['recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract']) assert.equal(v[part] !== null, inside.includes(part), `${v.phase} の ${part}`);
+      for (const part of ['recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'review', 'contract']) assert.equal(v[part] !== null, inside.includes(part), `${v.phase} の ${part}`);
       for (const m of v.members) {
         const rest = state.members.find((x) => x.id === m.id).rest;
         assert.equal(m.injured, rest > 0);
@@ -272,12 +276,13 @@ test('docs/api.md 7節：季節、走れるか、故障中、新入生、増え�
       if (v.phase === 'qualifier') {
         const failed = v.qualifier.done && !v.qualifier.result.passed;
         assert.equal(v.qualifier.done, s.action.type === 'qualify');
-        assert.equal(v.qualifier.dismissed, failed && v.failStreak === 2);
-        assert.equal(v.qualifier.isLastYear, v.year === 4);
+        // 続けて2回以上落ちて、評判が40に届かなければ解任（10年目は勇退）
+        assert.equal(v.qualifier.dismissed, failed && v.year < 10 && v.failStreak >= 2 && v.prestige < 40);
+        assert.equal(v.qualifier.isLastYear, v.year === 10);
         assert.deepEqual(v.qualifier.graduates, failed ? v.members.filter((m) => m.grade === 4) : null);
       }
       if (v.phase === 'result') {
-        assert.equal(v.result.isLastYear, v.year === 4);
+        assert.equal(v.result.isLastYear, v.year === 10);
         assert.deepEqual(v.result.graduates, v.members.filter((m) => m.grade === 4));
         const past = v.history.filter((y) => y.ran).map((y) => y.rank);
         assert.equal(v.result.newBestRank, past.every((r) => v.result.rank < r));
@@ -539,43 +544,52 @@ test('6節：悔いの1区間。出来と声の札を区間に残して、1か�
   assert.ok(kinds.has('bench') && kinds.has('swap'), [...kinds].join());
 });
 
-test('7節：終わり方は解任（2年続けて予選落ち。その時点で終わり）→名将（優勝）→続投の打診（シード権）→任期満了。名門度は1回だけ動く', () => {
+test('7節：終わり方は解任（続けて予選落ち。その時点で終わり）→名将（10年で優勝あり）→勇退（10年）。評判は年の終わりにだけ動く', () => {
   const seen = new Set();
   for (const c of CAREERS) {
     const h = c.view.history;
     const failed = h.map((y) => y.qualifier !== null && !y.qualifier.passed);
-    const firstTwo = failed.findIndex((f, i) => i > 0 && f && failed[i - 1]);
-    const want = firstTwo >= 0 ? 'dismissed' : h.some((y) => y.won) ? 'legend' : h.some((y) => y.seeded) ? 'renewal' : 'expired';
-    assert.equal(h.length, firstTwo >= 0 ? firstTwo + 1 : 4, `seed ${c.seed}：務めた年`);
+    // 続けて落ちた年で、評判が40に届かない最初の年（10年目は除く）
+    let reputation = 0;
+    let dismissedAt = -1;
+    h.forEach((y, i) => {
+      if (dismissedAt < 0 && i > 0 && i < 9 && failed[i] && failed[i - 1] && reputation < 40) dismissedAt = i;
+      assert.equal(y.prestige.before, reputation, `seed ${c.seed} ${i + 1}年目`);
+      reputation = move(reputation, y);
+      assert.equal(y.prestige.after, reputation, `seed ${c.seed} ${i + 1}年目の評判`);
+    });
+    const want = dismissedAt >= 0 ? 'dismissed' : h.some((y) => y.won) ? 'legend' : 'retired';
+    assert.equal(h.length, dismissedAt >= 0 ? dismissedAt + 1 : 10, `seed ${c.seed}：務めた年`);
     const k = c.view.contract;
     seen.add(want);
-    assert.deepEqual([k.ending, k.endingLabel, k.cleared], [want, ENDINGS[want][0], want === 'legend'], `seed ${c.seed}`);
-    const after = Math.max(0, Math.min(100, ENDINGS[want][1]));
-    assert.deepEqual(k.prestige, { before: 0, delta: after, after });
-    const moved = c.steps.filter((s) => s.view.prestige !== 0);
-    assert.equal(moved.length, 0, '契約の途中では名門度は動かない');
+    assert.deepEqual([k.ending, k.endingLabel, k.cleared], [want, ENDINGS[want], want === 'legend'], `seed ${c.seed}`);
+    assert.deepEqual(k.prestige, { before: 0, delta: reputation, after: reputation });
+    for (const s of c.steps) {
+      if (s.before.prestige !== s.out.state.prestige) assert.ok(s.out.events.some((e) => e.type === 'graduated'), `seed ${c.seed}：年の途中で評判が動いた`);
+    }
   }
   // でたらめな操作では名将がまず出ないので、下の決め打ちで見る
-  assert.ok(['dismissed', 'expired', 'renewal'].every((k) => seen.has(k)), [...seen].join());
+  assert.ok(seen.has('dismissed') && seen.has('retired'), [...seen].join());
 });
 
-test('7節：名将はクリアで名門度+20。優勝しても4年目まで続き、そのあと2年続けて落ちたら解任（優勝の回数は残る）', () => {
-  // 専用のエンジンで、ライバルの力と突破ラインを書き換えて結果を決め打ちにする
+test('7節：名将は10年務めて優勝1回以上。優勝のあとでも、続けて落ちて評判が足りなければ解任（優勝の回数は残る）。評判は表のとおり', () => {
   const run = (plan) => {
     const one = load();
     let s = one.game.create({ seed: 11 });
-    plan.forEach((kind, i) => {
-      one.D.config.qualifier.line = kind === 'fail' ? 1000 : -1000;
-      one.D.config.race.rivals.weakest = kind === 'win' ? -1000 : 1000;
+    for (let i = 0; i < plan.length && s.phase !== 'contract'; i += 1) {
+      one.D.config.qualifier.line = plan[i] === 'fail' ? 1000 : -1000;
+      one.D.config.race.rivals.weakest = plan[i] === 'win' ? -1000 : 1000;
       s = drive(one.game, s, { until: (x) => x.year === i + 2 });
-    });
+    }
     return one.game.view(s);
   };
-  const legend = run(['win', 'lose', 'lose', 'lose']);
-  assert.deepEqual([legend.year, legend.contract.ending, legend.contract.endingLabel, legend.contract.cleared, legend.contract.wins], [4, 'legend', '名将', true, 1]);
-  assert.deepEqual(legend.contract.prestige, { before: 0, delta: 20, after: 20 });
+  // 1年目だけ優勝（+12）、あとは走って最下位近く（+1 ずつ）→ 12 + 9 = 21
+  const legend = run(['win', ...Array(9).fill('lose')]);
+  assert.deepEqual([legend.year, legend.contract.ending, legend.contract.endingLabel, legend.contract.cleared, legend.contract.wins], [10, 'legend', '名将', true, 1]);
+  assert.deepEqual(legend.contract.prestige, { before: 0, delta: 21, after: 21 });
+  // 優勝(12) → 出場(13) → 落ちる(5) → 落ちる：評判5は40に届かないので解任（0 で止まる）
   const dropped = run(['win', 'lose', 'fail', 'fail']);
-  assert.deepEqual([dropped.contract.ending, dropped.contract.cleared, dropped.contract.wins], ['dismissed', false, 1]);
+  assert.deepEqual([dropped.contract.ending, dropped.contract.cleared, dropped.contract.wins, dropped.contract.prestige.after], ['dismissed', false, 1, 0]);
 });
 
 test('3・7節：名門度は新入生の初期能力に最大+8。接待でも終わり方の名門度は同じ。名鑑に入るのは区間賞のある卒業生', () => {
@@ -667,7 +681,8 @@ test('1・2節（乱数の約束3）：並び方と声かけを変えても、�
         },
         see: (before, a, { state }) => {
           const v = game.view(state);
-          if (v.phase === 'recruit') rows[`r${v.year}`] = v.recruit.candidates;
+          // 評判は成績で変わり、新入生の強さに効く（評判 ÷ 100 × 8）。その分を引くと同じになる
+          if (v.phase === 'recruit') rows[`r${v.year}`] = state.candidates.map((c) => ({ ...c, abilities: Object.fromEntries(Object.entries(c.abilities).map(([k, x]) => [k, Math.round((x - state.prestige * 0.08) * 1e6) / 1e6])) }));
           if (a.type === 'train') rows[`t${v.year}-${state.train.done}`] = v.train.last.reels.map((r) => [r.tier, r.base]);
         },
       });
@@ -675,7 +690,7 @@ test('1・2節（乱数の約束3）：並び方と声かけを変えても、�
     });
     for (const key of Object.keys(springs[0])) {
       if (!springs[1][key]) continue; // 解任で年が減ることはある
-      assert.deepEqual(springs[1][key], springs[0][key], `seed ${seed} ${key}`);
+      assert.deepEqual(springs[1][key], springs[0][key], `seed ${seed} ${key}`); // 能力が 1 か 100 で止まる候補はいない
       compared += 1;
     }
   }

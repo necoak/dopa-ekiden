@@ -4,14 +4,16 @@
 // 段ごとの値は、エンジンが返すイベントと、押す前の view・画面から組み立てて、画面の全部の文字と比べる。
 // 時間は偽の時計で進める（実際のブラウザでの押し方は tests/e2e/motion.e2e.mjs、見え方は自己テストと基準画像）。
 
+const { hudText } = require('./hud-text');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'face.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js'];
 const LENGTH = { reel: 1000, huge: 500, dopa: 1000, open: 1200, awake: 400, wait: 800 }; // open は 1200 以下（api.md 9節「演出」）
 const STEPS = { reel: 7, open: 3 }; // 段の区切りの数（素質は1人ずつ）
 // 3節の素質の表と見立ての表。mood は api.md 9.5節（天才・晩成が当たり、早熟・凡才がふつう、サボり癖がはずれ）
@@ -68,7 +70,7 @@ function load() {
   const performance = { now: () => env.now };
   for (const name of UI_FILES) {
     const code = fs.readFileSync(path.join(ROOT, 'src', 'ui', name), 'utf8');
-    vm.compileFunction(code, ['globalThis', 'document', 'setTimeout', 'clearTimeout', 'performance'], { filename: `src/ui/${name}` })(box, doc, setTimeoutFake, clearTimeoutFake, performance);
+    vm.compileFunction(code, ['globalThis', 'document', 'setTimeout', 'clearTimeout', 'performance'], { filename: `src/ui/${name}` })(box, withSvg(doc), setTimeoutFake, clearTimeoutFake, performance);
   }
   D.ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
   D.ui.store = { save: () => true }; // 保存は、ここでは見ない
@@ -134,7 +136,7 @@ function watch(ui, env) {
 function eachSpin(D, ui, env, seeds, fn) {
   for (const seed of seeds) {
     // 総合の順（total）は低い段をほとんど選ばないので、大ばくち（gamble）も混ぜて、当たりとはずれを出す
-    const ai = { recruit: ['random', 'total', 'gamble'][seed % 3], policy: 'random', lineup: 'fit', call: 'none' };
+    const ai = { recruit: ['random', 'total', 'gamble'][seed % 3], place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
     const mode = seed % 3 ? 'normal' : 'easy';
     ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed) });
     for (let guard = 0; D.engine.actions(ui.app.state).length; guard += 1) {
@@ -154,10 +156,7 @@ function eachSpin(D, ui, env, seeds, fn) {
   }
 }
 
-function hud(view) {
-  const state = view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '';
-  return `${view.school.name}${SEASONS[view.season]}${view.year}年目（全4年）${state}`;
-}
+const hud = (view) => hudText(view, SEASONS[view.season]);
 
 test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、段の順と長さが決まりのとおりで、画面の文字はその段までの値だけ、終わると演出のない画面と同じ', () => {
   const { D, ui, env } = load();
