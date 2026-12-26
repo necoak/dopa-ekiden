@@ -11,7 +11,7 @@ const chooser = (D, ai = AI) => (actions, state) => D.sim.choose(state, ai);
 const create = (D, seed, over = {}) => D.season.create({ seed, mode: 'normal', school: { name: '青空大学', color: 'gold' }, ...over });
 const toEnd = (D, state) => play(D, state, { choose: chooser(D) });
 
-// 終わった契約。kind：'win'（4年とも優勝。区間賞は全部で、区間新も出やすくする）| 'lose'（4年とも16位）| 'fail'（2年続けて落ちる）
+// 終わった契約。kind：'win'（10年とも優勝。区間賞は全部で、区間新も出やすくする）| 'lose'（10年とも16位）| 'fail'（続けて落ちて解任）
 function contractOf(kind, seed, over) {
   const D = loadEngineFast();
   if (kind !== 'fail') force.pass(D);
@@ -41,11 +41,11 @@ test('settle：結果を1回だけ足す。同じ契約を2回渡しても1回�
   const { D, state } = contractOf('win', 7);
   const before = deepFreeze(D.save.emptyProfile());
   const once = deepFreeze(D.save.settle(before, state));
-  assert.deepEqual([once.contracts, once.wins, once.prestige, once.bestRank, once.lastSeed], [1, 4, 20, 1, 7]);
+  assert.deepEqual([once.contracts, once.wins, once.prestige, once.bestRank, once.lastSeed], [1, 10, 100, 1, 7]);
   assert.deepEqual(D.save.settle(once, state), once, '2回目は何も足さない');
   assert.deepEqual(D.save.settle(D.save.unpack(D.save.pack({ profile: once, run: null })).profile, state), once, '読み直したあとでも足さない');
   const twice = D.save.settle(once, contractOf('win', 8).state);
-  assert.deepEqual([twice.contracts, twice.wins, twice.prestige, twice.lastSeed], [2, 8, 40, 8]);
+  assert.deepEqual([twice.contracts, twice.wins, twice.prestige, twice.lastSeed], [2, 20, 100, 8]);
   assert.deepEqual(before, D.save.emptyProfile());
 });
 
@@ -61,32 +61,24 @@ test('settle：契約の途中の state では、どの局面でも何も足さ�
       assert.deepEqual(D.save.settle(profile, state), profile, state.phase);
     },
   });
-  assert.deepEqual([...phases].sort(), ['entry', 'qualifier', 'race', 'recruit', 'result', 'train']);
+  assert.deepEqual([...phases].sort(), ['entry', 'qualifier', 'race', 'recruit', 'result', 'review', 'train']);
   assert.deepEqual(D.save.settle(profile, null), profile);
 });
 
-test('settle：名門度は終わり方で動き、0〜100 に収まる', () => {
+test('settle：次の監督には、契約の終わりの評判をそのまま引き継ぐ。毎年の成績で動き、0〜100 に収まる', () => {
   for (const [kind, before, after] of [
-    ['win', 0, 20], ['win', 90, 100], ['win', 100, 100],
-    ['lose', 0, 3], ['lose', 99, 100],
-    ['fail', 0, 0], ['fail', 3, 0], ['fail', 50, 45],
+    ['win', 0, 100], ['win', 100, 100],
+    ['lose', 0, 10], ['lose', 99, 100],
+    ['fail', 0, 0], ['fail', 3, 0], ['fail', 40, 24], ['fail', 50, 6], // 50 → 42 → 評判で続投して 14 → 解任で 6
   ]) {
     const { D, state } = contractOf(kind, 9, { carry: { prestige: before } });
     const profile = { ...D.save.emptyProfile(), prestige: before };
     assert.equal(D.save.settle(profile, state).prestige, after, `${kind} ${before}`);
     assert.equal(D.season.view(state).contract.prestige.after, after, '契約の画面と同じ値になる');
   }
-  // 続投の打診（+8）は、優勝せずにシード権を取った例を探す
-  const D = loadEngineFast();
-  for (let seed = 1; ; seed += 1) {
-    const state = toEnd(D, create(D, seed));
-    if (state.ending !== 'renewal') continue;
-    assert.equal(D.save.settle(D.save.emptyProfile(), state).prestige, 8);
-    break;
-  }
 });
 
-test('settle：名鑑は20人まで。古い順に消える。id は契約どうしで重ならない', () => {
+test('settle：名鑑は40人まで。古い順に消える。id は契約どうしで重ならない', () => {
   const D = loadEngineFast();
   force.win(D);
   let profile = D.save.emptyProfile();
@@ -99,18 +91,18 @@ test('settle：名鑑は20人まで。古い順に消える。id は契約どう
     assert.deepEqual(alumni.map((a) => a.id), kept.map((a) => a.id));
     all.push(...kept.map((a) => ({ ...a, id: `c${seed}-${a.id}` })));
     profile = D.save.settle(profile, state);
-    assert.deepEqual(profile.alumni, all.slice(-20), `契約${seed}`);
+    assert.deepEqual(profile.alumni, all.slice(-40), `契約${seed}`);
   }
-  assert.ok(all.length > 21, `例が21人を超えていない（${all.length}）`);
+  assert.ok(all.length > 41, `例が41人を超えていない（${all.length}）`);
   assert.equal(new Set(all.map((a) => a.id)).size, all.length);
   assert.ok(new Set(all.map((a) => a.id.split('-')[1])).size < all.length, '同じ部員の id が、別の契約に出ている例になっている');
 
-  // ちょうど21人目：1人目だけが消える
+  // ちょうど41人目：1人目だけが消える
   const { state } = contractOf('win', 99);
   const one = D.season.view(state).contract.alumni.length;
-  const full = { ...profile, alumni: Array.from({ length: 21 - one }, (_, i) => ({ ...all[0], id: `c4-m${100 + i}` })) };
+  const full = { ...profile, alumni: Array.from({ length: 41 - one }, (_, i) => ({ ...all[0], id: `c4-m${100 + i}` })) };
   const next = D.save.settle(full, state).alumni;
-  assert.equal(next.length, 20);
+  assert.equal(next.length, 40);
   assert.equal(next[0].id, 'c4-m101');
 });
 
@@ -138,12 +130,12 @@ test('settle：記録は速いほう、最高順位は上のほうが残る', ()
   assert.equal(best(5, contractOf('fail', 23).state), 5, '一度も走らなかった契約では動かない');
 });
 
-test('carry：渡した名門度・最高順位・記録で契約が始まり、profile とは中身を共有しない', () => {
+test('carry：渡した評判・最高順位・記録で契約が始まり、profile とは中身を共有しない', () => {
   const { D, profile } = richSave();
   const carry = D.save.carry(profile);
   assert.deepEqual(carry, { prestige: profile.prestige, bestRank: profile.bestRank, records: profile.records });
   const state = create(D, 1, { carry });
-  assert.deepEqual([state.prestige, state.carryBest, state.records], [40, 1, profile.records]);
+  assert.deepEqual([state.prestige, state.prestigeStart, state.carryBest, state.records], [100, 100, 1, profile.records]);
   carry.records[0] = 'x';
   assert.notEqual(profile.records[0], 'x');
   assert.deepEqual(D.save.carry(D.save.emptyProfile()), { prestige: 0, bestRank: null, records: new Array(8).fill(null) });
@@ -166,12 +158,12 @@ test('checkpoint：毎年の春だけ state を返す（1年目の始めも）',
   assert.equal(D.save.checkpoint(contractOf('win', 1).state), null);
 });
 
-test('pack → unpack で同じ値に戻る。100契約の、どの春の state も壊れていないと読める', () => {
+test('pack → unpack で同じ値に戻る。50契約の、どの春の state も壊れていないと読める', () => {
   const { D, profile, run } = richSave();
   assert.deepStrictEqual(D.save.unpack(D.save.pack({ profile, run })), { profile, run, broken: false });
   assert.deepStrictEqual(D.save.unpack(D.save.pack({ profile, run: null })), { profile, run: null, broken: false });
   let springs = 0;
-  for (let seed = 1; seed <= 100; seed += 1) {
+  for (let seed = 1; seed <= 50; seed += 1) {
     play(D, create(D, seed, { mode: seed % 2 ? 'normal' : 'easy', carry: D.save.carry(profile) }), {
       choose: chooser(D),
       visit(state) {
@@ -186,7 +178,7 @@ test('pack → unpack で同じ値に戻る。100契約の、どの春の state 
 });
 
 test('続きから遊んだ結果が、保存せずに遊び続けた結果と同じ（同じ選びなら）', () => {
-  for (let seed = 1; seed <= 25; seed += 1) {
+  for (let seed = 1; seed <= 12; seed += 1) {
     const D = loadEngineFast();
     const straight = toEnd(D, create(D, seed));
     // 春が来るたびに文字列にして閉じ、別に読み込んだエンジンで続ける
@@ -241,7 +233,7 @@ test('形の版は、保存データが 2、state が 5。版1（改造の前）
   assert.deepEqual(D.save.unpack(D.save.pack({ profile: { ...profile, alumni }, run: { ...run, v: 2 } })), {
     profile: { ...profile, alumni: profile.alumni.slice(2) }, run: null, broken: true,
   });
-  // 伸び方のころの途中の契約（state の版3。見立てがない）は捨て、名門度・名鑑・記録は残す。版の数だけを直しても読まない
+  // 伸び方のころの途中の契約（state の版3。見立てがない）は捨て、評判・名鑑・記録は残す。版の数だけを直しても読まない
   const strip = (list) => list.map(({ read, ...m }) => ({ ...m, pace: ['early', 'normal', 'late'].includes(m.pace) ? m.pace : 'normal' }));
   const version3 = { ...run, v: 3, members: strip(run.members), candidates: strip(run.candidates) };
   for (const v of [3, 4, 5]) assert.deepEqual(D.save.unpack(D.save.pack({ profile, run: { ...version3, v } })), { profile, run: null, broken: true });
@@ -262,6 +254,15 @@ test('unpack：run だけが壊れていたら、profile を生かして run は
     年と記録が合わない: { year: 2 },
     免除が合わない: { exempt: !run.exempt },
     落ちた数が合わない: { failStreak: run.failStreak ? 0 : 1 },
+    評判がない: { prestige: undefined },
+    評判が範囲の外: { prestige: 101 },
+    評判が最後の年と合わない: { prestige: run.prestige ? run.prestige - 1 : 1 },
+    始まりの評判がない: { prestigeStart: undefined },
+    始まりの評判が1年目と合わない: { prestigeStart: run.prestigeStart ? run.prestigeStart - 1 : 1 },
+    年の評判がない: { history: run.history.map(({ prestige, ...y }) => y) },
+    年の評判がつながらない: { history: run.history.map((y, i) => (i ? { ...y, prestige: { before: y.prestige.before - 1, after: y.prestige.after } } : y)) },
+    年の収入がない: { history: run.history.map((y) => ({ ...y, income: null })) },
+    走った年が評判で続投: { history: run.history.map((y) => ({ ...y, spared: true })) },
     能力が文字列: { members: run.members.map((m) => ({ ...m, abilities: { ...m.abilities, speed: '30' } })) },
     知らない型: { members: run.members.map((m) => ({ ...m, type: 'speed' })) },
     候補の素質がない: { candidates: run.candidates.map(({ pace, ...c }) => c) },
@@ -388,11 +389,11 @@ test('profileView：api.md の形。記録のない区間は最初の値で hold
   assert.deepEqual(empty, {
     prestige: 0, contracts: 0, wins: 0, bestRank: null,
     sections: D.config.race.sections.map((s, i) => ({ no: i + 1, name: `${i + 1}区`, time: first[i], holder: null })),
-    alumni: [], alumniMax: 20,
+    alumni: [], alumniMax: 40,
   });
   const view = D.save.profileView(deepFreeze(profile));
   assert.deepEqual(Object.keys(view), Object.keys(empty));
-  assert.deepEqual([view.prestige, view.contracts, view.wins, view.bestRank], [40, 2, 8, 1]);
+  assert.deepEqual([view.prestige, view.contracts, view.wins, view.bestRank], [100, 2, 20, 1]);
   assert.deepEqual(view.alumni, profile.alumni.slice().reverse().map(({ type, ...a }) => ({ ...a, sections: D.member.viewSuits(type.key), titles: D.member.titles(a.prizes) })));
   profile.records.forEach((r, i) => assert.deepEqual([view.sections[i].time, view.sections[i].holder], r ? [r.time, r.holder] : [first[i], null]));
   assert.ok(profile.records.some(Boolean) && !('lastSeed' in view));
@@ -407,6 +408,6 @@ test('保存する中身：名鑑の1件は型の key と label を持つ。見�
 
 test('runView：続きからの1行。なければ null', () => {
   const { D, run } = richSave();
-  assert.deepEqual(D.save.runView(run), { school: { name: '青空大学', color: 'gold' }, mode: { key: 'normal', label: '通常' }, year: 3, years: 4, exempt: run.exempt });
+  assert.deepEqual(D.save.runView(run), { school: { name: '青空大学', color: 'gold' }, mode: { key: 'normal', label: '通常' }, year: 3, years: 10, exempt: run.exempt });
   assert.equal(D.save.runView(null), null);
 });

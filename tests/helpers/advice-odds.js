@@ -1,8 +1,8 @@
 'use strict';
 // 勧誘の表（view.recruit.grid と recruitBoard）と練習（view.train.board）の見込みが、実際の平均と合うかを数える道具。
-//   node tests/helpers/advice-odds.js train 5000      同じ場面から練習を5千回ずつ回した平均と、見込みの秒（約30秒）。おすすめのメニューと、メニューなしの2通り
+//   node tests/helpers/advice-odds.js train 5000      同じ場面から練習を5千回ずつ回した平均と、見込みの秒（約1分）。おすすめのメニューと、メニューなしの2通り
 //   node tests/helpers/advice-odds.js board 5000      同じ場面から正月・来年の正月まで5千回回した平均と、trainBoard の then・next（約1分）
-//   node tests/helpers/advice-odds.js recruit 5000    5千契約の、来年の適性・最後の総合・賭けの当たりとはずれ（約1分）。3つ目は最初のシード
+//   node tests/helpers/advice-odds.js recruit 5000    5千契約の、来年の適性・最後の総合・賭けの当たりとはずれ（約3分）。3つ目は最初のシード
 // ふだんのテスト（tests/engine/advice.test.js）は、数を減らして回す。
 
 const { loadEngineFast } = require('./engine.js');
@@ -76,7 +76,7 @@ function boardOdds(D, state, times, no, place) {
 // シード from から n 個の契約で、毎年でたらめに3人を取り（練習はおすすめ）、勧誘の表の見込みと、実際を比べる
 // → visit({ kind: 'next' | 'grown' | 'hit' | 'miss', year, expected, actual })。見せる整数どうし。
 //   next は、来年の並びに入った新入生の、その区間の適性（来年。最後の年は今年。秋の練習のあと。走ったかどうかは見ない）。
-//   grown は契約の最後の秋の総合。hit・miss は、賭けのある人の最後の総合（素質が当たりだったか）。途中で終わった契約の、まだ来ていないものは数えない
+//   grown は4年の秋（契約の終わりが先なら、最後の秋）の総合。hit・miss は、賭けのある人のそのときの総合（素質が当たりだったか）。途中で終わった契約の、まだ来ていないものは数えない
 function recruitOdds(D, from, n, visit, ai = ADVISED) {
   const { show } = D.util;
   for (let seed = from; seed < from + n; seed += 1) {
@@ -101,7 +101,7 @@ function recruitOdds(D, from, n, visit, ai = ADVISED) {
         }
         for (const { index, grown, spread } of grid.candidates.filter((c) => picks.includes(c.index))) {
           const { id, pace } = s.candidates.find((c) => c.index === index);
-          const row = { year, at: last, of: (find) => show(D.member.total(find(id))) };
+          const row = { year, at: Math.min(year + D.config.member.grades - 1, last), of: (find) => show(D.member.total(find(id))) };
           waiting.push({ ...row, kind: 'grown', expected: grown.value });
           if (!spread) continue;
           const isHit = D.member.paceOf({ pace }).mood === 'hit';
@@ -122,7 +122,7 @@ const off = (expected, actual) => `${expected >= actual ? '+' : ''}${((expected 
 
 function printTrain(times) {
   const D = loadEngineFast();
-  for (const [seed, year, done] of [[1, 1, 0], [2, 1, 1], [3, 2, 0], [4, 2, 2], [5, 3, 1], [6, 4, 0], [7, 4, 1], [8, 4, 2]]) {
+  for (const [seed, year, done] of [[1, 1, 0], [2, 1, 1], [3, 2, 0], [4, 2, 2], [5, 3, 1], [6, 4, 0], [7, 10, 1], [8, 10, 2]]) {
     const s = stateAt(D, seed, year, done);
     if (!s) continue;
     console.log(`\nシード${seed}・${year}年目・${done + 1}回目`);
@@ -137,7 +137,7 @@ function printTrain(times) {
 function printBoard(times) {
   const D = loadEngineFast();
   const gaps = { then: [], next: [] };
-  for (const [seed, year, done, place] of [[1, 1, 0], [2, 1, 1, 'altitude'], [3, 2, 0], [4, 2, 2], [5, 3, 1, 'abroad'], [8, 4, 2]]) {
+  for (const [seed, year, done, place] of [[1, 1, 0], [2, 1, 1, 'altitude'], [3, 2, 0], [4, 2, 2], [5, 3, 1, 'abroad'], [8, 10, 2]]) {
     const s = stateAt(D, seed, year, done);
     if (!s) continue;
     for (let no = 1; no <= 8; no += 1) {

@@ -10,7 +10,7 @@
 //   2. その1つ1つで、部員ごとの秋の総合を、正規分布（素質が分からない人は、素質ごとの正規分布を混ぜたもの）で近似する。
 //      ぶれ・覚醒・故障の休みは平均と分散に入れ、秋の故障は「走れない確率」にする
 //   3. 走れる上位8人の平均の期待値を出し、予選会のぶれと合わせて、突破ラインを超える確率にする
-// 入れていないもの（めったに起きないので、まとめて「当たりの確かめ」で見る。tests/helpers/outlook.js）：秋の故障の人数の上限、改心、能力の上限の100
+// 入れていないもの（めったに起きないので、まとめて「当たりの確かめ」で見る。tests/helpers/outlook.js）：秋の故障の人数の上限、改心
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -115,14 +115,27 @@
 
   // 部員の、いまの回数だけで決まること。素質が開いていない人は、見立ての確率で分ける（pace は読まない）。
   // growthTimes：次の回の行き先の倍率、no：次の回の個人メニュー（なければ undefined）。リールの分布は部員で共通なので、
-  // メニューの効きは「総合の伸びが、メニューなしの何倍か」（menuShare）にまとめる。残りの回は自校で、メニューの倍率の合計はなしと同じなので、入れない
-  function personOf(m, done, growthTimes, no) {
+  // メニューの効きと、高い所の伸びにくさ（config.train.slowdown と上限）は、「総合の伸びが、メニューなしで伸びにくさのないときの何倍か」（shares。次の回と、そのあとの回）に
+  // まとめる。rises：役の伸びの平均（ぶれも掛けたもの。次の回と、そのあとの自校の回の合計）。どちらも、能力ごとに役の伸びの平均で見る。残りの回は自校で、メニューなし
+  function personOf(m, done, growthTimes, no, rises) {
     const talents = Dopa.member.isPaceHidden(m, done)
       ? Dopa.member.viewRead(m.read).odds.map((o) => ({ share: o.percent / 100, times: Dopa.member.paceOf({ pace: o.key }).growthTimes }))
       : [{ share: 1, times: Dopa.member.paceOf(m).growthTimes }];
-    const total = (times) => sum(Object.keys(growthTimes).map((key) => growthTimes[key] * times[key]));
-    const menuShare = no === undefined ? 1 : total(Dopa.train.menuTimes(no)) / sum(Object.values(growthTimes));
-    return { total: Dopa.member.total(m), resting: Dopa.member.isInjured(m), talents, menuShare };
+    const resting = Dopa.member.isInjured(m);
+    const pace = sum(talents.map(({ share, times }) => share * times));
+    const menuTimes = Dopa.train.menuTimes(no === undefined ? null : no);
+    let now = m.abilities;
+    // 伸びの平均 rise × 倍率 times で、いまの能力 now を進めて、伸びにくさのないとき（free）の何倍だったかを返す
+    const shareOf = (rise, times, free) => {
+      if (rise === 0) return 1;
+      const grown = Dopa.member.perAbility((key) => Dopa.train.raise(now[key], rise * pace * times[key]));
+      const got = sum(Object.keys(grown).map((key) => grown[key] - now[key]));
+      now = grown;
+      return got / (rise * pace * sum(Object.values(free)));
+    };
+    const first = resting ? 1 : shareOf(rises.first, Dopa.member.perAbility((key) => growthTimes[key] * menuTimes[key]), growthTimes);
+    const plain = Dopa.train.menuTimes(null);
+    return { total: Dopa.member.total(m), resting, talents, shares: { first, rest: shareOf(rises.rest, plain, plain) } };
   }
 
   // 残り left 回のあとの総合 → { out（走れない確率）, parts: [{ share, mean, sd }] }
@@ -132,15 +145,16 @@
     const spread = { mean: (low + high) / 2, square: ((high - low) * (high - low)) / 12 };
     const wake = (awakening.abilities * awakening.gain) / Dopa.config.member.abilities.length; // 1回の覚醒で、総合がいくつ増えるか
     const later = left - 1;
-    const own = person.resting ? 0 : node.first * person.menuShare;
-    const each = later ? node.rest / later : 0;
+    const own = person.resting ? 0 : node.first * person.shares.first;
+    const rest = node.rest * person.shares.rest;
+    const each = later ? rest / later : 0;
     const active = left - (person.resting ? 1 : 0);
     // 故障で休む回の数の平均：次の回の故障（いま休んでいれば起きない）と、そのあとの回の故障。最後の回のものは入らない
     const missed = (later && !person.resting ? injury.first : 0) + Math.max(0, later - 1) * injury.home;
     const out = later ? injury.home : person.resting ? 0 : injury.first;
     const parts = person.talents.map(({ share, times }) => {
       const lost = spread.mean * times * each + awakening.prob * wake; // 休んだ1回で失う分
-      const mean = person.total + spread.mean * times * (own + node.rest) + active * awakening.prob * wake - missed * lost;
+      const mean = person.total + spread.mean * times * (own + rest) + active * awakening.prob * wake - missed * lost;
       const square =
         spread.square * times * times * (own * own + later * each * each) +
         active * awakening.prob * (1 - awakening.prob) * wake * wake +
@@ -203,7 +217,9 @@
     const [home] = train.places;
     const left = train.count - done;
     const injury = { first: Dopa.train.injuryProb(place, mode), home: Dopa.train.injuryProb(home, mode) };
-    const people = members.map((m) => personOf(m, done, Dopa.train.growthTimes(place), menus[m.id]));
+    const riseOf = ({ hugeTimes }) => sum(Dopa.train.expectedRolls({ mode, hugeTimes }).map((r) => r.prob * r.growth));
+    const rises = { first: riseOf(place), rest: (left - 1) * riseOf(home) };
+    const people = members.map((m) => personOf(m, done, Dopa.train.growthTimes(place), menus[m.id], rises));
     const growth = (train.memberSpread[0] + train.memberSpread[1]) / 2; // リールの伸び1点で、上位の平均がいくつ増えるか
     const passing = nodesFor(place, home, mode, left).map((node) => {
       const { mean, square } = topMean(people.map((p) => autumnOf(p, node, left, injury)), qualifier.runners);

@@ -161,7 +161,7 @@ const GROUPS = {
   auto: { label: 'おまかせ', mode: 'normal', prestige: 0, ai: { ...FIT, lineup: 'auto' } },
   total: { label: '総合順', mode: 'normal', prestige: 0, ai: { ...FIT, lineup: 'total' } },
   random: { label: 'でたらめ', mode: 'normal', prestige: 0, ai: { ...FIT, lineup: 'random' } },
-  prestige: { label: '合う区間・名門度100', mode: 'normal', prestige: 100, ai: FIT },
+  prestige: { label: '合う区間・評判100', mode: 'normal', prestige: 100, ai: FIT },
   easy: { label: '合う区間・接待', mode: 'easy', prestige: 0, ai: FIT },
   home: { label: 'いつも自校', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, place: 'home' } },
   cross: { label: 'いつもクロカン', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, place: 'cross' } },
@@ -287,7 +287,7 @@ export function judge(rows, stats, skillPlace = 'random') {
   // 標準誤差が大きいうちは、差が足りていても合格にしない（docs/backlog.md T-104 の5）
   const enough = (...diffs) => diffs.every((d) => d.se <= MAX_SE);
   check('I7', '札を選ぶ腕：おすすめの札の優勝率の差（±は標準誤差）', enough(vsAny, vsRarest) && vsAny.mean >= 0.01 && vsRarest.mean >= 0, 'でたらめに ' + diffText(vsAny) + ' / レア度の高い順に ' + diffText(vsRarest), 'でたらめに 1pt以上、レア度の高い順に 0pt以上');
-  check('I8', '名門度100 の優勝率（名門度0 より高い）', within(prestige.winRate, 0.35, 0.55) && prestige.winRate > fit.winRate, pct(prestige.winRate), '35〜55%');
+  check('I8', '評判100 で始めたときの優勝率（評判0 より高い）', within(prestige.winRate, 0.35, 0.55) && prestige.winRate > fit.winRate, pct(prestige.winRate), '35〜55%');
   check('I9', '接待の優勝率は通常より高い', gapAtLeast(wonPct(rows.easy), wonPct(rows.fit), 20), '接待 ' + pct(easy.winRate) + ' / 差 ' + pt(easy.winRate - fit.winRate), '20pt以上');
   // 1年のスピン：予選会ありで走った年・免除の年・予選落ちの年。1件もない種類は、確かめていないので合格にしない
   const kinds = { 予選会あり: [12, (y) => y.passed === true], 免除: [11, (y) => y.exempt], 予選落ち: [4, (y) => y.passed === false] };
@@ -355,6 +355,7 @@ async function measure(opts, Dopa) {
   print('ドパ襷 バランス検証（' + opts.n + '人、くらべる組は ' + Math.ceil(opts.n / 4) + '人／シード ' + opts.seedFrom + ' から／' + elapsed + '秒）');
   if (changed.length) print('一時的に替えた値（config.js は元のまま）:\n' + changed.map((line) => '  ' + line).join('\n'));
   if (opts.n < DEFAULT_N) print('注意: 人数が ' + opts.n + '人 なので、率は当てになりません（既定の ' + DEFAULT_N + '人 以上で測ってください）。');
+  print('注意: 契約は最長10年になったが、目標の線は4年契約のころのまま（docs/backlog.md「T-650 が動かすもの」）。T-645 で決め直すまで、合否は強さの目安にならない。');
   if (!sure) print('注意: I7・I11〜I19 のどれかの標準誤差が、決まりの上限（優勝率は ' + MAX_SE * 100 + 'pt、倍は ' + MAX_SE_TIMES + '、順位は ' + MAX_SE_PLACE + '）を超えています。超えたものは合格にしません（人数を増やしてください）。');
   if (opts.skillPlace !== 'random') print('参考。合否に数えない：' + SKILLS.join('・') + ' の AI の行き先を、抽選から「使い切り」（' + opts.skillPlace + '）に替えて測った（docs/decisions.md D-040）。');
   printChecks(results, opts.only);
@@ -372,6 +373,9 @@ async function measure(opts, Dopa) {
       ['組', 'n', '優勝率', ...endings.map((e) => e.label), '1年目の予選落ち', '平均順位', '年ごとの平均順位'],
     ),
   );
+  const percents = (values) => values.map((v) => (v === null ? '—' : pct(v))).join(' → ');
+  print('## 参考：1年あたりの優勝の割合と、年ごと（1年目から。その年を務めた契約の中での割合）');
+  print(table(Object.entries(GROUPS).map(([key, group]) => [group.label, pct(stats[key].yearWinRate), percents(stats[key].winsByYear.map((y) => (y.n ? y.winRate : null)))]), ['組', '1年あたり', '年ごと']));
   const { member, contract, recruit, race, train } = Dopa.config;
   const yearsOf = (key, no) => rows[key].flatMap((r) => r.years).filter((y) => no === undefined || y.year === no);
   const base = baseOf(opts.skillPlace); // 腕をくらべる相手の「合う区間」

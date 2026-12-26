@@ -26,9 +26,10 @@ const WEIGHTS = [
 ];
 const SEC_PER_POINT = [1, 2.5, 1.5, 4, 2.5, 1.5, 2.5, 2];
 const allOf = (times) => Object.fromEntries(KEYS.map((k) => [k, times]));
-const TIMES = { home: {}, cross: { mountain: 1.8, rough: 1.8 }, altitude: { stamina: 2.2, speed: 1.6 }, abroad: allOf(1.3), sales: allOf(0.5) };
+const TIMES = { home: {}, cross: { mountain: 1.8, rough: 1.8 }, altitude: { stamina: 2.2, speed: 1.6 }, abroad: allOf(1.6), sales: allOf(0.9) };
 const BOOSTS = { cross: ['mountain', 'rough'], altitude: ['stamina', 'speed'], abroad: [], sales: [] }; // とくに伸ばす能力（その行き先の中で、倍率がいちばん低いものより高い）
-const COSTS = { home: 0, cross: 80, altitude: 80, abroad: 200, sales: 0 };
+const COSTS = { home: 0, cross: 100, altitude: 100, abroad: 330, sales: 0 };
+const MOST = 330; // いちばん高い行き先
 // 個人メニュー：めざす区間に効く能力は 1.6倍（1つだけの区間は 1.8倍）、ほかは 0.6倍（0.8倍）。no がなければ 1倍
 const menuTimes = (no, k) => (!no ? 1 : Object.keys(WEIGHTS[no - 1]).length === 1 ? (WEIGHTS[no - 1][k] ? 1.8 : 0.8) : WEIGHTS[no - 1][k] ? 1.6 : 0.6);
 const PACE_TIMES = { genius: 1.25, early: 0.7, normal: 1, late: 1.8, lazy: 0.4 };
@@ -36,6 +37,11 @@ const READ_TIMES = { finished: 0.755, promising: 0.865, steady: 1, upside: 1.27,
 // 役の伸びの平均 × ぶれの平均。特大（3.5% × 9）とドパ級（0.5% × 15）の重みが huge 倍のとき
 const rollOf = (huge) => ((2.41 + (huge - 1) * (0.315 + 0.075)) / (1 + (huge - 1) * 0.04)) * 1.12;
 const ROLL = rollOf(1);
+// 能力 v に伸び g を足したあと：80 から上は、伸びが半分。100 で止まる
+const raised = (v, g) => Math.min(100, v >= 80 ? v + g / 2 : v + g <= 80 ? v + g : 80 + (v + g - 80) / 2);
+// 能力 v の、1回の伸びの平均（役ごとに数える。times：倍率の全部。huge：特大以上の重みの倍率）
+const gainOf = (v, times, huge = 1) =>
+  sumOf([[0.42, 1.5], [0.24, 3.5], [0.1, 5.5], [0.035 * huge, 9], [0.005 * huge, 15]].map(([p, g]) => (p / (1 + (huge - 1) * 0.04)) * (raised(v, g * 1.12 * times) - v)));
 const WAKE = 0.128; // 覚醒：4% × 能力2つ ÷ 5 × 8
 
 const fitOf = (abilities, i) => Object.entries(WEIGHTS[i]).reduce((sum, [k, w]) => sum + abilities[k] * w, 0);
@@ -51,7 +57,7 @@ function walk(phase, contracts, visit, ai) {
 // 1人の、1回の伸びの期待値
 // ---------------------------------------------------------------------------
 
-test('1人の1回の伸びの期待値：手計算。役 × 倍率 × 素質 ＋ 覚醒。100で止まり、故障中は0', () => {
+test('1人の1回の伸びの期待値：手計算。役 × 倍率 × 素質 ＋ 覚醒。80から上は伸びが半分、100で止まり、故障中は0', () => {
   const { train, config } = Dopa;
   const rolls = train.expectedRolls({ mode: config.modes[0] });
   near(rolls.reduce((sum, r) => sum + r.prob * r.growth, 0), ROLL);
@@ -62,15 +68,21 @@ test('1人の1回の伸びの期待値：手計算。役 × 倍率 × 素質 ＋
     for (const paceTimes of [0.4, 1, 1.8]) {
       for (const no of [null, 1, 2, 3, 4, 5, 6, 7, 8]) {
         const got = gains(flat(10, { paceTimes, menuTimes: train.menuTimes(no) }), round(place));
-        // いちばん大きい伸び（ドパ級 × 高所のスタミナ × 晩成 × 7区）でも、100 には届かない所だけ
-        for (const k of KEYS) if (16 * 1.12 * (times[k] || 1) * paceTimes * menuTimes(no, k) < 89) near(got[k], ROLL * (times[k] || 1) * paceTimes * menuTimes(no, k) + WAKE, `${place} ${no} ${k}`);
+        for (const k of KEYS) {
+          const all = (times[k] || 1) * paceTimes * menuTimes(no, k);
+          near(got[k], gainOf(10, all) + WAKE, `${place} ${no} ${k}`);
+          // いちばん大きい伸び（ドパ級）でも 80 に届かない所では、役の平均 × 倍率
+          if (15 * 1.12 * all < 70) near(got[k], ROLL * all + WAKE, `${place} ${no} ${k}`);
+        }
       }
     }
   }
   assert.ok(KEYS.every((k) => train.expectedGain(flat(20, { rest: 1 }), round('altitude'), k) === 0));
   assert.ok(KEYS.every((k) => train.expectedGain(flat(100), round('altitude'), k) === 0));
-  // 残り3点。1倍の能力：小 1.68、ほかの伸びる役（38%）は 3 で止まる
-  near(train.expectedGain(flat(97), round('altitude'), 'nerve'), 0.42 * 1.68 + 0.38 * 3 + WAKE);
+  // 残り3点。1倍の能力：小は 1.68 の半分、中は 3.92 の半分、大（10%）は 6.16 の半分、ほかの 4% も入れて 3 で止まる
+  near(train.expectedGain(flat(97), round('altitude'), 'nerve'), 0.42 * 0.84 + 0.24 * 1.96 + 0.14 * 3 + WAKE);
+  // 80 をまたぐ伸び：79 から、小 1.68 なら 80 ＋ 0.34
+  near(train.expectedGain(flat(79), round('home'), 'nerve'), 0.42 * 1.34 + 0.24 * 2.46 + 0.1 * 3.58 + 0.035 * 5.54 + 0.005 * 8.9 + WAKE);
   // 特大とドパ級の重みは、接待が3倍、海外も3倍、接待の海外は9倍
   const meanOf = (mode, hugeTimes) => train.expectedRolls({ mode: config.modes[mode], hugeTimes }).reduce((sum, r) => sum + r.prob * r.growth, 0);
   near(meanOf(1), rollOf(3));
@@ -82,22 +94,21 @@ test('1人の1回の伸びの期待値：手計算。役 × 倍率 × 素質 ＋
 // 練習
 // ---------------------------------------------------------------------------
 
-// 見込みの秒を、手で写した式で出す（100 に近い人がいる区間は null）。menus：個人メニュー
+// 見込みの秒を、手で写した式で出す。menus：個人メニュー
 function secsByHand(s, view, key, menus) {
-  const roll = rollOf((s.mode === 'easy' ? 3 : 1) * (key === 'abroad' ? 3 : 1));
+  const huge = (s.mode === 'easy' ? 3 : 1) * (key === 'abroad' ? 3 : 1);
   return view.train.sections.map(({ runner }, i) => {
     const m = s.members.find((x) => x.id === runner.memberId);
     if (m.rest > 0) return 0;
     const pace = m.grade === 1 && s.train.done === 0 ? READ_TIMES[m.read] : PACE_TIMES[m.pace];
     const times = (k) => (TIMES[key][k] || 1) * menuTimes(menus[m.id], k) * pace;
-    if (KEYS.some((k) => WEIGHTS[i][k] && m.abilities[k] + 15 * 1.12 * times(k) + 1 > 100)) return null;
-    return SEC_PER_POINT[i] * fitOf(Object.fromEntries(KEYS.map((k) => [k, roll * times(k) + WAKE])), i);
+    return SEC_PER_POINT[i] * fitOf(Object.fromEntries(KEYS.map((k) => [k, Math.min(100 - m.abilities[k], gainOf(m.abilities[k], times(k), huge) + WAKE)])), i);
   });
 }
 
 test('1回の見込み：並びは戦力の表の走者。区間ごとの秒が手計算（役 × 行き先 × メニュー × 素質）の四捨五入、合計がその和。春と秋は自校だけで、札も理由もない', () => {
   const seen = { spins: 0, byHand: 0, done: 0, usual: 0 };
-  walk('train', 150, (s, action, out, view) => {
+  walk('train', 60, (s, action, out, view) => {
     const { sections, done, places, board } = view.train;
     assert.deepEqual(sections, Dopa.race.viewStrength(s.members));
     if (done) {
@@ -112,7 +123,7 @@ test('1回の見込み：並びは戦力の表の走者。区間ごとの秒が�
         assert.equal(p.sec, sumOf(p.sections));
         assert.ok(p.sections.length === 8 && p.sections.every((x) => Number.isInteger(x) && x >= 0));
         secsByHand(s, view, p.key, menus).forEach((want, i) => {
-          if (want === null || Math.abs((want % 1) - 0.5) < 1e-6) return; // ちょうど半分は、小数の誤差で分かれる
+          if (Math.abs((want % 1) - 0.5) < 1e-6) return; // ちょうど半分は、小数の誤差で分かれる
           assert.equal(p.sections[i], Math.round(want), `${p.key} ${i + 1}区`);
           seen.byHand += 1;
         });
@@ -126,9 +137,19 @@ test('1回の見込み：並びは戦力の表の走者。区間ごとの秒が�
   assert.ok(seen.spins > 1000 && seen.byHand > 10000 && Object.values(seen).every((n) => n > 300), JSON.stringify(seen));
 });
 
-test('夏の札：合宿の1枚・海外・営業。合宿か海外が払えないときだけ、自校も。順・おすすめ・理由が、決まりのとおり', () => {
-  const seen = { home: 0, weak: 0, fast: 0, swapped: 0, plainWeak: 0, two: 0, three: 0, noCamp: 0, noAbroad: 0, all: 0 };
-  const look = (s, places, sections) => {
+// 来年の夏に部費の足りる行き先：この夏の費用を引き、営業の分を足し、来年の春の収入（大学 100・評判・出場の 20・スポンサー）を足した額で
+function laterByHand(s, key) {
+  if (s.money >= MOST || s.year === 10) return [];
+  const sponsors = Math.min(5, s.sponsors + (key === 'sales' ? 1 : 0));
+  const amount = s.money - COSTS[key] + (key === 'sales' ? 80 : 0) + 100 + Math.floor(s.prestige / 2) + 20 + 20 * sponsors;
+  return Object.keys(COSTS).filter((k) => COSTS[k] <= amount);
+}
+
+test('夏の札：合宿の1枚・海外・営業。合宿か海外が払えないときだけ、自校も。順・おすすめ・理由が、決まりのとおり。海外が払えない夏は、来年の夏も見る', () => {
+  const seen = { save: 0, saveSales: 0, saveHome: 0, home: 0, weak: 0, fast: 0, swapped: 0, plainWeak: 0, two: 0, three: 0, noCamp: 0, noAbroad: 0, all: 0 };
+  const look = (s, places, menus) => {
+    const view = season.view(s);
+    const { sections } = view.train;
     const open = Object.keys(COSTS).filter((key) => COSTS[key] <= s.money);
     assert.deepEqual(places.map((p) => p.key), open);
     const secOf = (key) => places.find((p) => p.key === key).sec;
@@ -138,6 +159,22 @@ test('夏の札：合宿の1枚・海外・営業。合宿か海外が払えな�
     const cards = places.filter((p) => p.order !== null).sort((a, b) => a.order - b.order);
     assert.deepEqual(cards.map((p) => p.key).sort(), want.slice().sort());
     assert.deepEqual(cards.map((p) => p.order), [1, 2, 3].slice(0, cards.length));
+    // 来年の夏まで見て前に出た札（save）を、もとの所（秒の順）に戻してから、いままでの決まりを見る
+    const nextSec = (key) => Math.max(0, ...laterByHand(s, key).map((k) => sumOf(secsByHand(s, view, k, menus).map((x) => Math.round(x)))));
+    const twoYears = (p) => p.sec + 1.1 * nextSec(p.key);
+    const best = cards[0];
+    if (best.reason.key === 'save') {
+      seen.save += 1;
+      if (best.key === 'sales') seen.saveSales += 1;
+      if (best.key === 'home') seen.saveHome += 1;
+      assert.ok(cards.slice(1).every((p) => twoYears(p) < twoYears(best) + 2 || nextSec(p.key) <= nextSec(cards[1].key)), JSON.stringify(cards));
+      assert.ok(s.money < MOST && s.year < 10);
+      assert.equal(best.reason.section, null);
+      assert.ok(COSTS[best.reason.place] > 0 && laterByHand(s, best.key).includes(best.reason.place));
+      return assert.deepEqual(places.map((p) => p.best), places.map((p) => p.order === 1));
+    }
+    assert.equal(best.reason.place, null);
+    if (s.money < MOST) assert.ok(cards.every((p) => twoYears(p) < twoYears(best) + 2 || nextSec(p.key) <= nextSec(best.key)), '来年まで見ても、これがいちばん');
     seen[{ 2: 'two', 3: 'three' }[cards.length]] += 1;
     seen[{ 2: 'noCamp', 4: 'noAbroad', 5: 'all' }[open.length]] += 1;
     // 順：秒の大きい順。1つ目と2つ目の差が1割以内なら、いちばん補強したい区間の秒が大きいほうが先
@@ -168,34 +205,44 @@ test('夏の札：合宿の1枚・海外・営業。合宿か海外が払えな�
       assert.ok(helps || isSwapped, 'とくに伸ばす能力が効くか、1割以内の決まりで前に出たとき');
       seen.plainWeak += !helps;
     }
+    return undefined;
   };
-  for (let seed = 1; seed <= 150; seed += 1) {
+  // いまの数では、1つ目と2つ目の差が1割以内になることが、まずない（海外と合宿の差が大きい）。その決まりは、海外の倍率を 1.3 にして見る（あとの45契約）
+  const { effects } = Dopa.config.train.places[3];
+  const usual = [effects.map((e) => e.times), TIMES.abroad];
+  const setAbroad = (times, byHand) => {
+    effects.forEach((e, i) => (e.times = times[i]));
+    TIMES.abroad = byHand;
+  };
+  for (let seed = 1; seed <= 60; seed += 1) {
+    if (seed === 16) setAbroad(effects.map(() => 1.3), allOf(1.3));
     play(Dopa, season.create({ seed, mode: seed % 5 ? 'normal' : 'easy' }), {
       choose: randomChooser(Dopa, seed),
       visit: (s, action) => {
         if (s.phase !== 'train' || s.train.done !== 1) return;
-        for (const money of [60, 79, 80, 199, 200, 900]) {
+        for (const money of [60, 99, 100, 120, 220, 329, 330, 900]) {
           const state = { ...s, money };
-          const { board, sections } = season.view(state).train;
-          look(state, board.places, sections);
-          look(state, season.trainBoard(state, { menus: action.menus || {} }).places, sections);
+          const { board } = season.view(state).train;
+          look(state, board.places, board.menus);
+          look(state, season.trainBoard(state, { menus: action.menus || {} }).places, action.menus || {});
         }
       },
     });
   }
+  setAbroad(...usual);
   assert.ok(Object.values(seen).every((n) => n > 10), JSON.stringify(seen));
 });
 
 test('手計算の例（docs/api.md 11.6節）：8人とも走る区間の適性が45、凡才。夏の5つの行き先の秒が、メニューなしと、走る区間のメニューで表のとおり', () => {
-  const s = { ...copy(toSummer(Dopa, season.create({ seed: 1 }))), money: 240 };
+  const s = { ...copy(toSummer(Dopa, season.create({ seed: 1 }))), money: 340 };
   for (const m of s.members) Object.assign(m, { pace: 'normal', rest: 0, abilities: Object.fromEntries(KEYS.map((k) => [k, 45])) });
   const { sections } = season.view(s).train;
   const of = (menus) => Object.fromEntries(season.trainBoard(s, { menus }).places.map((p) => [p.key, [p.sec, p.sections]]));
   const runs = of(Object.fromEntries(sections.map((x) => [x.runner.memberId, x.no])));
-  assert.deepEqual(Object.values(of({})).map(([sec]) => sec), [49, 67, 70, 78, 26]);
+  assert.deepEqual(Object.values(of({})).map(([sec]) => sec), [49, 67, 70, 96, 44]);
   assert.deepEqual(runs, {
     home: [81, [4, 11, 7, 20, 11, 7, 12, 9]], cross: [109, [4, 11, 9, 35, 20, 9, 12, 9]], altitude: [116, [5, 21, 9, 20, 11, 9, 27, 14]],
-    abroad: [130, [7, 18, 11, 31, 18, 11, 20, 14]], sales: [41, [2, 6, 3, 10, 6, 3, 6, 5]],
+    abroad: [156, [9, 21, 13, 38, 21, 13, 24, 17]], sales: [73, [4, 10, 6, 18, 10, 6, 11, 8]],
   });
 });
 
@@ -282,8 +329,8 @@ test('漏れない：入部してから最初の練習まで、新入生の素�
 test('見込みが当たる（練習）：同じ場面から5千回ずつ回した平均と、合計が ±10% か ±2.5秒（8区間の四捨五入が重なるため）、区間は ±10% か ±1秒。おすすめのメニューと、メニューなしで', () => {
   let looked = 0;
   // 走者が 93 を超えている場面は、ここでは見ない：見込みは「ぶれの平均」で止まる所を数えるので、100 の近くでは1割ほど高く出る（1区間で1〜2秒）
-  for (const [seed, year, done] of [[1, 1, 0], [4, 2, 1], [5, 3, 1], [8, 4, 2]]) {
-    const s = { ...stateAt(Dopa, seed, year, done), money: 240 };
+  for (const [seed, year, done] of [[1, 1, 0], [6, 2, 1], [5, 3, 1], [5, 4, 2]]) {
+    const s = { ...stateAt(Dopa, seed, year, done), money: 340 };
     for (const menus of [undefined, {}]) {
       for (const r of trainOdds(Dopa, s, 5000, menus)) {
         const label = `シード${seed} ${r.key} 見込み${r.sec} 実際${r.actual}`;

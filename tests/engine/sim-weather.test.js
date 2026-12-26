@@ -279,7 +279,7 @@ test('row：weather・power（実力順位）・slips・swaps などが、契約
 
 // 手で作った契約。races：[天候（out、back）, 順位, 実力順位] の一覧
 const career = (races) => ({
-  ending: 'renewal', wins: 0, seeds: 1, ended: true,
+  ending: 'retired', wins: 0, seeds: 1, ended: true,
   years: races.map(([out, back, rank, power], i) => ({ year: i + 1, exempt: true, passed: null, ran: true, rank, power, weather: { out, back }, spins: 11, income: 100 })),
   moneyLeft: 0,
 });

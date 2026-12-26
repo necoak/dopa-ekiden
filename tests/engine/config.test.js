@@ -150,6 +150,7 @@ test('企画書5節：練習の回数・ぶれ・行き先・覚醒・故障', (
   assert.deepEqual(t.seasons, ['spring', 'summer', 'autumn']);
   assert.equal(t.count, 3);
   assert.deepEqual(t.memberSpread, [0.8, 1.44]);
+  assert.deepEqual(t.slowdown, [{ from: 80, times: 0.5 }]); // 高いほど伸びにくい（docs/decisions.md D-069）
 
   // 行き先の表を、5能力ぶんの倍率（スピード・スタミナ・山・悪路・本番力）に直して比べる。名前・部費・倍率・故障・特大以上・スポンサー
   const table = t.places.map((p) => {
@@ -160,10 +161,10 @@ test('企画書5節：練習の回数・ぶれ・行き先・覚醒・故障', (
   });
   assert.deepEqual(table, [
     ['home', '自校グラウンド', 0, [1, 1, 1, 1, 1], 1, 1, 0],
-    ['cross', 'クロカン合宿', -80, [1, 1, 1.8, 1.8, 1], 1, 1, 0],
-    ['altitude', '高所トレ', -80, [1.6, 2.2, 1, 1, 1], 2, 1, 0],
-    ['abroad', '海外トレ', -200, [1.3, 1.3, 1.3, 1.3, 1.3], 1, 3, 0],
-    ['sales', '営業', 60, [0.5, 0.5, 0.5, 0.5, 0.5], 1, 1, 1],
+    ['cross', 'クロカン合宿', -100, [1, 1, 1.8, 1.8, 1], 1, 1, 0],
+    ['altitude', '高所トレ', -100, [1.6, 2.2, 1, 1, 1], 2, 1, 0],
+    ['abroad', '海外トレ', -330, [1.6, 1.6, 1.6, 1.6, 1.6], 1, 3, 0],
+    ['sales', '営業', 80, [0.9, 0.9, 0.9, 0.9, 0.9], 1, 1, 1],
   ]);
   assert.deepEqual(t.places.map((p) => p.label), ['自校', 'クロカン', '高所', '海外', '営業']);
   assert.ok(t.places.every((p) => Math.min(p.cost, p.income) === 0), '使うか入るかの、どちらか');
@@ -171,7 +172,7 @@ test('企画書5節：練習の回数・ぶれ・行き先・覚醒・故障', (
   assert.deepEqual(t.injury, { prob: 0.03, restTurns: 1, outSeason: 'autumn', outMax: 4 });
   // 行き先を選べるのは夏だけ。夏の札と、先の見込みに使う合宿の2つ（docs/api.md 11.6節）
   assert.equal(t.placeSeason, 'summer');
-  assert.deepEqual(t.advice, { closeShare: 0.1, camps: ['cross', 'altitude'] });
+  assert.deepEqual(t.advice, { closeShare: 0.1, laterTimes: 1.1, camps: ['cross', 'altitude'] });
 });
 
 test('個人メニューの倍率（docs/api.md 11.6節）：効く能力が1つの区間は 1.8倍とほか 0.8倍、2つなら 1.6倍とほか 0.6倍。どの区間も、5つの合計が 5.0', () => {
@@ -186,6 +187,7 @@ test('企画書7節：部費とスポンサー（万円）', () => {
     base: 100,
     results: { failed: 0, ran: 20, seeded: 40, top3: 60, won: 80 },
     topRank: 3,
+    perReputation: 0.5,
     sponsor: { income: 20, start: 1, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
   });
 });
@@ -202,22 +204,16 @@ test('企画書10節：大学名の長さと襷の6色', () => {
   assert.equal(new Set(config.school.colors.map((c) => c.key)).size, 6);
 });
 
-test('企画書7節：契約の長さ・解任の数・終わり方と名門度', () => {
-  assert.equal(config.contract.years, 4);
+test('企画書7節（docs/api.md 11.7節）：最長10年・解任の数・評判で続投・終わり方と、評判の動き', () => {
+  assert.equal(config.contract.years, 10);
   assert.equal(config.contract.dismissFails, 2);
-  assert.deepEqual(
-    config.contract.endings.map((e) => [e.key, e.label, e.cleared, config.prestige.byEnding[e.key]]),
-    [
-      ['legend', '名将', true, 20],
-      ['renewal', '続投の打診', false, 8],
-      ['expired', '任期満了', false, 3],
-      ['dismissed', '解任', false, -5],
-    ],
-  );
-  assert.equal(Object.keys(config.prestige.byEnding).length, config.contract.endings.length);
+  assert.deepEqual(config.contract.spare, { reputation: 40, cost: 20 });
+  assert.deepEqual(config.contract.endings.map((e) => [e.key, e.label, e.cleared]), [['legend', '名将', true], ['retired', '勇退', false], ['dismissed', '解任', false]]);
+  assert.deepEqual(config.prestige.byYear, { failed: -8, ran: 1, seeded: 4, top3: 7, won: 12 });
+  assert.deepEqual(Object.keys(config.prestige.byYear), Object.keys(config.money.results));
   assert.deepEqual(config.prestige.range, [0, 100]);
   assert.equal(config.prestige.rookieBonusMax, 8);
-  assert.equal(config.storage.maxAlumni, 20);
+  assert.equal(config.storage.maxAlumni, 40);
 });
 
 test('企画書6節：予選会', () => {
