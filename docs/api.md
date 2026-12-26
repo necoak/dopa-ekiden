@@ -747,6 +747,8 @@ Dopa.sim.summary(rows) -> { n, winRate, noSeedRate, dismissedRate, firstQualifie
 
 ### 11.3 段3の約束（お金・行き先・営業・スポンサー。T-631〜T-636）
 
+**行き先と自動プレイの所は、11.6節が勝つ**（夏だけになり、`blocked`・`sold`・`perYear` は消える。費用も替わる）。お金・スポンサー・保存の読み替えは、ここが正。
+
 **論点 R3-1〜R3-17（`docs/backlog.md`「段3の論点」）は推奨どおりに決まった（D-039・D-040）。** 約束を**変える**（方針を行き先に替える、`qualifyChance` の意味を変える）ので、作る前にシニアPM の点検を通した（2026-12-25）。
 
 変えないもの：区間の数、スピンの数（12・11・4）、局面（phase）、リールの本数、段（beat）の名前と長さ、`pack` の版（2）、勧誘の約束（R3-3。候補に費用は付かない）。
@@ -918,7 +920,7 @@ Run += { swapSec }                                     // 入れ替えた（か�
     - `next` は1〜3年目は2〜3件、最後の年は `[]` のことがある。`last.sections`・`sec`・`expected` は、前の版の保存では `null`
     - `season.apply(state, action, { brief: true })`：自動プレイだけが使う。結果の秒の計算を省く。画面は渡さない
     - 数は `config.train.advice`（`cards`・`closeShare`・`basis`）
-- 自動プレイ：`ai.recruit`・`ai.policy`（段3のエンジンでは `ai.place`）・`ai.lineup`・`ai.call`・`ai.swap` に `'advised'`（いつもおすすめ）を足す。いまあるのは `ai.call` だけ：`choices` の `best` の `call` を返し、聞かれない区間は声なし。4節の表の、声かけの行は「聞く区間だけ」に直す
+- 自動プレイ（段3のエンジンでの全部は 11.6節）：`ai.recruit`・`ai.policy`（段3のエンジンでは `ai.place`）・`ai.lineup`・`ai.call`・`ai.swap` に `'advised'`（いつもおすすめ）を足す。いまあるのは `ai.call` だけ：`choices` の `best` の `call` を返し、聞かれない区間は声なし。4節の表の、声かけの行は「聞く区間だけ」に直す
 
 #### 本番（T-641）
 
@@ -958,25 +960,249 @@ Run += { swapSec }                                     // 入れ替えた（か�
 - `Dopa.race.rivalFits(seed, year)` → ライバル15校 × 8区間の適性（小数のまま。校は一覧の順。天候を見ない）。段3にあった `drawRivalFits` は、この名前にそろえた。返り値を、そのまま画面に渡さない
 - `Dopa.race.viewRace(day, members, schoolName, rivalFits)`：4つ目を省くと `field` は `null`、`ours`・`choices` は `[]`（`ask` などほかは同じ）。`season.view` は、いつも渡す
 
-### 11.6 重点の1人と、夏だけの行き先（D-045・D-049。T-643・T-644。段3のエンジンの上）
+### 11.6 重点の1人と、夏だけの行き先（D-045・D-049・D-054。T-643・T-644・T-646。段3のエンジンの上）
 
-R5-2〜R5-5 が推奨どおりなら、の形。**約束を変える**（行き先を出せる時期、練習の操作）ので、作る前にシニアPM の点検を通す。11.3節と食い違う所は、こちらが勝つ。
+**11.3節・11.5節と食い違う所は、この節が勝つ。** 2026-12-26 の夜に、シニアPM の点検（D-054）のとおりに書き直した。【PO】の印は、PO の答え待ちで、推奨の形で書いてある所（`docs/backlog.md`「⑤の前に PO が決めること」）。
+
+#### 11.3節・11.5節から変わるもの
+
+| 前 | これから |
+| --- | --- |
+| 行き先は春・夏・秋の3回 | **夏の1回だけ**。春と秋は自校だけ |
+| `view.train.places` は、いつも5つ | いまの回に**受ける行き先の全部**（表の順）。春・秋は自校の1つ、夏は払えるもの。札に出すのは `order` が 1〜3 のもの |
+| `places[].blocked`、断る理由 `'used'`、`config` の `perYear`、`state.train.sold` | **消す**（夏は年1回なので、営業の「年1回」は、ひとりでに守られる。払えないものは `places` に入らない） |
+| 11.5節の `policies[]` の `sec`・`sections`・`order`・`best`・`reason`、`ai.policy` | `places[]`・`ai.place` に付ける |
+| `qualifyChance` は `places[0].chance` を読む | **自校で直接計算する**（重点も入れる）。`places` の並びに頼らない |
+| `config.train.advice.basis`（方針3つ） | `config.train.advice.camps`（合宿の2つ） |
+
+#### 操作
 
 ```js
-{ type: 'train', place: 'home', focus: { memberId, section } }   // focus は、その年の1回目だけ。省いたら、おすすめの1人
-
-view.train.focus = null | { memberId, name, section: SectionRef, before, now, sec }   // 決めたあと。before・now は { value, rank }、sec は、ふつうの練習より何秒多く速くなったか（年の合計）
-view.train.focusChoices = [] | [{ memberId, section, now, then, best, reason }]       // 1回目の前だけ。3つ。then は今年の正月の見込み（来年の柱は、来年の正月）
-view.train.places                                       // 出せるものだけを、3つまで（blocked は、いつも null になるので消す）。春と秋は、自校の1つ
-Place += { sec, sections: [sec × 8], best, reason }     // 次の回の見込み（重点も入れたもの）
+{ type: 'train', place, focus }
+// place: 'home' | 'cross' | 'altitude' | 'abroad' | 'sales'。いつも要る
+// focus: { memberId, section: 1〜8 }（section は番号）。その年の1回目（春）だけ。省くか null なら「重点なし」
 ```
 
-- 伸び＝ 役 × 行き先 × **重点（その部員の、めざす区間に効く能力だけ 2倍）** × 部員のぶれ × 素質。`config.train.focus.times`
-- state：`train.focus` に `null | { memberId, section }` を足す。年の区切りでは、いつも `null`。**state の版は 5 のまま**（版5 は、まだだれの端末にもない）。版4 の読み替えは 11.3節のまま
-- 「ほかの子にする」（画面の奥）は、同じ `focus` で、だれでも・どの区間でも受ける。故障中の部員も受ける（伸びないことが、見込みの秒で分かる）
-- 春と秋に自校のほかを渡したら断る。`actions` の先頭は、いつも自校で `focus` なし。`actions` に、`focus` の組は並べない
-- 乱数は1つも足さない。重点と行き先を変えても、役・ぶれ・覚醒・故障・ライバル・翌年の候補は同じ
-- 結果の画面（T-646）：`view.result.focus`（いまの `train.focus` と同じ形に、区間順位と「なければ何位」を足す）。細かい形は T-646 の前に書く
+- **省いても、エンジンはおすすめを入れない**。おすすめを送るのは画面の仕事（`focusChoices` の `best`）。だから、画面から進む人には、いつも重点の1人がいる
+- 画面が送るのは札の3人だけ。エンジンは、だれでも・どの区間でも受ける（故障中の部員・素質がまだ開いていない1年生も）。「ほかの子にする」の画面は作らない（D-054）
+- 決めたら、その年は変えられない。年が変わると消える
+- `actions`：`place` だけを並べる（先頭は自校、あとは `places` の順）。`focus` の組は並べない。全部が、そのまま `apply` に通る
+
+**断る条件**（上から順に見る。断ったら `state` はそのまま）：
+
+| 条件 | 理由の文 |
+| --- | --- |
+| `place` が表にない・省いた | 知らない行き先 |
+| 春か秋に、自校のほか | 行き先を選べるのは夏だけ |
+| 費用が部費より多い | 部費が足りない |
+| 2回目・3回目に `focus` がある（`null` は「ない」と同じ） | 重点を決めるのは、その年の1回目だけ |
+| `focus.memberId` の部員がいない | 知らない部員 |
+| `focus.section` が 1〜8 の整数でない | 知らない区間 |
+
+#### 計算
+
+**伸び ＝ 役 × 行き先 × 重点 × 部員のぶれ × 素質**（そのあとに覚醒の +8。覚醒には、どの倍率も掛けない）
+
+- 重点 ＝ その部員の、めざす区間に**効く能力**（区間の `weights` にある能力。重みの大きさは問わない）だけ `config.train.focus.times`（2）。ほかの能力と、ほかの部員は 1。その年の3回とも
+- リールの下の「全員の平均の伸び」（`reels[].gain`）には、重点で増えたぶんも入る
+
+**重点の効き目（秒）＝ 区間の係数 ×（いまの適性 − 重点がなかったときの適性）**
+
+- 「重点がなかったときの能力」は、`state.train.focus.plain` に持つ。練習の1回ごとに、**同じ役・同じぶれ・同じ覚醒**で、重点の倍率だけを 1 にして進める（故障で休む回は、どちらも伸びない。上限の 100 も、別々に止める）
+- だから `plain` は、「同じ操作を `focus` なしでした契約の、その部員の能力」と**1文字も違わない**（テストで見る）
+
+**見込み**（抽選しない。見えている値と `config` だけ）：
+
+| 見込み | 何を回すとみなすか | 重点 |
+| --- | --- | --- |
+| `places[]` の `sec`・`sections` | **次の1回だけ**を、その行き先で | 決めてあれば入れる |
+| `focusChoices[]`・`focus` の `then`、`focusChoices[]` の `sec` | **今年の正月まで**。春と秋は自校、夏は合宿2つ（クロカンと高所）の倍率の平均。もう終わった回は数えない | 入れる |
+| 勧誘の案（`recruit.plans`。11.5節） | 残りの年の全部。1年 ＝ 自校・合宿2つの平均・自校 | **入れない**（だれに付くか、まだ決まっていない） |
+| `chance`・`qualifyChance` | 次の1回をその行き先で、残りは**自校**で（11.3節のまま） | 入れる。決める前の `qualifyChance` は、重点なし |
+
+- どれも、同じ `Dopa.train.expectedGains` を使う（開いていない素質は見立ての期待値、故障中の回は 0、100 で止める）。これから起きる故障は、`sec`・`then` には入れない（`chance` には、いままでどおり入れる）
+- **海外は、特大以上の重みが3倍**：`expectedRolls` に `{ mode, hugeTimes: 行き先の hugeTimes }` を渡す（役の表は、行き先ごとに作る）。渡し忘れると、海外が約2割低く出る
+- `sec` は、区間ごとに四捨五入した整数の合計（11.5節のまま）
+
+#### view
+
+```js
+view.train = {
+  done, index, count, reels,          // 11.3節のまま
+  sections,                           // 7節 recruit の sections と同じ形（11.5節）
+  focusChoices: [] | [FocusChoice × 3],   // 春の1回目の前だけ。ほかは []。順は、おすすめ、あとは sec の大きい順
+  focus: null | Focus,                // 決めたあと。重点なしなら null
+  places: [Place],                    // いま受ける行き先の全部（表の順。先頭は自校）。done なら []
+  last                                // 11.3節・11.5節のもの（place・sponsor・members・sections・sec・expected）
+}
+
+FocusChoice = {
+  key: 'weak' | 'next' | 'ace' | 'fast',     // 札の種類。下の表
+  memberId, section: SectionRef,
+  now: { value, rank },               // めざす区間の、いまの適性
+  then: { value, rank },              // 今年の正月の見込み（3枚とも、今年の正月でそろえる）
+  sec,                                // その正月までに、ふつうの練習より何秒多く速くなるか（0以上の整数）。then − now の秒ではない
+  chance: 数 | null,                  // この1人に決めたときの、秋の突破の見込み（%）。免除の年は null
+  best, reason                        // reason は best の1枚だけ。ほかは null
+}
+
+Focus = {
+  memberId, name, section: SectionRef,
+  before: { value, rank },            // 決めたとき
+  now: { value, rank },               // いま
+  then: { value, rank },              // 今年の正月の見込み。3回終わったら now と同じ
+  sec,                                // いままでに、ふつうの練習より何秒多く速くなったか（0以上の整数）
+  runs                                // いま、いちばん速い並びで、その区間を走る人か（sections[].runner と同じ人か）
+}
+
+Place += {                            // 11.3節の Place から blocked を消し、次を足す
+  sec, sections: [sec × 8],           // 次の1回の見込み。どの行き先にも入れる
+  order: 1 | 2 | 3 | null,            // 夏に札に出す順（1 が best）。出さないものは null。春と秋は自校が 1
+  best, reason                        // reason は、夏の best の1枚だけ。春と秋は null
+}
+```
+
+- `last.expected` ＝ その操作の行き先と重点での、回す前の見込み。夏と秋は、押す前に見せていた `places[].sec` と同じ数。春は、いま決めた重点も入れるので、`places[0].sec` とは違う（画面は、春と秋には「見込み → 実際」を出さない）
+- `chance` は、免除の年は `null`。自校の `chance` は、いつも `qualifyChance` と同じ数（計算は1回で済ませる）
+- 重いもの（`{ lazy: true }` で、読まれたときに作る）：`focusChoices`、`focus.then`・`focus.runs`、`places[]` の `sec`・`sections`・`order`・`best`・`reason`（5つまとめて1回）と `chance`、`sections`、`last.members`、`qualifyChance`。**`places` の配列と、値段・`key` は、すぐ作る**
+
+**重点の3枚の選び方**（上から順に1枚ずつ。同じ部員は2回出さない。**素質がまだ開いていない部員は、どの札にも入れない**）：
+
+| `key` | だれを、どの区間へ | 札の言葉（画面が持つ） |
+| --- | --- | --- |
+| `weak` | 補強したい区間（`sections[].weak`。`gain` の大きい順に最大2つ）の、いまの走者。1つ目の走者が入れられなければ、2つ目。どちらもだめなら、この札はなし | 補強したい4区 |
+| `ace` | いちばん速い並びの8人のうち、総合がいちばん高い人。いま走る区間へ | 2区のエース |
+| `next` | **来年の柱**：いま4年生が走っている区間のうち、係数がいちばん大きい所（同じなら番号の小さいほう）へ、2・3年生でそこの適性がいちばん高い人（`sections[].ranking` の順）。契約の最後の年・4年生が並びにいないときは、なし | 来年の7区 |
+| `fast` | 3枚に足りないとき：並びの8人のうち、いま走る区間での `sec` がいちばん大きい人 | 3区が速くなる |
+
+- 並びの8人には、素質の開いた2〜4年生が必ず5人以上いるので、いつも3枚になる
+- **おすすめ（`best`）**：`next` を除いた札で、③と同じ決まり。`sec` がいちばん大きい札。ただし、`weak` の札との差が、いちばん大きい `sec` の1割以内なら `weak`。**`next` を除く**のは【PO】（この正月は、その区間を走らない。秒が大きくても、走って返ってこない）
+- `reason.key`：`weak`（補強したい○区が速くなる。`section` あり）・`fast`（いちばん速くなる。`section` は `null`）。`weak` の札がおすすめなら `weak`、ほかは `fast`
+
+**夏の札の選び方**：
+
+1. 合宿：`config.train.advice.camps`（クロカン・高所）のうち払えるもので、`sec` の大きいほうを1枚（同じなら表の先）
+2. 海外：払えれば1枚
+3. 営業：いつも1枚
+4. **1 か 2 が払えないときだけ**、自校を1枚足す（2つとも払えなくても1枚）。だから、札は3枚か、自校と営業の2枚
+
+- 札に出ない行き先も、払えるものは `places` にあり、操作も受ける（自動プレイが使う）
+- **おすすめ**：札の中で③と同じ決まり（`sec` がいちばん大きいもの。1つ目と2つ目の差が1割以内なら、いちばん補強したい区間の秒が大きいほう）。残りの `order` は `sec` の大きい順
+
+| 夏の `reason.key` | いつ | `section` |
+| --- | --- | --- |
+| `home` | おすすめが自校（部費が足りない年） | `null` |
+| `weak` | 1割以内の決まりで前に出た札と、**その行き先がとくに伸ばす能力**が、いちばん補強したい区間に効いて、そこの秒が1以上の札 | あり |
+| `fast` | ほか | `null` |
+
+- 「とくに伸ばす能力」＝ 倍率が、その行き先の5つの能力の中でいちばん低いものより高い能力。**海外は全部 1.3倍なので「なし」**（11.5節の `boosts` のまま「1倍より大きい能力」とすると、海外がいつも `weak` になる）
+
+**結果の画面**（T-646。`state` には何も足さない）：
+
+```js
+view.result.focus = null | {          // 重点なしなら null。正月を走った年だけ（予選会に落ちた年は、result がない）
+  memberId, name, section: SectionRef, before, now, sec,    // view.train.focus と同じ
+  ran: null | { section: SectionRef, rank, sec },           // 実際に走った区間と、区間順位。sec は、その区間が重点で速くなった秒（0以上。式は上と同じで、区間だけ替える）
+  out: null | 'injured' | 'bench'                           // 走らなかった理由（ran があれば null）。秋の故障 ／ 並びに入らなかったか、朝に外れた
+}
+view.result.rookies = [{ memberId, name, pace: Pace, mood }]   // この春に取った3人。素質はもう開いている（改心したあとなら、いまの素質）
+view.result.calls = null | { count, sec }                   // 声をかけた回数と、声で速くなった秒の合計（正が速い。`runs[].callSec` の合計の符号を替えたもの）。0回なら null
+```
+
+- 「なければ○位」は作らない（D-054）。`sec` は天候を見ない適性での秒なので、文は「速くなった」までで、「順位が上がった」と言わない
+
+#### 例（手計算。通常モード、部員の素質は凡才、故障なし。`chance` だけは作った数）
+
+1回の伸びの期待値：役の平均 2.41 × ぶれの平均 1.12 ＝ **2.70**、覚醒 0.13。海外は (2.95 × 1.12) × 1.3 ＝ 4.30 ＋ 0.13。
+
+```js
+// 1年目の春（1回目の前。部費 120）。places は自校の1つ
+focusChoices: [
+  { key: 'weak', memberId: 'm05', section: { no: 4, name: '4区', short: '峠の上り' }, now: { value: 45, rank: 'D' }, then: { value: 63, rank: 'B' }, sec: 37, chance: 64, best: true,
+    reason: { key: 'weak', section: { no: 4, name: '4区', short: '峠の上り' } } },
+  { key: 'next', memberId: 'm08', section: { no: 7, … }, now: { value: 40, rank: 'D' }, then: { value: 59, rank: 'C' }, sec: 24, chance: 63, best: false, reason: null },
+  { key: 'ace',  memberId: 'm01', section: { no: 2, … }, now: { value: 60, rank: 'B' }, then: { value: 79, rank: 'A' }, sec: 23, chance: 65, best: false, reason: null },
+]
+// weak の sec：重点で増えるのは、春 2.70 ＋ 夏 2.70 × 1.4（クロカン 1.8 と高所 1 の平均）＋ 秋 2.70 ＝ 9.18点。× 係数4 ＝ 37秒
+//   then は 45 ＋ ふつうの伸び 9.56 ＋ 9.18 ＝ 63
+
+// 2年目からの夏（2回目の前。部費 240。4区の走者が、4区の重点）
+places: [
+  { key: 'home',     cost: 0,   sec: 60, sections: [3, 7, 4, 22, 7, 4, 7, 6],     order: null, best: false, reason: null, … },
+  { key: 'cross',    cost: 80,  sec: 86, sections: [3, 7, 6, 39, 12, 6, 7, 6],    order: 1, best: true, reason: { key: 'weak', section: { no: 4, … } }, … },
+  { key: 'altitude', cost: 80,  sec: 81, sections: [3, 13, 6, 22, 7, 6, 15, 9],   order: null, best: false, reason: null, … },
+  { key: 'abroad',   cost: 200, sec: 95, sections: [4, 11, 7, 35, 11, 7, 11, 9],  order: 2, best: false, reason: null, jackpot: 45, … },
+  { key: 'sales',    cost: 0, income: 60, sponsors: 1, sec: 31, sections: [1, 4, 2, 11, 4, 2, 4, 3], order: 3, best: false, reason: null, … },
+]
+// 海外 95 とクロカン 86 の差 9 は、95 の1割以内。4区の秒は クロカン 39 ＞ 海外 35 なので、クロカンがおすすめ
+// 部費 120 なら：海外が places から消え、札は クロカン・自校・営業 の3枚
+// 部費 60 なら：places は 自校・営業 だけ。札も2枚で、おすすめは自校（reason は home）
+
+// 春を回したあと（役 4 × ぶれ 1.1 ＝ 4.4。重点なしなら +4.4、重点で +8.8）
+state.train.focus = { memberId: 'm05', section: 4, start: 45, plain: { speed: …, stamina: …, mountain: 49.4, rough: …, nerve: … } }
+view.train.focus  = { memberId: 'm05', name: …, section: { no: 4, … }, before: { value: 45, rank: 'D' }, now: { value: 53, rank: 'C' }, then: { value: 67, rank: 'B' }, sec: 18, runs: true }
+// sec ＝ 4 ×（53.8 − 49.4）＝ 17.6 → 18
+```
+
+#### state と保存
+
+```js
+state.train = { done, focus, last, teamDelta }        // sold は消す
+state.train.focus = null | { memberId, section, start, plain }
+// section は番号。start：決めたときの、めざす区間の適性（小数のまま）。plain：重点がなかったときの、その部員の5つの能力（小数のまま）
+```
+
+- 年の始まり（`startYear`）で `null`。保存は春（勧誘の前）と契約の終わりだけなので、保存の中では**いつも `null`**。`save.js` の形の検査は `focus: same(null)`（`sold` の行は消す）
+- **state の版は 5 のまま**。版5 は、まだだれの端末にもない。**試遊⑤で、はじめてユーザーの端末に入る。そのあとは、`state` の形を変えない**（変えるなら版6と読み替えが要る）。T-645 と T-646 は、`state` に何も足さない
+- 版4 の読み替えは 11.3節のまま（`train.policy` を捨て、`focus: null` を足す）
+- `apply` の `{ brief: true }`（自動プレイだけ）で**省いてよいのは、見せるだけの数**（`last.sections`・`last.sec`・`last.expected`）。部費・スポンサー・`focus.plain`・`last` のほかの項目は、省かない
+
+#### 乱数（11.3節の書き方を直す）
+
+**引く数と順は、行き先と重点で変わらない**（1つも足さない）。結果は、次のように変わる：
+
+| 替えたもの | 変わるもの | 変わらないもの |
+| --- | --- | --- |
+| 重点 | その部員の、効く能力の伸びだけ | 役・ぶれ・覚醒・故障・ほかの部員・ライバル・翌年の候補 |
+| 海外 | 役（どのリールも、自校と同じかよい） | 故障が出るか |
+| 高所 | 故障（確率が2倍。自校で故障する人は、高所でも故障する）。故障した人は次の回を休むので、秋の覚醒・故障・伸びも変わる | 役 |
+| クロカン・営業 | 伸びの倍率だけ | 役・故障 |
+
+#### `config`（値は出発点。T-645 で測って決める）
+
+| 道 | 中身 |
+| --- | --- |
+| `train.places` | 11.3節のもの。`perYear` を消す。費用は クロカン 80・高所 80・海外 200、営業の `income` 60 |
+| `train.placeSeason` | `'summer'`（行き先を選べる時期） |
+| `train.focus.times` | 2 |
+| `train.advice` | `{ cards: 3, closeShare: 0.1, camps: ['cross', 'altitude'] }` |
+| `sim.reader` | `{ gambleUntil: 2, pushWithinSec: 45 }`（下の `reader`） |
+
+#### 自動プレイ（9.5節・11.3節を変える）
+
+- `ai.place`：夏にだけ効く（春と秋は、いつも自校）。`places` にあるものからだけ選ぶ
+
+| 値 | 決め方 |
+| --- | --- |
+| `'random'`（I1〜I17 の既定） | 営業を除く4つの `key`（`config` の順）を混ぜ、`places` にある先頭。混ぜるのは払えないものも入れた4つ（部費が違っても、なるべく同じ所になるように。いまの作りと同じ） |
+| 行き先の `key` | いつもそこ。`places` になければ自校 |
+| `'use'` | 営業を除いて、費用がいちばん高いもの。同じなら `sec` の大きいほう |
+| `'sell'`・`'sellAlways'` | 1年目の夏だけ・毎年の夏に、営業。ほかの夏は `use` |
+| `'advised'` | `best` |
+| `'camp'` | 合宿の札（`order` のある、`camps` のもの）。なければ `best` |
+
+- `ai.focus`：`'none'`（重点なし）・`'advised'`（`best`）・`'weak'`・`'next'`・`'ace'`（その `key` の札。なければ `best`）
+- **`ai.place` と `ai.focus` は省けない**：省くか、知らない値なら、最初の練習の回で例外。いつも両方書く（`src/ui/samples.js` と自己テストの AI も）
+- `ai.call` に `'askPush'`・`'askCalm'` を足す（聞かれる3区間で、いつもその札。ほかは声なし）。`ai.lineup`・`ai.swap`・`ai.recruit` の `'advised'` は 11.5節のもの
+- `ai.reader: true`（I23。省いたら `false`）：ほかは `'advised'` のまま、次だけ替える。勧誘：`gambleUntil` 年目まで `gamble` の案（なければ `best`）。声：8区の前で、首位なら「落ち着け」、前まで `pushWithinSec` 秒以内なら「行け！」
+- `row.years[]`：`places`（3回の行き先の `key`）・`huge`・`income`・`money`・`sponsors` は 11.3節のまま。足す：`focus`（`null | { key, section, ran }`。札の `key`、区間の番号、正月にその区間を走ったか）
+
+#### ファイルを移すときの注意（T-643a）
+
+- `train.js`・`slot.js`・`save.js`・`season.js`・`sim.js`・`config.js` は、段2（relay）と段3（もとの場所）の**両方で変わっている**。ファイルごと写さない
+- `slot.js`・`save.js` は、③では変わっていない（④は、写す前に確かめる）。**段3のものを残す**（relay のものを写すと、海外の役と、部費の保存が消える）
+- `advice.js` はそのまま足し、直すのは `spinChoices` だけ：札の組は呼ぶ側が決めて渡す（夏は、上位3つを選ぶのではない）、理由の `boosts`、重点の倍率（人の形に `focusTimes`：能力ごとに 1 か 2 を足し、`expectedGains` が掛ける）
+- `lazy` の作り（`put`・`once`）は、relay のもの（`once` がある）にそろえる
 
 ### 11.4 段4で足すものの置き場（見通し。細かい形は段の前に書く）
 
