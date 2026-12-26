@@ -238,8 +238,8 @@ export async function settle(browser) {
 // ページに window.__line(state) を足す。state で、出ているはずの線・「あと」・一斉スタートの知らせ（演出のない画面のもの）。
 // view.race.handoff・massStart を写さず、走った秒と決まりから数え直す：
 // - 往路の4区間では、何も起きない。5区は、先頭から massStartSec 以上おくれた校が、先頭のその秒数あとにまとめて出る
-// - 5区・6区・7区の終わりの中継所で、先頭が通ってから limitSec たっても来ない校は、次の区間が繰り上げ（道の上の差は、そこで limitSec に縮む）
-// - 線を出すのは、5・6・7区を走る前だけ。順位表は本当の差のままなので、線は、自分の大学にとっての位置（自分の差 ＋ 道の上の残り）
+// - 5区・6区・7区の終わりの中継所で、先頭が通ってから limitSec たっても来ない校は、次の区間が繰り上げ（道の上の差は、次の区間から limitSec に縮む）
+// - 線を出すのは、5・6・7区を走る前だけ。順位表は本当の差のままなので、線は、自分の大学にとっての位置（自分の差 ＋ 道の上の残り。途切れた中継所では、残りは負）
 // 分の数（config.race.handoff）は setHandoff で替えられる。画面に出る分も、それに合わせて変わるはず
 export async function installLine(browser) {
   await browser.evaluate(() => {
@@ -259,9 +259,8 @@ export async function installLine(browser) {
       gaps = gaps.map((g) => Math.min(g, massStartSec));
       const lost = []; // 自分の大学の襷が途切れた区間
       for (let no = 5; no <= n; no++) {
-        gaps = from(gaps.map((g, k) => g + times[k][no - 1]));
+        gaps = from(gaps.map((g, k) => Math.min(g, limitSec) + times[k][no - 1]));
         if (no < 8 && gaps[0] >= limitSec) lost.push(no + 1);
-        gaps = gaps.map((g) => Math.min(g, limitSec));
       }
       const counts = [5, 6, 7].includes(next);
       const asks = [4, 5, 8].includes(next);
