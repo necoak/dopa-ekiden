@@ -1,4 +1,4 @@
-// 大会の結果の画面（局面 result）。上から：総合順位と判定、悔いの1区間（ここまでが、開いてすぐ見える）、今年の称号（区間賞があるときだけ）、区間ごとの記録、卒業する4年生。
+// 大会の結果の画面（局面 result）。上から：総合順位と判定、悔いの1区間（ここまでが、開いてすぐ見える）、選んだことの答え（個人メニュー・声の札・春に取った3人）、今年の称号（区間賞があるときだけ）、区間ごとの記録、卒業する4年生。
 // 順位・シード権・悔いの1区間は、どれも view.result と view.race の値をそのまま出す。
 // local は使わない
 // 演出（motion.js）の段：regret だけ。前の半分は、総合順位を見せて一呼吸おく（悔いの札には、まだ文も秒もない）。後の半分で、文 → 秒 → 順位の順に出る
@@ -112,6 +112,59 @@
     ]);
   }
 
+  // ---- 選んだことの答え：view.result の menus・calls・rookies のまま（どれも null のことがある。負の秒もある）。
+  // 上に、個人メニューの1人（自分で替えた人がいれば、その人）。下に、チームの秒が1行ずつ。責める言い方はしない ----
+
+  function chosenOne(view, pick) {
+    var member = view.members.filter(function (m) { return m.id === pick.memberId; })[0];
+    var ran = pick.ran;
+    var same = ran && ran.section.no === pick.section.no;
+    var stays = member.grade < Dopa.config.member.grades && !view.result.isLastYear;
+    return el('div', { class: 'chosen-one' }, [
+      ui.face(member.face, 48, view.school.color),
+      el('div', {}, [
+        el('p', { class: 'chosen-who' }, [text('', (pick.isOwn ? 'あなたが' : '') + pick.section.name + 'で育てた '), el('span', { class: 'chosen-name', 'data-name': true, text: ui.surname(pick.name) })]),
+        el('p', { class: 'chosen-ran' }, ran ? [
+          same ? null : text('', ran.section.name + 'を走って '),
+          el('strong', { 'data-nowrap': true, text: (same ? ran.section.name : '') + ran.rank + '位' }),
+          same && ran.sec > 0 ? el('span', { class: 'chosen-gain', 'data-nowrap': true }, ['ふつうより ', el('strong', { text: ran.sec + '秒' }), '速い']) : null,
+        ] : [text('', pick.out === 'injured' ? '故障で走れなかった' : stays ? '今年は控え。来年に残る' : '今年は控え')]),
+        ran ? null : el('p', { class: 'chosen-power', 'data-nowrap': true }, ['力は ', parts.rank(pick.from.rank, pick.from.value), ' → ', parts.rank(pick.to.rank, pick.to.value)]),
+      ]),
+    ]);
+  }
+
+  // 「128秒速くなった」。sec は正が速い。練習の画面と同じく、分にしない
+  function faster(sec) {
+    return el('span', { 'data-nowrap': true, 'data-good': sec > 0 }, [el('strong', { text: Math.abs(sec) + '秒' }), sec > 0 ? '速くなった' : 'おそくなった']);
+  }
+  // 大当たりがいれば、その人だけ。いなければ、3人の素質を1行に
+  function rookieWords(list) {
+    var hits = list.filter(function (m) { return m.mood === 'hit'; });
+    return (hits.length ? hits : list).map(function (m) {
+      return el('span', { 'data-nowrap': true, 'data-hit': !!hits.length }, [el('span', { 'data-name': true, text: ui.surname(m.name) }), hits.length ? 'は ' : ' ', el(hits.length ? 'strong' : 'span', { text: m.pace.label })]);
+    });
+  }
+
+  function chosenCard(view) {
+    var r = view.result;
+    var menus = r.menus;
+    var rows = [
+      menus && menus.sec > 0 ? ['個人メニュー', [text('', view.race.sections.length + '人で '), faster(menus.sec)]] : null,
+      r.calls && r.calls.sec ? ['声の札', [faster(r.calls.sec)]] : null,
+      r.rookies.length ? ['春に取った', rookieWords(r.rookies)] : null,
+    ].filter(Boolean);
+    var pick = menus && menus.pick;
+    if (!pick && !rows.length) return null;
+    return el('section', { class: 'card chosen-card' }, [
+      el('h2', { text: '選んだことの答え' }),
+      pick ? chosenOne(view, pick) : null,
+      rows.length ? el('dl', { class: 'chosen-rows' }, rows.map(function (row) {
+        return el('div', {}, [el('dt', { 'data-nowrap': true, text: row[0] }), el('dd', {}, row[1])]);
+      })) : null,
+    ]);
+  }
+
   // ---- 今年の称号：区間賞の部員ごとに、新しく付いた称号を大きく。名前・順・増える本番力は view.result.honors のまま ----
 
   function honorsCard(view) {
@@ -188,6 +241,24 @@
     return !v.result.seeded && !!g && g.kind === 'swap' && g.reach === 'seed';
   }
 
+  // 自分で替えた人がいる結果（見本用。自動プレイは、だれも替えない）：この年の春から、同じ決め方でもう一度進める。
+  // choose(view) の人だけ、おすすめと同じ区間を「自分で替えた」ことにするので、ほかは何も変わらない
+  function withOwn(choose) {
+    return function () {
+      var id = choose(ui.view());
+      ui.app.state = ui.app.run;
+      while (ui.view().phase !== 'result') {
+        var action = Dopa.sim.choose(ui.app.state, ui.sample.STRONG);
+        ui.step(action.type === 'train' ? Object.assign({}, action, { keep: [id] }) : action);
+      }
+      return {};
+    };
+  }
+  function toChosen(root) { root.querySelector('.chosen-card').scrollIntoView({ block: 'center' }); }
+  function inLineup(v, id) { return v.race.lineup.some(function (x) { return x.memberId === id; }); }
+  function injuredOne(v) { return v.members.filter(function (m) { return !m.canRun; })[0]; }
+  function benchOne(v) { return v.members.filter(function (m) { return m.canRun && m.grade > 1 && m.grade < Dopa.config.member.grades && !inLineup(v, m.id); })[0]; }
+
   ui.registerScreen('result', {
     render: function (local, cue) {
       var view = ui.view();
@@ -198,6 +269,7 @@
         body: [
           outcome(view),
           cue && cue.step === 0 ? waitingCard() : regretCard(view),
+          chosenCard(view),
           honorsCard(view),
           parts.card('区間ごとの記録', [el('ul', { class: 'log' }, dayRows(view, 'out', '1日目（往路）').concat(dayRows(view, 'back', '2日目（復路）')))]),
           graduates(view.result.graduates),
@@ -224,6 +296,33 @@
       {
         preset: 'perfect',
         sample: { what: '最後の年でなく、悔いなし', seed: 11, until: ended, want: function (v) { return goesOn(v) && v.result.regret === null; } },
+      },
+      {
+        // 選んだことの答えまで送った。自分で替えた人が、めざす区間を走った
+        preset: 'own',
+        sample: {
+          what: '個人メニューの1人が、めざす区間で3位までに入り、大当たりの新入生がいる', seed: 11, ai: ui.sample.STRONG, until: ended,
+          want: function (v) {
+            var p = v.result.menus && v.result.menus.pick;
+            return goesOn(v) && !!p && !!p.ran && p.ran.section.no === p.section.no && p.ran.rank <= 3 && v.result.rookies.some(function (m) { return m.mood === 'hit'; });
+          },
+        },
+        open: withOwn(function (v) { return v.result.menus.pick.memberId; }),
+        after: toChosen,
+      },
+      {
+        // 自分で替えた人が、控えだった
+        preset: 'bench',
+        sample: { what: '控えの2年か3年がいて、大当たりの新入生がいない', seed: 1, ai: ui.sample.STRONG, until: ended, want: function (v) { return goesOn(v) && !!benchOne(v) && !v.result.rookies.some(function (m) { return m.mood === 'hit'; }); } },
+        open: withOwn(function (v) { return benchOne(v).id; }),
+        after: toChosen,
+      },
+      {
+        // 自分で替えた人が、秋の故障で走れなかった
+        preset: 'injured',
+        sample: { what: '秋の故障で走れなかった部員がいる', seed: 1, ai: ui.sample.STRONG, until: ended, want: function (v) { return goesOn(v) && !!injuredOne(v); } },
+        open: withOwn(function (v) { return injuredOne(v).id; }),
+        after: toChosen,
       },
       {
         // 今年の称号の札まで送った

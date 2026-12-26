@@ -31,6 +31,26 @@
     }).join('');
   }
 
+  // 選んだことの答えの札（docs/backlog.md T-646 の表の文）。何もなければ、札がない
+  function chosenText(v) {
+    var r = v.result;
+    var family = function (name) { return name.split(' ')[0]; };
+    var out = '';
+    var p = r.menus && r.menus.pick;
+    if (p) {
+      var m = v.members.filter(function (x) { return x.id === p.memberId; })[0];
+      out += (p.isOwn ? 'あなたが' : '') + p.section.no + '区で育てた ' + family(p.name);
+      if (p.ran && p.ran.section.no === p.section.no) out += p.ran.section.no + '区' + p.ran.rank + '位' + (p.ran.sec > 0 ? 'ふつうより ' + p.ran.sec + '秒速い' : '');
+      else if (p.ran) out += p.ran.section.no + '区を走って ' + p.ran.rank + '位';
+      else out += (p.out === 'injured' ? '故障で走れなかった' : '今年は控え' + (m.grade < 4 && !r.isLastYear ? '。来年に残る' : '')) + '力は ' + p.from.rank + ' ' + p.from.value + ' → ' + p.to.rank + ' ' + p.to.value;
+    }
+    if (r.menus && r.menus.sec > 0) out += '個人メニュー8人で ' + r.menus.sec + '秒速くなった';
+    if (r.calls && r.calls.sec) out += '声の札' + Math.abs(r.calls.sec) + '秒' + (r.calls.sec > 0 ? '速くなった' : 'おそくなった');
+    var hits = r.rookies.filter(function (x) { return x.mood === 'hit'; });
+    if (r.rookies.length) out += '春に取った' + (hits.length ? hits.map(function (x) { return family(x.name) + 'は ' + x.pace.label; }) : r.rookies.map(function (x) { return family(x.name) + ' ' + x.pace.label; })).join('');
+    return out && '選んだことの答え' + out;
+  }
+
   // いま出ている画面が view のとおりか（演出の前の半分は、悔いの札にまだ何もない）。違えば理由、合っていれば ''
   function problem(ctx) {
     var v = ui.view();
@@ -51,6 +71,7 @@
       ].join('｜'),
       '.regret-text, .regret-none': waiting ? '' : regretText(v),
       '.regret-who li': waiting ? '\u00a0｜\u00a0' : !g ? '' : name(g.a.section) + g.a.name + '→' + g.b.name + (g.kind === 'swap' ? '｜' + name(g.b.section) + g.b.name + '→' + g.a.name : ''),
+      '.chosen-card': chosenText(v),
       '.honors-card': honorsText(v),
       '.log-row': v.race.runs.map(function (x) {
         var runner = v.members.filter(function (m) { return m.id === x.memberId; })[0];
@@ -93,6 +114,12 @@
     if (ctx.params.preset === 'honors') {
       var card = ctx.root.querySelector('.honors-card').getBoundingClientRect();
       return card.top >= 0 && card.bottom <= ctx.root.querySelector('.foot').getBoundingClientRect().top || '今年の称号の札が、全部は見えない';
+    }
+    var said = { own: /^選んだことの答えあなたが(\d)区で育てた .+\1区\d位ふつうより \d+秒速い/, bench: /あなたが\d区で育てた .+今年は控え。来年に残る力は/, injured: /あなたが\d区で育てた .+故障で走れなかった力は/ }[ctx.params.preset];
+    if (said) {
+      var box = ctx.root.querySelector('.chosen-card').getBoundingClientRect();
+      if (!said.test(one(ctx, '.chosen-card'))) return '札の文が「' + one(ctx, '.chosen-card') + '」';
+      return box.top >= ui.usable().top - 1 && box.bottom <= ctx.root.querySelector('.foot').getBoundingClientRect().top + 1 || '選んだことの答えの札が、全部は見えない';
     }
     return ctx.params.preset !== 'end' || kit.scrolledToEnd() || '下まで送っていない';
   });
@@ -175,6 +202,56 @@
       if (!left) return '来年も残る部員がいない';
     }
     return true;
+  }));
+
+  // どの文も、どの組み合わせも：view の写しで見る（state には触らない）。自動プレイは自分で替えないので、「あなたが」と走らなかった人は、ふつうの見本では出ない
+  test('選んだことの答え：4つの文と「あなたが」、負の秒、何もない年。責める言葉も、卒業する人への「来年」もない', kit.restoring(function (ctx) {
+    var original = ui.view;
+    var base = original();
+    var section = function (no) { return base.race.sections[no - 1]; };
+    var paces = Dopa.config.member.paces.map(function (p) { return Dopa.member.viewPace(p.key); });
+    var rookies = base.members.slice(-3).map(function (m, i) { return { memberId: m.id, name: m.name, pace: paces[i], mood: 'even' }; });
+    var full = { rank: 'S', value: 100 };
+    var pick = function (o) { return Object.assign({ memberId: base.members[0].id, name: base.members[0].name, isOwn: false, section: section(4), from: { rank: 'D', value: 45 }, to: { rank: 'B', value: 61 }, ran: null, out: null }, o); };
+    var CASES = [
+      ['4区2位ふつうより 29秒速い', { ran: { section: section(4), rank: 2, sec: 29 } }],
+      ['4区16位個', { ran: { section: section(4), rank: 16, sec: 0 } }],
+      ['4区16位個', { ran: { section: section(4), rank: 16, sec: -12 } }],
+      ['2区を走って 5位', { ran: { section: section(2), rank: 5, sec: 40 } }],
+      ['故障で走れなかった力は D 45 → B 61', { out: 'injured' }],
+      ['今年は控え。来年に残る力は D 45 → S 100', { out: 'bench', to: full }, 2],
+      ['今年は控え力は D 45 → B 61', { out: 'bench' }, 4],
+      ['今年は控え力は D 45 → B 61', { out: 'bench' }, 2, true],
+    ];
+    function look(v, where) {
+      ui.view = function () { return v; };
+      ui.show('result');
+      return problem(ctx) && where + '：' + problem(ctx);
+    }
+    try {
+      for (var i = 0; i < CASES.length * 2; i++) {
+        var c = CASES[i >> 1];
+        var v = JSON.parse(JSON.stringify(base));
+        v.members[0].grade = c[2] || 3;
+        v.result.isLastYear = !!c[3];
+        v.result.menus = { sec: i % 3 ? 96 : -5, pick: pick(Object.assign({ isOwn: i % 2 === 1 }, c[1])) };
+        v.result.menus.sec = c[0].slice(-1) === '個' ? 96 : v.result.menus.sec;
+        v.result.calls = [{ count: 8, sec: 128 }, { count: 8, sec: -12 }, { count: 2, sec: 0 }, null][i % 4];
+        v.result.rookies = rookies.map(function (m, n) { return Object.assign({}, m, { mood: n < i % 4 ? 'hit' : 'even' }); });
+        var bad = look(v, c[0]);
+        if (bad) return bad;
+        var said = one(ctx, '.chosen-card');
+        if (said.indexOf((i % 2 ? 'えあなたが' : 'え') + '4区で育てた ') < 0 || said.indexOf(c[0]) < 0) return '「' + c[0] + '」のはずが「' + said + '」';
+        if (/せい|ミス|失敗|むだ/.test(said) || (c[2] === 4 || c[3]) && /来年/.test(said)) return '言ってはいけない言葉: ' + said;
+      }
+      var empty = JSON.parse(JSON.stringify(base));
+      Object.assign(empty.result, { menus: null, calls: null, rookies: [] });
+      if (look(empty, '何もない年') || kit.all(ctx, '.chosen-card').length) return look(empty, '何もない年') || '何もない年に、札がある';
+      empty.result.menus = { sec: 40, pick: null };
+      return look(empty, '1人がいない年') || true;
+    } finally {
+      ui.view = original;
+    }
   }));
 
   // ---- 演出（motion.js）。人の押しは作れないので、始める所からあとを確かめる。押したときの効き方は e2e が見る ----

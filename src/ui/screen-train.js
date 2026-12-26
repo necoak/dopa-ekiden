@@ -650,7 +650,7 @@
         // 春の結果で、次は夏。全員の能力の伸びと、予算の3枚
         preset: 'result',
         sample: {
-          what: '1回目の結果で、見込みより速く、故障か覚醒がいる。次は夏', seed: 1, ai: ADVISED,
+          what: '1回目の結果で、見込みより速く、故障か覚醒がいる。次は夏', seed: 2, ai: ADVISED,
           until: function (v) { return summer(v) && v.train.last !== null; },
           want: function (v) { return v.train.last.sec > v.train.last.expected && v.train.last.awakened.length + v.train.last.injured.length > 0; },
         },
@@ -659,7 +659,7 @@
         // 夏の前に、個人メニューを見ている所。海外にも行ける
         preset: 'summer',
         sample: {
-          what: '夏の前で、海外にも行けて、おすすめが海外', seed: 1, ai: ADVISED, until: function (v) { return summer(v) && v.year > 1; },
+          what: '夏の前で、海外にも行けて、おすすめが海外', seed: 4, ai: ADVISED, until: function (v) { return summer(v) && v.year > 1; },
           want: function (v) { return v.train.board.place === 'abroad'; },
         },
         open: function () { return { tab: 'menu' }; },
@@ -676,7 +676,7 @@
         // 部員の一覧まで送った所
         preset: 'list',
         sample: {
-          what: '一覧のはじめの6人に、覚醒・故障・称号が2つ以上の部員がいる', seed: 42, ai: ADVISED, until: function (v) { return ready(v) && v.train.last !== null; },
+          what: '一覧のはじめの6人に、覚醒・故障・称号が2つ以上の部員がいる', seed: 72, ai: ADVISED, until: function (v) { return ready(v) && v.train.last !== null; },
           want: function (v) {
             return among(v, 6, has(v.train.last.awakened)) && among(v, 6, has(v.train.last.injured)) && among(v, 6, function (m) { return m.titles.length > 1; });
           },
@@ -686,7 +686,7 @@
       {
         preset: 'done',
         sample: {
-          what: '3回終わり、秋の故障で走れない部員が2人以上いて、次が予選会', seed: 59, ai: ADVISED, until: function (v) { return v.phase === 'train' && v.train.done; },
+          what: '3回終わり、秋の故障で走れない部員が2人以上いて、次が予選会', seed: 68, ai: ADVISED, until: function (v) { return v.phase === 'train' && v.train.done; },
           want: function (v) { return !v.exempt && out(v).length > 1; },
         },
       },
@@ -694,7 +694,7 @@
         // 1回目の結果。改心した部員がいて、新入生の素質が開いている（一覧の、その人まで送った所）
         preset: 'reform',
         sample: {
-          what: '1回目の結果。改心した部員がいて、素質の当たりとはずれが両方いる', seed: 18, ai: { recruit: 'gamble', place: 'advised', menu: 'advised' },
+          what: '1回目の結果。改心した部員がいて、素質の当たりとはずれが両方いる', seed: 6, ai: { recruit: 'gamble', place: 'advised', menu: 'advised' },
           until: function (v) { return ready(v) && v.train.last !== null && v.train.last.opened.length > 0; },
           want: function (v) { return v.train.last.reformed.length === 1 && mixed(v.train.last.opened); },
         },
@@ -708,7 +708,7 @@
         // 左の2本が止まり、右の3本は回っている
         preset: 'reel',
         sample: {
-          what: '左の2本は大当たりでなく、右の3本のどれかにドパ級が出る', seed: 15, press: true, ai: ADVISED, until: ready,
+          what: '左の2本は大当たりでなく、右の3本のどれかにドパ級が出る', seed: 172, press: true, ai: ADVISED, until: ready,
           want: function (v) { return !jackpots(v, 0, 2) && hits(v.train.last, 'dopa').length > 0; },
         },
         hold: { beat: 'reel', step: 3 },
@@ -716,21 +716,21 @@
       {
         preset: 'huge',
         sample: {
-          what: '特大が2本と、伸びなしがあり、ドパ級はない', seed: 8, press: true, ai: ADVISED, until: ready,
+          what: '特大が2本と、伸びなしがあり、ドパ級はない', seed: 33, press: true, ai: ADVISED, until: ready,
           want: function (v) { return hits(v.train.last, 'huge').length === 2 && hits(v.train.last, 'none').length > 0 && !hits(v.train.last, 'dopa').length; },
         },
         hold: { beat: 'huge' },
       },
       {
         preset: 'dopa',
-        sample: { what: 'ドパ級が1本', seed: 15, press: true, ai: ADVISED, until: ready, want: function (v) { return hits(v.train.last, 'dopa').length === 1; } },
+        sample: { what: 'ドパ級が1本', seed: 18, press: true, ai: ADVISED, until: ready, want: function (v) { return hits(v.train.last, 'dopa').length === 1; } },
         hold: { beat: 'dopa' },
       },
       {
         // 3人目まで開いたところ
         preset: 'talent',
         sample: {
-          what: '3人の素質が開き、はずれがいて、最後の1人が大当たり', seed: 1, press: true, ai: { recruit: 'gamble', place: 'advised', menu: 'advised' }, until: ready,
+          what: '3人の素質が開き、はずれがいて、最後の1人が大当たり', seed: 8, press: true, ai: { recruit: 'gamble', place: 'advised', menu: 'advised' }, until: ready,
           want: function (v) {
             var opened = v.train.last.opened;
             return mixed(opened) && opened[opened.length - 1].mood === 'hit';

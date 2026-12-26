@@ -89,7 +89,7 @@
     return el('div', { class: 'career' }, [
       el('p', { class: 'prestige' }, [
         el('strong', { 'data-nowrap': true, text: '評判 ' + kept.prestige }),
-        el('span', { 'data-nowrap': true, text: '高いほど、強い新入生が来る' }),
+        el('span', { 'data-nowrap': true, text: '高いほど、強い新入生と多い予算' }),
       ]),
       parts.button({ label: '名鑑と記録', key: 'records', onclick: function () { ui.show('records'); } }),
     ]);

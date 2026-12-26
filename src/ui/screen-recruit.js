@@ -40,8 +40,8 @@
     empty: '{区}の抜けが埋まる',
     leave: '4年が抜ける{区}に効く',
     faster: '{区}が強くなる',
-    grow: '来年は控え。先が楽しみ',
-    bench: 'この正月は控えの見込み',
+    grow: '先の伸びがいちばん',
+    bench: '見込みがいちばん高い', // grow も bench も、まれに並びに入る人なので、控えとは言わない
   };
   function reasonOf(reason) {
     return REASONS[reason.key].replace('{区}', reason.section && reason.section.name);
@@ -286,7 +286,7 @@
         // いまの部員の一覧まで送った所
         preset: 'members',
         sample: {
-          what: '称号のある部員が2人以上いて、一覧のはじめのほうに称号が3つ以上の部員がいる', seed: 53, until: spring,
+          what: '称号のある部員が2人以上いて、一覧のはじめのほうに称号が3つ以上の部員がいる', seed: 76, until: spring,
           want: function (v) {
             return v.members.filter(function (m) { return m.titles.length; }).length >= 2 && v.members.indexOf(mostTitled(v.members)) < 3 && mostTitled(v.members).titles.length >= 3;
           },

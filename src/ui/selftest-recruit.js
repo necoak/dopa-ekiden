@@ -194,7 +194,7 @@
     var tip = now.suggest;
     if (tip.index === chosen) {
       var s = tip.reason.section;
-      return 'おすすめ' + { empty: s && s.name + 'の抜けが埋まる', leave: s && '4年が抜ける' + s.name + 'に効く', faster: s && s.name + 'が強くなる', grow: '来年は控え。先が楽しみ', bench: 'この正月は控えの見込み' }[tip.reason.key];
+      return 'おすすめ' + { empty: s && s.name + 'の抜けが埋まる', leave: s && '4年が抜ける' + s.name + 'に効く', faster: s && s.name + 'が強くなる', grow: '先の伸びがいちばん', bench: '見込みがいちばん高い' }[tip.reason.key];
     }
     var then = board(picks.concat(chosen)).next;
     var filled = then.filter(function (n, i) { return n.id !== null && now.next[i].id === null; });

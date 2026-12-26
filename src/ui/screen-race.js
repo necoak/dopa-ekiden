@@ -580,7 +580,7 @@
   }
 
   var RISE = {
-    what: '3区が快走と区間賞で、順位が上がる', seed: 85, press: true, until: ran(2),
+    what: '3区が快走と区間賞で、順位が上がる', seed: 123, press: true, until: ran(2),
     want: function (v, before) { return lastRun(v).tier === 'fast' && lastRun(v).isPrize && v.race.rank < before.race.rank; },
   };
 
@@ -665,7 +665,7 @@
     skipTo: ['charge', 'deal'], // 札がめくれる所は、飛ばしても見せる
     running: true, // 走者の足は、待っているあいだも動く
     sample: {
-      what: '1区の前で、晴れ。走者に称号がある', seed: 174, ai: ui.sample.STRONG, until: function (v) { return v.phase === 'race' && v.year > 1 && !v.race.runs.length && !v.race.advice; },
+      what: '1区の前で、晴れ。走者に称号がある', seed: 69, ai: ui.sample.STRONG, until: function (v) { return v.phase === 'race' && v.year > 1 && !v.race.runs.length && !v.race.advice; },
       want: function (v) { return v.race.weather.out.key === 'sunny' && nextRunner(v).titles.length > 0; },
     },
     presets: [
@@ -673,24 +673,24 @@
         // 「行け！」がおすすめで、はじめから選ばれている
         preset: 'mid',
         sample: {
-          what: '4区の前で、前と後ろに校がいて、おすすめが「行け！」', seed: 5, until: ran(3),
+          what: '4区の前で、前と後ろに校がいて、おすすめが「行け！」', seed: 1, until: ran(3),
           want: function (v) { return advises(v, 'push') && between(v) && !isSnow(v.race.weather.out); },
         },
       },
       {
         // 激レアが出た。金の札が、おすすめで選ばれている
         preset: 'rare',
-        sample: { what: '3区の前で、激レアの札がある', seed: 5, until: ran(2), want: function (v) { return holds(v, 'super') && !holds(v, 'dopa') && between(v); } },
+        sample: { what: '3区の前で、激レアの札がある', seed: 20, until: ran(2), want: function (v) { return holds(v, 'super') && !holds(v, 'dopa') && between(v); } },
       },
       {
         // ドパ級が出た。台ごと光る
         preset: 'dopa',
-        sample: { what: '往路の途中で、ドパ級の札がある', seed: 1, until: function (v) { return v.phase === 'race' && v.race.next > 1 && v.race.next < 5 && holds(v, 'dopa'); }, want: between },
+        sample: { what: '往路の途中で、ドパ級の札がある', seed: 20, until: function (v) { return v.phase === 'race' && v.race.next > 1 && v.race.next < 5 && holds(v, 'dopa'); }, want: between },
       },
       {
         // 引き直しを使い切った所。「引き直す」のボタンがない
         preset: 'again',
-        sample: { what: '引き直しを3回使ったばかりで、残りが0', seed: 2, ai: { call: 'dealer' }, until: function (v) { return v.phase === 'race' && !v.race.dealsLeft; }, want: between },
+        sample: { what: '引き直しを3回使ったばかりで、残りが0', seed: 1, ai: { call: 'dealer' }, until: function (v) { return v.phase === 'race' && !v.race.dealsLeft; }, want: between },
       },
       {
         // 声が効いて、速くなった
@@ -703,17 +703,17 @@
       {
         // 声が裏目に出た。2日目の朝なので、往路の順位も並ぶ（下の帯の文字がいちばん多い）
         preset: 'backfire',
-        sample: { what: '4区で声をかけて、裏目に出た', seed: 7, ai: { call: 'advised' }, until: overnight, want: function (v) { return called(v, -1); } },
+        sample: { what: '4区で声をかけて、裏目に出た', seed: 145, ai: { call: 'advised' }, until: overnight, want: function (v) { return called(v, -1); } },
       },
       {
         // 首位で、最後の区間の前。前の校がいないので、札の中は「抜かれる」だけ
         preset: 'anchor',
-        sample: { what: '最後の区間の前で、首位', seed: 175, until: ran(7), want: function (v) { return v.race.rank === 1; } },
+        sample: { what: '最後の区間の前で、首位', seed: 174, until: ran(7), want: function (v) { return v.race.rank === 1; } },
       },
       {
         preset: 'top',
         sample: {
-          what: '往路が終わって、首位で往路優勝。直前が区間新', seed: 42, until: overnight,
+          what: '往路が終わって、首位で往路優勝。直前が区間新', seed: 80, until: overnight,
           want: function (v) { return v.race.rank === 1 && v.race.legs.out.won && lastRun(v).isRecord; },
         },
       },
@@ -728,7 +728,7 @@
         // 往路で大きくおくれて、2日目の朝は一斉スタート
         preset: 'mass',
         sample: {
-          what: '5区の前で、自分の大学が一斉スタートに入る', seed: 293, ai: ui.sample.WEAK, until: overnight,
+          what: '5区の前で、自分の大学が一斉スタートに入る', seed: 271, ai: ui.sample.WEAK, until: overnight,
           want: function (v) { return !!v.race.massStart && v.race.massStart.mine; },
         },
       },
@@ -736,7 +736,7 @@
         // 自分の大学が、襷がつながらない線のすぐ手前（線の字が「あと○秒で」になる）
         preset: 'near',
         sample: {
-          what: '6区か7区の前で、襷がつながらない線まで1分を切っている', seed: 521, ai: ui.sample.WEAK,
+          what: '6区か7区の前で、襷がつながらない線まで1分を切っている', seed: 1806, ai: ui.sample.WEAK,
           until: function (v) { return v.phase === 'race' && (v.race.next === 6 || v.race.next === 7) && v.race.handoff.counts && v.race.handoff.leftSec !== null && v.race.handoff.leftSec > 0 && v.race.handoff.leftSec < HURRY; },
         },
       },
@@ -751,7 +751,7 @@
       {
         preset: 'done',
         sample: {
-          what: '全部の区間が終わり、最後の区間が区間賞。2日目が暑い', seed: 97, until: function (v) { return v.phase === 'race' && v.race.done; },
+          what: '全部の区間が終わり、最後の区間が区間賞。2日目が暑い', seed: 192, until: function (v) { return v.phase === 'race' && v.race.done; },
           want: function (v) { return lastRun(v).isPrize && v.race.weather.back.key === 'hot'; },
         },
       },
@@ -759,7 +759,7 @@
         // 順位表を押して開いた所。区間ごとの順位（まだの区間は「—」）、往路と復路、全16校
         preset: 'log',
         sample: {
-          what: '6区の前で、直前に3校以上がアクシデント。自分の大学は真ん中あたり', seed: 5, until: ran(5),
+          what: '6区の前で、直前に3校以上がアクシデント。自分の大学は真ん中あたり', seed: 9, until: ran(5),
           want: function (v) { return accidents(v.race).length >= 3 && !!v.race.legs.out && v.race.rank > 3 && v.race.rank < 13; },
         },
         open: function () { return { log: true }; },
@@ -768,20 +768,20 @@
         // 雪の5区の前。札の中に、転倒の見込みもある。「落ち着け」がおすすめ
         preset: 'snow',
         sample: {
-          what: '2日目が雪で、前と後ろに校がいて、おすすめが「落ち着け」', seed: 16, until: overnight,
+          what: '2日目が雪で、前と後ろに校がいて、おすすめが「落ち着け」', seed: 9, until: overnight,
           want: function (v) { return isSnow(v.race.weather.back) && advises(v, 'calm') && !!v.race.ahead && !!v.race.behind; },
         },
       },
       {
         // 悪天候の朝の2択：その天候に強い補欠がいる。替えるほうが、はじめから選ばれている
         preset: 'swap',
-        sample: { what: '2日目の朝に、その天候に強い補欠と替えるすすめがある', seed: 8, until: morningAfter, want: function (v) { return !!v.race.advice && v.race.advice.reason.key === 'like'; } },
+        sample: { what: '2日目の朝に、その天候に強い補欠と替えるすすめがある', seed: 21, until: morningAfter, want: function (v) { return !!v.race.advice && v.race.advice.reason.key === 'like'; } },
       },
       {
         // 天候に強い部員が、その天候の日に走ったあと。声が効いた秒と並ぶ
         preset: 'like',
         sample: {
-          what: '天候に強い部員が走って速くなり、声も効いた', seed: 5, ai: { call: 'advised' }, until: function (v) { return v.phase === 'race' && !v.race.done && v.race.runs.length > 1; },
+          what: '天候に強い部員が走って速くなり、声も効いた', seed: 50, ai: { call: 'advised' }, until: function (v) { return v.phase === 'race' && !v.race.done && v.race.runs.length > 1; },
           want: function (v) { return !!lastRun(v).like && called(v, 1) && !lastRun(v).accident && !v.race.nextHandoffLost && !v.race.advice; },
         },
       },
@@ -789,14 +789,14 @@
       {
         // 往路のあと、2日目が雪と発表された
         preset: 'sky',
-        sample: { what: '往路の最後の区間を走ると、2日目が雪', seed: 3, press: true, until: ran(3), want: function (v) { return isSnow(v.race.weather.back); } },
+        sample: { what: '往路の最後の区間を走ると、2日目が雪', seed: 9, press: true, until: ran(3), want: function (v) { return isSnow(v.race.weather.back); } },
         hold: { beat: 'sky' },
       },
       {
         // 順位も秒差も、まだ前のまま
         preset: 'slip',
         sample: {
-          what: '雪の4区で、自分の大学と、ほかの3校以上にアクシデント', seed: 1, press: true, until: ran(3),
+          what: '雪の4区で、自分の大学と、ほかの3校以上にアクシデント', seed: 5, press: true, until: ran(3),
           want: function (v) { return !!lastRun(v).accident && others(v.race).length > 2; },
         },
         hold: { beat: 'slip' },
@@ -811,7 +811,7 @@
         // 順位はまだ前のまま
         preset: 'gap',
         sample: {
-          what: '3区がブレーキで、先頭との差が30秒以上広がり、順位も変わる', seed: 6, press: true, until: ran(2),
+          what: '3区がブレーキで、先頭との差が30秒以上広がり、順位も変わる', seed: 80, press: true, until: ran(2),
           want: function (v, before) { return lastRun(v).tier === 'brake' && v.race.leaderGap - before.race.leaderGap >= 30 && v.race.rank !== before.race.rank; },
         },
         hold: { beat: 'gap' },
@@ -825,7 +825,7 @@
         // 襷が、3区から4区へ渡る途中
         preset: 'sash',
         sample: {
-          what: RISE.what + '。4区へ襷がつながる', seed: 85, press: true, until: ran(2),
+          what: RISE.what + '。4区へ襷がつながる', seed: 123, press: true, until: ran(2),
           want: function (v, before) { return RISE.want(v, before) && !v.race.nextHandoffLost; },
         },
         hold: { beat: 'sash' },
@@ -834,7 +834,7 @@
         // 次の区間の札が、2枚めくれたところ。3枚目は、まだ裏
         preset: 'deal',
         sample: {
-          what: '3区の前の札が、2枚目にレア以上。ドパ級はない', seed: 1, press: true, until: ran(1),
+          what: '3区の前の札が、2枚目にレア以上。ドパ級はない', seed: 9, press: true, until: ran(1),
           want: function (v) { return v.race.choices[1].rare !== 'normal' && !holds(v, 'dopa') && !v.race.nextHandoffLost; },
         },
         hold: { beat: 'deal', step: 2 },
@@ -842,7 +842,7 @@
       {
         // 3枚にドパ級がある。めくれる前に、台が光って一拍
         preset: 'charge',
-        sample: { what: '次の区間の札に、ドパ級がある', seed: 1, press: true, until: function (v) { return v.phase === 'race' && !v.race.done && v.race.next < 4; }, want: function (v) { return holds(v, 'dopa'); } },
+        sample: { what: '次の区間の札に、ドパ級がある', seed: 20, press: true, until: function (v) { return v.phase === 'race' && !v.race.done && v.race.next < 4; }, want: function (v) { return holds(v, 'dopa'); } },
         hold: { beat: 'charge' },
       },
       {

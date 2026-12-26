@@ -48,7 +48,7 @@
     var got = [kit.texts(ctx, '#note-resume').join(), kit.texts(ctx, '.prestige').join()].join('｜');
     var want = [
       run ? run.school.name + run.year + '年目の春・' + run.mode.label + (run.exempt ? '・シード権あり' : '') : '',
-      kept.contracts ? '評判 ' + kept.prestige + '高いほど、強い新入生が来る' : '',
+      kept.contracts ? '評判 ' + kept.prestige + '高いほど、強い新入生と多い予算' : '',
     ].join('｜');
     return got === want || '「' + got + '」（「' + want + '」のはず）';
   }, { screen: 'title' });
