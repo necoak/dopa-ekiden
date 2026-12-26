@@ -107,7 +107,7 @@
 }
 /* 転倒：片ひざをつき、手を地面につく */
 .fig[data-pose="fall"] {
-  --lean: 74deg; --head: -16deg; --rise: 20px; --slide: -10px;
+  --lean: 74deg; --head: -16deg; --rise: 18.5px; --slide: -10px;
   --hip: -88deg; --knee: 84deg; --toe: 4deg;
   --hip-far: -4deg; --knee-far: 88deg; --toe-far: 6deg;
   --shoulder: -78deg; --elbow: -6deg;

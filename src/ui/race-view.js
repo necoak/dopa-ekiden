@@ -239,6 +239,7 @@
   function shortName(name) {
     return name.replace(/(.)大学$/, '$1');
   }
+  ui.raceShortName = shortName;
 
   // ---- 動き（gap の段だけ。動かしているときだけ呼ぶ） ----
 

@@ -77,6 +77,7 @@ const Alumnus = {
 };
 const Leg4 = oneOf('out', 'back');
 const Person = { id: text, name: text };
+const Runner = { memberId: text, value: int, rank: Rank };
 const ChancePercent = (v) => int(v) && v >= 1 && v <= 99;
 const Budget = {
   income: int, items: [{ key: oneOf('base', 'result', 'sponsor'), label: oneOf('大学から', '今年の成績', 'スポンサー'), amount: int }],
@@ -84,7 +85,9 @@ const Budget = {
 };
 const PARTS = {
   recruit: {
-    pick: int, weak: [SectionRef], candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], read: Read, total: int, rank: Rank }],
+    pick: int, weak: [SectionRef],
+    sections: [{ no: int, name: text, short: text, gain: int, weak: bool, runner: Runner, ranking: [Runner] }],
+    candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], read: Read, total: int, rank: Rank }],
   },
   train: {
     done: bool, index: int, count: int,
@@ -101,6 +104,7 @@ const PARTS = {
       reformed: [{ memberId: text, name: text, pace: Pace }],
       injured: [{ memberId: text, name: text, outForRace: bool }],
       recovered: [{ memberId: text, name: text }],
+      members: [{ memberId: text, abilities: [{ key: oneOf(...KEYS), before: int, value: int, rank: Rank, gain: int }] }],
     }),
   },
   qualifier: { done: bool, runners: int, result: orNull(Margin), dismissed: bool, isLastYear: bool, graduates: orNull([Member]), budget: orNull(Budget) },
@@ -108,6 +112,7 @@ const PARTS = {
   race: {
     done: bool, sections: [Section], lineup: [{ section: int, memberId: text, name: text, grade: int }], next: orNull(int), nextHandoffLost: bool,
     callsLeft: int, callsMax: int, calls: [{ key: text, label: text, note: text }], runs: [Run], rank: orNull(int), leaderGap: orNull(int),
+    handoff: { limitSec: oneOf(1200), leftSec: orNull(int), lineSec: orNull(int), counts: bool }, massStart: orNull({ limitSec: oneOf(600), names: [text], mine: bool }),
     ahead: Near, behind: Near,
     field: orNull({ section: int, order: int, rows: [{ order: int, name: text, isMine: bool, value: Score, rank: Rank }] }),
     ours: [{ section: int, memberId: text, value: Score, rank: Rank, order: int }], ask: bool,

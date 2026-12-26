@@ -34,7 +34,8 @@ test('候補の5つの能力：入部するまで出ない（総合が同じな�
       const top = i + 1; // 能力の差のつき方も、候補ごとに変える
       const values = [top, -top, 0, 1 / 4, -1 / 4];
       Object.keys(c.abilities).forEach((key, k) => (c.abilities[key] = total + 1e-9 + values[k]));
-      assert.notDeepEqual(season.view({ ...s, members: [c] }).members[0].abilities, season.view({ ...s, members: [s.candidates[i]] }).members[0].abilities);
+      const shownAs = (m) => season.view({ ...s, members: [m, ...s.members.slice(1)] }).members[0].abilities; // 部員になれば見える
+      assert.notDeepEqual(shownAs(c), shownAs(s.candidates[i]));
     });
     sameView(s, other, '勧誘');
     // 入った3人の能力だけが、入部すると分かる（joined には総合まで）。入らなかった3人の違いは、このあとも出ない

@@ -6,11 +6,13 @@
 // どのまとまりも、まだ来ていない段の値は cue.before.race（走る前の値）で描く：走者の場所は gap から、番号・順位表・往路の順位は rank から新しくなる。
 // 襷がつながらない線（先頭から何秒か）と、そこまでの「あと」は、view.race.handoff のまま。線は順位表の中（いま走る区間の襷渡しで数えるときだけ）、
 // 「あと」は、その下の次の走者の見出し（超えたら、同じ場所が「襷がつながらない」になる）。演出のあいだは「あと」を出さない
+// 声：聞くのは view.race.ask の区間の前だけ。次の走者の札の場所に、3枚の札（parts.picks）。％・おすすめ・理由の種は view.race.choices のまま。
+// 聞かない区間は、同じ場所に、前と後ろの校の強さ（view.race.field）。声が効いた秒（run.callSec）は、窓の下の帯に、gap の段を過ぎてから
 // タイムには転倒の秒が入っているので、転倒が起きうる区間では、起きても起きなくても、reel が終わるまでタイムと区間順位を出さない（veiled）。
 // 過去の区間の順位と全16校は、順位表を押したときだけ、窓から次の走者までの場所に出る（ふだんは出さない。D-041）
 // 朝の入れ替え：1区の前と5区の前（view.race.swap があるとき）だけ、次の走者の札の右上に小さなボタン。押すと、窓から次の走者までの場所に、
 // その日の走者（左）と補欠（右）が出る。秒と転倒の見込みは swap.fits のまま（決まった天候での値）。画面でするのは、2人の sec の差だけ
-// local：{ call: 選んだ声の key（なければ声なし）, log: これまでを開いているか,
+// local：{ call: 選んだ声の札の key（'none' は声なし。押していなければ、おすすめ）, log: これまでを開いているか,
 //          swap: 入れ替えを開いているあいだだけ { out: 選んだ区間の番号, in: 選んだ補欠の id }（まだなら null）}。
 // 走るか入れ替えると画面が出し直され、選びは外れる
 (function () {
@@ -97,17 +99,6 @@
     return '他校 ' + labels.map(function (l) { return l + counts[l]; }).join('・');
   }
 
-  // 声かけのすぐ上の帯：「転倒 34%（落ち着けなら 17%）」。声を選ぶと、効くほうの数が強く出る
-  function slipBand(race, slip, call) {
-    return el('p', { class: 'odds-band', 'data-nowrap': true, 'data-calm': call === 'calm' }, [
-      parts.hazard().label + ' ',
-      el('strong', { class: 'odds-now', text: slip.percent + '%' }),
-      '（' + find(race.calls, 'key', 'calm').label + 'なら ',
-      el('strong', { class: 'odds-calm', text: slip.calm + '%' }),
-      '）',
-    ]);
-  }
-
   // ---- リール1本 ----
 
   // reel の段の3つの区切りのうち、2つは回っていて、最後の1つで止まる
@@ -134,8 +125,18 @@
 
   // ---- 窓の下の帯：直前の走者 ----
 
+  function quoted(race, run) {
+    return '「' + find(race.calls, 'key', run.call).label + '」';
+  }
   function callOf(race, run) {
-    return run.call ? text('report-call', '「' + find(race.calls, 'key', run.call).label + '」') : null;
+    return run.call ? text('report-call', quoted(race, run)) : null;
+  }
+  // 声が効いた秒（run.callSec のまま。負が速い）。声をかけていなければ null。gap の段（先頭との差が動く）を通り過ぎてから出す
+  function effect(race, run) {
+    if (run.callSec === null) return null;
+    if (!run.callSec) return text('effect same', '声がなくても同じだった');
+    var good = run.callSec < 0;
+    return text(good ? 'effect good' : 'effect bad', quoted(race, run) + (good ? 'で ' + ui.span(run.callSec) + '速くなった' : 'が裏目。' + ui.span(run.callSec) + 'おそくなった'));
   }
   function line(children) {
     return el('p', { class: 'report-line' }, children);
@@ -183,6 +184,14 @@
     if (during(cue, 'slip')) return lines(null, null, [line(name), slipped(race, last)]);
     var time = text('report-time', ui.time(last.time));
     if (during(cue, 'gap')) return lines(null, null, [line(name.concat(time)), moved(cue.find('sectionRun'))]);
+    // 声をかけた区間：2行目は、声が効いた秒。区間の順位は1行目へ（区間賞か区間新なら、その印だけ）。止まった秒と、ほかの校の数は出さない（往路の順位と並ぶ朝は、止まったことも）（足を止めた段で出ている。印は窓と順位表にもある）。
+    // 効いた秒は、先頭との差が動く段（gap）を過ぎてから
+    if (last.call && reached(cue, 'rank')) {
+      return lines(cue ? null : 'status', outward(race, placed, last), [
+        line(name.slice(0, 2).concat(last.isRecord ? text('medal record', '区間新') : last.isPrize ? text('medal', '区間賞') : text('', '区間' + last.sectionRank + '位'), time)),
+        line([effect(race, last), last.accident && !outward(race, placed, last) ? text('report-slip', last.accident.label) : null]),
+      ]);
+    }
     return lines(cue ? null : 'status', outward(race, placed, last), [
         line(name.concat(time)),
         line([
@@ -249,12 +258,12 @@
     });
   }
 
-  // 台の右：順位表。1区を走り終えるまでは、今日の天候と、何が効くか（押せるものはない）
+  // 台の右：順位表。1区を走り終えるまでは、その区間を走る16校の強さ（押せるものはない）
   function side(race, placed, cue, onopen) {
-    if (!placed.standings) {
-      var w = race.weather[sectionOf(race, lastOf(race) ? lastOf(race).section : race.next).leg];
-      return el('section', { class: 'morning' }, [text('morning-name', w.label), el('p', { class: 'morning-note' }, noteOf(w))]);
-    }
+    if (!placed.standings) return ui.raceField(placed.field, sectionOf(race, placed.field.section).name + 'を走る人の強さ');
+    // 声を聞く区間の前は、下の札に「線まであと」を出す場所がないので、近いときだけ、線そのものに書く
+    var ran = cue ? cue.before.race : race; // 演出のあいだは、走った区間の襷渡しのもの
+    var near = !cue && asks(race) && closeTo(race) ? race.handoff.leftSec : null;
     var up = climbed(cue);
     return ui.raceBoard({
       race: placed,
@@ -262,49 +271,124 @@
       showSec: during(cue, 'slip'),
       move: up ? (up > 0 ? '▲' : '▼') + Math.abs(up) : null,
       from: during(cue, 'rank') && cue.live ? cue.before.race.standings : null,
-      line: (cue ? cue.before.race : race).handoff.counts, // 演出のあいだは、走った区間の襷渡しのもの
+      handoff: ran.handoff.counts ? ran.handoff : null,
+      mass: ran.massStart ? ran.massStart.names.length : 0,
+      hurry: near,
       onopen: onopen,
     });
   }
 
   // ---- 次の走者と声かけ ----
 
-  // no 区を走る部員（lineup の1行に、いまの本番力と、称号を1つ足して描く）
+  // no 区を走る部員（lineup の1行に、学年と、称号を1つ足して描く）
   function runner(view, no) {
     var member = find(view.members, 'id', view.race.lineup[no - 1].memberId);
-    var nerve = find(member.abilities, 'key', 'nerve');
     var title = member.titles[0];
-    // data-tight：名前と称号がどちらも長く、幅320 では字を詰める
-    return el('div', { class: 'relay-runner', 'data-tight': !!title && member.name.length + title.label.length > 9 }, [
+    return el('div', { class: 'relay-runner' }, [
+      text('relay-no', sectionOf(view.race, no).name),
       el('span', { class: 'relay-name', 'data-name': true, text: member.name }),
       text('', member.grade + '年'),
       title ? parts.title(title) : null,
-      el('span', { class: 'relay-nerve', 'data-nowrap': true }, [nerve.label + ' ', parts.rank(nerve.rank, nerve.value)]),
     ]);
   }
 
-  // onchoose がなければ、押しても何も選ばれない。resting：演出のあいだの、選べない見た目
+  // 声を聞く区間の前か（view.race.ask。聞くときは、必ず3つの札がある）
+  function asks(race) {
+    return race.ask && race.choices.length > 0;
+  }
+  var PLAIN = { key: 'none', label: '声なし' }; // 声をかけない札
+  function keyOf(choice) {
+    return choice.call || PLAIN.key;
+  }
+  function labelOf(race, key) {
+    return key === PLAIN.key ? PLAIN.label : find(race.calls, 'key', key).label;
+  }
+  // 選んでいる札の key。まだ押していなければ、おすすめ。聞かない区間は null
+  function chosenOf(race, local) {
+    return asks(race) ? local.call || keyOf(find(race.choices, 'best', true)) : null;
+  }
+  // おすすめの理由（view.race.choices の reason.key ごとに1つ）。{slip} は、アクシデントの呼び名（config のもの）
+  var REASONS = {
+    chase: '前を抜くチャンスが増える',
+    away: '後ろに追いつかれにくくなる',
+    steady: '大失速を防いで、前をねらえる',
+    guard: '大失速を防いで、順位を守れる',
+    slip: '{slip}が、約半分に減る',
+    plain: '声をかけても、得はほとんどない',
+  };
+  // 札の中の見込み（％は view のまま）。前か後ろがいなければ、その行はない。way：大きいほど良ければ 1、小さいほど良ければ −1
+  var ODDS = [{ key: 'pass', label: '前を抜く', way: 1 }, { key: 'passed', label: '抜かれる', way: -1 }, { key: 'slip', way: -1 }];
+  // 強く見せる数：その行の3枚の中で、いちばん良いもの。おすすめを決めるときに「差がない」とみなす幅（config.call.adviceMargin）の中は、同じに扱う
+  // （44% と 42% を色で分けると、迷わせる）。3枚とも差がなければ、どれも強くしない
+  function standsOut(choices, o, value) {
+    var margin = Dopa.config.call.adviceMargin;
+    var scores = choices.map(function (c) { return c[o.key] * o.way; });
+    var best = Math.max.apply(null, scores);
+    return best - value * o.way <= margin && scores.some(function (x) { return best - x > margin; });
+  }
+  // 声の3枚の札
   function calls(race, chosen, onchoose, resting) {
-    return el('div', { class: 'calls', role: 'group', 'aria-label': '声かけ' }, race.calls.map(function (c) {
-      return parts.button({
-        label: c.label,
-        key: 'call-' + c.key,
-        note: c.note,
-        pressed: c.key === chosen,
-        disabled: !resting && race.callsLeft === 0,
-        resting: resting,
-        onclick: race.callsLeft === 0 || race.done ? null : function () { onchoose(c.key === chosen ? null : c.key); },
-      });
-    }).concat(el('p', { class: 'calls-left' }, [text('', '残り'), el('strong', { 'data-nowrap': true, text: race.callsLeft + '回' })])));
+    var rows = ODDS.filter(function (o) { return race.choices[0][o.key] !== null; });
+    return parts.picks({
+      group: 'call', label: '声かけ', look: 'across', value: chosen, resting: resting,
+      onchange: onchoose,
+      reason: REASONS[find(race.choices, 'best', true).reason.key].replace('{slip}', parts.hazard().label),
+      options: race.choices.map(function (c) {
+        return {
+          key: keyOf(c), label: labelOf(race, keyOf(c)), best: c.best,
+          figures: rows.map(function (o) {
+            return { label: o.label || parts.hazard().label, value: c[o.key] + '%', good: standsOut(race.choices, o, c[o.key]) };
+          }),
+        };
+      }),
+    });
   }
 
-  function title(race, prefix) {
-    var last = lastOf(race);
-    var newDay = last && find(race.sections, 'no', last.section).leg !== find(race.sections, 'no', race.next).leg;
-    return race.nextHandoffLost
-      ? { lost: true, newDay: false, text: '襷がつながらない（繰り上げスタート）' }
-      : { lost: false, newDay: newDay, text: prefix };
+  // 次の区間を走る人の強さ（view.race.field の行）。team は ahead か behind、なければ自分の大学
+  function strength(race, team) {
+    return find(race.field.rows, team ? 'name' : 'isMine', team ? team.name : true);
   }
+  // 「16校で9番目」。short：せまい所で「16校で」を省いてよい
+  function orderOf(race) {
+    return el('span', { class: 'order', 'data-nowrap': true }, [el('span', { class: 'order-of', text: race.field.rows.length + '校で' }), el('strong', { text: race.field.order + '番目' })]);
+  }
+
+  // 聞かない区間：自分の大学と、前と後ろの校の強さ。窓と同じ向き（左が後ろ、右が前）。1区の前は、自分と、いちばん強い校
+  function rivals(race) {
+    function box(cls, head, body, foot) {
+      return el('div', { class: 'rival ' + cls }, [el('p', { class: 'rival-head' }, head), el('p', { class: 'rival-body' }, [body]), foot ? el('p', { class: 'rival-foot' }, [foot]) : null]);
+    }
+    function other(what, t, foot) {
+      return box('', [text('', what), el('span', { class: 'rival-name', 'data-name': true, text: ui.raceShortName(t.name) })], parts.rank(t.rank, t.value), foot);
+    }
+    function near(what, team, none) {
+      return team ? other(what, strength(race, team), text('', ui.span(team.gapSec) + '差')) : box('empty', [text('', what)], text('', none), null);
+    }
+    var me = strength(race, null);
+    var mine = box('mine', [text('', '自分')], parts.rank(me.rank, me.value), orderOf(race));
+    var rows = race.field.rows;
+    return el('div', { class: 'rivals' }, race.standings
+      ? [near('後ろ', race.behind, '最下位'), mine, near('前', race.ahead, '首位')]
+      : [mine, me === rows[0] ? other('2番目', rows[1], null) : other('いちばん強い', rows[0], null)]);
+  }
+
+  // 聞く区間の1行：後ろの校と前の校の、強さと差（窓と同じ向き）
+  function neighbors(race) {
+    function one(what, team, none) {
+      if (!team) return text('near-one', none);
+      var t = strength(race, team);
+      return el('span', { class: 'near-one', 'data-nowrap': true }, [what + ' ', el('span', { class: 'near-name', text: ui.raceShortName(t.name) }), ' ', parts.rank(t.rank, t.value), el('span', { class: 'near-gap', text: ' ' + ui.span(team.gapSec) })]);
+    }
+    return el('p', { class: 'neighbors' }, [one('後ろ', race.behind, 'いま最下位'), one('前', race.ahead, 'いま首位')]);
+  }
+
+  // 次に声を聞く区間の知らせ。もうなければ null
+  function nextAsk(race) {
+    var no = Dopa.config.call.ask.filter(function (n) { return n > race.next; })[0];
+    return no && race.callsLeft > 0 ? el('p', { class: 'next-ask', 'data-nowrap': true, text: '次に声をかけるのは ' + sectionOf(race, no).name }) : null;
+  }
+
+  var LOST = '襷がつながらない（繰り上げスタート）';
 
   // ---- 朝の入れ替え ----
 
@@ -317,15 +401,10 @@
     return name.split(' ')[0];
   }
 
-  // 走者の札。band：声のすぐ上に帯がある（上の行を詰める）。corner：右上に重ねて置くもの（ボタンか、したことの印。なければ null）。札のほかの行は動かない
-  function relayCard(band, corner, children) {
-    return el('section', { class: 'relay' + (band ? ' banded' : '') + (corner ? ' cornered' : '') }, children.concat(corner));
-  }
-
   // 見た目は小さく、押せる場所は44px（まわりは透明）
-  function swapButton(onopen) {
-    return el('button', { type: 'button', class: 'swap-open', 'data-key': 'swap-open', onclick: onopen }, [
-      el('span', { class: 'swap-face' }, [text('', '補欠と'), text('', '入れ替える')]),
+  function swapButton(onopen, short) {
+    return el('button', { type: 'button', class: 'swap-open', 'data-key': 'swap-open', 'aria-label': '補欠と入れ替える', onclick: onopen }, [
+      el('span', { class: 'swap-face' }, [short ? null : text('', '補欠と'), text('', short ? '入れ替え' : '入れ替える')]),
     ]);
   }
 
@@ -378,51 +457,67 @@
     ]);
   }
 
-  // 襷がつながらない線（順位表の線）まで、自分の大学が、あと何秒か。HURRY 秒を切ったら強く見せる。
-  // 線に届いていても、日をまたいだ次の区間は繰り上げにならない（nextHandoffLost でない）ので、そのときは、どれだけ後ろか
+  // 襷がつながらない線（順位表の線）まで、自分の大学が、あと何秒か。HURRY 秒を切ったら強く見せる。線を数えない区間の前（handoff.counts が偽）は出さない
   var HURRY = 60;
+  function closeTo(race) {
+    var h = race.handoff;
+    return h.counts && h.leftSec !== null && !race.nextHandoffLost && h.leftSec > 0 && h.leftSec < HURRY;
+  }
   function margin(race) {
     var h = race.handoff;
-    if (!h.counts || h.leftSec === null || race.nextHandoffLost) return null;
-    return el('span', { class: 'margin', 'data-nowrap': true, 'data-hurry': h.leftSec < HURRY }, [h.leftSec > 0 ? el('span', { class: 'margin-what', text: '線まで' }) : null, h.leftSec > 0 ? 'あと ' : '線の後ろ ', el('strong', { text: ui.span(h.leftSec) })]);
+    if (!h.counts || h.leftSec === null || h.leftSec <= 0 || race.nextHandoffLost) return null;
+    return el('span', { class: 'margin', 'data-nowrap': true, 'data-hurry': h.leftSec < HURRY }, [el('span', { class: 'margin-what', text: '線まで' }), 'あと ', el('strong', { text: ui.span(h.leftSec) })]);
   }
 
-  // onswap：入れ替えを開く
-  function relay(view, chosen, onchoose, onswap) {
+  // no 区を走る人の札。view：その区間を走る前のもの。o：{ chosen: 選んでいる声の札の key, onchoose, onswap: 入れ替えを開く,
+  //      now: 演出のあいだの見出し（なければ null）。声は選べない見た目になり、「あと」や入れ替えのボタンは出ない }
+  // 声を聞く区間と、聞かない区間で、中身が違う。どちらも高さは同じで、走っているあいだも、押す前と同じ物を同じ場所に残す
+  function relay(view, o) {
     var race = view.race;
-    var t = title(race, '次の走者');
-    var note = swapNote(race, sectionOf(race, race.next).leg);
-    // 声のすぐ上の帯：転倒の見込みか、2日目の朝の天候の一言。襷がつながらない知らせは札の幅いっぱいに出るので、したことの印はここに出す
-    var band = race.nextSlip ? slipBand(race, race.nextSlip, chosen)
-      : t.newDay ? el('p', { class: 'note-band' }, noteOf(race.weather[sectionOf(race, race.next).leg]))
-        : t.lost && note ? el('p', { class: 'note-band' }, [note]) : null;
-    // 帯が見込みでふさがっていれば、知らせの後ろ半分（繰り上げスタート）の場所に、印を出す
-    var squeezed = t.lost && note && race.nextSlip;
-    return relayCard(band, race.swap ? swapButton(onswap) : t.lost ? null : note, [
-      el('p', { class: 'relay-title' + (t.lost ? ' lost' : '') + (squeezed ? ' squeezed' : ''), role: t.lost ? 'status' : null }, [
-        text('relay-what', squeezed ? t.text.split('（')[0] : t.text),
-        squeezed ? note : margin(race),
+    var lost = !o.now && race.nextHandoffLost;
+    // 自分の大学が、復路の一斉スタートに入っている（5区の前だけ）
+    var mass = race.massStart && race.massStart.mine ? '一斉スタート（先頭の' + ui.span(race.massStart.limitSec) + 'あと）' : null;
+    var swap = race.swap && !o.now ? swapButton(o.onswap, asks(race) || !!mass) : null;
+    if (asks(race)) {
+      var member = race.lineup[race.next - 1];
+      var me = strength(race, null);
+      return el('section', { class: 'relay ask', 'data-lost': lost, 'data-swap': !!swap, 'data-tight': member.name.length > 5 }, [
+        el('div', { class: 'relay-runner' }, [
+          text('relay-no', sectionOf(race, race.next).name),
+          el('span', { class: 'relay-name', 'data-name': true, text: member.name }),
+          parts.rank(me.rank, me.value),
+          orderOf(race),
+          lost ? el('span', { class: 'lost-chip', role: 'status', 'data-nowrap': true, text: '襷がつながらない' }) : null,
+        ]),
+        mass ? el('p', { class: 'mass', role: o.now ? null : 'status', 'data-nowrap': true, text: mass }) : neighbors(race), // せまいので、前後の校の行と入れ替える（差は窓に出ている）
+        calls(race, o.chosen, o.onchoose, !!o.now),
+        swap,
+      ]);
+    }
+    return el('section', { class: 'relay', 'data-swap': !!swap }, [
+      el('p', { class: lost ? 'relay-title lost' : 'relay-title', role: lost ? 'status' : null }, [
+        text(mass && !o.now ? 'mass' : 'relay-what', o.now || (lost ? LOST : mass || '次の走者')),
+        o.now || mass ? null : margin(race),
+        o.now || lost || swap || mass ? null : swapNote(race, sectionOf(race, race.next).leg),
       ]),
-      runner(view, race.next), band, calls(race, chosen, onchoose, false),
+      runner(view, race.next), rivals(race), nextAsk(race), swap,
     ]);
   }
 
-  // sash の段より前：いま走っている部員（走り終えた部員）。声は選べない見た目。
-  // 部員の行は、走る前の view で描く（区間賞の称号は、走った瞬間に view に入るので、あとの view で描くと、リールが止まる前に分かってしまう）
-  function running(view, cue, onchoose) {
-    var race = view.race;
-    var last = lastOf(race);
-    var slip = cue.before.race.nextSlip; // 走る前に見せていた見込みを、走っているあいだも残す
-    return relayCard(slip, swapNote(race, sectionOf(race, last.section).leg), [
-      el('p', { class: 'relay-title', 'data-nowrap': true, text: spinning(cue) || veiled(cue) || during(cue, 'slip') ? 'いま走っている' : '走り終えた' }),
-      runner(cue.before, last.section), slip ? slipBand(race, slip, last.call) : null, calls(race, null, onchoose, true),
-    ]);
+  // sash の段より前：いま走っている部員（走り終えた部員）。
+  // 走る前の view で描く（区間賞の称号や、次の区間の材料は、走った瞬間に view に入るので、あとの view で描くと、リールが止まる前に分かってしまう）
+  function running(view, cue) {
+    return relay(cue.before, {
+      chosen: lastOf(view.race).call || PLAIN.key, onchoose: function () {},
+      now: spinning(cue) || veiled(cue) || during(cue, 'slip') ? 'いま走っている' : '走り終えた',
+    });
   }
 
   // sash の段：襷の色の帯が、走り終えた部員（左）から次の部員（右）へ渡る。繰り上げなら、途中で2つに切れる
-  function handoff(view, onchoose) {
+  function handoff(view) {
     var race = view.race;
-    var t = title(race, '襷をつなぐ');
+    var lost = race.nextHandoffLost;
+    var newDay = !lost && sectionOf(race, lastOf(race).section).leg !== sectionOf(race, race.next).leg;
     function side(no) {
       return el('div', { class: 'baton-side' }, [
         text('relay-no', find(race.sections, 'no', no).name),
@@ -430,16 +525,15 @@
       ]);
     }
     return el('section', { class: 'relay' }, [
-      el('p', { class: t.lost ? 'relay-title lost' : 'relay-title', 'data-nowrap': true, text: t.text + (t.newDay ? '（ここから2日目の復路）' : '') }),
-      el('div', { class: t.lost ? 'baton lost' : 'baton', 'data-sash': view.school.color }, [
+      el('p', { class: lost ? 'relay-title lost' : 'relay-title', 'data-nowrap': true, text: lost ? LOST : '襷をつなぐ' + (newDay ? '（ここから2日目の復路）' : '') }),
+      el('div', { class: lost ? 'baton lost' : 'baton', 'data-sash': view.school.color }, [
         side(lastOf(race).section),
         side(race.next),
         el('div', { class: 'baton-track', 'aria-hidden': 'true' }, [
           el('span', { class: 'baton-band' }),
-          t.lost ? el('span', { class: 'baton-band torn' }) : null,
+          lost ? el('span', { class: 'baton-band torn' }) : null,
         ]),
       ]),
-      calls(race, null, onchoose, true),
     ]);
   }
 
@@ -453,6 +547,14 @@
   }
 
   // 見本の条件
+  // 声を聞く区間の前で、おすすめが key（'none' は声なし）か
+  function advises(v, key) {
+    return asks(v.race) && keyOf(find(v.race.choices, 'best', true)) === key;
+  }
+  // 直前の区間で声をかけていて、効いた秒の向きが way（1 は速くなった、−1 は裏目）か
+  function called(v, way) {
+    return v.race.runs.length > 0 && !!lastRun(v).call && Math.sign(-lastRun(v).callSec) === way;
+  }
   function lastRun(v) { return lastOf(v.race); }
   function nextRunner(v) { return find(v.members, 'id', v.race.lineup[v.race.next - 1].memberId); }
   // n 区間を走り終えて、次を走る前
@@ -492,7 +594,7 @@
       var view = ui.view();
       var race = view.race;
       var placed = reached(cue, 'rank') ? race : cue.before.race; // 番号と順位表の側の値
-      var call = local.call ? find(race.calls, 'key', local.call) : null;
+      var chosen = cue ? null : chosenOf(race, local);
       function onchoose(key) {
         local.call = key;
         ui.redraw();
@@ -534,17 +636,17 @@
           el('div', { class: 'live' }, [
             relayView(view, placed, cue),
             el('div', { class: 'middle' }, [machine(view, cue), side(race, placed, cue, function () { onlog(true); })]),
-            during(cue, 'sash') ? handoff(view, onchoose)
-              : cue ? running(view, cue, onchoose)
-                : race.done ? finish(race) : relay(view, local.call, onchoose, function () { onswap({ out: null, in: null }); }),
+            during(cue, 'sash') ? handoff(view)
+              : cue ? running(view, cue)
+                : race.done ? finish(race) : relay(view, { chosen: chosen, onchoose: onchoose, onswap: function () { onswap({ out: null, in: null }); }, now: null }),
           ]),
         ],
         foot: [
           parts.button({
-            label: cue ? ui.motion.skipLabel : race.done ? '結果へ' : call ? '「' + call.label + '」でスピン' : 'スピン',
+            label: cue ? ui.motion.skipLabel : race.done ? '結果へ' : !chosen ? 'スピン' : chosen === PLAIN.key ? PLAIN.label + 'でスピン' : '「' + labelOf(race, chosen) + '」でスピン',
             key: 'go',
             primary: true,
-            onclick: function (event) { ui.act(race.done ? { type: 'next' } : { type: 'run', call: call ? call.key : null }, event); },
+            onclick: function (event) { ui.act(race.done ? { type: 'next' } : { type: 'run', call: chosen && chosen !== PLAIN.key ? chosen : null }, event); },
           }),
         ],
       });
@@ -565,16 +667,35 @@
     },
     presets: [
       {
-        // 「行け！」を選んだ
+        // 声を聞く。「行け！」がおすすめで、はじめから選ばれている
         preset: 'mid',
         sample: {
-          what: '4区の前。朝に入れ替えていて、直前がブレーキで、前と後ろに校がいて、次の部員の本番力がA以上でない', seed: 40, ai: { swap: 'morning' }, until: ran(3),
-          want: function (v) {
-            var nerve = find(nextRunner(v).abilities, 'key', 'nerve').rank;
-            return v.race.swaps.length > 0 && lastRun(v).tier === 'brake' && !!v.race.ahead && !!v.race.behind && nerve !== 'S' && nerve !== 'A';
-          },
+          what: '4区の前で、前と後ろに校がいて、おすすめが「行け！」', seed: 40, until: ran(3),
+          want: function (v) { return advises(v, 'push') && !!v.race.ahead && !!v.race.behind && !v.race.nextHandoffLost && !isSnow(v.race.weather.out); },
         },
-        open: function () { return { call: 'push' }; },
+      },
+      {
+        // 声を聞かない区間。スピンだけ
+        preset: 'plain',
+        sample: { what: '2区の前で、前と後ろに校がいる', seed: 2, until: ran(1), want: function (v) { return !v.race.ask && !!v.race.ahead && !!v.race.behind; } },
+      },
+      {
+        // 声が効いて、速くなった
+        preset: 'called',
+        sample: {
+          what: '5区で声をかけて、速くなった', seed: 2, ai: { call: 'advised' }, until: ran(5),
+          want: function (v) { return called(v, 1) && !lastRun(v).accident && !v.race.nextHandoffLost; },
+        },
+      },
+      {
+        // 声が裏目に出た。2日目の朝なので、往路の順位も並ぶ（下の帯の文字がいちばん多い）
+        preset: 'backfire',
+        sample: { what: '4区で声をかけて、裏目に出た', seed: 10, ai: { call: 'advised' }, until: ran(4), want: function (v) { return called(v, -1); } },
+      },
+      {
+        // 首位で、最後の区間の前。前の校がいないので、札の中は「抜かれる」だけ
+        preset: 'anchor',
+        sample: { what: '最後の区間の前で、首位', seed: 4, until: ran(7), want: function (v) { return v.race.rank === 1 && asks(v.race); } },
       },
       {
         preset: 'top',
@@ -586,24 +707,31 @@
       {
         preset: 'handoff',
         sample: {
-          what: '最後の区間が繰り上げスタートで、声の残りが0', seed: 1, ai: { call: 'push' }, until: function (v) { return v.phase === 'race' && v.race.next === v.race.sections.length; },
-          want: function (v) { return v.race.nextHandoffLost && v.race.callsLeft === 0; },
+          what: '最後の区間が繰り上げスタートで、声を聞く', seed: 5310, ai: ui.sample.WEAK, until: ran(7),
+          want: function (v) { return v.race.nextHandoffLost && asks(v.race); },
+        },
+      },
+      {
+        // 往路で大きくおくれて、2日目の朝は一斉スタート
+        preset: 'mass',
+        sample: {
+          what: '5区の前で、自分の大学が一斉スタートに入る', seed: 6, ai: ui.sample.WEAK, until: overnight,
+          want: function (v) { return !!v.race.massStart && v.race.massStart.mine; },
         },
       },
       {
         // 自分の大学が、襷がつながらない線のすぐ手前（「あと」が強く出る）
         preset: 'near',
         sample: {
-          what: '襷がつながらない線まで1分を切っていて、線を超えた校もいる', seed: 8,
-          until: function (v) { return v.phase === 'race' && v.race.handoff.counts && v.race.handoff.leftSec !== null && v.race.handoff.leftSec > 0 && v.race.handoff.leftSec < HURRY; },
-          want: function (v) { return v.race.standings.some(function (t) { return t.gapSec >= v.race.handoff.limitSec; }); },
+          what: '6区か7区の前で、襷がつながらない線まで1分を切っている', seed: 100613, ai: ui.sample.WEAK,
+          until: function (v) { return v.phase === 'race' && (v.race.next === 6 || v.race.next === 7) && v.race.handoff.counts && v.race.handoff.leftSec !== null && v.race.handoff.leftSec > 0 && v.race.handoff.leftSec < HURRY; },
         },
       },
       {
         // 自分の大学も線を超えて、次の区間が繰り上げスタート
         preset: 'late',
         sample: {
-          what: '最後の区間より前で、自分の大学が線を超えた', seed: 1, until: function (v) { return v.phase === 'race' && v.race.nextHandoffLost && v.race.handoff.counts; },
+          what: '6区か7区の前で、自分の大学が線を超えた', seed: 17519, ai: ui.sample.WEAK, until: function (v) { return v.phase === 'race' && v.race.next > 5 && v.race.nextHandoffLost && v.race.handoff.counts; },
           want: function (v) { return v.race.handoff.leftSec <= 0; },
         },
       },
@@ -624,11 +752,11 @@
         open: function () { return { log: true }; },
       },
       {
-        // 転倒の見込みと、「落ち着け」のときの見込みが出ている（文字がいちばん詰まった形）
+        // 雪の5区の前。札の中に、転倒の見込みもある。「落ち着け」がおすすめ
         preset: 'snow',
         sample: {
-          what: '2日目も雪で、直前に自分の大学が転倒。声の残りがあり、補欠と入れ替えられる', seed: 28, until: overnight,
-          want: function (v) { return isSnow(v.race.weather.back) && !!lastRun(v).accident && v.race.callsLeft > 0 && !!v.race.swap; },
+          what: '2日目が雪で、前と後ろに校がいて、おすすめが「落ち着け」。補欠と入れ替えられる', seed: 3, until: overnight,
+          want: function (v) { return isSnow(v.race.weather.back) && advises(v, 'calm') && !!v.race.ahead && !!v.race.behind && !!v.race.swap; },
         },
       },
       {
@@ -688,7 +816,7 @@
       {
         preset: 'lost',
         sample: {
-          what: '襷が途切れ、最後の区間が繰り上げスタート', seed: 1, ai: { call: 'push' }, press: true,
+          what: '襷が途切れ、最後の区間が繰り上げスタート', seed: 5310, ai: ui.sample.WEAK, press: true,
           until: function (v) { return v.phase === 'race' && v.race.next === v.race.sections.length - 1; }, want: function (v) { return v.race.nextHandoffLost; },
         },
         hold: { beat: 'sash' },

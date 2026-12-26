@@ -277,9 +277,14 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
     contractEnded: ['next', 'ending cleared'],
   };
   const seen = new Set();
-  for (let seed = 0; seed < 60; seed += 1) {
+  // 521：襷が途切れる契約（20分おくれるのは、弱い並びでも、ごくまれ）
+  const weak = (_, s) => {
+    const action = Dopa.sim.choose(s, { recruit: 'random', place: 'random', lineup: 'random', call: 'none' });
+    return action.picks ? { ...action, picks: [...action.picks].sort((a, b) => a - b) } : action;
+  };
+  for (const seed of [...Array(60).keys(), 521]) {
     play(Dopa, newGame({ seed }), {
-      choose: randomChooser(Dopa, seed),
+      choose: seed === 521 ? weak : randomChooser(Dopa, seed),
       visit: (s, a, { state, events }) => {
         for (const e of events) {
           assert.ok(fields[e.type], e.type);
