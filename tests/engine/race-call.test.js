@@ -69,8 +69,8 @@ function slipDiffs(p, q) {
   if (p && q) diffs.push(...[...PAIRS].map(([d, n]) => [d, (p * q * n) / 211 ** 2]));
   return diffs;
 }
-// faster：ほかに速くなる秒（得意な天候の日）。相手は、だれが得意か分からないので、割合 20% × 60秒 ＝ 12秒（晴れは 0）
-const rivalLikes = (weather) => (weather === 'sunny' ? 0 : 0.2 * LIKE_SEC);
+// faster：ほかに速くなる秒（得意な天候の日）。相手は、だれが得意か分からないので、20% で 60秒速い・80% で 0秒、の2通りに分けて足す（晴れは 0秒だけ）
+const rivalLikes = (weather) => (weather === 'sunny' ? [[0, 1]] : [[0, 0.8], [LIKE_SEC, 0.2]]);
 const likesOf = (s, i, weather) => (s.day.likes[s.day.lineup[i]] === weather ? LIKE_SEC : 0);
 function naiveOdds({ i, weather, lead, nerve, slip, rivalSlip, call, faster }) {
   const shares = (weights) => weights.map((w) => w / weights.reduce((a, b) => a + b, 0));
@@ -81,7 +81,9 @@ function naiveOdds({ i, weather, lead, nerve, slip, rivalSlip, call, faster }) {
   return (test) => {
     let sum = 0;
     mine.forEach((p, a) => theirs.forEach((q, b) => {
-      for (const [sec, share] of diffs) if (test(TIER_SEC[a] - TIER_SEC[b] + sec - PER_POINT[i] * lead - faster + rivalLikes(weather))) sum += p * q * share;
+      for (const [like, chance] of rivalLikes(weather)) {
+        for (const [sec, share] of diffs) if (test(TIER_SEC[a] - TIER_SEC[b] + sec - PER_POINT[i] * lead - faster + like)) sum += p * q * share * chance;
+      }
     }));
     return 100 * sum;
   };
@@ -143,12 +145,13 @@ test('1区の「8位以内で渡す」見込み：見えている16校の強さ�
       };
     };
     const theirs = drawer(weightsOf(0, 50, null, weather));
+    const likeOfRival = () => (weather !== 'sunny' && rng.next() < 0.2 ? LIKE_SEC : 0);
     for (const { call = null, top8 } of all) {
       const own = drawer(weightsOf(0, nerve, call, weather));
       let hits = 0;
       for (let k = 0; k < 20000; k += 1) {
         const time = own() - mine - likesOf(s, 0, weather);
-        if (rivals.filter((v) => theirs() - v - rivalLikes(weather) < time).length <= 7) hits += 1;
+        if (rivals.filter((v) => theirs() - v - likeOfRival() < time).length <= 7) hits += 1;
       }
       assert.ok(Math.abs(top8 - hits / 200) <= 2, `${call} ${top8}（${hits / 200}）`);
       checked += 1;

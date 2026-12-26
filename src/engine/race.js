@@ -121,10 +121,11 @@
   // 得意な天候の日に、速くなる秒数（そうでなければ 0）。like は得意な天候の key か null
   const likeSec = (like, weather) => (like === weather ? Dopa.config.race.likes.sec : 0);
 
-  // ライバルの走者が、得意な天候で速くなる秒数の平均（だれが得意かは分からないので、割合 × 秒。見込みに使う）
-  function meanLikeSec(weather) {
-    const { kinds } = Dopa.config.race.likes;
-    return kinds.reduce((total, { key, share }) => total + share * likeSec(key, weather), 0);
+  // ライバルの走者が、天候 weather に得意な天候で速くなる秒の、ありうるもの [{ sec, prob }]（だれが得意かは分からないので、割合だけ。見込みに使う）
+  function likeOdds(weather) {
+    const { kinds, sec } = Dopa.config.race.likes;
+    const kind = Dopa.util.find(kinds, weather);
+    return kind && kind.share > 0 && sec > 0 ? [{ sec: 0, prob: 1 - kind.share }, { sec, prob: kind.share }] : [{ sec: 0, prob: 1 }];
   }
 
   // 基準のタイム − 係数 ×（天候込みの適性 − 50）＋ 足す秒数（役・アクシデント・得意な天候）。整数の秒に丸める
@@ -866,22 +867,26 @@
   }
 
   // この区間のタイムの差（自分 − ライバル）が limit 秒以下になる確率。lead：見えている強さの差（自分 − ライバル）。
-  // theirs は rivalOdds の戻り値（faster は、役とアクシデントのほかに速くなる秒）
+  // theirs は rivalOdds の戻り値
   function diffAtMost(limit, section, lead, mine, theirs) {
     let chance = 0;
     for (const a of mine.tiers) {
       for (const b of theirs.tiers) {
-        const rest = limit + section.secPerPoint * lead - a.tier.sec + b.tier.sec - theirs.faster;
-        chance += a.prob * b.prob * slipDiffAtMost(rest, mine.slip, theirs.slip);
+        for (const { sec, prob } of theirs.fasters) {
+          const rest = limit + section.secPerPoint * lead - a.tier.sec + b.tier.sec - sec;
+          chance += a.prob * b.prob * prob * slipDiffAtMost(rest, mine.slip, theirs.slip);
+        }
       }
     }
     return Dopa.util.clamp(chance, 0, 1); // 足す順による小数の誤差のぶん
   }
 
-  // 相手の走者の見込み → oddsOf の形に、ほかに速くなる秒 faster（強さ合わせの paceSec と、得意な天候の平均）を足したもの。声なし・ライバルの本番力で、悪路は、見えている強さから見込んだもの（本当の悪路は使わない）
+  // 相手の走者の見込み → oddsOf の形に、役とアクシデントのほかに速くなる秒 fasters [{ sec, prob }] を足したもの。
+  // fasters は、強さ合わせの paceSec に、得意な天候の秒（likeOdds。得意なら速い・ほかは 0秒の2通り。平均の秒にすると、％がずれる）を足したもの。声なし・ライバルの本番力で、悪路は、見えている強さから見込んだもの（本当の悪路は使わない）
   function rivalOdds(section, weather, strength) {
     const { nerve, rough, paceSec } = Dopa.config.race.rivals;
-    return { ...oddsOf(section, weather, { nerve, rough: rough.base + rough.pull * (strength - rough.base) }, null), faster: paceSec + meanLikeSec(weather) };
+    const fasters = likeOdds(weather).map(({ sec, prob }) => ({ sec: paceSec + sec, prob }));
+    return { ...oddsOf(section, weather, { nerve, rough: rough.base + rough.pull * (strength - rough.base) }, null), fasters };
   }
 
   // 走者の見込み mine で、シード圏（race.seedRank 位以内）で1区を終える確率。faster：ほかに速くなる秒数（得意な天候）。自分の役ごとに、自分より速い校の数の分布を1校ずつ足して作る。
