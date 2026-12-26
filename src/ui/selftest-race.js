@@ -36,7 +36,7 @@
     return done ? '入れ替えた：' + done.out.name.split(' ')[0] + '→' + done.in.name.split(' ')[0] : '';
   }
   // どの見本からでも同じ大会の、1区の前から始める
-  var START = { what: '1区の前', seed: 1, until: function (v) { return v.phase === 'race'; } };
+  var START = { what: '1区の前で、朝の2択がない', seed: 1, until: function (v) { return v.phase === 'race' && !v.race.runs.length && !v.race.advice; } };
   function fromStart(fn) {
     return kit.restoring(function (ctx) {
       ui.sample.find(START);
@@ -829,7 +829,7 @@
     { what: '順位が上がりも下がりもする大会', seed: 1, until: done, want: function (v) { return moves(v.race, true) && moves(v.race, false); } },
     { what: '往路優勝と区間新のある大会', seed: 15, until: done, want: function (v) { return v.race.legs.out.won && v.race.runs.some(function (x) { return x.isRecord; }); } },
     {
-      what: '最下位になり、最後の区間が繰り上げになる大会', seed: 914, ai: Object.assign({}, ui.sample.WEAK, { call: 'random' }), until: done,
+      what: '最下位になり、最後の区間が繰り上げになる大会', seed: 37, ai: Object.assign({}, ui.sample.WEAK, { call: 'random' }), until: done,
       want: function (v) { return v.race.rankHistory.indexOf(v.race.standings.length) >= 0 && v.race.handoffsLost.indexOf(v.race.sections.length) >= 0; },
     },
     { what: '声を使い、最後の区間が区間賞の大会', seed: 8, ai: { call: 'advised' }, until: done, want: function (v) { return v.race.runs[v.race.runs.length - 1].isPrize; } },
@@ -1215,7 +1215,7 @@
       },
     };
   }
-  var OUTSIDES = [[outside(2, true, false), true], [outside(4, false, false), false], [outside(46, true, true), true], [outside(27, false, true), false]];
+  var OUTSIDES = [[outside(1, true, false), true], [outside(1, false, false), false], [outside(11, true, true), true], [outside(27, false, true), false]];
   // 走者と、前の場所（from）・行き先（x）。1区を走り終えるまでの横並びは含まない
   function tracks(ctx) {
     return kit.all(ctx, '.racers:not(.pack) .racer').map(function (n) {

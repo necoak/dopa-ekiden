@@ -124,3 +124,6 @@
   .has-run.has-career .title-head .ver { line-height: 1.3; }
   .has-run.has-career .notice { padding-top: 5px; padding-bottom: 5px; }
 }
+
+/* 幅320 でも、評判の説明を1行に収める */
+@media (max-width: 359px) { .prestige span { font-size: var(--fs-min); letter-spacing: -.6px; } }

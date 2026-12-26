@@ -126,8 +126,8 @@
 .menu-then { display: flex; gap: 10px; font-size: var(--fs-label); line-height: 20px; }
 
 /* ---- 結果の表：全員の5つの能力と、伸びた数 ---- */
-.growth { --grow: clamp(22px, calc((var(--rest) - var(--win) - 200px) / 12), 32px); border: 1px solid var(--line); border-radius: 9px; background: var(--card); overflow: hidden; }
-[data-budget] .growth { --grow: clamp(22px, calc((var(--rest) - var(--win) - 258px) / 12), 32px); }
+.growth { --grow: clamp(20.5px, calc((var(--rest) - var(--win) - 200px) / 12), 32px); border: 1px solid var(--line); border-radius: 9px; background: var(--card); overflow: hidden; }
+[data-budget] .growth { --grow: clamp(20.5px, calc((var(--rest) - var(--win) - 258px) / 12), 32px); }
 .growth-line { display: grid; grid-template-columns: 62px repeat(5, minmax(0, 1fr)) 70px; align-items: center; height: var(--grow); padding: 0 3px; border-top: 1px solid var(--line); font-size: var(--fs-label); white-space: nowrap; }
 .growth-top { height: 18px; border-top: 0; color: var(--ink-weak); font-size: var(--fs-min); font-weight: 700; text-align: center; letter-spacing: -.8px; }
 .growth-who { display: grid; grid-template-columns: 38px 23px; align-items: center; }

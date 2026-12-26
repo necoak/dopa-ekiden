@@ -1,7 +1,14 @@
 /* 勧誘の画面：問い、人 × 1〜8区の表（parts-people.css の .matrix）、主ボタンの上の2行、いまの部員。
    問い・見出し・3つの段・候補6人・2行・主ボタンは、高さ560 でも送らずに見える。使える高さ724（402×874 のアプリの中）では、部員の行まで見える */
 
-.recruit .body { gap: 0; padding: 2px var(--gap) 10px; }
+.recruit .body { gap: 0; padding: 2px var(--gap) 10px; --lack: clamp(0px, calc(718px - 100vh + var(--inset-top) + var(--inset-bottom)), 18px); }
+@supports (height: 100dvh) {
+  .recruit .body { --lack: clamp(0px, calc(718px - 100dvh + var(--inset-top) + var(--inset-bottom)), 18px); }
+}
+/* --lack：使える高さ718 に足りない分（18px まで）。問い・3つの段・部員9人の行から、少しずつ詰めて、使える高さ700 でも表の全部を見せる */
+.recruit .question { height: calc(22px - var(--lack) / 6); }
+.recruit .matrix-band { min-height: calc(22px - var(--lack) / 9); }
+.recruit div.matrix-row { height: calc(17px - var(--lack) / 18); }
 .question { display: flex; align-items: center; justify-content: space-between; height: 22px; }
 .question h2 { color: var(--accent-deep); font-size: var(--fs-lead); }
 .question small { margin-left: 6px; font-size: var(--fs-label); }
@@ -53,4 +60,3 @@
   .screen .say-more { padding: 0 4px; }
   .comer-who { padding-left: 2px; }
 }
-@media (max-height: 600px) { .recruit .matrix-band { min-height: 20px; } }
