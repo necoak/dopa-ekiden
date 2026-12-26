@@ -921,6 +921,29 @@ view.race.advice = null | { section, out: { id, name }, in: { id, name }, sec, s
     - 数は `config.train.advice`（`cards`・`closeShare`・`basis`）
 - 自動プレイ（段3のエンジンでの全部は 11.6節）：`ai.recruit`・`ai.policy`（段3のエンジンでは `ai.place`）・`ai.lineup`・`ai.call`・`ai.swap` に `'advised'`（いつもおすすめ）を足す。いまあるのは `ai.call` だけ：`choices` の `best` の `call` を返し、聞かれない区間は声なし。4節の表の、声かけの行は「聞く区間だけ」に直す
 
+#### 勧誘の表（T-648。D-057）
+
+`view.recruit.plans` はなくす（自動プレイの `ai.recruit` の `'advised'` は、下の `suggest` を3回）。`recruit.sections`・`weak` は残す（練習・自動プレイが使う）。
+
+```js
+view.recruit.grid = {                                   // 選んでも変わらないもの
+  isLastYear,
+  now: [{ no, memberId, value, rank, leaves }],         // いま走る人（recruit.sections の runner と同じ）。leaves：4年（来年いない）
+  members: [{ memberId, grade, leaves, at: no | null, now: [{ value, rank } × 8], next: null | [{ value, rank } × 8] }],   // 4年 → 3年 → 2年（同じ学年は state の順）。at：いま走る区間。next：来年の正月の見込み（4年は null）
+  candidates: [{ index, next: [{ value, rank } × 8], grown: { value, rank }, spread: null | { hit, miss, percent } }]     // next：来年の正月（最後の年は今年の正月）の見込み。grown・spread：契約の終わりの総合の見込み
+}
+Dopa.engine.recruitBoard(state, picks) → {              // picks：取った候補の番号（0〜3人。順は問わない）。state は変えない
+  next: [{ no, id | null, isNew, value | null, rank | null, down }],   // 来年の並び（いまの2・3年と picks で、いちばん速い並び）。人が足りない区間は id が null（「抜け」）。down：いま走る人が4年で、来年の見込みがいまより低い
+  suggest: null | { index, reason: { key, section }, sec }             // 次におすすめの1人（picks が3人なら null）
+}
+```
+
+- 見込みの出し方は D-051 の5のまま（`advice.grow`）。候補は `advice.fromCandidate`（見えている総合・向く区間・見立てだけ）
+- 人が8人に足りないとき：能力0の人を足して並べ、その人の区間を「抜け」にする（係数の小さい区間から空く）
+- `suggest`：残りの候補を1人ずつ足してみて、来年の並びの合計の秒がいちばん縮む人（最後の年は、今年の正月の並び）。同じなら、契約の終わりの見込みが高いほう。だれを足しても縮まなければ、契約の終わりの見込みがいちばん高い人
+- `reason.key`：`empty`（その区間を走る人がいない）・`leave`（4年が抜けて、いまより弱くなる）・`faster`（その区間が速くなる）・`grow`（来年は控えの見込みだが、いちばん伸びる）・`bench`（最後の年で、正月は控えの見込み）。`section` は、その人が足した並びで走る区間（`grow`・`bench` は null）
+- 重さ：勧誘の画面を1回描くのに、端末で困らないこと（このコンテナで `grid` と `recruitBoard` を合わせて 5ミリ秒以内）
+
 #### 本番（T-641）
 
 **抜く・抜かれる見込みの計算**（抽選しない。強さは見せる整数、自分の部員の本番力と悪路は小数のまま使う）：
