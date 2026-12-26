@@ -75,16 +75,26 @@ function actual() {
       時期: c.train.seasons,
       回数: c.train.count,
       部員のぶれ: c.train.memberSpread,
-      方針: c.train.policies.map((p) => [
+      行き先: c.train.places.map((p) => [
+        p.key,
         p.label,
+        p.name,
+        p.cost,
+        p.income,
         AB.map((k) => p.effects.filter((e) => e.ability === k).reduce((a, e) => a * e.times, 1)),
+        p.hugeTimes,
         p.injuryTimes,
+        p.sponsors,
       ]),
-      最初の方針: c.train.policies.find((p) => p.key === c.train.defaultPolicy).label,
-      合宿: c.train.camp,
+      行き先を選べる時期: c.train.placeSeason,
+      個人メニュー: c.train.menu,
+      行き先のおすすめ: c.train.advice,
       覚醒: c.train.awakening,
       故障: c.train.injury,
     },
+    部費: c.money,
+    得意な天候: c.race.likes,
+    朝のすすめ: c.race.advice,
     大学: { 名前の長さ: c.school.nameMaxLength, 色: c.school.colors.map((x) => x.label) },
     契約: {
       年数: c.contract.years,
@@ -177,17 +187,36 @@ const DESIGN = {
     時期: ['spring', 'summer', 'autumn'],
     回数: 3,
     部員のぶれ: [0.8, 1.44],
-    方針: [
-      ['スピード', [2, 1, 1, 1, 1], 1],
-      ['距離', [1, 2, 1, 1, 1], 1],
-      ['山', [1, 1, 1.5, 1.5, 1], 1],
-      ['調整', [0.7, 0.7, 0.7, 0.7, 0.7], 0.25],
+    // 企画書5節「練習の行き先」の表。費用は docs/api.md 11.6節（クロカン・高所 80、海外 200。企画書の表の 50・100 は前の版の数）
+    // [key, 札の名前, 名前, 費用, 収入, 倍率（能力の順）, 大当たりの重み, 故障, 増える社数]
+    行き先: [
+      ['home', '自校', '自校グラウンド', 0, 0, [1, 1, 1, 1, 1], 1, 1, 0],
+      ['cross', 'クロカン', 'クロカン合宿', 80, 0, [1, 1, 1.8, 1.8, 1], 1, 1, 0],
+      ['altitude', '高所', '高所トレ', 80, 0, [1.6, 2.2, 1, 1, 1], 1, 2, 0],
+      ['abroad', '海外', '海外トレ', 200, 0, [1.3, 1.3, 1.3, 1.3, 1.3], 3, 1, 0],
+      ['sales', '営業', '営業', 0, 60, [0.5, 0.5, 0.5, 0.5, 0.5], 1, 1, 1],
     ],
-    最初の方針: 'スピード',
-    合宿: { season: 'summer', growthTimes: 1.4, injuryTimes: 2 },
+    行き先を選べる時期: 'summer',
+    // docs/api.md 11.6節「計算」「持ち方」「config」
+    個人メニュー: [{ count: 1, hit: 1.8, rest: 0.8 }, { count: 2, hit: 1.6, rest: 0.6 }],
+    行き先のおすすめ: { closeShare: 0.1, camps: ['cross', 'altitude'] },
     覚醒: { prob: 0.04, abilities: 2, gain: 8 },
     故障: { prob: 0.03, restTurns: 1, outSeason: 'autumn', outMax: 4 },
   },
+  // 企画書7節「部費とスポンサー」
+  部費: {
+    base: 100,
+    results: { failed: 0, ran: 20, seeded: 40, top3: 60, won: 80 },
+    topRank: 3,
+    sponsor: { income: 20, start: 1, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
+  },
+  // D-062・D-065・D-068：60秒。4つが20%ずつ・なし20%。印が光るのは30%以上
+  得意な天候: {
+    sec: 60,
+    litPercent: 30,
+    kinds: [['rain', '雨に強い', '雨'], ['snow', '雪に強い', '雪'], ['hot', '暑さに強い', '暑'], ['cold', '寒さに強い', '寒']].map(([key, label, mark]) => ({ key, label, mark, share: 0.2 })),
+  },
+  朝のすすめ: { minGainSec: 15 },
   大学: { 名前の長さ: 8, 色: ['藍', '緋', '金', '若草', '藤', '白'] },
   契約: {
     年数: 4,
@@ -267,7 +296,7 @@ const DESIGN = {
   // growthPerYear は docs/backlog.md「自動プレイの決め方（改造）」の「1年の伸びの目安（10。config.sim）」
   // morning は backlog「段2の不変条件と、自動プレイ」の「期待値が1秒以上よくなる入れ替え」
   // deal は、docs/api.md 11.5節「声の札」の自動プレイの表：'dealer' は4区から、'early' は1区から、手に激レア以上がなければ引き直す
-  自動プレイ: { growthPerYear: 10, deal: { rare: 'super', dealer: { fromSection: 4 }, early: { fromSection: 1 } }, morning: { minGainSec: 1 } },
+  自動プレイ: { growthPerYear: 10, deal: { rare: 'super', dealer: { fromSection: 4 }, early: { fromSection: 1 } }, morning: { minGainSec: 1 }, reader: { gambleUntil: 2 } },
   モード: [['normal', '通常', 1, 0, 1], ['easy', '接待', 3, 6, 0.5]],
 };
 
@@ -318,7 +347,8 @@ test('写し間違いの自己点検：区間の2つの時刻の行と確率の�
   for (const text of [
     '0.8〜1.44 倍（平均 1.12倍）',
     '×（3.5 − 本番力 ÷ 100 × 5）。0 より小さくしない',
-    '快走・激走の重み 3倍、ブレーキの重み 14倍',
+    '20 × 社数',
+    '予選落ち 0、出場 20、シード権 40、3位以内 60、優勝 80（いちばんよい1つ）',
     '55.2 を超えたら突破',
     '名門度 ÷ 100 × 8',
     '弱い校から順に 55、57.1、…、84.4（2.1刻み）',
@@ -356,12 +386,12 @@ test('企画書4・6節の表を本文から読んで、能力の名前と順、
   assert.deepEqual(got, want);
 });
 
-test('企画書7節：保存の形の版は本文の数（2）。state の版は 4（docs/api.md 8節、T-610）', () => {
+test('企画書7節：保存の形の版は本文の数（2）。state の版は 5（docs/api.md 11.3・11.6節）', () => {
   const D = loadEngineFast();
   const version = Number(DOC.match(/保存の形の版は (\d+)/)[1]);
   const run = D.engine.create({ seed: 1, mode: 'normal' });
   const packed = JSON.parse(D.save.pack({ profile: D.save.emptyProfile(), run }));
-  assert.deepEqual([packed.format, packed.run.v, version], [2, 4, 2]);
+  assert.deepEqual([packed.format, packed.run.v, version], [2, 5, 2]);
 });
 
 test('企画書3節の型・素質・段の表を本文から読んで、config の名前・足す数・向く区間・倍率・説明・初期値・確率と合う', () => {

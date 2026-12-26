@@ -10,10 +10,10 @@ const { load } = require('./entry.js');
 
 const { D, game } = load();
 const PRESTIGE = { legend: 20, renewal: 8, expired: 3, dismissed: -5 }; // 企画書7節
-const AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'advised' };
+const AI = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'advised' };
 // 任期満了（一度もシード権を取れずに4年）は、この AI だと約1%しか出ないので、そうなる契約を先頭に1つ置く。
 // 数値を動かしてここが任期満了でなくなったら、下の確かめが落ちる（別のシードを探す。確かめは外さない）
-const EXPIRED_SEED = 31184;
+const EXPIRED_SEED = 31454; // 段3・声の札・個人メニューの版で探し直した（2026-12-26）
 // 解任も、名門度が上がったあとはまず出ない。任期満了の次（名門度3）に、そうなる契約を1つ置く（名門度は 0 で止まる）
 const DISMISSED_SEED = 31112;
 
@@ -204,13 +204,13 @@ test('版1の保存データ（改造の前の形）は、例外を出さず、�
 });
 
 // 版3（素質と見立てがない形。api.md 8節、T-610 の8）：途中の契約は捨て、名門度・名鑑・記録は残る
-test('版3の途中の契約は読めず（run は null、broken）、名門度・名鑑・記録は残る。版4の run は、見立てや素質の key が知らないものなら捨てる', () => {
+test('版3の途中の契約は読めず（run は null、broken）、名門度・名鑑・記録は残る。版5の run は、見立てや素質の key が知らないものなら捨てる', () => {
   let disk = null;
   for (let n = 1; n <= 6; n += 1) disk = career(disk, 64000 + n, 'easy').disk;
   const { profile } = D.save.unpack(disk);
   assert.ok(profile.alumni.length >= 3 && profile.prestige > 0 && profile.records.some((r) => r));
   const run = game.create({ seed: 64999, mode: 'normal', carry: D.save.carry(profile) });
-  assert.equal(run.v, 4);
+  assert.equal(run.v, 5);
   const saved = JSON.parse(D.save.pack({ profile, run }));
   const read = (change) => {
     const data = structuredClone(saved);

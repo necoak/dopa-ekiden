@@ -48,13 +48,19 @@ function chooser(D, seed, style) {
   const rng = D.rng.stream(seed, 'qa-long-choose');
   const ai = {
     recruit: rng.pick(['total', 'pace', 'type', 'mark', 'gamble', 'safe', 'rough', 'random']),
-    policy: 'random',
+    // 行き先と個人メニュー（api.md 11.6節「自動プレイ」）。夏だけの行き先は、営業も部費の使い切りも通す
+    place: rng.pick(['random', 'random', 'use', 'sell', 'sellAlways', 'advised', 'camp']),
+    menu: rng.pick(['advised', 'advised', 'none', 'suit', 'next']),
     lineup: rng.pick(['fit', 'fit', 'forecast', 'total', 'random', 'auto']),
     call: rng.pick(['none', 'advised', 'dealer', 'early', 'rarest', 'random', 'snow']),
     swap: rng.pick(['none', 'morning']),
   };
   const random = (state) => {
     const action = rng.pick(D.engine.actions(state));
+    if (action.type === 'train') {
+      const menus = Object.fromEntries(state.members.filter(() => rng.next() < 0.6).map((m) => [m.id, 1 + rng.int(8)]));
+      return { ...action, menus, keep: Object.keys(menus).filter(() => rng.next() < 0.2) };
+    }
     if (action.type !== 'enter') return action;
     const able = state.members.filter((m) => m.rest === 0).map((m) => m.id);
     return { type: 'enter', lineup: rng.shuffle(able).slice(0, 8) };
@@ -141,6 +147,10 @@ function checkTitles(before, state, view, events) {
 // 1手ごと：能力、人数と学年、順位、天候、称号
 function checkStep(D, before, state, action, events, tally) {
   const view = D.engine.view(state);
+  assert.ok(Number.isInteger(state.money) && state.money >= 0, `部費 ${state.money}`);
+  assert.ok(Number.isInteger(state.sponsors) && state.sponsors >= 0 && state.sponsors <= 5, `スポンサー ${state.sponsors}`);
+  for (const [id, no] of Object.entries(state.menus)) assert.ok(state.members.some((m) => m.id === id) && Number.isInteger(no) && no >= 1 && no <= 8, `残したメニュー ${id}:${no}`);
+  if (action.type === 'train') tally.places[action.place] = (tally.places[action.place] || 0) + 1;
   for (const m of state.members) for (const x of Object.values(m.abilities)) checkAbility(x, `部員 ${m.id}`);
   for (const m of state.candidates || []) for (const x of Object.values(m.abilities)) checkAbility(x, `候補 ${m.id}`);
   for (const m of view.members) {
@@ -425,7 +435,7 @@ function longPlay({ n = 10000, from = 1, D = load().D } = {}) {
     reopened: 0,
     discarded: 0,
     cut: 0,
-    tally: { swaps: 0, snowDays: 0, mySlips: 0, rivalSlips: 0, gains: 0, faces: 0 },
+    tally: { swaps: 0, snowDays: 0, mySlips: 0, rivalSlips: 0, gains: 0, faces: 0, places: {} },
   };
   const failures = [];
   let passed = 0;
@@ -466,6 +476,7 @@ function longPlay({ n = 10000, from = 1, D = load().D } = {}) {
     if (!box.cut) missing.push('名鑑が20人を超える場面');
     const names = { swaps: '朝の入れ替え', snowDays: '雪の日', mySlips: '自校のアクシデント', rivalSlips: 'ライバルのアクシデント', gains: '区間賞で本番力が増える場面', faces: '○区の顔' };
     for (const [key, label] of Object.entries(names)) if (!box.tally[key]) missing.push(label);
+    for (const place of ['home', 'cross', 'altitude', 'abroad', 'sales']) if (!box.tally.places[place]) missing.push(`行き先 ${place}`);
   }
   delete box.disk;
   return { n, from, passed, failures, missing, ok: !failures.length && !missing.length, stats: box };
