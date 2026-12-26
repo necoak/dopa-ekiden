@@ -1430,6 +1430,16 @@ state.train = { done, base, last, teamDelta }         // sold は消す。base �
 - `advice.js` は写して、直すのは `spinChoices`（札の組は呼ぶ側が決めて渡す、理由の `boosts`、人の形に `menuTimes`）と、勧誘の表の見込み（区間のメニューで）
 - `lazy` の作り（`put`・`once`）は、relay のものにそろえる
 
+#### 作ってみて決まったこと（検証前。上と食い違う所は、こちらが勝つ。D-069）
+
+- おすすめの「走る区間」は、**正月の見込みの並び**で決める
+- 春と秋の `board.places[0]` は `order: null`・`best: true`・`reason: null`。秒・順・理由・突破の％は `view.train.places` でなく **`board.places`** にある。`trainBoard` で `place` を省くと、そのメニューでのおすすめが `board.place` に入る
+- 画面は、いつも12人ぶんの `menus` を送る（送らないと、全員メニューなし）。`keep` は自分で替えた人の全員を毎回送る
+- `weak` は「とくに伸ばす能力が効く」か「1割以内の決まりで前に出た」。`fast` は、いちばん速いときだけ
+- 候補の `grown`・`spread` は、いちばん向く区間のメニューで育てたときの数
+- `state.train.last` は、中に部員の id ごとの `menus` を持つ（`view` では `members[].menu`）。`Dopa.season.menuSec(state)` は `row.menuSec` のため
+- 11.5節の得意な天候は 60秒、ライバルにもある（D-068）
+
 #### 行き先のない版（個人メニューだけを relay に入れるとき）
 
 - 操作は `{ type: 'train', menus, keep }`。`policy` は受けない。春・夏・秋とも、聞くものは何もない（夏は、いまの夏合宿の倍率 1.4・故障2倍のまま）
