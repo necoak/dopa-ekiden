@@ -4,11 +4,10 @@
 
 const crypto = require('node:crypto');
 
-// 遊び方。シードごとに替えて、並べ方・声かけ・勧誘のどれも通るようにする
+// 遊び方。シードごとに替えて、並べ方・勧誘のどれも通るようにする（声は、段1と決まりが違うので、いつも声なし）
 const WAYS = {
   recruit: ['total', 'mark', 'random', 'type'],
   lineup: ['fit', 'auto', 'random'],
-  call: ['none', 'smart', 'push', 'calm'],
 };
 
 // 段2まで（コミット 62ab55f まで）の練習：方針4つから抽選し、夏は合宿（伸び 1.4倍、故障 2倍）。
@@ -39,17 +38,15 @@ const oldLost = (runs) => runs.filter((r) => r.gapAfter >= 480 && r.section < 8 
 // text：毎年の部員と候補、大会ごとの出来・ライバルのタイム・自校の役とタイム・順位・悔い、をつないだ文字列
 function contractLog(D, seed, train) {
   const wayOf = (list, step) => list[Math.floor(seed / step) % list.length];
-  const call = wayOf(WAYS.call, 1);
-  const ai = { recruit: wayOf(WAYS.recruit, 12), place: 'random', lineup: wayOf(WAYS.lineup, 4), call: call === 'calm' ? 'none' : call };
+  const ai = { recruit: wayOf(WAYS.recruit, 3), place: 'random', lineup: wayOf(WAYS.lineup, 1), call: 'none' };
   const lines = [];
   const lostOf = {}; // 年 → 昔の数え方での回数
   let races = 0;
   let regrets = 0;
   let state = D.season.create({ seed, mode: seed % 5 ? 'normal' : 'easy' });
   for (;;) {
-    let action = train && state.phase === 'train' && state.train.done < 3 ? train(state) : D.sim.choose(state, ai);
+    const action = train && state.phase === 'train' && state.train.done < 3 ? train(state) : D.sim.choose(state, ai);
     if (!action) break;
-    if (action.type === 'run' && call === 'calm' && state.day.calls.length % 3 === 0) action = { type: 'run', call: 'calm' };
     if (state.phase === 'recruit') lines.push([state.year, state.members.map(asStage1), state.candidates, state.exempt, state.failStreak]);
     if (state.phase === 'result') {
       const { race, result } = D.season.view(state);

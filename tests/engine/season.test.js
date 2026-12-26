@@ -114,7 +114,7 @@ test('年が変わると：4年生3人が卒業し、学年が1つ上がり、de
   assert.deepEqual(spring.events.filter((e) => e.type === 'recovered').map((e) => e.memberId), hurt);
 });
 
-test('actions：勧誘は20通りを番号順、練習は自校が先頭で、選べる行き先を表の順、エントリーはおまかせの1つ、本番は声なしが先頭で、入れ替えは最後', () => {
+test('actions：勧誘は20通りを番号順、練習は自校が先頭で、選べる行き先を表の順、エントリーはおまかせの1つ、本番は声なし → 札の3枚 → 引き直し → 入れ替え', () => {
   let s = newGame();
   const picks = season.actions(s).map((a) => a.picks);
   assert.equal(picks.length, 20);
@@ -131,13 +131,14 @@ test('actions：勧誘は20通りを番号順、練習は自校が先頭で、�
   assert.deepEqual(D.season.actions(s), [{ type: 'enter', lineup: D.race.autoLineup(s.members) }]);
   s = step(D, s, D.season.actions(s)[0]).state;
   for (let i = 0; i < 3; i += 1) {
-    const runs = [null, 'push', 'calm'].map((call) => ({ type: 'run', call }));
+    const runs = [null, ...s.day.hand].map((call) => ({ type: 'run', call }));
+    assert.equal(runs.length, 4);
     const swaps = [1, 2, 3, 4].flatMap((section) => s.members.filter((m) => m.rest === 0 && !s.day.lineup.includes(m.id)).map((m) => ({ type: 'swap', section, memberId: m.id })));
     assert.ok(swaps.length > 0 && swaps.length <= 16);
-    assert.deepEqual(D.season.actions(s), i === 0 ? [...runs, ...swaps] : runs);
-    s = step(D, s, { type: 'run', call: 'calm' }).state;
+    assert.deepEqual(D.season.actions(s), [...runs, { type: 'deal' }, ...(i === 0 ? swaps : [])]);
+    s = step(D, step(D, s, { type: 'deal' }).state, { type: 'run', call: null }).state;
   }
-  assert.deepEqual(D.season.actions(s), [{ type: 'run', call: null }], '残り0なら声なしだけ');
+  assert.deepEqual(D.season.actions(s), [null, ...s.day.hand].map((call) => ({ type: 'run', call })), '残り0なら引き直しがない');
 });
 
 test('actions が返すものは、どの局面でもそのまま apply に渡せる。終わったら空', () => {
@@ -224,10 +225,14 @@ test('断るべき操作は rejected を返し、state は渡されたものそ�
     refuse(entry, { type: 'enter', lineup: sparse(8, auto.map((id, i) => [i, id]).filter(([i]) => i !== hole)) }, `${hole + 1}区が穴の lineup`);
   }
 
-  for (const call of ['', 'go', 0, false, {}]) refuse(seen.race, { type: 'run', call }, `call ${JSON.stringify(call)}`);
   let race = seen['race:run'];
-  for (const call of ['push', 'calm', 'push']) race = step(D, race, { type: 'run', call }).state;
-  for (const call of ['push', 'calm']) refuse(race, { type: 'run', call }, '残り0');
+  const missing = D.config.call.kinds.map((k) => k.key).filter((key) => !race.day.hand.includes(key));
+  assert.equal(missing.length, 4);
+  for (const call of ['', 'go', 0, false, {}, ...missing]) refuse(race, { type: 'run', call }, `札にない ${JSON.stringify(call)}`);
+  assert.deepEqual(D.season.apply(race, { type: 'run', call: missing[0] }).events, [{ type: 'rejected', reason: '配られていない札' }]);
+  for (let i = 0; i < 3; i += 1) race = step(D, race, { type: 'deal' }).state;
+  refuse(race, { type: 'deal' }, '引き直しの残り0');
+  assert.deepEqual(D.season.apply(race, { type: 'deal' }).events, [{ type: 'rejected', reason: 'いまは出せない操作' }]);
   assert.deepEqual(D.season.apply(race, { type: 'run' }), D.season.apply(race, { type: 'run', call: null }), '省いたら声なし');
 });
 
@@ -267,6 +272,7 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
     raceStarted: ['enter', 'lineup'],
     weatherSet: ['enter run', 'leg weather'],
     sectionRun: ['run', 'run rankBefore rankAfter gapBefore gapAfter'],
+    dealt: ['enter run deal', 'section cards again left'],
     swapped: ['swap', 'leg section in out'],
     accident: ['run', 'section name isMine key label sec'],
     sectionRecord: ['run', 'section time previous'],
@@ -353,7 +359,7 @@ test('素質が開くのは、その年の1回目の練習だけ：新入生3人
 // 乱数の約束（docs/api.md 1節「守ること」3）
 // ---------------------------------------------------------------------------
 
-test('今年の並べ方と声かけを変えても、翌年からの候補（能力・型・見立て・素質・名前）と練習のリールは変わらない', () => {
+test('今年の並べ方と声を変えても、翌年からの候補（能力・型・見立て・素質・名前）と練習のリールは変わらない', () => {
   // 勧誘と行き先は同じにして（毎年の春に 100万円は入るので、いつでも行ける3つ）、並べ方と声だけを変える
   const chooser = (style, seed) => {
     const rng = Dopa.rng.stream(seed, 'test-lineup', style);
@@ -375,7 +381,11 @@ test('今年の並べ方と声かけを変えても、翌年からの候補（�
         choose: chooser(style, seed),
         visit: (s, a, { state }) => {
           if (a.type === 'recruit') springs[s.year] = { exempt: s.exempt, candidates: s.candidates, reels: [] };
-          if (a.type === 'train') springs[s.year].reels.push(state.train.last);
+          if (a.type === 'train') {
+            // 結果の秒は抽選ではない：去年の区間賞で増えた本番力のぶん、並べ方で変わる
+            const { sections, sec, expected, ...drawn } = state.train.last;
+            springs[s.year].reels.push(drawn);
+          }
         },
       });
       return springs;

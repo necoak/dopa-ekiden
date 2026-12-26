@@ -5,11 +5,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineEven } = require('../helpers/engine.js');
 const { step, play, at, force } = require('../helpers/season.js');
 const naiveRace = require('../helpers/naive-race.js');
 
-const Dopa = loadEngineFast();
+const Dopa = loadEngineEven();
 const { race, season } = Dopa;
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const SKIES = ['sunny', 'cold', 'hot', 'rain', 'snow'];
@@ -52,7 +52,7 @@ test('天候 × 区間（5 × 8）の役とタイムが、企画書の式の書�
     for (let i = 0; i < 8; i += 1) {
       for (let k = 0; k < 300; k += 1) {
         const abilities = Object.fromEntries(KEYS.map((key) => [key, 1 + rng.next() * 99]));
-        const [form, call, slip] = [rng.next(), [null, 'push', 'calm'][k % 3], [rng.next(), rng.next()]];
+        const [form, call, slip] = [rng.next(), [null, ...naiveRace.CARDS][k % 8], [rng.next(), rng.next()]];
         const got = race.perform(sections[i], person(abilities), form, call, weather, slip);
         const want = naiveRace.run({ i, abilities, form, call, weather, slip });
         assert.deepEqual([got.tier.sec, got.accident ? got.accident.sec : 0, got.time], [want.tierSec, want.slipSec, want.time], `${weather} ${i + 1}区 ${call}`);
@@ -61,16 +61,16 @@ test('天候 × 区間（5 × 8）の役とタイムが、企画書の式の書�
   }
 });
 
-test('役の確率：重みに天候の倍率を掛け、合計を1に割り戻す。本番力・声かけとも掛け合わさる', () => {
-  const probs = (nerve, call, times) => Dopa.slot.raceProbabilities(nerve, call, times).map((r) => r.prob);
+test('役の確率：重みに天候の倍率を掛け、合計を1に割り戻す。本番力・声の札とも掛け合わさる', () => {
+  const probs = (nerve, call, times, weather) => Dopa.slot.raceProbabilities(nerve, call, times, weather).map((r) => r.prob);
   for (const weather of SKIES) {
     for (let i = 0; i < 8; i += 1) {
       const effect = Dopa.config.race.weathers.find((w) => w.key === weather).effects.find((e) => e.sections.includes(i + 1));
       for (const nerve of [1, 30, 50, 69, 70, 100]) {
-        for (const call of [null, 'push', 'calm']) {
+        for (const call of [null, ...naiveRace.CARDS]) {
           const want = naiveRace.weightsOf(i, nerve, call, weather);
           const total = want.reduce((a, b) => a + b);
-          probs(nerve, call, effect ? effect.tierTimes : {}).forEach((p, t) => near(p, want[t] / total, 1e-12, `${weather} ${i + 1}区 本番力${nerve} ${call}`));
+          probs(nerve, call, effect ? effect.tierTimes : {}, weather).forEach((p, t) => near(p, want[t] / total, 1e-12, `${weather} ${i + 1}区 本番力${nerve} ${call}`));
         }
       }
     }
@@ -118,7 +118,7 @@ test('予報の型と天候の割合が、企画書の表の ±1pt。予報に�
 
 test('予報の確率の書きまちがい（合計が1でない・0.01の倍数でない・知らない天候）は、例外で止まる', () => {
   const broken = (change) => {
-    const D = loadEngineFast();
+    const D = loadEngineEven();
     change(D.config.race.forecasts[0].odds);
     return () => D.race.drawSky(1, 1);
   };
@@ -129,7 +129,7 @@ test('予報の確率の書きまちがい（合計が1でない・0.01の倍数
 });
 
 test('予報の見せる形：ありうる天候だけを天候の表の順に、整数の%で。合計は100', () => {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   const label = { sunny: '晴れ', cold: '寒い', hot: '暑い', rain: '雨', snow: '雪' };
   const want = {
     clear: ['冬晴れ', '晴れ70 寒い20 雨10'], chill: ['冷え込み', '晴れ30 寒い45 雪25'], wet: ['雨模様', '晴れ20 寒い10 雨55 雪15'],
@@ -225,7 +225,7 @@ test('予報はエントリーから、天候は 1日目がエントリーのあ
         assert.deepEqual(v.race.runs.map((r) => r.weather), LEGS.slice(0, n).map((leg) => sky[leg].weather));
         assert.deepEqual(sets, n === 0 || n === 4 ? [{ type: 'weatherSet', leg: n ? 'back' : 'out', weather: v.race.weather[n ? 'back' : 'out'] }] : []);
         if (sets.length) {
-          assert.equal(events.at(-1).type, 'weatherSet', 'raceStarted のあとと、4区のいちばん後ろ');
+          assert.deepEqual(events.slice(-2).map((e) => e.type), ['weatherSet', 'dealt'], 'raceStarted のあとと、4区のいちばん後ろ。そのあとは、札を配るだけ');
           seen.add(sets[0].leg + sets[0].weather.key);
         }
         return assert.equal(events[0].type, a.type === 'enter' ? 'raceStarted' : 'sectionRun');
@@ -237,7 +237,7 @@ test('予報はエントリーから、天候は 1日目がエントリーのあ
 
 test('おまかせの並び・秒の見込み・弱点・予選会は、天候を見ない', () => {
   const [snow, sunny] = ['snow', 'sunny'].map((key) => {
-    const D = loadEngineFast();
+    const D = loadEngineEven();
     force.weather(D, key);
     return D;
   });

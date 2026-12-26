@@ -3,11 +3,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineFast, loadEngineEven } = require('../helpers/engine.js');
 const { step, randomChooser, play, at } = require('../helpers/season.js');
 const { measureOutlook, outlookProblems } = require('../helpers/outlook.js');
 
-const Dopa = loadEngineFast();
+const Dopa = loadEngineEven(); // 予選会の見込みだけを見る（強さ合わせの手は外す。免除の年が、ほとんどなくなるため）
 const { season } = Dopa;
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const PACES = ['genius', 'early', 'normal', 'late', 'lazy'];

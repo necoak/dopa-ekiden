@@ -40,6 +40,14 @@ function loadEngineFast() {
   return box.Dopa;
 }
 
+// 強さ合わせの手（config.race.rivals.paceSec。値は強さを合わせるたびに動く）を外したエンジン。大会の決まり（タイムの式・見込み・悔い）を確かめるテスト用。
+// 手そのものは race-call.test.js で見る
+function loadEngineEven() {
+  const Dopa = loadEngineFast();
+  Dopa.config.race.rivals.paceSec = 0;
+  return Dopa;
+}
+
 // config だけを、このテストの世界（realm）の素のオブジェクトとして返す。
 // vm の中で作られた配列は別の realm の Array なので、そのまま assert.deepStrictEqual に
 // かけるとプロトタイプ違いで落ちる。structuredClone でこちら側に写して使う。
@@ -47,4 +55,4 @@ function loadConfig() {
   return structuredClone(loadEngine().config);
 }
 
-module.exports = { loadEngine, loadEngineFast, loadConfig, engineFiles, ROOT, ENGINE_DIR };
+module.exports = { loadEngine, loadEngineFast, loadEngineEven, loadConfig, engineFiles, ROOT, ENGINE_DIR };

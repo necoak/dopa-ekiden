@@ -230,3 +230,8 @@ test('襷が途切れる決まり：600大会で、線までの残り・途切�
   for (let seed = 1; seen.races < 600; seed += 1) play(D, D.season.create({ seed }), { choose: randomChooser(D, seed), visit });
   assert.ok(Object.values(seen).every((n) => n > 5), JSON.stringify(seen));
 });
+
+test('自動プレイ用の軽い view（lazy）は、重い項目を読まれたときに作るだけで、中身も項目の順も同じ', () => {
+  const visit = (s, action, out) => assert.equal(JSON.stringify(season.view(out.state, { lazy: true })), JSON.stringify(season.view(out.state)));
+  for (let seed = 1; seed <= 20; seed += 1) play(Dopa, season.create({ seed }), { choose: randomChooser(Dopa, seed), visit });
+});

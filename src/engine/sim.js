@@ -13,7 +13,7 @@
   // =========================================================================
 
   // AI の抽選の流れ。種は state.seed で、ゲームの流れとは名前（'ai'）が違う。用途・年・番号だけで決まるので、
-  // 同じ seed なら、部員の名前・並べ方・声かけ・勧誘の決め方が違っても、同じ抽選になる（docs/api.md 9.5節）
+  // 同じ seed なら、部員の名前・並べ方・声の札・勧誘の決め方が違っても、同じ抽選になる（docs/api.md 9.5節）
   function drawerOf(state, year) {
     return (use, index) => Dopa.rng.stream(state.seed, 'ai', use, year, index);
   }
@@ -46,10 +46,10 @@
   // 使うのは config の表と、見えている能力・見込みだけ。まだ来ていない天候や、起きるかの数は読まない
   // =========================================================================
 
-  // 役の秒数の平均。nerve：本番力、callKey：声かけ（なしは null）、weather：天候の key
-  function tierSec(section, nerve, callKey, weather) {
+  // 声なしのときの、役の秒数の平均。nerve：本番力、weather：天候の key
+  function tierSec(section, nerve, weather) {
     const { tierTimes } = Dopa.race.effectOn(section, weather);
-    return Dopa.slot.raceProbabilities(nerve, callKey, tierTimes).reduce((sum, { tier, prob }) => sum + prob * tier.sec, 0);
+    return Dopa.slot.raceProbabilities(nerve, null, tierTimes).reduce((sum, { tier, prob }) => sum + prob * tier.sec, 0);
   }
 
   // アクシデントの秒数の平均。percent：起きる見込み（%）。起きない所は null
@@ -73,33 +73,15 @@
   // 勧誘
   // =========================================================================
 
-  // 候補を、scores の1つ目の高い順（同じなら2つ目の高い順…）に並べる。最後まで同じなら番号の小さいほう
-  function ranked(view, ...scores) {
-    const compare = (a, b) => scores.reduce((diff, score) => diff || score(b) - score(a), 0) || a.index - b.index;
-    return view.recruit.candidates.slice().sort(compare);
-  }
-  const topPicks = (view, ...scores) => ranked(view, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
-
-  // 素質の伸びの倍率。開いていなければ、見立ての確率からの期待値
-  function growthTimes(person) {
-    const timesOf = (key) => Dopa.util.find(Dopa.config.member.paces, key).growthTimes;
-    if (!person.read) return timesOf(person.pace.key);
-    return person.read.odds.reduce((sum, o) => sum + o.percent * timesOf(o.key), 0) / 100;
-  }
-
-  // 契約の最後の正月までに、1つの能力（総合も同じ）がどれだけ伸びるかの見積もり。その年の春から数える
-  function growthLeft(view, person) {
-    const years = Dopa.config.contract.years - view.year + 1;
-    return Dopa.config.sim.growthPerYear * years * growthTimes(person);
-  }
-
-  // 候補の見積もり：契約の最後の正月までの伸びを足した総合
-  const estimate = (view) => (c) => c.total + growthLeft(view, c);
+  // 候補の並べ方・見積もりと、mark・gamble・total の決め方は、勧誘の案（advice.js）と同じもの
+  const topPicks = (view, ...scores) => Dopa.advice.ranked(view.recruit.candidates, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
+  const estimate = (view) => Dopa.advice.estimate(view.year);
+  const indexes = (picked) => picked.map((c) => c.index);
 
   // 契約の最後の正月の、区間ごとの、適性 × 係数の見積もり（小さいほど速いように、負で返す）。
   // 天候の平均の効きも入れる：shares（weatherShares）の割合で、天候込みの適性と、アクシデントの見込み × 平均の長さを足し合わせる
   function lastYearCosts(view, person, now, shares) {
-    const grown = growthLeft(view, person);
+    const grown = Dopa.advice.growthLeft(view.year, person);
     const abilities = Dopa.member.perAbility((key) => Dopa.member.clampAbility(now[key] + grown));
     const slip = slipSec(100 * Dopa.race.slipChance(abilities.rough, null));
     return Dopa.config.race.sections.map((s) =>
@@ -108,7 +90,9 @@
 
   const recruiters = {
     // 見えている総合の高い順
-    total: (view) => topPicks(view, (c) => c.total),
+    total: (view) => indexes(Dopa.advice.pickers.now(view.recruit)),
+    // いつもおすすめの案（view.recruit.plans の best）
+    advised: (view) => view.recruit.plans.find((p) => p.best).picks,
     // 見積もりの高い順
     pace: (view) => topPicks(view, estimate(view)),
     // 向く区間も見る：契約の最後の正月に残っている部員と合わせて、区間の適性 × 係数の合計がいちばん大きくなる3人。
@@ -135,18 +119,11 @@
     },
     // 補強の印に従う：弱点の順に、その印の付いた候補から1人ずつ（もう取った人が持っていれば、次の弱点へ）。残りは見積もりの高い順
     mark(view) {
-      const { pick, weak } = view.recruit;
-      const order = ranked(view, estimate(view));
-      const chosen = [];
-      for (const { no } of weak) {
-        const has = (c) => c.marks.some((m) => m.no === no);
-        const found = chosen.length < pick && !chosen.some(has) && order.find(has);
-        if (found) chosen.push(found);
-      }
-      return [...chosen, ...order.filter((c) => !chosen.includes(c))].slice(0, pick).map((c) => c.index);
+      const isMarked = (c, no) => c.marks.some((m) => m.no === no);
+      return indexes(Dopa.advice.pickers.fill(view.recruit, view.year, view.recruit.weak.map((w) => w.no), isMarked));
     },
     // 賭けの大きい順・小さい順。同じ大きさなら、見積もりの高いほう
-    gamble: (view) => topPicks(view, (c) => c.read.stake.level, estimate(view)),
+    gamble: (view) => indexes(Dopa.advice.pickers.gamble(view.recruit, view.year)),
     safe: (view) => topPicks(view, (c) => -c.read.stake.level, estimate(view)),
     // 参考だけ：向く区間が悪路型の候補を先に。残りと、その中の順は、見積もりの高い順
     rough: (view) => topPicks(view, (c) => (Dopa.member.typeOfSections(c.sections).key === 'rough' ? 1 : 0), estimate(view)),
@@ -187,6 +164,8 @@
     sell: (view) => (view.year === 1 ? placers.sellAlways(view) : placers.use(view)),
     // 毎年の春の1回目に営業。ほかは使い切り
     sellAlways: (view) => (view.train.index === 1 && view.train.places.find((p) => isSales(p) && !p.blocked)) || placers.use(view),
+    // いつもおすすめ（view.train.places の best）
+    advised: (view) => view.train.places.find((p) => p.best),
   };
   // kind：上のどれかか、行き先の key（いつもそこ。選べない回は、先頭の自校）
   function placeOf(kind, view, draw) {
@@ -196,7 +175,9 @@
   }
 
   const lineups = {
+    // 見えている秒（整数）の合計がいちばん小さい並び
     fit: (view) => bestLineup(view.entry.fits, view.entry.sections.length),
+    advised: (view) => view.entry.best, // いつもおすすめ（はじめから入っている並び）
     // 予報の確率での、秒の期待値（晴れのときの秒 ＋ 天候で変わる分・役の平均・アクシデントの見込み × 平均の長さ）の合計がいちばん小さい並び
     forecast(view) {
       const { fits, forecast } = view.entry;
@@ -205,7 +186,7 @@
       for (const m of view.members.filter((m) => fits[m.id])) {
         const abilities = valuesOf(m);
         const extra = (section, slip, weather) =>
-          mixSec(section, abilities, weather) + tierSec(section, abilities.nerve, null, weather) + (Dopa.race.canSlip(section, weather) ? slipSec(slip) : 0);
+          mixSec(section, abilities, weather) + tierSec(section, abilities.nerve, weather) + (Dopa.race.canSlip(section, weather) ? slipSec(slip) : 0);
         expected[m.id] = fits[m.id].map(({ sec, slip }, i) => ({
           sec: forecast[sections[i].leg].odds.reduce((sum, o) => sum + (o.percent / 100) * extra(sections[i], slip, o.key), sec),
         }));
@@ -224,44 +205,36 @@
     auto: (view) => view.entry.auto,
   };
 
+  const bestCall = (view) => view.race.choices.find((c) => c.best).call;
+  const rarity = (key) => Dopa.config.call.rares.indexOf(key);
+
+  // 配られた3枚から選ぶ → 札の key か、声なしの null
   const callers = {
     none: () => null,
-    // いつもおすすめ（view.race.choices の best）。聞かれない区間は声なし
-    advised(view) {
-      const best = view.race.choices.find((c) => c.best);
-      return best ? best.call : null;
-    },
-    push(view) {
-      const { next, callsLeft } = view.race;
-      return callsLeft > 0 && next >= Dopa.config.sim.push.fromSection ? 'push' : null;
-    },
-    // 使い分け：首位の終盤なら守る。2位以下なら、残りの回数で、いちばん本番力の高い走者たちに「行け！」
-    smart(view) {
-      const { calm, push } = Dopa.config.sim.smart;
-      const { next, callsLeft, rank, lineup } = view.race;
-      if (callsLeft === 0 || rank === null) return null;
-      if (rank === 1) return next >= calm.fromSection ? 'calm' : null;
-      if (next < push.fromSection) return null;
-      const nerves = lineup
-        .filter((l) => l.section >= next)
-        .map((l) => view.members.find((m) => m.id === l.memberId).abilities.find((a) => a.key === 'nerve').value);
-      const higher = nerves.filter((nerve) => nerve > nerves[0]).length;
-      return nerves[0] >= push.minNerve && higher < callsLeft ? 'push' : null;
-    },
-    // アクシデントが起きうる区間（雪の4・5区）の前だけ、秒の期待値がよくなるなら「落ち着け」
-    snow(view) {
-      const { next, nextSlip, callsLeft, lineup, weather } = view.race;
-      if (!nextSlip || callsLeft === 0) return null;
-      const section = Dopa.config.race.sections.find((s) => s.no === next);
-      const { nerve } = valuesOf(view.members.find((m) => m.id === lineup[next - 1].memberId));
-      const expected = (callKey, percent) => tierSec(section, nerve, callKey, weather[section.leg].key) + slipSec(percent);
-      return expected('calm', nextSlip.calm) < expected(null, nextSlip.percent) ? 'calm' : null;
-    },
+    advised: bestCall, // いつもおすすめ。引き直さない
+    dealer: bestCall, // おすすめ。引き直しは redeals
+    early: bestCall,
+    // レア度のいちばん高い札。同じなら左
+    rarest: (view) => view.race.choices.reduce((a, b) => (rarity(b.rare) > rarity(a.rare) ? b : a)).call,
+    random: (view, draw) => draw('call', view.race.next).pick(view.race.choices).call,
+    // 雪の4・5区で「落ち着け」が手にあれば、それ。ほかはおすすめ
+    snow: (view) => (view.race.nextSlip && view.race.choices.some((c) => c.call === 'calm') ? 'calm' : bestCall(view)),
   };
+
+  // 引き直すか（config.sim.deal に決まりのある決め方だけ）
+  function redeals(view, kind) {
+    const { rare, [kind]: rule } = Dopa.config.sim.deal;
+    const { next, dealsLeft, choices } = view.race;
+    return Boolean(rule) && dealsLeft > 0 && next >= rule.fromSection && choices.every((c) => rarity(c.rare) < rarity(rare));
+  }
 
   // 朝の入れ替え → { section, memberId } か null
   const swappers = {
     none: () => null,
+    // すすめ（view.race.advice）があれば従う
+    advised({ race: { advice } }) {
+      return advice && { section: advice.section, memberId: advice.in.id };
+    },
     // 発表された天候で、秒の期待値が minGainSec 以上よくなる入れ替えのうち、いちばんよい1つ（同じなら、前の区間、一覧で先の補欠）
     morning(view) {
       const { swap, weather, lineup } = view.race;
@@ -269,7 +242,7 @@
       const expected = (id, no) => {
         const { sec, slip } = swap.fits[id].find((f) => f.section === no);
         const { nerve } = valuesOf(view.members.find((m) => m.id === id));
-        return sec + tierSec(Dopa.config.race.sections.find((s) => s.no === no), nerve, null, weather[swap.leg].key) + slipSec(slip);
+        return sec + tierSec(Dopa.config.race.sections.find((s) => s.no === no), nerve, weather[swap.leg].key) + slipSec(slip);
       };
       const { minGainSec } = Dopa.config.sim.morning;
       let best = null;
@@ -285,9 +258,9 @@
   };
 
   // 次の操作を1つ。終わっていれば null。
-  // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random',
-  //       place: 'random' | 'use' | 'sell' | 'sellAlways' | 行き先の key,
-  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow' | 'advised', swap: 'none' | 'morning'（省いたら 'none'） }
+  // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random' | 'advised',
+  //       place: 'random' | 'use' | 'sell' | 'sellAlways' | 'advised' | 行き先の key,
+  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto' | 'advised', call: 'none' | 'advised' | 'dealer' | 'early' | 'rarest' | 'random' | 'snow', swap: 'none' | 'morning' | 'advised'（省いたら 'none'） }
   sim.choose = (state, ai) => decide(viewOf(state), state, ai);
 
   // 中身は画面が読む view と同じ。どの決め方も一部しか読まないので、読んだ所だけを作らせる
@@ -308,7 +281,8 @@
       case 'race': {
         if (view.race.done) return { type: 'next' };
         const swap = swappers[ai.swap || 'none'](view);
-        return swap ? { type: 'swap', ...swap } : { type: 'run', call: callers[ai.call](view) };
+        if (swap) return { type: 'swap', ...swap };
+        return redeals(view, ai.call) ? { type: 'deal' } : { type: 'run', call: callers[ai.call](view, draw) };
       }
       case 'result':
         return { type: 'next' };
@@ -328,12 +302,13 @@
   // 実力順位：天候も役もアクシデントもないときの合計で、16校を並べた順位。まだ見せてはいけない値も使う（測るためだけ。choose には渡さない）
   function powerRank({ seed, year, members, day }) {
     const calm = (fits) => Dopa.config.race.sections.reduce((sum, section, i) => sum + Dopa.race.sectionTime(section, fits[i], 0), 0);
+    const pace = Dopa.config.race.rivals.paceSec * day.lineup.length;
     const mine = day.lineup.map((id, i) => Dopa.member.fit(members.find((m) => m.id === id), Dopa.config.race.sections[i]));
-    return Dopa.race.rankAmong(calm(mine), Dopa.race.rivalFits(seed, year).map(calm));
+    return Dopa.race.rankAmong(calm(mine), Dopa.race.rivalFits(seed, year).map((fits) => calm(fits) - pace));
   }
 
   // 正月の数え。イベントから足していく
-  const emptyRace = () => ({ weather: null, power: null, slips: 0, swaps: 0, rivalSlips: 0, topSlip: false });
+  const emptyRace = () => ({ weather: null, power: null, calls: [], slips: 0, swaps: 0, rivalSlips: 0, topSlip: false });
   function countRace(count, events, state) {
     const { rivals } = Dopa.config.race;
     const top = Dopa.names.rivals.slice(rivals.count - RIVALS_ON_TOP, rivals.count);
@@ -344,7 +319,7 @@
         count.rivalSlips += 1;
         count.topSlip = count.topSlip || top.includes(e.name);
       }
-      if (e.type === 'raceFinished') Object.assign(count, { weather: { ...state.day.weather }, power: powerRank(state) });
+      if (e.type === 'raceFinished') Object.assign(count, { weather: { ...state.day.weather }, power: powerRank(state), calls: state.day.calls.map((key, i) => ({ key, deals: state.day.deals[i] })) });
     }
   }
 
@@ -353,7 +328,7 @@
   // picked は、その春に選んだ3人（pace は本当の素質。測るために state から取る。choose には渡さない）。
   // weak はその春の弱点の区間の番号、marked は印の付いた候補の数。fitSec は、enter で渡した並びの entry.fits の sec の合計（走らなかった年は null）。
   // weather は2日の天候（{ out, back }）、power は実力順位（どちらも、走らなかった年は null）。slips・rivalSlips は自校・ライバルのアクシデントの数、
-  // topSlip は力の上位3校のどれかに起きたか、swaps は朝の入れ替えの数、handoffsLost は繰り上げの数。
+  // topSlip は力の上位3校のどれかに起きたか、swaps は朝の入れ替えの数、calls は1区から順の声の札（key は声なしなら null）と引き直した回数、handoffsLost は繰り上げの数。
   // places は3回の行き先の key、huge は特大以上が1本でも出たか（回ごと）、income はその春の収入。
   // money・sponsors は、その年を終える直前（成績で動く前）の部費と社数。moneyLeft は契約の終わりの部費の残り
   sim.career = function (options) {
@@ -370,7 +345,7 @@
       const action = decide(view, state, ai);
       if (!action) break;
       const { year } = state;
-      const out = Dopa.season.apply(state, action);
+      const out = Dopa.season.apply(state, action, { brief: true });
       if (out.state === state) break; // 断られた
       if (action.type === 'recruit') {
         const { weak, candidates } = view.recruit;

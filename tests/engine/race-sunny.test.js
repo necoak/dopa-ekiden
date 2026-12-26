@@ -8,11 +8,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineEven } = require('../helpers/engine.js');
 const { force } = require('../helpers/season.js');
 const { contractsDigest, oldTraining } = require('../helpers/races.js');
 
-const STAGE1 = { digest: 'e3b966a0fb3887a07dd1346dd716c3fecad5338e9d141a31dfd10f8dc24a22ea', races: 1033, regrets: 980 };
+const STAGE1 = { digest: '0b5fc94e98ba82e62379af1eda1c50b708f27445eaacd07132e1dd54b422b9b9', races: 1039, regrets: 962 };
 
 function stage1Values(D) {
   const { race, qualifier, member, recruit, title } = D.config;
@@ -24,7 +24,7 @@ function stage1Values(D) {
 }
 
 test('2日とも晴れなら、段1のエンジンと、300契約の全部の区間のタイム・役・順位・悔いと、部員・候補・ライバルが同じ', () => {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   stage1Values(D);
   force.weather(D, 'sunny');
   assert.deepEqual(contractsDigest(D, 1, 300, oldTraining(D)), STAGE1);
@@ -32,7 +32,7 @@ test('2日とも晴れなら、段1のエンジンと、300契約の全部の区
 
 test('上のテストは、天候の違いを見つけられる（どの天候でも、晴れと違う記録になる）', () => {
   const digestOf = (key) => {
-    const D = loadEngineFast();
+    const D = loadEngineEven();
     force.weather(D, key);
     return contractsDigest(D, 1, 10).digest;
   };

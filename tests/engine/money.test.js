@@ -5,11 +5,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineFast, loadEngineEven } = require('../helpers/engine.js');
 const { step, randomChooser, play, at, deepFreeze, force } = require('../helpers/season.js');
 const { contractsDigest, oldTraining } = require('../helpers/races.js');
 
-const Dopa = loadEngineFast();
+const Dopa = loadEngineEven(); // 部費の決まりだけを見る（強さ合わせの手は外す）
 const { season } = Dopa;
 const newGame = (seed = 1, over = {}, D = Dopa) => D.season.create({ seed, mode: 'normal', school: { name: '青空大学', color: 'gold' }, ...over });
 const year = (rank) => ({ ran: rank !== null, rank, seeded: rank !== null && rank <= 8, won: rank === 1 }); // null は予選落ち
@@ -199,12 +199,12 @@ test('海外の役は、どのリールも自校と同じかよい（1万回 × 
 
 test('行き先の表を段2の方針に差し替えると、コミット 62ab55f と、300契約の部員・天候・ライバル・タイム・順位・悔いが全部同じ', () => {
   // 答えは、そのコミットのエンジンに contractsDigest(D, 1, 300) をかけて取った。乱数の流れが増えたり、引く数や順が変わったりすると、違う値になる
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   // バランスの調整で動かす数は、そのコミットの値に戻してから比べる
   const { race, qualifier, member } = D.config;
   race.rivals.weakest = 55;
   qualifier.line = 55.2;
   Object.assign(member.rookie, { abilitySpread: 3, personSpread: 2 });
   member.paces.find((p) => p.key === 'late').growthTimes = 1.8;
-  assert.deepEqual(contractsDigest(D, 1, 300, oldTraining(D)), { digest: 'ae077f920f30242b8e3cfa1b4b18908b65c7a2a665bebb05fa68296b0596a977', races: 1031, regrets: 998 });
+  assert.deepEqual(contractsDigest(D, 1, 300, oldTraining(D)), { digest: 'bf9556fe96eadb51e8f64da19dd9faf265310f56fffdc0ada68f9c8cb6d139ee', races: 1036, regrets: 991 });
 });

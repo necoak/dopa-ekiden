@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
 const { play, at, deepFreeze, force } = require('../helpers/season.js');
 
-const AI = { recruit: 'random', place: 'random', lineup: 'fit', call: 'smart' };
+const AI = { recruit: 'random', place: 'random', lineup: 'fit', call: 'advised' };
 const chooser = (D, ai = AI) => (actions, state) => D.sim.choose(state, ai);
 const create = (D, seed, over = {}) => D.season.create({ seed, mode: 'normal', school: { name: '青空大学', color: 'gold' }, ...over });
 const toEnd = (D, state) => play(D, state, { choose: chooser(D) });

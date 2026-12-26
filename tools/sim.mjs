@@ -8,7 +8,7 @@
 //     --seed-from N                    シードをこの番号から順に使う（別の人たちで測りなおす）
 //     --set 道=値                      数値を一時的に替えて測る。何回でも書ける。config.js は書き換えない
 //                                      例：--set qualifier.line=51.5  --set reel.tiers.mid.growth=[3,5]
-//                                          --set call.kinds.push.weightTimes.brake=4  --set race.sections.0.secPerPoint=1.2
+//                                          --set call.kinds.push.weightTimes.brake=9  --set race.sections.0.secPerPoint=1.2
 //                                      配列の中は key の名前か、0から数えた番号で指す。見立ての割合・素質の確率・天候の確率は、合計が1のままになるように2つ同時に替える：
 //                                          --set member.tiers.low.reads.gamble.paces.late.prob=0.55 --set member.tiers.low.reads.gamble.paces.lazy.prob=0.45
 //     --skill-place use                腕を比べる条件（SKILLS）の AI の行き先を、抽選から「使い切り」に替えて測る（docs/decisions.md D-040）。
@@ -148,8 +148,9 @@ function finish(results) {
 const FIT = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
 const GROUPS = {
   fit: { label: '合う区間', full: true, mode: 'normal', prestige: 0, ai: FIT },
-  smart: { label: '合う区間＋使い分け', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, call: 'smart' } },
-  push: { label: '合う区間＋いつも行け！', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, call: 'push' } },
+  advised: { label: '合う区間・札はおすすめ', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, call: 'advised' } },
+  anyCard: { label: '合う区間・札はでたらめ', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, call: 'random' } },
+  rarest: { label: '合う区間・札はレア度の高い順', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, call: 'rarest' } },
   pace: { label: '合う区間・勧誘は見積もり', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, recruit: 'pace' } },
   type: { label: '合う区間・勧誘は向く区間も', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, recruit: 'type' } },
   gamble: { label: '合う区間・勧誘は賭けの大きい順', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, recruit: 'gamble' } },
@@ -171,7 +172,7 @@ const GROUPS = {
   sellAlways: { label: '使い切る・毎年の春に営業', full: true, mode: 'normal', prestige: 0, ai: { ...FIT, place: 'sellAlways' } },
 };
 // --skill-place で行き先を替える組（くらべる相手の「合う区間」は、いつもある use の組を使う）
-const SKILL_GROUPS = ['smart', 'push', 'pace', 'type', 'gamble', 'safe', 'mark', 'ready', 'rough', 'random'];
+const SKILL_GROUPS = ['advised', 'anyCard', 'rarest', 'pace', 'type', 'gamble', 'safe', 'mark', 'ready', 'rough', 'random'];
 const baseOf = (skillPlace) => (skillPlace === 'use' ? 'use' : 'fit');
 const aiOf = (key, skillPlace) => (SKILL_GROUPS.includes(key) ? { ...GROUPS[key].ai, place: skillPlace } : GROUPS[key].ai);
 const CHUNK = 250; // 1回に渡す人数
@@ -260,8 +261,8 @@ const meanTimes = (a, b) => (a.n && b.sum ? { value: a.mean / b.mean, se: seOf(a
 export function judge(rows, stats, skillPlace = 'random') {
   const { fit, random, prestige, easy } = stats;
   const base = baseOf(skillPlace);
-  const vsNone = winDiff(rows.smart, rows[base]);
-  const vsPush = winDiff(rows.smart, rows.push);
+  const vsAny = winDiff(rows.advised, rows.anyCard);
+  const vsRarest = winDiff(rows.advised, rows.rarest);
   const paceVsTotal = winDiff(rows.pace, rows[base]);
   const typeVsPace = winDiff(rows.type, rows.pace);
   const gambleVsPace = winDiff(rows.gamble, rows.pace);
@@ -285,7 +286,7 @@ export function judge(rows, stats, skillPlace = 'random') {
   check('I6', '平均順位が年を追ってよくなる', byYear.every((r, i) => r !== null && (i === 0 || (byYear[i - 1] !== null && r < byYear[i - 1]))), byYear.map(place).join(' → '), '毎年よくなる');
   // 標準誤差が大きいうちは、差が足りていても合格にしない（docs/backlog.md T-104 の5）
   const enough = (...diffs) => diffs.every((d) => d.se <= MAX_SE);
-  check('I7', '声かけの腕：使い分けの優勝率の差（±は標準誤差）', enough(vsNone, vsPush) && vsNone.mean >= 0.01 && vsPush.mean >= 0.01, '声なしに ' + diffText(vsNone) + ' / いつも行け！に ' + diffText(vsPush), 'どちらも 1pt以上');
+  check('I7', '札を選ぶ腕：おすすめの札の優勝率の差（±は標準誤差）', enough(vsAny, vsRarest) && vsAny.mean >= 0.01 && vsRarest.mean >= 0, 'でたらめに ' + diffText(vsAny) + ' / レア度の高い順に ' + diffText(vsRarest), 'でたらめに 1pt以上、レア度の高い順に 0pt以上');
   check('I8', '名門度100 の優勝率（名門度0 より高い）', within(prestige.winRate, 0.35, 0.55) && prestige.winRate > fit.winRate, pct(prestige.winRate), '35〜55%');
   check('I9', '接待の優勝率は通常より高い', gapAtLeast(wonPct(rows.easy), wonPct(rows.fit), 20), '接待 ' + pct(easy.winRate) + ' / 差 ' + pt(easy.winRate - fit.winRate), '20pt以上');
   // 1年のスピン：予選会ありで走った年・免除の年・予選落ちの年。1件もない種類は、確かめていないので合格にしない
@@ -312,9 +313,9 @@ export function judge(rows, stats, skillPlace = 'random') {
 
   // --- 雪（正月を走った年だけ） ---
   const shift = { snowy: racesMean(rows.fit, isSnowy, shiftOf), sunny: racesMean(rows.fit, isSunny, shiftOf) };
-  const rank = { snowy: racesMean(rows.fit, isSnowy, rankOf), sunny: racesMean(rows.fit, isSunny, rankOf), ready: racesMean(rows.ready, isSnowy, rankOf), unready: racesMean(rows[base], isSnowy, rankOf) };
+  const rank = { snowy: racesMean(rows.fit, isSnowy, rankOf), sunny: racesMean(rows.fit, isSunny, rankOf), advised: racesMean(rows.advised, isSnowy, rankOf), ready: racesMean(rows.ready, isSnowy, rankOf) };
   const upset = meanTimes(shift.snowy, shift.sunny);
-  const readiness = meanGap(rank.unready, rank.ready);
+  const readiness = meanGap(rank.advised, rank.ready); // どちらも声の札を使う人どうし
   const lean = meanGap(rank.snowy, rank.sunny);
   const steady = (measured, max) => measured !== null && measured.se <= max;
   const measuredText = (measured, unit, a, b, sign = '') =>
@@ -322,7 +323,7 @@ export function judge(rows, stats, skillPlace = 'random') {
   // 目標ちょうどが小数の誤差で動かないように、分母を払ってから比べる（1.4 ＝ 7 ÷ 5）
   const upsetOk = shift.snowy.sum * shift.sunny.n * 5 >= shift.sunny.sum * shift.snowy.n * 7;
   check('I15', '雪は番狂わせ：順位のずれの平均（雪の大会 ÷ 2日とも晴れの大会）', steady(upset, MAX_SE_TIMES) && upsetOk, measuredText(upset, '倍', shift.snowy, shift.sunny), '1.4倍以上');
-  check('I16', '備えの腕：雪の大会の平均順位の差（合う区間 − 雪に備える）', steady(readiness, MAX_SE_PLACE) && gapAtLeast(rank.unready, rank.ready, 0.5), measuredText(readiness, '位', rank.unready, rank.ready), '0.5位以上');
+  check('I16', '備えの腕：雪の大会の平均順位の差（合う区間・札はおすすめ − 雪に備える）', steady(readiness, MAX_SE_PLACE) && gapAtLeast(rank.advised, rank.ready, 0.5), measuredText(readiness, '位', rank.advised, rank.ready), '0.5位以上');
   const leansNot = gapAtLeast(rank.snowy, rank.sunny, -1) && gapAtLeast(rank.sunny, rank.snowy, -1);
   check('I17', '雪が一方に寄らない：平均順位の差（雪の大会 − 2日とも晴れの大会）', steady(lean, MAX_SE_PLACE) && leansNot, measuredText(lean, '位', rank.snowy, rank.sunny, '+'), '1.0位以内');
 
@@ -337,7 +338,7 @@ export function judge(rows, stats, skillPlace = 'random') {
   const lastIncome = rows.use.reduce((sum, r) => sum + r.years[r.years.length - 1].income, 0);
   check('I20', 'お金が余らない：使い切る AI の契約の終わりの残り ÷ 最後の年の収入', left * 2 <= lastIncome, (left / lastIncome).toFixed(2) + '（' + (left / rows.use.length).toFixed(1) + '万円 ÷ ' + (lastIncome / rows.use.length).toFixed(1) + '万円）', '半分以下');
   const snowSure = steady(upset, MAX_SE_TIMES) && steady(readiness, MAX_SE_PLACE) && steady(lean, MAX_SE_PLACE);
-  return { results, sure: snowSure && enough(vsNone, vsPush, paceVsTotal, typeVsPace, gambleVsPace, safeVsPace, gambleVsTotal, markVsPace, ...vsAlways, once, every) };
+  return { results, sure: snowSure && enough(vsAny, vsRarest, paceVsTotal, typeVsPace, gambleVsPace, safeVsPace, gambleVsTotal, markVsPace, ...vsAlways, once, every) };
 }
 
 // 勧誘で選んだ人のうちの割合。kinds：key を持つものの一覧。field：picked の 'type'・'read'・'pace'
@@ -465,13 +466,13 @@ async function measure(opts, Dopa) {
       ['素質', '0人', '1人', '2人', '3人以上'],
     ),
   );
-  print('## 参考：声かけ（同じシードどうしの優勝率の差と、差の標準誤差）');
+  print('## 参考：声の札（同じシードどうしの優勝率の差と、差の標準誤差）');
   print(
     table(
       [
-        ['使い分け − 声なし', 'smart', base],
-        ['使い分け − いつも行け！', 'smart', 'push'],
-        ['いつも行け！ − 声なし', 'push', base],
+        ['おすすめの札 − 声なし', 'advised', base],
+        ['おすすめの札 − でたらめ（I7）', 'advised', 'anyCard'],
+        ['おすすめの札 − レア度の高い順（I7）', 'advised', 'rarest'],
       ].map(([label, a, b]) => {
         const { mean, se } = winDiff(rows[a], rows[b]);
         return [label, pct(stats[a].winRate), pct(stats[b].winRate), (mean * 100).toFixed(2) + 'pt', (se * 100).toFixed(2) + 'pt'];
@@ -525,7 +526,7 @@ async function measure(opts, Dopa) {
         ['賭けの大きい順 − 総合の高い順（I13）', 'gamble', base],
         ['補強の印 − 見立てと年（I14）', 'mark', 'pace'],
         ['いつも悪路型 − 見立てと年（+1pt 以上なら、正解が1つになっている）', 'rough', 'pace'],
-        ['雪に備える − 合う区間', 'ready', base],
+        ['雪に備える − 合う区間・札はおすすめ', 'ready', 'advised'],
       ].map(([label, a, b]) => {
         const { mean, se } = winDiff(rows[a], rows[b]);
         return [label, pct(stats[a].winRate), pct(stats[b].winRate), (mean * 100).toFixed(2) + 'pt', (se * 100).toFixed(2) + 'pt'];

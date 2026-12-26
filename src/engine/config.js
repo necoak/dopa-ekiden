@@ -197,6 +197,11 @@
       { key: 'abroad', label: '海外', name: '海外トレ', cost: 100, income: 0, effects: everyAbility(1.3), hugeTimes: 3, injuryTimes: 1, sponsors: 0, perYear: null },
       { key: 'sales', label: '営業', name: '営業', cost: 0, income: 60, effects: everyAbility(0.5), hugeTimes: 1, injuryTimes: 1, sponsors: 1, perYear: 1 },
     ],
+    // 企画書5節「練習の行き先」の見込みと、すすめる3枚（docs/api.md 11.5節）
+    //   cards：見せる札の数。closeShare：1つ目と2つ目の差が、1つ目のこの割合以内なら、いちばん弱い区間に効くほうをすすめる
+    //   basis：何回も先までの見込み（勧誘の案）で、どの行き先を回すとみなすか（倍率は、この平均）。
+    //     自校と合宿2つを1回ずつ ＝ 1年の費用が、毎年かならず入る部費（money.base）と同じ。海外と営業は、毎年は回せないので入れない
+    advice: { cards: 3, closeShare: 0.1, basis: ['home', 'cross', 'altitude'] },
     awakening: { prob: 0.04, abilities: 2, gain: 8 }, // 覚醒：部員ごとに1回のスピンで。違う能力2つが +8（倍率は掛けない）
     injury: {
       prob: 0.03, // 故障：部員ごとに1回のスピンで
@@ -308,6 +313,7 @@
       // 企画書6節「天候と予報」。悪路 ＝ base ＋ pull ×（その年の力 − base）＋ ぶれ（標準偏差 spread）。スタミナ ＝ その年の力 ＋ ぶれ
       rough: { base: 50, pull: 0.5, spread: 10 },
       staminaSpread: 7,
+      paceSec: 22, // 強さ合わせの手（仮。T-645 で合わせる）（docs/api.md 11.5節「声の札」）：全校・全区間のタイムを、この秒数（整数）だけ速くする
     },
     // 企画書6節の天候の表。effects：効く区間ごとに、混ぜる能力と割合（mix。天候込みの適性 ＝ 適性 ×（1 − weight）＋ 能力 × weight）と、
     // 役の重みの倍率（tierTimes。書いていない役は1倍）。書いていない区間は、晴れと同じ。note は画面の一言
@@ -345,7 +351,7 @@
       { key: 'warm', label: '季節外れの陽気', weight: 15, odds: [{ key: 'sunny', prob: 0.35 }, { key: 'hot', prob: 0.6 }, { key: 'rain', prob: 0.05 }] },
     ],
     // 企画書6節「アクシデント」。weather の日の sections だけで起きる。
-    // 見込み ＝ base −（悪路 − baseRough）× slope を range に収めたもの（声かけの accidentTimes を、そのあとに掛ける）。
+    // 見込み ＝ base −（悪路 − baseRough）× slope を range に収めたもの（声の札の accidentTimes を、そのあとに掛ける）。
     // sec：長さの幅（秒。両端を含む整数）。kinds：長さが from 以上のときの呼び名（短い順。いちばん下のものが勝つ）
     accident: {
       weather: 'snow',
@@ -361,6 +367,7 @@
       ],
     },
     swapsPerDay: 1, // 朝の入れ替え（企画書6節）：1日に何回まで
+    advice: { minGainSec: 15 }, // 朝の入れ替えをすすめる（聞く）のは、区間の秒の期待値がこの秒数以上よくなる日だけ（企画書6節）
     seedRank: 8, // シード権：総合がこの順位以内
     // 襷がつながらない決まり（企画書6節）。起きるのは復路（leg）の中継所だけ。
     // massStartSec：往路でこれ以上おくれた校は、復路を、先頭のこの秒数あとにまとめて出る（襷は途切れない。差は本当の差のまま）
@@ -371,15 +378,34 @@
     firstRecord: { fit: 80, tier: 'blaze' },
   };
 
-  // 声かけ（企画書5節「声かけ」の表）。weightTimes は役の重みの倍率（書いていない役は1倍。key は race.tiers）。
-  // accidentTimes はアクシデントの見込みの倍率
+  // 声の札（企画書5節「声の札」の表、docs/backlog.md T-649 の表、docs/api.md 11.5節「声の札」）
   const call = {
-    max: 3, // 1大会に使える回数
-    ask: [4, 5, 8], // 声を聞く区間（企画書5節「声かけ」、D-050）。ほかの区間の声も、規則では受ける
-    adviceMargin: 2, // 声なしとの差がこれ以内（見込みの%の差で）なら、声なしをすすめる（docs/api.md 11.5節）
+    hand: 3, // 1区間に配る札の数
+    deals: 3, // 引き直し：1大会に使える回数
+    adviceMargin: 2, // いちばんよい札との差（見込みの%の差で）がこれ以内の札どうしは、平均の秒が速いほうをすすめる
+    rares: ['normal', 'rare', 'super', 'dopa'], // レア度（低い順）：ふつう・レア・激レア・ドパ級
+    // 札の表。share：1枚あたりの出やすさの重み（同じ札は並ばないので、2枚目からは残りの札で割り戻す）。
+    // weightTimes：役の重みの倍率（書いていない役は1倍。key は race.tiers）。
+    // moves：from の役の重みを、倍率を掛ける前に全部 to の役へ移す（なければ null）。accidentTimes：アクシデントの見込みの倍率。
+    // inWeather：その天候の日は、weightTimes の代わりにこちらを使う（どの区間でも。なければ null）
     kinds: [
-      { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 }, accidentTimes: 1 },
-      { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 }, accidentTimes: 0.5 },
+      { key: 'push', label: '行け！', note: '本番力B以上に。低いと大失速しやすい', rare: 'normal', share: 26, weightTimes: { brake: 8, hold: 0.6, fast: 4, blaze: 4 }, moves: null, accidentTimes: 1, inWeather: null },
+      { key: 'calm', label: '落ち着け', note: '大失速しない。雪の峠の転倒も半分', rare: 'normal', share: 26, weightTimes: { brake: 0, hold: 0.5, fast: 0.7, blaze: 0.7 }, moves: null, accidentTimes: 0.5, inWeather: null },
+      {
+        key: 'water',
+        label: '給水',
+        note: 'だれにでも少し効く。暑い日は大当たり',
+        rare: 'normal',
+        share: 20,
+        weightTimes: { brake: 0.5, hold: 0.6, fast: 1.2, blaze: 1.2 },
+        moves: null,
+        accidentTimes: 1,
+        inWeather: { weather: 'hot', weightTimes: { brake: 0, hold: 0.6, fast: 1.8, blaze: 1.8 } },
+      },
+      { key: 'cheer', label: '大声援', note: '快走が出やすい。前を追うときに', rare: 'rare', share: 12, weightTimes: { fast: 2.5, blaze: 2.5 }, moves: null, accidentTimes: 1, inWeather: null },
+      { key: 'front', label: '前に付け', note: '崩れない。順位を守るときに', rare: 'rare', share: 10, weightTimes: { fast: 1.4, blaze: 1.4 }, moves: { from: ['brake', 'hold'], to: 'good' }, accidentTimes: 1, inWeather: null },
+      { key: 'secret', label: '秘策', note: '快走か激走が、かならず出る', rare: 'super', share: 5.3, weightTimes: { brake: 0, hold: 0, good: 0 }, moves: null, accidentTimes: 1, inWeather: null },
+      { key: 'zone', label: 'ゾーン', note: '激走が、かならず出る', rare: 'dopa', share: 0.7, weightTimes: { brake: 0, hold: 0, good: 0, fast: 0 }, moves: null, accidentTimes: 1, inWeather: null },
     ],
   };
 
@@ -400,14 +426,12 @@
   };
 
   // =========================================================================
-  // 自動プレイの決め方の数（docs/backlog.md「自動プレイの決め方」の表）。遊ぶ人の規則には使わない
+  // 自動プレイの決め方の数（docs/backlog.md「自動プレイの決め方」の表）。growthPerYear は、勧誘の案で候補を並べるのにも使う（ほかは、遊ぶ人の規則には使わない）
   // =========================================================================
   const sim = {
     growthPerYear: 10, // 勧誘の見積もり（pace・type など）：1年の練習で、能力1つがどれだけ伸びるかの目安（素質の倍率を掛ける前）
-    push: { fromSection: 1 }, // いつも「行け！」：この区間から、使える回数だけ続けて
-    // 使い分け：首位で calm.fromSection 区からあとなら「落ち着け」。
-    // 2位以下で push.fromSection 区からあと、次の走者の本番力が push.minNerve 以上なら「行け！」（ほかの条件は表のとおり）
-    smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } },
+    // 声の札の引き直し：fromSection 区から先で、手に rare 以上の札がなければ、残りがあるかぎり引き直す
+    deal: { rare: 'super', dealer: { fromSection: 4 }, early: { fromSection: 1 } },
     morning: { minGainSec: 1 }, // 朝の入れ替え：期待値がこの秒数以上よくなるときだけ
   };
 

@@ -169,6 +169,9 @@ test('企画書5節：練習の回数・ぶれ・行き先・覚醒・故障', (
   assert.ok(t.places.every((p) => Math.min(p.cost, p.income) === 0), '使うか入るかの、どちらか');
   assert.deepEqual(t.awakening, { prob: 0.04, abilities: 2, gain: 8 });
   assert.deepEqual(t.injury, { prob: 0.03, restTurns: 1, outSeason: 'autumn', outMax: 4 });
+  // 見込みとすすめる3枚（docs/api.md 11.5節。basis は「調整」のほかの3つ）
+  assert.deepEqual(t.advice, { cards: 3, closeShare: 0.1, basis: ['home', 'cross', 'altitude'] });
+  assert.equal(t.places.filter((p) => t.advice.basis.includes(p.key)).reduce((sum, p) => sum + p.cost, 0), config.money.base, '見込みの1年の費用は、かならず入る部費と同じ');
 });
 
 test('企画書7節：部費とスポンサー（万円）', () => {
@@ -353,7 +356,7 @@ test('企画書6節：アクシデントの数。「落ち着け」で見込み�
     weather: 'snow', sections: [4, 5], base: 0.3, baseRough: 50, slope: 0.01, range: [0.02, 0.6], sec: [150, 360],
     kinds: [{ key: 'fall', label: '転倒', from: 150 }, { key: 'stuck', label: '立ち往生', from: 270 }],
   });
-  assert.deepEqual(config.call.kinds.map((k) => [k.key, k.accidentTimes]), [['push', 1], ['calm', 0.5]]);
+  assert.deepEqual(config.call.kinds.filter((k) => k.accidentTimes !== 1).map((k) => [k.key, k.accidentTimes]), [['calm', 0.5]]);
 });
 
 test('企画書6節：シード権と、襷がつながらない決まり（復路の中継所だけ。一斉スタート10分、繰り上げ20分）', () => {
@@ -362,21 +365,28 @@ test('企画書6節：シード権と、襷がつながらない決まり（復�
   assert.deepEqual(handoff, { leg: 'back', massStartSec: 600, limitSec: 1200 });
 });
 
-test('企画書5節：声かけは3回まで、2つの声と重みの倍率', () => {
-  const { max, ask, adviceMargin, kinds } = config.call;
-  assert.equal(max, 3);
-  assert.deepEqual(ask, [4, 5, 8]);
-  assert.equal(ask.length, max); // 聞く区間だけで使えば、足りなくなることはない
-  assert.equal(adviceMargin, 2);
-  assert.deepEqual(kinds.map((k) => [k.key, k.label, k.note, k.weightTimes]), [
-    ['push', '行け！', '本番力A以上に。低いと大失速しやすい', { brake: 14, fast: 3, blaze: 3 }],
-    ['calm', '落ち着け', '大失速しない。本番力D以下に', { brake: 0, fast: 0.5, blaze: 0.5 }],
+test('声の札（docs/backlog.md T-649 の表。効き方は「直しの案」）：3枚ずつ、引き直しは3回。7つの札のレア度・出やすさ・効き方', () => {
+  const { hand, deals, adviceMargin, rares, kinds } = config.call;
+  assert.deepEqual([hand, deals, adviceMargin], [3, 3, 2]);
+  assert.deepEqual(rares, ['normal', 'rare', 'super', 'dopa']);
+  assert.deepEqual(kinds.map((k) => [k.key, k.label, k.rare, k.share, k.weightTimes]), [
+    ['push', '行け！', 'normal', 26, { brake: 8, hold: 0.6, fast: 4, blaze: 4 }],
+    ['calm', '落ち着け', 'normal', 26, { brake: 0, hold: 0.5, fast: 0.7, blaze: 0.7 }],
+    ['water', '給水', 'normal', 20, { brake: 0.5, hold: 0.6, fast: 1.2, blaze: 1.2 }],
+    ['cheer', '大声援', 'rare', 12, { fast: 2.5, blaze: 2.5 }],
+    ['front', '前に付け', 'rare', 10, { fast: 1.4, blaze: 1.4 }],
+    ['secret', '秘策', 'super', 5.3, { brake: 0, hold: 0, good: 0 }],
+    ['zone', 'ゾーン', 'dopa', 0.7, { brake: 0, hold: 0, good: 0, fast: 0 }],
   ]);
+  assert.ok(Math.abs(kinds.reduce((x, k) => x + k.share, 0) - 100) < 1e-9);
+  const only = (field) => Object.fromEntries(kinds.filter((k) => k[field] !== null).map((k) => [k.key, k[field]]));
+  assert.deepEqual(only('moves'), { front: { from: ['brake', 'hold'], to: 'good' } });
+  assert.deepEqual(only('inWeather'), { water: { weather: 'hot', weightTimes: { brake: 0, hold: 0.6, fast: 1.8, blaze: 1.8 } } });
+  assert.equal(new Set(kinds.map((k) => k.note)).size, 7);
   for (const k of kinds) {
-    for (const key of Object.keys(k.weightTimes)) {
-      assert.ok(config.race.tiers.some((t) => t.key === key), `${k.key}：${key}`);
-    }
+    for (const key of Object.keys(k.weightTimes)) assert.ok(config.race.tiers.some((t) => t.key === key), `${k.key}：${key}`);
   }
+  assert.equal(config.race.rivals.paceSec, 22);
 });
 
 test('企画書8節：モードの倍率・勧誘・故障', () => {
@@ -389,14 +399,14 @@ test('企画書8節：モードの倍率・勧誘・故障', () => {
 test('自動プレイの決め方の数（docs/backlog.md「自動プレイの決め方」「自動プレイの決め方（改造）」「段2の不変条件と、自動プレイ」）', () => {
   assert.deepEqual(config.sim, {
     growthPerYear: 10,
-    push: { fromSection: 1 },
-    smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } },
+    deal: { rare: 'super', dealer: { fromSection: 4 }, early: { fromSection: 1 } },
     morning: { minGainSec: 1 },
   });
 });
 
 test('企画書6節・7節：朝の入れ替えは1日1回。称号の名前と順、初めての区間賞の本番力 +3', () => {
   assert.equal(config.race.swapsPerDay, 1);
+  assert.deepEqual(config.race.advice, { minGainSec: 15 }); // 聞くのは、期待値が15秒以上よくなる日だけ
   assert.deepEqual(config.title, {
     nerveGain: 3,
     kinds: [

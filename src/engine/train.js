@@ -25,6 +25,27 @@
     return 1 - Math.pow(1 - Dopa.slot.hugeProb({ mode, hugeTimes: place.hugeTimes }), Dopa.config.member.abilities.length);
   };
 
+  // 役ごとの、確率と伸び（幅の真ん中 × 部員のぶれの平均。倍率と素質を掛ける前）[{ prob, growth }]。ctx は Dopa.slot.tierProbabilities のもの
+  train.expectedRolls = function (ctx) {
+    const { average } = Dopa.util;
+    const spread = average(Dopa.config.train.memberSpread);
+    return Dopa.slot.tierProbabilities(ctx).map(({ tier, prob }) => ({ prob, growth: average(tier.growth) * spread }));
+  };
+
+  // 1人の、1回の伸びの期待値（能力ごと）＝ 役の伸び × 倍率 × 素質 の平均 ＋ 覚醒。上限で止まるぶんは、役ごとに引く。故障中は 0。
+  // person：{ abilities, rest, paceTimes（素質の倍率。開く前は見立ての期待値） }。round：{ times（能力ごとの倍率。growthTimes）, rolls（expectedRolls） }
+  train.expectedGains = function (person, round) {
+    const { awakening } = Dopa.config.train;
+    const wake = (awakening.prob * awakening.abilities * awakening.gain) / Dopa.config.member.abilities.length;
+    return Dopa.member.perAbility((key) => {
+      if (Dopa.member.isInjured(person)) return 0;
+      const room = Dopa.config.member.range[1] - person.abilities[key];
+      const times = round.times[key] * person.paceTimes;
+      const growth = round.rolls.reduce((sum, roll) => sum + roll.prob * Math.min(room, roll.growth * times), 0);
+      return Math.min(room, growth + wake);
+    });
+  };
+
   // リール5本。流れは年と時期だけで決まり、引く数と順も変わらない（行き先は、特大以上の重みだけを変える）
   function drawReels(seed, year, index, mode, place) {
     const rng = Dopa.rng.stream(seed, 'reel', year, index);
