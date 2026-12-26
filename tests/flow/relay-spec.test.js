@@ -12,7 +12,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { withSvg } = require('./fake-svg.js');
 const { teamsAt, windowOf } = require('./relay-expected.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 const BEATS = ['reel', 'slip', 'gap', 'rank', 'sash', 'sky'];
 const SEEDS = 200;
 
@@ -95,7 +95,7 @@ test('T-637 の2・3・14・19：走者は順位の順に右ほど前で、札�
   const seen = { screens: 0, up: 0, down: 0, same: 0, through: 0, leaving: 0, levels: [0, 0, 0] };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     let state = D.engine.create({ seed, mode: seed % 3 ? 'normal' : 'easy', school: D.engine.suggestSchool(seed) });
-    const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'smart' };
+    const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'advised' };
     while (D.engine.actions(state).length) {
       const action = D.sim.choose(state, ai);
       if (state.phase === 'race' && action.type === 'run') {

@@ -12,25 +12,22 @@ const vm = require('node:vm');
 const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
-const { teamsAt, windowOf, shortName, pinsText, boardText, road, allTimes, leftOf, lineAt, withLine, marginText } = require('./relay-expected.js');
+const { teamsAt, windowOf, shortName, pinsText, boardText, road, allTimes, leftOf, lineAt, withLine } = require('./relay-expected.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 const SEEDS = 1200; // 朝の入れ替えや首位・最下位などの場面が出る数
 
 // 企画書5・6節から写した値
 const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '朝の峠の下り。凍りやすい', '海風の平地', 'いちばん長い区間', 'アンカー。シード権争い'];
 const TIER_SEC = { ブレーキ: 90, 粘り: 20, 好走: 0, 快走: -30, 激走: -60 };
-const CALLS = [
-  { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい' },
-  { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に' },
-];
-const CALL_MAX = 3;
-const ASK = [4, 5, 8]; // 声を聞く区間（D-050）
-// おすすめの理由（docs/api.md 11.5節の6つの key の文）
-const REASONS = {
-  chase: '前を抜くチャンスが増える', away: '後ろに追いつかれにくくなる', steady: '大失速を防いで、前をねらえる',
-  guard: '大失速を防いで、順位を守れる', slip: '転倒が、約半分に減る', plain: '声をかけても、得はほとんどない',
-};
+// 声の札（T-649。D-060）：名前とレア度、「かならず出る」札の効き方
+const KINDS = { push: ['行け！', ''], calm: ['落ち着け', ''], water: ['給水', ''], cheer: ['大声援', 'レア'], front: ['前に付け', 'レア'], secret: ['秘策', '激レア'], zone: ['ゾーン', 'ドパ級'] };
+const CALLS = Object.entries(KINDS).map(([key, [label]]) => ({ key, label }));
+const DEALS = 3; // 引き直しは1大会に3回
+// 理由の一言（画面の文。reason.key ごとに1つ。1区の前は、前を抜くの代わりに8位以内）
+const REASONS = { slip: '雪の峠。転倒が約半分に減る', chase: '前を抜くなら、これがいちばん', guard: '順位を守るなら、これがいちばん', both: '抜く・守るのつり合いがいちばん', even: 'どれも同じくらいの見込み' };
+const FIRST_REASONS = { chase: '8位以内に、いちばん近い', both: '8位以内に近く、平均も速い' };
+const SURE = { secret: '快走か激走が、かならず出る', zone: '激走が、かならず出る' };
 // 企画書4節のランク
 const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]];
 const rankLetter = (v) => RANKS.find(([, min]) => v >= min)[0];
@@ -208,9 +205,9 @@ function expected(D, state, view, pressed, rule) {
   // 台（直前の区間の役）と、順位表（1区の前は、1区を走る16校の強さ）
   const machine = `${n || 1}区の走り${tier}`;
   const way = n >= 4 ? road(allTimes(state, times, n), n, rule) : null;
-  const asks = !done && ASK.includes(next) && CALL_MAX - day.calls.filter((c) => c !== null).length > 0;
+  const asks = !done; // T-649：8区間の全部で札が3枚
   const left = done || !n ? null : leftOf(state, times, n, rule);
-  const line = teams ? lineAt(teams, left, { asks, rule }) : null;
+  const line = teams ? lineAt(teams, left, { asks: true, rule }) : null; // 1分を切ったら「あと○秒で」
   const massCount = way && n === 4 ? way.mass.filter(Boolean).length : 0;
   const rankText = (v) => `${rankLetter(v)} ${v}`;
   const field = done ? null : fieldOf(D, state, view, n);
@@ -223,9 +220,10 @@ function expected(D, state, view, pressed, rule) {
   let chosen = null;
   let lost = false;
   let note = '';
-  let margin = '';
   let mass = '';
   let best = null;
+  let reasonKey = null;
+  let offer = false;
   let slipShown = false;
   if (done) {
     lower = `8区間を走り終えた総合${rank}位合計 ${clock(sum(times))}`;
@@ -236,58 +234,44 @@ function expected(D, state, view, pressed, rule) {
     const m = state.members.find((x) => x.id === day.lineup[n]);
     const sky = day.weather[legOf(next)];
     const me = field.find((t) => t.mine);
-    const order = `16校で${me.order}番目`;
-    // T-627：その日にした入れ替えは「入れ替えた：姓→姓」。できる所（その日の最初の区間の前・1日1回・走れる補欠がいる）にはボタン
+    // T-627：その日にした入れ替えは「入れ替えた：姓→姓」（その日の最初の区間の前だけ）。ボタンは、すすめのある朝だけ（T-642 の4）
     const done1 = day.swaps.find((w) => w.leg === legOf(next));
-    note = done1 ? `入れ替えた：${surname(state.members.find((x) => x.id === done1.out).name)}→${surname(state.members.find((x) => x.id === done1.in).name)}` : '';
-    const offer = (next === 1 || next === 5) && !done1 && state.members.some((x) => x.rest === 0 && !day.lineup.includes(x.id));
-    const near = (word, team, none) => {
-      if (!team) return { word, none };
-      const value = field.find((t) => t.name === team.name).value;
-      return { word, name: shortName(team.name), rank: rankText(value), gap: span(Math.abs(team.total - teams[at].total)) };
-    };
-    const behind = n ? near('後ろ', teams[at + 1], asks ? 'いま最下位' : '最下位') : null;
-    const ahead = n ? near('前', teams[at - 1], asks ? 'いま首位' : '首位') : null;
-    if (asks) {
-      // 聞く区間の札：前後の校の％と、転倒の見込み。％は view のまま（当たりは、別に数えて確かめる）。おすすめは、決まりから決め直す
-      const snowSlip = canSlip(sky, next);
-      const choices = r.choices;
-      assert.deepEqual(choices.map((c) => c.call), ['push', null, 'calm']);
-      for (const c of choices) {
-        assert.equal(c.pass === null, !teams || at === 0, '首位は「抜く」がない');
-        assert.equal(c.passed === null, !!teams && at === 15, '最下位は「抜かれる」がない');
-        assert.equal(c.slip, snowSlip ? Math.round(chanceOf(m.abilities.rough) * (c.call === 'calm' ? 0.5 : 1) * 100) : null, '転倒の見込み');
-      }
-      slipShown = snowSlip;
-      best = adviceOf(choices, snowSlip);
-      assert.deepEqual(choices.filter((c) => c.best).map((c) => c.call), [best], 'おすすめは1枚だけで、決まりのとおり');
-      const reason = choices.find((c) => c.best).reason.key;
-      if (best === null) assert.equal(reason, 'plain');
-      else if (best === 'push') assert.ok(['chase', 'away'].includes(reason), reason);
-      else assert.ok(snowSlip ? reason === 'slip' : ['steady', 'guard'].includes(reason), reason);
-      const label = (call) => (call ? CALLS.find((c) => c.key === call).label : '声なし');
-      const cards = choices.map((c) => `${c.best ? 'おすすめ' : ''}${label(c.call)}` +
-        (c.pass === null ? '' : `前を抜く${c.pass}%`) + (c.passed === null ? '' : `抜かれる${c.passed}%`) + (c.slip === null ? '' : `転倒${c.slip}%`)).join('');
-      const nearText = (x) => (x.none ? x.none : `${x.word} ${x.name} ${x.rank} ${x.gap}`);
-      const between = note || mass || nearText(behind) + nearText(ahead);
-      lower = `${next}区${m.name}${rankText(me.value)}${order}${lost ? '襷がつながらない' : ''}${between}${cards}おすすめ${REASONS[reason]}${offer ? '入れ替え' : ''}`;
-      chosen = pressed === undefined ? best || 'none' : pressed;
-      primary = chosen === 'none' ? '声なしでスピン' : `「${label(chosen)}」でスピン`;
-    } else {
-      const title = lost ? '襷がつながらない（繰り上げスタート）' : mass || '次の走者';
-      margin = mass ? '' : marginText(next, left, lost);
-      const honor = titlesOf(m.prizes)[0]; // T-628 の1：称号は1つだけ
-      const nameRank = (x) => `${x.word}${x.name || ''}`;
-      const box = (x) => (x.none ? `${x.word}${x.none}` : `${nameRank(x)}${x.rank}${x.gap}差`);
-      const mine = `自分${rankText(me.value)}${order}`;
-      const strongest = field[0].mine ? field[1] : field[0];
-      const trio = n ? box(behind) + mine + box(ahead) : `${mine}${field[0].mine ? '2番目' : 'いちばん強い'}${shortName(strongest.name)}${rankText(strongest.value)}`;
-      const later = ASK.find((no) => no > next);
-      lower = `${title}${margin}${lost || offer || mass ? '' : note}${next}区${m.name}${m.grade}年${honor ? honor.label : ''}` +
-        trio + (later && CALL_MAX - day.calls.filter((c) => c !== null).length > 0 ? `次に声をかけるのは ${later}区` : '') +
-        (offer ? (mass ? '入れ替え' : '補欠と入れ替える') : '');
-      primary = 'スピン';
+    note = done1 && (next === 1 || next === 5) ? `入れ替えた：${surname(state.members.find((x) => x.id === done1.out).name)}→${surname(state.members.find((x) => x.id === done1.in).name)}` : '';
+    offer = Boolean(r.advice);
+    const near = (word, team, gap) => `${word} ${shortName(team.name)} ${rankText(field.find((t) => t.name === team.name).value)}${gap}`;
+    const gapOf = (team) => ` ${span(Math.abs(team.total - teams[at].total))}`;
+    const strongest = field[0].mine ? field[1] : field[0];
+    const neighbors = !n ? near(field[0].mine ? '2番目' : 'いちばん強い', strongest, '')
+      : (teams[at + 1] ? near('後ろ', teams[at + 1], gapOf(teams[at + 1])) : 'いま最下位') + (teams[at - 1] ? near('前', teams[at - 1], gapOf(teams[at - 1])) : 'いま首位');
+
+    // 札の3枚：配った順。％は view のまま（理由との食い違いは card-reason-spec）。転倒は企画書6節の式で（落ち着けは半分）
+    const snowSlip = canSlip(sky, next);
+    const choices = r.choices;
+    assert.deepEqual(choices.map((c) => c.call), day.hand, '配られた札と違う');
+    for (const c of choices) {
+      assert.equal(c.top8 === null, n !== 0, '8位以内の％は1区の前だけ');
+      assert.equal(c.pass === null, !teams || at === 0, '首位は「抜く」がない');
+      assert.equal(c.passed === null, !teams || at === 15, '最下位は「抜かれる」がない');
+      assert.equal(c.slip, snowSlip ? Math.round(chanceOf(m.abilities.rough) * (c.call === 'calm' ? 0.5 : 1) * 100) : null, '転倒の見込み');
     }
+    slipShown = snowSlip;
+    const bests = choices.filter((c) => c.best);
+    assert.equal(bests.length, 1, 'おすすめは1枚だけ');
+    const score = (c) => (c.top8 || 0) + (c.pass || 0) - (c.passed || 0);
+    assert.ok(score(bests[0]) >= Math.max(...choices.map(score)) - 2, 'おすすめより点の高い札がある');
+    best = bests[0].call;
+    reasonKey = bests[0].reason.key;
+    chosen = pressed === undefined ? best : pressed;
+    const cards = choices.map((c) => `${KINDS[c.call][1]}${c.best ? 'おすすめ' : ''}${KINDS[c.call][0]}` +
+      (c.top8 === null ? '' : `8位以内で渡す${c.top8}%`) + (c.pass === null ? '' : `前を抜く${c.pass}%`) + (c.passed === null ? '' : `抜かれる${c.passed}%`) + (c.slip === null ? '' : `転倒${c.slip}%`)).join('');
+    const sentence = reasonKey === 'sure' ? SURE[best] : (!n && FIRST_REASONS[reasonKey]) || REASONS[reasonKey];
+    // ほかの札を選んでいるあいだは、理由の代わりに、その札の効き方
+    const under = chosen === best ? `おすすめ${sentence}` : `「${KINDS[chosen][0]}」${D.config.call.kinds.find((k) => k.key === chosen).note}`;
+    const honor = titlesOf(m.prizes)[0]; // T-628 の1：称号は1つだけ
+    const left3 = DEALS - day.deals.reduce((a, b) => a + b, 0);
+    lower = `${next}区${m.name}${m.grade}年${rankText(me.value)}16校で${me.order}番目${honor && !offer ? honor.label : ''}` +
+      `${lost ? '襷がつながらない（繰り上げスタート）' : note || mass || neighbors}${cards}${under}${offer ? '入れ替え' : ''}${left3 ? `引き直すあと${left3}回` : ''}`;
+    primary = `「${KINDS[chosen][0]}」でスピン`;
   }
   const text = hud + band + pinsText(teams) + report + machine + board + lower + primary;
   return {
@@ -297,9 +281,9 @@ function expected(D, state, view, pressed, rule) {
     asks,
     chosen,
     facts: {
-      n, rank, sectionRank, lost, outRank, backRank, record, asks, plain: !done && !asks, mass: !!mass, massOthers: massCount > 0 && !mass,
-      line: !!line, margin: !!margin, past: !!line && teams.some((t) => t.total - teams[0].total >= line.sec), shifted: !!line && line.sec !== rule.limitSec,
-      slipped: !!slipped, rivalSlips: others.length, slipCards: slipShown, adviceNone: asks && best === null, advicePush: best === 'push', adviceCalm: best === 'calm', swapped: !done && !!note,
+      n, rank, sectionRank, lost, outRank, backRank, record, reasonKey, offer, mass: !!mass, massOthers: massCount > 0 && !mass,
+      line: !!line, past: !!line && teams.some((t) => t.total - teams[0].total >= line.sec), shifted: !!line && line.sec !== rule.limitSec,
+      slipped: !!slipped, rivalSlips: others.length, slipCards: slipShown, swapped: !done && !!note,
       titled: !done && titlesOf(state.members.find((x) => x.id === day.lineup[n]).prizes).length > 0,
     },
   };
@@ -331,7 +315,6 @@ function expectedLog(state, view, rule = undefined) {
 }
 
 // 声の札（radio）。聞かない区間・走り終えたあとは、1枚もない
-const RADIOS = ['push', 'none', 'calm'];
 function check(D, state, tree, pressed, where, rule) {
   const view = D.engine.view(state);
   const want = expected(D, state, view, pressed, rule);
@@ -347,15 +330,15 @@ function check(D, state, tree, pressed, where, rule) {
   const radios = find(tree, (x) => x.tag === 'input');
   if (!want.asks) assert.equal(radios.length, 0, where);
   else {
-    assert.deepEqual(radios.map((x) => x.attrs['data-key']), RADIOS.map((k) => `call-${k}`), where);
-    assert.deepEqual(radios.map((x) => x.checked === true), RADIOS.map((k) => k === want.chosen), where);
+    assert.deepEqual(radios.map((x) => x.attrs['data-key']), state.day.hand.map((k) => `call-${k}`), where);
+    assert.deepEqual(radios.map((x) => x.checked === true), state.day.hand.map((k) => k === want.chosen), where);
   }
   return want;
 }
 
 test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は、中の値から数え直した順位・秒差・区間賞・強さ・おすすめ・線と一斉スタートと合い、選んだ声がその区間に渡る', () => {
   const { D, ui } = loadUi();
-  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, none: 0, prize: 0, record: 0, outWin: 0, backWin: 0, used: 0, easy: 0, underHour: 0, overHour: 0, slipped: 0, rivalSlips: 0, slipCards: 0, swapped: 0, titled: 0, line: 0, lineBottom: 0, lineAmong: 0, shifted: 0, margin: 0, mass: 0, massOthers: 0, asks: 0, plain: 0, adviceNone: 0, advicePush: 0, adviceCalm: 0 };
+  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, prize: 0, record: 0, outWin: 0, backWin: 0, easy: 0, underHour: 0, overHour: 0, slipped: 0, rivalSlips: 0, slipCards: 0, swapped: 0, titled: 0, line: 0, lineBottom: 0, lineAmong: 0, shifted: 0, mass: 0, massOthers: 0, offer: 0, redeal: 0, spent: 0, other: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const pick = rngOf(seed);
     const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
@@ -381,6 +364,18 @@ test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は�
         if (offer && seed % 3 === 0) ui.app.state = D.engine.apply(ui.app.state, { type: 'swap', section: offer.sections[pick(4)], memberId: offer.bench[0] }).state;
         let tree = render();
         let want = check(D, ui.app.state, tree, undefined, where, rule);
+        // 4回に1回は引き直す。同じ3枚にはならず、区間は進まない
+        if (pick(4) === 0 && byKey(tree, 'deal')) {
+          const before = ui.app.state.day.hand.slice().sort().join();
+          byKey(tree, 'deal').on.click();
+          assert.notEqual(ui.app.state.day.hand.slice().sort().join(), before, `${where}：引き直して同じ3枚`);
+          assert.equal(ui.app.state.day.calls.length, n, where);
+          delete local.call;
+          tree = render();
+          want = check(D, ui.app.state, tree, undefined, `${where}・引き直し`, rule);
+          seen.redeal += 1;
+          if (!byKey(tree, 'deal')) seen.spent += 1;
+        }
         const { facts } = want;
         seen.screens += 1;
         const ran = ui.app.state.day.calls.length;
@@ -390,7 +385,7 @@ test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は�
         if (facts.lost) { seen.lost += 1; seen.lostNo[n + 1] = true; }
         if (facts.sectionRank === 1) seen.prize += 1;
         if (facts.outRank === 1) seen.outWin += 1;
-        for (const k of ['record', 'slipped', 'rivalSlips', 'slipCards', 'swapped', 'titled', 'margin', 'mass', 'massOthers', 'asks', 'plain', 'adviceNone', 'advicePush', 'adviceCalm', 'shifted']) if (facts[k]) seen[k] += 1;
+        for (const k of ['record', 'slipped', 'rivalSlips', 'slipCards', 'swapped', 'titled', 'mass', 'massOthers', 'offer', 'shifted']) if (facts[k]) seen[k] += 1;
         if (facts.line) seen[facts.past ? 'lineAmong' : 'lineBottom'] += 1;
         if (facts.line) seen.line += 1;
         if (mode === 'easy') seen.easy += 1;
@@ -400,18 +395,17 @@ test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は�
         if (want.asks) {
           const presses = seed % 2 ? pick(4) : 0; // 0回は、何も触らずに主ボタン（おすすめのまま）
           for (let k = 0; k < presses; k += 1) {
-            pressed = RADIOS[pick(3)];
+            pressed = ui.app.state.day.hand[pick(3)];
             find(tree, (x) => x.tag === 'input' && x.attrs['data-key'] === `call-${pressed}`)[0].on.change();
             tree = render();
             want = check(D, ui.app.state, tree, pressed, `${where}・${k + 1}回押した`, rule);
             assert.equal(ui.app.state.day.calls.length, n);
           }
         }
-        const call = want.chosen && want.chosen !== 'none' ? want.chosen : null;
+        const call = want.chosen;
+        if (call !== D.engine.view(ui.app.state).race.choices.find((c) => c.best).call) seen.other += 1;
         byKey(tree, 'go').on.click();
         assert.deepEqual(ui.app.state.day.calls.slice(n), [call], `${where}：渡った声`);
-        if (call) seen.used += 1;
-        else seen.none += 1;
         delete local.call; // 走ると画面が出し直される（flow.js の show が local を作り直す）
       }
       const tree = render();
@@ -440,7 +434,7 @@ test('T-204 の3：走る前の画面は、当日の出来・ライバルのこ�
   for (let seed = 1; seed <= 80; seed += 1) {
     const pick = rngOf(seed + 9000);
     let state = D.engine.create({ seed, mode: 'normal', school: D.engine.suggestSchool(seed) });
-    const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'smart' };
+    const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'advised' };
     while (D.engine.actions(state).length) {
       if (state.phase === 'race') {
         const n = state.day.calls.length;
@@ -470,11 +464,19 @@ test('T-204 の3：走る前の画面は、当日の出来・ライバルのこ�
 
 // H-006・D-018 は、本番力の字が次の走者の札にあった T-204 の決まり。T-641 で札の中身が「区間の強さ」と声の見込みになった。
 // いまの約束：本番力が区間の適性に入らない区間（2〜7区）の、声を聞かない前では、次の走者の本番力をどう変えても画面は1文字も変わらない
-test('H-006・D-018：本番力が適性に入らない区間の、声を聞かない前は、次の走者の本番力をどう変えても画面が変わらない（画面は得か損かを決めない）', () => {
+test('H-006・D-018：本番力が適性に入らない区間の、次の走者の本番力で変わるのは、声の札の中（％・おすすめ・理由）と主ボタンだけ（T-649）', () => {
   const { D, ui } = loadUi();
   const render = (state) => {
     ui.app.state = state;
-    return dump(ui.findScreen('race').render({}));
+    const tree = ui.findScreen('race').render({});
+    delete tree.attrs['data-call']; // 主ボタンの色（選んでいる札のレア度）
+    (function drop(node) {
+      if ('text' in node) return;
+      const cls = (node.className || '').split(' ');
+      if (cls.includes('picks') || cls.includes('foot') || 'data-primary' in node.attrs) { node.childNodes = []; return; }
+      node.childNodes.forEach(drop);
+    })(tree);
+    return dump(tree);
   };
   let screens = 0;
   for (let seed = 1; seed <= 80; seed += 1) {
@@ -571,8 +573,8 @@ test('T-637 の9・10・21：順位表を押すと「これまで」が出て、
           assert.equal(find(byClass(tree, 'teams')[0], (x) => x.tag === 'button').length, 0, where);
           seen.noButton += 1;
         } else {
-          if (view.race.ask && pick(2)) {
-            const key = ['push', 'none', 'calm'][pick(3)];
+          if (!view.race.done && pick(2)) {
+            const key = view.race.choices[pick(3)].call;
             find(tree, (x) => x.tag === 'input' && x.attrs['data-key'] === `call-${key}`)[0].on.change();
             tree = render();
             seen.withCall += 1;

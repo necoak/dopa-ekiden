@@ -8,6 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./entry.js');
+const { loadEngineEven } = require('../helpers/engine.js');
 const { titlesOf, SECTION_TITLES } = require('./titles.js');
 
 const { D, game } = load();
@@ -40,10 +41,17 @@ function effect(weather, no) {
 }
 // 5節の役（悪い順）
 const TIERS = [['brake', 'ブレーキ', 90], ['hold', '粘り', 20], ['good', '好走', 0], ['fast', '快走', -30], ['blaze', '激走', -60]];
+// 声の札（docs/backlog.md T-649 の表の「直しの案」、D-065）：役の重みに掛ける数（悪い順）。前に付けは、ブレーキと粘りの重みを好走へ移してから
+const CARDS = ['push', 'calm', 'water', 'cheer', 'front', 'secret', 'zone'];
+const CARD_TIMES = {
+  push: [8, 0.6, 1, 4, 4], calm: [0, 0.5, 1, 0.7, 0.7], water: [0.5, 0.6, 1, 1.2, 1.2], cheer: [1, 1, 1, 2.5, 2.5],
+  front: [0, 0, 1, 1.4, 1.4], secret: [0, 0, 0, 1, 1], zone: [0, 0, 0, 0, 1],
+};
+const WATER_HOT = [0, 0.6, 1, 1.8, 1.8];
 function weights(nerve, call, weather, no) {
-  const w = [5 * Math.max(0, 3.5 - (nerve / 100) * 5), 25, 45, 21, 4];
-  if (call === 'push') [w[0], w[3], w[4]] = [w[0] * 14, w[3] * 3, w[4] * 3];
-  if (call === 'calm') [w[0], w[3], w[4]] = [0, w[3] / 2, w[4] / 2];
+  let w = [5 * Math.max(0, 3.5 - (nerve / 100) * 5), 25, 45, 21, 4];
+  if (call === 'front') w = [0, 0, w[0] + w[1] + w[2], w[3], w[4]];
+  if (call !== null) w = w.map((x, i) => x * (call === 'water' && weather === 'hot' ? WATER_HOT : CARD_TIMES[call])[i]);
   const [, times] = effect(weather, no);
   return w.map((x, i) => x * (times[TIERS[i][0]] === undefined ? 1 : times[TIERS[i][0]]));
 }
@@ -130,7 +138,7 @@ const must = (E, state, action) => {
 // ---------------------------------------------------------------------------
 // 天候 × 区間
 // ---------------------------------------------------------------------------
-test('6節：天候5つ × 8区間の適性・役の重み・秒が、表から手で計算した値と合う（役の境目の両側、声かけ3通り）', () => {
+test('6節：天候5つ × 8区間の適性・役の重み・秒が、表から手で計算した値と合う（役の境目の両側、声なしと札7種）', () => {
   const people = [
     { speed: 80, stamina: 60, mountain: 70, rough: 30, nerve: 50 },
     { speed: 35, stamina: 90, mountain: 25, rough: 85, nerve: 20 },
@@ -140,7 +148,7 @@ test('6節：天候5つ × 8区間の適性・役の重み・秒が、表から�
   for (const weather of WEATHERS) {
     for (let s = 0; s < 8; s += 1) {
       for (const a of people) {
-        for (const call of [null, 'push', 'calm']) {
+        for (const call of [null, ...CARDS]) {
           const w = weights(a.nerve, call, weather, s + 1);
           let low = 0;
           for (let i = 0; i < 5; i += 1) {
@@ -159,7 +167,7 @@ test('6節：天候5つ × 8区間の適性・役の重み・秒が、表から�
       }
     }
   }
-  assert.ok(checked > 2500, `${checked}`);
+  assert.ok(checked > 6500, `${checked}`);
   // 手で計算した例（スピード80・スタミナ60・山70・悪路30・本番力50、好走＝出来0.5、アクシデントなし）
   const a = people[0];
   const at = (weather, no) => race.perform(D.config.race.sections[no - 1], person(1, a), 0.5, null, weather, [0.999999, 0]).time;
@@ -268,7 +276,7 @@ test('6節：アクシデントは雪の4区と5区だけ。見込みは悪路10
   }
   for (const [rough, percent] of [[1, 60], [10, 60], [20, 60], [50, 30], [75, 5], [100, 2]]) {
     for (const s of [3, 4]) {
-      for (const [call, p] of [[null, percent / 100], ['push', percent / 100], ['calm', percent / 200]]) {
+      for (const [call, p] of [null, ...CARDS].map((c) => [c, c === 'calm' ? percent / 200 : percent / 100])) {
         assert.ok(perform(s, rough, call, 'snow', [p - 1e-6, 0]).accident, `悪路${rough} ${call}：見込みの内`);
         assert.equal(perform(s, rough, call, 'snow', [p + 1e-6, 0]).accident, null, `悪路${rough} ${call}：見込みの外`);
       }
@@ -337,6 +345,8 @@ test('6節：並べ方と朝の入れ替えは、部員の出来・アクシデ�
 // ---------------------------------------------------------------------------
 // ライバル
 // ---------------------------------------------------------------------------
+const even = loadEngineEven().race;
+
 test('6節：ライバルの悪路＝50＋0.5×（力−50）＋ぶれ10、スタミナ＝力＋ぶれ7。天候の混ぜと役の重みとアクシデントが、ライバルにも同じように効く', () => {
   const rough = [];
   const stamina = [];
@@ -345,7 +355,8 @@ test('6節：ライバルの悪路＝50＋0.5×（力−50）＋ぶれ10、ス�
   const N = 1500;
   for (const weather of WEATHERS) {
     for (let seed = 0; seed < (weather === 'snow' ? N : 400); seed += 1) {
-      const rivals = race.drawRivals(seed + 900, 1 + (seed % 4), { out: weather, back: weather });
+      // ライバルのタイムの式は、強さ合わせの手（paceSec）を外して見る。手そのものは call-spec.test.js
+      const rivals = even.drawRivals(seed + 900, 1 + (seed % 4), { out: weather, back: weather });
       assert.equal(rivals.length, 15);
       for (const r of rivals) {
         if (weather === 'snow') {
@@ -430,7 +441,7 @@ test('api.md 11.2節：nextSlip は雪の4区・5区の前だけ（転倒の見�
       if (!entry) continue;
       assert.equal(E.game.view(entry).race, null);
       const entered = must(E, entry, { type: 'enter', lineup: E.game.actions(entry)[0].lineup });
-      assert.deepEqual(entered.events.map((e) => e.type), ['raceStarted', 'weatherSet']);
+      assert.deepEqual(entered.events.map((e) => e.type), ['raceStarted', 'weatherSet', 'dealt']);
       assert.deepEqual([entered.events[1].leg, entered.events[1].weather.key], ['out', out]);
       let state = entered.state;
       for (let n = 0; n <= 8; n += 1) {
@@ -485,7 +496,7 @@ test('6節：悔いの1区間が、総当たりと一致する（雪の大会110
     const members = [...Array(12).keys()].map((i) => person(i + 1, Object.fromEntries(KEYS.map((x) => [x, Math.max(1, Math.min(100, level + (rnd() - 0.5) * 60))])), hurt.has(i) ? 1 : 0));
     const lineup = rnd.shuffle(members.filter((m) => m.rest === 0).map((m) => m.id)).slice(0, 8);
     const calls = new Array(8).fill(null);
-    for (const i of rnd.shuffle([...Array(8).keys()]).slice(0, rnd.int(4))) calls[i] = rnd.pick(['push', 'calm']);
+    for (const i of rnd.shuffle([...Array(8).keys()]).slice(0, rnd.int(9))) calls[i] = rnd.pick(CARDS);
     let day = race.start({ seed: 40000 + k, year: 1 + (k % 4), members, lineup, weather });
     if (sure) for (const m of members) day.slips[m.id] = [0, day.slips[m.id][1]];
     for (const call of calls) day = race.run(day, members, call, '自校').day;
@@ -550,7 +561,7 @@ test('7節の表・11.2節：まだ来ていない天候、走っていない部
   const seen = { entry: 0, race: 0, ran: 0, effective: 0 };
   for (let seed = 1; seed <= 80; seed += 1) {
     let state = game.create({ seed: 300 + seed, mode: 'normal' });
-    const ai = { ...AI, call: 'smart', swap: 'morning', lineup: seed % 2 ? 'fit' : 'auto' };
+    const ai = { ...AI, call: seed % 4 < 2 ? 'dealer' : 'random', swap: 'morning', lineup: seed % 2 ? 'fit' : 'auto' };
     while (state.phase !== 'contract') {
       if (state.phase === 'entry') {
         const changed = plain(state);
@@ -715,22 +726,31 @@ test('6節：朝の入れ替えは、1区の前と5区の前にその日の4区�
   assert.ok(seen.benchBack > 100 && seen.injured > 50 && seen.accepted > 100, JSON.stringify(seen));
 });
 
-test('6節：朝に入れ替えた大会は、はじめからその並びで走った大会と、区間のタイム・順位・悔い・区間賞・残りの声が同じ（雪と、天候そのまま）', () => {
+test('6節：朝に入れ替えた大会は、はじめからその並びで走った大会と、区間のタイム・順位・悔い・区間賞・残りの引き直し・配られる札が同じ（雪と、天候そのまま）', () => {
   let compared = 0;
   for (const E of [{ D, game }, forced('snow')]) {
     for (let seed = 1; seed <= 100; seed += 1) {
       const entry = advance(E, seed, (s) => s.phase === 'entry' && s.members.filter((m) => m.rest === 0).length > 8);
       if (!entry) continue;
       const rnd = random(seed + 5);
-      const calls = [null, null, null, null, null, null, null, null];
-      for (const i of rnd.shuffle([...Array(8).keys()]).slice(0, rnd.int(4))) calls[i] = rnd.pick(['push', 'calm']);
+      // 区間ごとに「手の何枚目で走るか」（null は声なし）と、引き直す区間。札は並びによらないので、走り直しても同じになる
+      const calls = Array.from({ length: 8 }, () => (rnd() < 0.3 ? null : rnd.int(3)));
+      const redeal = new Set(rnd.shuffle([...Array(8).keys()]).slice(0, rnd.int(4)));
+      const hands = [];
+      const runNext = (from, n, seen) => {
+        const dealt = redeal.has(n) ? must(E, from, { type: 'deal' }).state : from;
+        seen.push(dealt.day.hand.join());
+        return must(E, dealt, { type: 'run', call: calls[n] === null ? null : dealt.day.hand[calls[n]] }).state;
+      };
       let state = must(E, entry, { type: 'enter', lineup: E.game.actions(entry)[0].lineup }).state;
       for (let n = 0; n < 8; n += 1) {
         if (n === 0 || n === 4) state = must(E, state, rnd.pick(E.game.actions(state).filter((a) => a.type === 'swap'))).state;
-        state = must(E, state, { type: 'run', call: calls[n] }).state;
+        state = runNext(state, n, hands);
       }
       let straight = must(E, entry, { type: 'enter', lineup: state.day.lineup }).state;
-      for (let n = 0; n < 8; n += 1) straight = must(E, straight, { type: 'run', call: calls[n] }).state;
+      const straightHands = [];
+      for (let n = 0; n < 8; n += 1) straight = runNext(straight, n, straightHands);
+      assert.deepEqual(straightHands, hands, `seed ${seed}：並びで札が変わった`);
       const [a, b] = [E.game.view(state), E.game.view(straight)];
       assert.deepEqual({ ...a.race, swaps: [] }, b.race, `seed ${seed}`);
       assert.deepEqual(a.members, b.members);

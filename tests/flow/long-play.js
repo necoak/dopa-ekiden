@@ -32,7 +32,7 @@ const WEATHERS = ['sunny', 'cold', 'hot', 'rain', 'snow'];
 
 const BLOCK = 25; // この数の契約ごとに、空の profile から始め直す
 const COVER = 100; // この数以上を回したら、「ぜんぶの場合が出たか」も見る
-const MAX_STEPS = 100; // 4年で72手ほど（朝の入れ替えで最大8手増える）。年の途中で開き直すと、その年のぶんが増える
+const MAX_STEPS = 112; // 4年で72手ほど（朝の入れ替えで最大8手、引き直しで最大12手増える）。年の途中で開き直すと、その年のぶんが増える
 const DISCARD_OFFSET = 1000000000; // 途中で捨てる契約のシード（遊び切る契約のシードと重ねない）
 const FIXED_PRESTIGE = [0, 100]; // 1つ目・2つ目の区切りが始める名門度
 
@@ -50,7 +50,7 @@ function chooser(D, seed, style) {
     recruit: rng.pick(['total', 'pace', 'type', 'mark', 'gamble', 'safe', 'rough', 'random']),
     policy: 'random',
     lineup: rng.pick(['fit', 'fit', 'forecast', 'total', 'random', 'auto']),
-    call: rng.pick(['none', 'smart', 'push', 'snow']),
+    call: rng.pick(['none', 'advised', 'dealer', 'early', 'rarest', 'random', 'snow']),
     swap: rng.pick(['none', 'morning']),
   };
   const random = (state) => {

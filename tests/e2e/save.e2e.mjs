@@ -241,6 +241,39 @@ test('save old version', async ({ app, browser }) => {
   await noProblems(browser, net);
 });
 
+// T-649・T-642：試遊③（T-639 まで。声の札が3回だけだった版）の保存から、続けられる。save-trial3.json は、その版のエンジン（コミット b2794fb）で作った、1〜4年目の春と、周回で残るもの。
+// 続きから入り、主ボタンだけで、その年の本番（8区間。新しい声の札）を走り終えて、次の春か契約の判定まで進める。次の年の春の保存も書かれる
+test('save trial version', async ({ app, browser }) => {
+  const net = await prepare(browser);
+  const { format, profile, runs } = JSON.parse(readFileSync(new URL('./save-trial3.json', import.meta.url), 'utf8'));
+  expect(runs.map((r) => r.year)).toEqual([1, 2, 3, 4]);
+  let raced = 0;
+  for (const run of runs) {
+    await open({ app, browser });
+    await browser.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify({ format, profile, run })]);
+    await open({ app, browser });
+    const title = await read(browser);
+    expect.soft([title.broken, title.resume?.includes(run.school.name), title.kept.contracts]).toEqual([false, true, profile.contracts]);
+    await press(browser, 'resume');
+    expect((await read(browser)).at).toBe(`recruit ${run.year}年目`);
+    const hands = [];
+    let now = null;
+    for (let i = 0; i < 40; i++) {
+      await browser.locator('#app [data-primary]').tap();
+      now = await browser.evaluate(() => { const v = globalThis.Dopa.ui.view(); const root = document.getElementById('app'); return { phase: v.phase, year: v.year, cards: root.querySelectorAll('.pick input[data-key^="call-"]').length, bad: /undefined|null|NaN/.exec(root.textContent)?.[0] ?? null }; });
+      expect.soft([run.year, i, now.bad]).toEqual([run.year, i, null]);
+      if (now.phase === 'race') hands.push(now.cards);
+      if (now.phase === 'contract' || (now.phase === 'recruit' && now.year > run.year)) break;
+    }
+    if (hands.length) { raced += 1; expect.soft([run.year, hands]).toEqual([run.year, [3, 3, 3, 3, 3, 3, 3, 3, 0]]); } // 8区間の前に3枚ずつ
+    expect.soft([run.year, now.phase]).toEqual([run.year, run.year === 4 ? 'contract' : 'recruit']);
+    const kept = await read(browser);
+    expect.soft([run.year, kept.kept.run, kept.kept.contracts]).toEqual([run.year, run.year !== 4, profile.contracts + (run.year === 4 ? 1 : 0)]);
+  }
+  expect(raced).toBeGreaterThan(2);
+  await noProblems(browser, net);
+});
+
 // T-301 の3：契約が終わったら一度だけ足し、続きは消える。次の契約は、足したあとの名門度で始まる
 test('save contract once', async ({ app, browser }) => {
   const net = await prepare(browser);

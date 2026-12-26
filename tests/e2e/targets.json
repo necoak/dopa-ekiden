@@ -141,10 +141,6 @@
  },
  {
   "screen": "entry",
-  "preset": "swap"
- },
- {
-  "screen": "entry",
   "preset": "snow"
  },
  {
@@ -153,7 +149,7 @@
  },
  {
   "screen": "entry",
-  "preset": "end"
+  "preset": "pick"
  },
  {
   "screen": "race",
@@ -165,7 +161,15 @@
  },
  {
   "screen": "race",
-  "preset": "plain"
+  "preset": "rare"
+ },
+ {
+  "screen": "race",
+  "preset": "dopa"
+ },
+ {
+  "screen": "race",
+  "preset": "again"
  },
  {
   "screen": "race",
@@ -213,6 +217,10 @@
  },
  {
   "screen": "race",
+  "preset": "advice"
+ },
+ {
+  "screen": "race",
   "preset": "swap"
  },
  {
@@ -238,6 +246,14 @@
  {
   "screen": "race",
   "preset": "sash"
+ },
+ {
+  "screen": "race",
+  "preset": "deal"
+ },
+ {
+  "screen": "race",
+  "preset": "charge"
  },
  {
   "screen": "race",

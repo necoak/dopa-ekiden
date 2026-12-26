@@ -107,8 +107,8 @@
         var strong = parseFloat(getComputedStyle(cells[c]).fontSize) > 14 && Number(getComputedStyle(cells[c]).fontWeight) >= 700;
         if (strong !== cells[c].parentNode.hasAttribute('data-mark')) return (i + 1) + '行目の、能力の字の強さが違う';
       }
-      // いちばんよい相手だけに印
-      if (!!all[i].querySelector('.best-chip') !== (pick !== null && i !== pick && i < order.length && change(i) !== null && change(i) === least)) return (i + 1) + '行目の、いちばんよい相手の印が違う';
+      // いちばんよい相手だけに印（だれと替えてもおそくなるなら、付けない）
+      if (!!all[i].querySelector('.best-chip') !== (pick !== null && i !== pick && i < order.length && change(i) !== null && change(i) === least && least <= 0)) return (i + 1) + '行目の、いちばんよい相手の印が違う';
       // 最後の学年だけ、学年が濃い札
       var dark = getComputedStyle(all[i].querySelector('[data-field="grade"]')).backgroundColor !== 'rgba(0, 0, 0, 0)';
       if (dark !== (m.grade === 4)) return (i + 1) + '行目の学年の札が違う';
@@ -127,7 +127,7 @@
     if (pick !== null) {
       var who = memberOf(v, order[pick]);
       wantDesk = (section === null ? '補欠' : e.sections[section].name) + who.name + 'と替える人を押す' +
-        (least > 0 ? 'だれと替えても、おそくなる' : least < 0 ? '替えると、速くなる' : '替えても、速くならない') + '＝いちばんよい相手' +
+        (least > 0 ? 'だれと替えても、おそくなる' : least < 0 ? '替えると、速くなる' : '替えても、速くならない') + (least <= 0 ? '＝いちばんよい相手' : '') +
         (section === null || e.fits[order[pick]][section].slip === null ? '' : '%＝雪なら転倒') + kit.titlesText(who.titles);
     } else if (changed) {
       var diff = sum(lineup) - sum(e.best);

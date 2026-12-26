@@ -11,7 +11,7 @@ const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-recruit.js', 'screen-train.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-recruit.js', 'screen-train.js'];
 const SEEDS = 300;
 
 // ---- 企画書から写した表 ----
@@ -35,16 +35,8 @@ const READS = {
 };
 const STAKE_KEY = { 小: 'small', 中: 'mid', 大: 'big' };
 const suitsText = (type) => `${SUITS[type].join('・')}区`;
-const weakText = (weak, none) => `いまの弱点：${weak.map((w) => `${w.no}区（${SHORT[w.no - 1]}）`).join('・')}${none ? '今年は、弱点に合う候補がいない' : ''}`;
 // 補強の区間：向く区間のうち、弱点に入っているもの（弱点の順）
 const marksOf = (type, weak) => weak.filter((w) => SUITS[type].includes(w.no)).map((w) => w.no);
-// 札の文字の全部：名前・総合・向く区間（性格を添える）・賭けの大きさ・見立て・素質ごとの％・補強の印
-function cardText(c, weak) {
-  const marks = marksOf(c.type, weak);
-  const [label, stake, odds] = READS[c.read];
-  return `${c.name}総合 ${totalRank(c)}向く区間${SUITS[c.type].map((no) => `${no}区${marks.includes(no) ? 'の補強' : ''}${SHORT[no - 1]}`).join('')}` +
-    `賭け${stake}${label}${odds.map(([k, pct]) => `${PACES[k][0]}${pct}%`).join('')}`;
-}
 const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]]; // 4節
 // 6節の区間の表の「効く能力」（区間の順）
 const SECTION_ABILITIES = [['本番力', 'スピード'], ['スピード', 'スタミナ'], ['スピード', '悪路'], ['山'], ['山', '悪路'], ['スピード', '悪路'], ['スタミナ'], ['本番力', 'スタミナ']];
@@ -207,110 +199,153 @@ test('T-610 の7：最初の練習の前の練習の画面は、新入生の素�
   assert.ok(checked > 500, `最初の練習の前の場面が ${checked} 件しかない`);
 });
 
-test('T-613 の1・3・5・6：札は名前・向く区間・総合・見立て（％と賭け）・補強の印だけで、候補の順のまま。素質の説明は1行ずつ。いまの部員は学年・名前・向く区間・素質・総合', () => {
+// ---- T-639：選びの画面（D-049・D-051・D-053。docs/backlog.md「共通の選手の行」） ----
+
+const radiosOf = (tree) => find(tree, (n) => n.attrs.type === 'radio');
+const fieldOf = (row, name) => find(row, (n) => n.attrs['data-field'] === name);
+const fieldText = (row, name) => { const hit = fieldOf(row, name); assert.equal(hit.length, 1, `項目 ${name} が ${hit.length} 個`); return hit[0].textContent; };
+const rowsOf = (tree, roster) => find(find(tree, (n) => n.attrs['data-roster'] === roster)[0], (n) => 'data-person' in n.attrs);
+const cellsOf = (tree, row) => Object.fromEntries(find(tree, (n) => n.attrs['data-row'] === row && 'data-section' in n.attrs).map((n) => [Number(n.attrs['data-section']), n.textContent]));
+const weakColumns = (tree) => find(tree, (n) => hasClass(n, 'strength-no') && 'data-weak' in n.attrs).map((n) => Number(n.textContent.replace('区', '')));
+const FIELDS = ['tag', 'name', 'grade', 'talent', 'total', 'suits', 'honor', 'side', 'speed', 'stamina', 'mountain', 'rough', 'nerve'];
+const surname = (name) => name.split(' ')[0];
+const ABILITY_KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
+const rankOf = (v) => RANKS.find(([, min]) => v >= min)[0];
+
+// 共通の行：全員が同じ13項目を同じ順に持ち、学年・名前・素質・総合・向く区間・称号・5つの能力は、state と企画書の表から作った文字と合う
+function checkRoster(rows, members, where, extra) {
+  assert.equal(rows.length, members.length, `${where}：全員`);
+  rows.forEach((row, i) => {
+    const m = members[i];
+    assert.deepEqual(find(row, (n) => 'data-field' in n.attrs).map((n) => n.attrs['data-field']), FIELDS, `${where} ${m.name}`);
+    const titles = titlesOf(m.prizes);
+    assert.equal(fieldText(row, 'name'), m.name, where);
+    assert.equal(fieldText(row, 'grade'), `${m.grade}年`, where);
+    assert.equal(fieldText(row, 'total'), `総合${totalRank(m)}`, `${where} ${m.name}`);
+    assert.equal(fieldText(row, 'suits'), suitsText(m.type), `${where} ${m.name}`);
+    assert.equal(fieldText(row, 'honor'), titles.length ? `${titles[0].label}${titles.length > 1 ? `+${titles.length - 1}` : ''}` : '—', `${where} ${m.name}`);
+    for (const key of ABILITY_KEYS) {
+      const v = Math.floor(m.abilities[key] + 1e-9);
+      const gain = extra.gain ? extra.gain(m, key) : 0;
+      assert.equal(fieldText(row, key), `${rankOf(v)} ${v}${gain ? `+${gain}` : ''}`, `${where} ${m.name} ${key}`);
+    }
+  });
+}
+
+test('T-639 の2・6・7（T-613 の引き継ぎ）：案の札・戦力の表・1人ずつ選ぶ札・いまの部員の行が、view と企画書の表のとおりで、能力と素質は候補に出ない', () => {
   const { D, ui } = loadUi();
-  const seen = { springs: 0, notTotalOrder: 0, marked: 0, twoMarks: 0, small: 0, mid: 0, big: 0, three: 0, titled: 0 };
+  const seen = { springs: 0, two: 0, three: 0, fill: 0, fillNext: 0, now: 0, gamble: 0, half: 0, rate: 0, idle: 0, marked: 0, titled: 0, honors2: 0, talent3: 0, small: 0, mid: 0, big: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     walk(D, seed, seed % 3 ? 'normal' : 'easy', (state) => {
       if (state.phase !== 'recruit') return;
       ui.app.state = state;
       const view = D.engine.view(state);
-      const weak = view.recruit.weak;
-      const tree = ui.findScreen('recruit').render({});
+      const { plans, weak, candidates, sections } = view.recruit;
       const where = `seed ${seed} ${view.year}年目`;
+      const last = view.year === view.years;
+      const render = (local) => ui.findScreen('recruit').render(local || {});
+      const tree = render();
       assert.equal(view.members.length, 9);
-      // 総合は本当の値（中の値から作る）。向く区間・％・賭けは、企画書の表から。並びは候補の順（index の順）のまま
-      assert.deepEqual(texts(tree, 'candidate'), state.candidates.map((c) => cardText(c, weak)), where);
-      const cards = byClass(tree, 'candidate');
-      assert.deepEqual(cards.map((n) => n.attrs['data-key']), state.candidates.map((c, i) => `candidate-${i}`), where);
-      cards.forEach((card, i) => {
+      // 問いは1つ。札は2〜3枚で、はじめの1枚（おすすめ）が選ばれている。「おすすめ」は1か所
+      const radios = radiosOf(tree);
+      assert.deepEqual(radios.map((r) => r.value), plans.map((p) => p.key), where);
+      assert.deepEqual(radios.filter((r) => r.checked).map((r) => r.value), [plans[0].key], where);
+      assert.deepEqual(texts(tree, 'pick-best'), ['おすすめ'], where);
+      assert.equal(texts(tree, 'question')[0], 'どの3人を取る？＝補強がいちばん効く区間', where);
+      assert.equal(find(tree, (n) => n.tag === 'button' && 'data-primary' in n.attrs)[0].textContent, 'この3人を取る', where);
+      // 戦力の表：8区の適性と、補強がいちばん効く区間の列。「いまの弱点」の行はない
+      assert.deepEqual(cellsOf(tree, 'now'), Object.fromEntries(sections.map((x) => [x.no, `${x.runner.rank} ${x.runner.value}`])), where);
+      assert.deepEqual(weakColumns(tree), weak.map((w) => w.no).sort((a, b) => a - b), where);
+      assert.doesNotMatch(tree.textContent, /弱点|弱い|空く区間|来年 —|★|☆|噂|得意|最善|ベスト|有利|不利|お得|狙い目/, where);
+      assert.doesNotMatch(dump(tree), new RegExp(TYPE_LABELS.join('|')), where);
+      // 札：理由（D-053 の言い方）・3人の姓と向く区間・来年（正月）・契約の終わりの見込み
+      const inner = (i) => state.candidates[i];
+      const cards = byClass(tree, 'pick');
+      plans.forEach((p, n) => {
+        const sec = p.reason.section;
+        const head = p.reason.key === 'fill' ? `補強したい${sec.no}区に向く子を入れる`
+          : p.reason.key === 'fillNext' ? `${weak[0].no}区に向く子がいない。次に補強したい${sec.no}区に向く子を入れる`
+            : p.reason.key === 'now' ? `総合の高い3人${last && !p.next.length ? '。この正月は控え' : ''}` : '大化けに賭ける';
+        assert.equal(texts(cards[n], 'pick-name')[0], head, where);
+        assert.deepEqual(texts(cards[n], 'trio-one'), p.picks.map((i) => surname(inner(i).name) + suitsText(inner(i).type)), where);
+        const when = last ? '正月' : '来年';
+        assert.equal(find(cards[n], (x) => x.attrs['data-line'] === 'next')[0].textContent,
+          p.next.length ? `${when}約${p.next.map((x) => `${x.no}区${x.rank} ${x.value}`).join('')}` : `${when}3人とも控えの見込み`, where);
+        const grade = 4 - view.year + 1;
+        const label = grade > 1 ? `${grade}年生で` : '総合';
+        const sp = p.spread;
+        const want = sp ? `${label}${sp.hit.rank} ${sp.hit.value} か ${sp.miss.rank} ${sp.miss.value}${sp.percent === 50 ? '（半々）' : `（当たり${sp.percent}%）`}${surname(inner(sp.index).name)}`
+          : `${label}約${p.grown.rank} ${p.grown.value}`;
+        assert.equal(find(cards[n], (x) => x.attrs['data-line'] === 'grown')[0].textContent, want, where);
+        if (sp) seen[sp.percent === 50 ? 'half' : 'rate'] += 1;
+        if (!p.next.length) seen.idle += 1;
+        seen[p.reason.key] += 1;
+      });
+      seen[plans.length === 2 ? 'two' : 'three'] += 1;
+      // 案の段は、選んでいる案のもの
+      for (const p of plans) {
+        const other = render({ plan: p.key });
+        assert.deepEqual(cellsOf(other, 'next'), Object.fromEntries(p.next.map((x) => [x.no, `${x.rank} ${x.value}`])), where);
+        assert.deepEqual(radiosOf(other).filter((r) => r.checked).map((r) => r.value), [p.key], where);
+      }
+      // 案の画面には、1人ずつ選ぶ札はない。押すと6人の札（候補の順のまま）。おすすめの3人が入っている
+      assert.equal(byClass(tree, 'candidate').length, 0, where);
+      const single = render({ picks: plans[0].picks.slice() });
+      const list = byClass(single, 'candidate');
+      assert.deepEqual(list.map((n) => n.attrs['data-key']), state.candidates.map((c, i) => `candidate-${i}`), where);
+      assert.deepEqual(list.map((n) => n.attrs['aria-pressed']), state.candidates.map((c, i) => String(plans[0].picks.includes(i))), where);
+      list.forEach((card, i) => {
         const c = state.candidates[i];
-        const [, stake, odds] = READS[c.read];
+        const [label, stake, odds] = READS[c.read];
         const marks = marksOf(c.type, weak);
-        // 賭けの大きさは、券の見た目の印（data-stake）になる。印の板だけに data-mark
-        assert.deepEqual(byClass(card, 'ticket').map((n) => n.attrs['data-stake']), [STAKE_KEY[stake]], where);
-        assert.deepEqual(byClass(card, 'plate').filter((n) => 'data-mark' in n.attrs).map((n) => n.childNodes[0].textContent), [...marks].sort((a, b) => a - b).map((no) => `${no}区の補強`), where); // 板は区間の順
+        assert.equal(fieldText(card, 'name'), c.name, where);
+        assert.equal(fieldText(card, 'total'), `総合${totalRank(c)}`, where);
+        assert.equal(fieldText(card, 'read'), label, where);
+        assert.equal(fieldText(card, 'stake'), `賭け${stake}`, where);
+        assert.equal(fieldText(card, 'odds'), odds.map(([k, pct]) => `${PACES[k][0]}${pct}%`).join(''), where);
+        for (let no = 1; no <= 8; no += 1) assert.equal(fieldText(card, `section-${no}`), marks.includes(no) ? '補強' : SUITS[c.type].includes(no) ? `${no}区` : '', `${where} ${c.name} ${no}区`);
+        assert.equal(card.textContent, `${c.name}総合${totalRank(c)}向く${[1, 2, 3, 4, 5, 6, 7, 8].map((no) => (marks.includes(no) ? '補強' : SUITS[c.type].includes(no) ? `${no}区` : '')).join('')}${label}賭け${stake}${odds.map(([k, pct]) => `${PACES[k][0]}${pct}%`).join('')}`, `${where}：札にほかの字（能力・素質）がある`);
         if (marks.length) seen.marked += 1;
-        if (marks.length === 2) seen.twoMarks += 1;
-        if (odds.length === 3) seen.three += 1;
+        if (odds.length === 3) seen.talent3 += 1;
         seen[STAKE_KEY[stake]] += 1;
       });
+      assert.equal(radiosOf(single).length, 0, where);
       // 素質の説明：候補の見立てにありうる素質を、表の順に1行ずつ。同じ説明は画面に1回
       const keys = Object.keys(PACES).filter((k) => state.candidates.some((c) => READS[c.read][2].some(([x]) => x === k)));
-      assert.deepEqual(byClass(tree, 'talent-notes').length, 1, where);
-      assert.deepEqual(byClass(tree, 'talent-notes')[0].childNodes.map((n) => n.textContent), keys.map((k) => PACES[k].join('')), where);
-      for (const k of keys) assert.equal(tree.textContent.split(PACES[k][1]).length, 2, `${where}：説明が2か所にある`);
-      // 型の名前・空く区間・前の見せ方の字は、文字にも属性にもない。どの候補がよいかの判定も出さない
-      assert.doesNotMatch(dump(tree), new RegExp(`${TYPE_LABELS.join('|')}|空く区間|★|☆|噂|得意|おすすめ|最善|ベスト|有利|不利|お得|狙い目`), where);
-      // いまの部員（前の年の新入生も、もう素質が開いている）
-      // T-628 の1：称号のある部員だけ、向く区間の下に1つ（企画書7節の順の先頭。区間賞から数える）
-      const title = (m) => titlesOf(m.prizes)[0]?.label || '';
-      if (state.members.some((m) => title(m))) seen.titled += 1;
-      assert.deepEqual(texts(tree, 'member'), state.members.map((m) => `${m.grade}年${m.name}${suitsText(m.type)}${title(m)}${PACES[m.pace][0]}${totalRank(m)}`), where);
-      const totals = state.candidates.map(totalValue);
-      if (totals.some((t, i) => i && t > totals[i - 1])) seen.notTotalOrder += 1; // 総合の順に並べ替えると、上の比較が落ちる場面
+      assert.deepEqual(byClass(single, 'talent-notes')[0].childNodes.map((n) => n.textContent), keys.map((k) => PACES[k].join('')), where);
+      for (const k of keys) assert.equal(single.textContent.split(PACES[k][1]).length, 2, `${where}：説明が2か所にある`);
+      // いまの部員9人（共通の行）。案の画面でも、1人ずつの画面でも同じ
+      for (const t of [tree, single]) {
+        const rows = rowsOf(t, 'members');
+        checkRoster(rows, state.members, where, {});
+        rows.forEach((row, i) => {
+          const m = state.members[i];
+          const run = sections.find((x) => x.runner.memberId === m.id);
+          assert.equal(fieldText(row, 'tag'), run ? `${run.no}区` : '控え', where);
+          assert.equal(fieldText(row, 'side'), run ? `適性${run.runner.rank} ${run.runner.value}` : '—', where);
+          assert.equal(fieldText(row, 'talent'), PACES[m.pace][0], where);
+        });
+      }
+      if (state.members.some((m) => m.prizes.length)) seen.titled += 1;
+      if (state.members.some((m) => titlesOf(m.prizes).length > 1)) seen.honors2 += 1;
+      // 区間ごとの速い3人
+      assert.deepEqual(find(tree, (n) => hasClass(n, 'fits-row') && 'data-section' in n.attrs).map((n) => n.textContent),
+        sections.map((x) => `${x.no}区${x.ranking.slice(0, 3).map((r) => surname(state.members.find((m) => m.id === r.memberId).name) + `${r.rank} ${r.value}`).join('')}${x.gain ? `${x.gain}秒` : '—'}`), where);
       seen.springs += 1;
     });
   }
-  for (const [k, n] of Object.entries(seen)) assert.ok(n > 100, `${k} が ${n} 件しかない`);
+  for (const [k, n] of Object.entries(seen)) assert.ok(n > 0, `${k} の場面がない`);
+  console.log(`勧誘の画面：${JSON.stringify(seen)}`);
 });
 
-test('T-613 の2・10：「いまの弱点」の行は view の弱点のとおりで、印の付く候補がいない春だけ一言を足す。弱点がなければ行も印もない', () => {
-  const { D, ui } = loadUi();
-  const seen = { rows: [0, 0, 0], noneMarked: 0, someMarked: 0, firstYear: 0 };
-  for (let seed = 1; seed <= SEEDS; seed += 1) {
-    walk(D, seed, seed % 3 ? 'normal' : 'easy', (state) => {
-      if (state.phase !== 'recruit') return;
-      ui.app.state = state;
-      const view = D.engine.view(state);
-      const weak = view.recruit.weak;
-      const tree = ui.findScreen('recruit').render({});
-      const where = `seed ${seed} ${view.year}年目`;
-      const none = !state.candidates.some((c) => marksOf(c.type, weak).length);
-      assert.deepEqual(texts(tree, 'weak'), weak.length ? [weakText(weak, none)] : [], where);
-      assert.doesNotMatch(tree.textContent, /空く区間/, where);
-      seen.rows[weak.length] += 1;
-      if (weak.length) seen[none ? 'noneMarked' : 'someMarked'] += 1;
-      if (view.year === 1 && weak.length) seen.firstYear += 1;
-    });
-  }
-  assert.ok(seen.rows[1] > 0 && seen.rows[2] > 0 && seen.noneMarked > 0 && seen.someMarked > 0 && seen.firstYear > 0, JSON.stringify(seen));
-  console.log(`弱点の行：${JSON.stringify(seen)}`);
+const EVENT_TAGS = [['injured', '故障'], ['reformed', '改心'], ['awakened', '覚醒'], ['recovered', '回復']];
 
-  // view の写しで、弱点0・印なし・印2つを作る（画面が自分で数え直していないことも分かる：view のとおりに変わる）
-  const state = D.engine.create({ seed: 1, mode: 'normal', school: D.engine.suggestSchool(1) });
-  ui.app.state = state;
-  const original = ui.view;
-  const view = structuredClone(original());
-  const render = () => ui.findScreen('recruit').render({});
-  const ref = (no) => ({ no, name: `${no}区`, short: SHORT[no - 1] });
-  try {
-    ui.view = () => view;
-    view.recruit.weak = [];
-    view.recruit.candidates.forEach((c) => (c.marks = []));
-    let tree = render();
-    assert.deepEqual([byClass(tree, 'weak').length, byClass(tree, 'plate').filter((n) => 'data-mark' in n.attrs).length], [0, 0]);
-    assert.doesNotMatch(tree.textContent, /いまの弱点|弱点に合う|の補強/);
-    view.recruit.weak = [ref(4), ref(7)];
-    tree = render();
-    assert.deepEqual(texts(tree, 'weak'), ['いまの弱点：4区（峠の上り）・7区（いちばん長い区間）今年は、弱点に合う候補がいない']);
-    assert.doesNotMatch(tree.textContent, /の補強/);
-    view.recruit.candidates[2].sections = [ref(4), ref(7)];
-    view.recruit.candidates[2].marks = [ref(4), ref(7)];
-    tree = render();
-    assert.deepEqual(texts(tree, 'weak'), ['いまの弱点：4区（峠の上り）・7区（いちばん長い区間）']);
-    assert.deepEqual(byClass(tree, 'candidate')[2].textContent.match(/[0-9]区の補強/g), ['4区の補強', '7区の補強']);
-    assert.equal((tree.textContent.match(/の補強/g) || []).length, 2, '印は marks のある札にだけ');
-  } finally {
-    ui.view = original;
-  }
-});
-
-test('T-202 の1・5〜10：練習の画面と上の帯の数が view と合う（delta は画面に出た値の増え方とも合う）', () => {
+test('T-639 の10〜14（T-202 の引き継ぎ）：練習の画面と上の帯が view と合う（リール・見込みと実際の秒・戦力の表・3枚の札・12人の行と伸び）', () => {
   const { D, ui } = loadUi();
-  const seen = { spins: 0, camp: 0, exempt: 0, warned: 0, out: 0, overflow: 0, twoLines: 0, opened: 0, reformed: 0, quiet: 0, done: 0, rookies: 0 };
+  const seen = { spins: 0, camp: 0, exempt: 0, warned: 0, out: 0, opened: 0, reformed: 0, done: 0, weak: 0, fast: 0, faster: 0, awakened: 0, injured: 0 };
+  const advised = () => null;
   for (let seed = 1; seed <= SEEDS * 3; seed += 1) {
-    let previous = null; // 直前に描いた練習の画面の平均（同じ年）
+    let previous = null; // 直前に描いた練習の画面の state
     walk(D, seed, seed % 3 ? 'normal' : 'easy', (state) => {
       const view = D.engine.view(state);
       if (view.phase !== 'train') { previous = null; return; }
@@ -327,97 +362,85 @@ test('T-202 の1・5〜10：練習の画面と上の帯の数が view と合う�
       if (view.exempt) seen.exempt += 1;
       if (warning.startsWith('次に')) seen.warned += 1;
 
-      // T-403 の1：リールの下の数に覚醒の分が入っていないことを、台の帯の言葉で言う
-      const kind = last && (last.camp ? '夏合宿' : `${last.index}回目の練習`);
-      assert.equal(texts(tree, 'strip')[0], last ? `${kind}の結果平均の伸び（覚醒は別）` : `${view.year}年目の練習`, where);
+      // リール5本と、その下の1行
+      assert.deepEqual(texts(tree, 'reel'), t.reels.map((r, i) => r.label + (last ? `${last.reels[i].tierLabel}+${last.reels[i].gain.toFixed(1)}` : '？')), where);
+      const round = last && (last.camp ? '夏合宿' : `${last.index}回目の練習`);
+      assert.equal(texts(tree, 'train-outcome')[0], last ? `見込み ${last.expected}秒→実際 ${last.sec}秒速くなった` : `${t.camp ? '夏合宿' : `${t.index}回目の練習`}（全3回）`, `${where} ${round}`);
+      if (last && last.sec > last.expected) seen.faster += 1;
 
-      // リール5本
-      assert.deepEqual(texts(tree, 'reel'), t.reels.map((r, i) =>
-        r.label + (last ? `${last.reels[i].tierLabel}+${last.reels[i].gain.toFixed(1)}` : '？')), where);
+      // 戦力の表：回す前はおすすめの札の見込み、回したあとは実際に速くなった秒（並びは回す前のまま）
+      const name = (id) => surname(state.members.find((m) => m.id === id).name);
+      const cards = t.policies.filter((p) => p.order).sort((a, b) => a.order - b.order);
+      const from = last ? last.sections : t.sections.map((x, i) => ({ no: x.no, memberId: x.runner.memberId, rank: x.runner.rank, value: x.runner.value, sec: cards[0].sections[i] }));
+      assert.deepEqual(cellsOf(tree, 'fit'), Object.fromEntries(from.map((x) => [x.no, `${x.rank} ${x.value}`])), where);
+      assert.deepEqual(cellsOf(tree, 'runner'), Object.fromEntries(from.map((x) => [x.no, name(x.memberId)])), where);
+      assert.deepEqual(cellsOf(tree, last ? 'gain' : 'plan'), Object.fromEntries(from.map((x) => [x.no, `${x.sec}秒`])), where);
+      assert.deepEqual(weakColumns(tree), t.sections.filter((x) => x.weak).map((x) => x.no), where);
+      if (last) seen.spins += 1;
+      if (view.qualifyChance === null) assert.equal(byClass(tree, 'chance').length, 0, where);
+      else assert.equal(texts(tree, 'chance')[0], `突破 ${view.qualifyChance}%`, where);
 
-      // 平均と総合。delta は「画面に出ていた値の増え方」と一致する
-      const values = view.team.abilities.map((a) => a.value);
-      if (last) {
-        assert.ok(previous, `${where}：回す前の画面がない`);
-        assert.deepEqual(texts(tree, 'average'), view.team.abilities.map((a, i) => `${a.rank} ${a.value}+${a.value - previous[i]}`), where);
-        seen.spins += 1;
-      } else {
-        assert.deepEqual(texts(tree, 'average'), view.team.abilities.map((a) => `${a.rank} ${a.value}−`), where);
-      }
-      previous = values;
-      const chance = view.exempt ? '' : `突破の見込み ${view.qualifyChance}%`;
-      assert.equal(texts(tree, 'strip')[1], `チームの平均　総合 ${rankText(view.team)}${chance}`, where);
-      if (!view.exempt) assert.ok(Number.isInteger(view.qualifyChance), where);
-
-      // 知らせ
-      const items = byClass(tree, 'news-line');
-      const shown = items.map((n) => n.textContent);
-      if (!last) {
-        const rookies = view.members.filter((m) => m.isNew);
-        assert.equal(t.index, 1, where);
-        assert.equal(rookies.length, 3, where);
-        // 素質が開く前は、素質の代わりに見立て（T-613 の5）
-        assert.deepEqual(shown,
-          ['新しく入った3人総合', ...rookies.map((m) => {
-            const inner = state.members.find((x) => x.id === m.id);
-            return `${inner.name}${suitsText(inner.type)}${READS[inner.read][0]}${totalRank(inner)}`;
-          }), '1回目の練習で、3人の素質が分かる'], where);
-        seen.rookies += 1;
-      } else {
-        // T-614 の3・7：走れない → 素質 → 改心 → 覚醒 → 故障 → 回復。走れないと素質は全員。5行に入らなければ「ほか○件」（隠れた知らせの行の数。人の数ではない）
-        const label = (key) => t.reels.find((r) => r.key === key).label;
-        const member = (id) => state.members.find((m) => m.id === id);
-        // 素質が開くのは、その年の1回目の結果だけ（新入生3人ぶん）
-        assert.equal(last.opened.length, last.index === 1 ? 3 : 0, where);
-        const top = [
-          ...last.injured.filter((x) => x.outForRace).map((m) => [m.memberId, `故障${m.name}今年は走れない`]),
-          ...last.opened.map((m) => [m.memberId, `素質${m.name}${READS[member(m.memberId).read][0]} → ${PACES[member(m.memberId).pace][0]}`]),
-        ];
-        const rest = [
-          ...last.reformed.map((m) => [m.memberId, `改心${m.name}凡才になった`]),
-          ...last.awakened.map((m) => [m.memberId, `覚醒${m.name}${m.abilities.map(label).join('・')} +${m.gain}`]),
-          ...last.injured.filter((x) => !x.outForRace).map((m) => [m.memberId, `故障${m.name}次の練習は伸びない`]),
-          ...last.recovered.map((m) => [m.memberId, `回復${m.name}けがが治った`]),
-        ];
-        let want = [...top, ...rest].map((x) => x[1]);
-        if (!rest.length && !last.injured.some((x) => x.outForRace)) { want.push('覚醒も故障もなかった'); seen.quiet += 1; }
-        if (want.length > 5) {
-          const keep = 4 - top.length;
-          assert.ok(keep >= 0, `${where}：走れないと素質だけで5行を超える`);
-          const hidden = rest.slice(keep).map((x) => x[0]);
-          want = [...top, ...rest.slice(0, keep)].map((x) => x[1]).concat(`ほか${hidden.length}件`);
-          // 件と人が違う回（1人の知らせが2つ隠れる）を通っていないと、どちらで数えても同じになってしまう
-          if (new Set(hidden).size !== hidden.length) seen.twoLines += 1;
-          // 出ている知らせの行＋「ほか○件」の数＝知らせの全部
-          assert.equal(shown.length - 1 + Number((shown.at(-1).match(/^ほか(\d+)件$/) || [])[1]), top.length + rest.length, `${where}：件数が合わない`);
-          seen.overflow += 1;
-        }
-        assert.ok(items.length <= 5, `${where}：知らせが ${items.length} 行`);
-        assert.deepEqual(shown, want, where);
-        seen.out += last.injured.filter((x) => x.outForRace).length;
-        if (last.opened.length) seen.opened += 1;
-        if (last.reformed.length) seen.reformed += 1;
-      }
-
-      // 方針と主ボタン
-      const radios = find(tree, (n) => n.attrs.type === 'radio');
+      // 問いと札
+      const radios = radiosOf(tree);
       const buttons = find(tree, (n) => n.tag === 'button' && 'data-primary' in n.attrs);
       assert.equal(buttons.length, 1, where);
-      const plan = byClass(tree, 'plan')[0].textContent;
+      const heading = byClass(tree, 'train-ask')[0].childNodes[0].textContent;
       if (t.done) {
         assert.equal(radios.length, 0, where);
+        assert.equal(heading, '今年の練習は終わり', where);
         assert.equal(buttons[0].textContent, view.exempt ? '区間エントリーへ' : '予選会へ', where);
-        assert.ok(plan.includes(`走れる部員は${view.members.filter((m) => m.canRun).length}人`), where);
+        const lost = view.members.filter((m) => !m.canRun);
+        const box = byClass(tree, 'finished')[0].textContent;
+        assert.ok(box.includes(`走れる部員は${view.members.length - lost.length}人`), where);
+        assert.equal(box.includes('今年は走れない'), lost.length > 0, where);
+        if (lost.length) assert.ok(box.includes(lost.map((m) => surname(m.name)).join('・')), where);
         seen.done += 1;
+        seen.out += lost.length;
       } else {
-        assert.deepEqual(radios.filter((r) => r.checked).map((r) => r.value), [t.policy], `${where}：前回の方針が選ばれていない`);
-        assert.equal(radios.length, 4, where);
-        assert.equal(buttons[0].textContent, 'スピン', where);
-        assert.equal(plan.startsWith('次は夏合宿よく伸びるが、故障も増える'), t.camp, where);
-        assert.ok(!/1\.4倍/.test(plan), `${where}：合宿の倍率が出ている`);
+        assert.equal(heading, `${t.camp ? '夏合宿' : ''}${last ? '次は' : ''}どこを伸ばす？`, where);
+        assert.deepEqual(radios.map((r) => r.value), cards.map((p) => p.key), `${where}：3枚（おすすめから順）`);
+        assert.deepEqual(radios.filter((r) => r.checked).map((r) => r.value), [cards[0].key], `${where}：おすすめが選ばれていない`);
+        assert.equal(radios.length, 3, where);
+        const weak = cards[0].reason.key === 'weak' ? cards[0].reason.section : null;
+        assert.deepEqual(byClass(tree, 'pick').map((n) => n.textContent),
+          cards.map((p, i) => `${i ? '' : 'おすすめ'}${p.label}約${p.sec}秒速い${weak ? `${weak.no}区 ${p.sections[weak.no - 1]}秒` : ''}`), where);
+        assert.equal(texts(tree, 'pick-reason')[0], `おすすめ${weak ? `補強したい${weak.no}区が速くなる` : 'いちばん速くなる'}`, where);
+        assert.equal(buttons[0].textContent, `${cards[0].label}を伸ばす`, where);
+        seen[weak ? 'weak' : 'fast'] += 1;
         if (t.camp) seen.camp += 1;
       }
-    });
+
+      // 部員12人（共通の行）。回す前は素質が閉じている新入生は見立て。回したあとは伸びた数（state の増え方から数える）
+      const rows = rowsOf(tree, 'train');
+      const before = last && previous && previous.year === state.year ? previous : null;
+      if (last) assert.ok(before, `${where}：回す前の画面がない`);
+      checkRoster(rows, state.members, where, {
+        gain: before && ((m, key) => Math.floor(m.abilities[key] + 1e-9) - Math.floor(before.members.find((x) => x.id === m.id).abilities[key] + 1e-9)),
+      });
+      rows.forEach((row, i) => {
+        const m = state.members[i];
+        const v = view.members[i];
+        assert.equal(fieldText(row, 'talent'), m.isNew || v.pace === null ? READS[m.read][0] : PACES[m.pace][0], `${where} ${m.name}`);
+        const hit = last && EVENT_TAGS.find(([k]) => last[k].some((x) => x.memberId === m.id));
+        const at = from.find((x) => x.memberId === m.id);
+        const tag = hit ? hit[1] : !last && v.injured ? '故障' : at ? `${at.no}区` : '控え';
+        assert.equal(fieldText(row, 'tag'), tag, `${where} ${m.name}`);
+        const side = last && !v.canRun ? '今年は走れない'
+          : !at ? '—'
+            : last ? `${at.before.rank} ${at.before.value} → ${at.rank} ${at.value}${at.sec}秒${at.sec ? '速い' : ''}` : `適性${at.rank} ${at.value}`;
+        assert.equal(fieldText(row, 'side'), side, `${where} ${m.name}`);
+      });
+      if (last) {
+        assert.equal(last.opened.length, last.index === 1 ? 3 : 0, where);
+        if (last.opened.length) seen.opened += 1;
+        if (last.reformed.length) seen.reformed += 1;
+        if (last.awakened.length) seen.awakened += 1;
+        if (last.injured.length) seen.injured += 1;
+      }
+      // 知らせの枠・新しく入った3人・平均の箱・倍率の文は、ない
+      assert.doesNotMatch(tree.textContent, /新しく入った|チームの平均|覚醒も故障もなかった|[0-9.]+倍/, where);
+      previous = state;
+    }, advised);
   }
   for (const key of Object.keys(seen)) assert.ok(seen[key] > 0, `${key} の場面が出ていない`);
   console.log(`練習の画面：${JSON.stringify(seen)}`);

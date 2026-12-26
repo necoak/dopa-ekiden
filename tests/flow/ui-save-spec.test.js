@@ -123,7 +123,8 @@ function openPage(storage, { search = '' } = {}) {
     at: () => (D.ui.app.state ? D.engine.view(D.ui.app.state).phase : page.screen()),
     weak: false, // true なら、札の総合の低い順に選ぶ（予選落ち・解任の道も通すため）
     advance() {
-      if (page.screen() === 'recruit') {
+      // T-639：おすすめの3人がはじめから入っているので、ふつうは主ボタンだけ。weak のときは「1人ずつ選ぶ」を開いて、総合の低い3人に替える
+      if (page.screen() === 'recruit' && page.weak) {
         // 札の「C 58」の数。読めなければ、ここで落ちる（黙って上から選ばない）
         const total = (card) => {
           const shown = find(card, (n) => n.className === 'rank');
@@ -133,11 +134,11 @@ function openPage(storage, { search = '' } = {}) {
           return value;
         };
         const cards = (pressed) => page.all((n) => n.className === 'candidate' && n.attrs['aria-pressed'] === String(pressed));
-        for (let i = 0; i < 3; i += 1) {
-          const free = cards(false);
-          page.click(page.weak ? free.sort((a, b) => total(a) - total(b))[0] : free[0]);
-        }
-        if (page.weak) assert.ok(Math.max(...cards(true).map(total)) <= Math.min(...cards(false).map(total)), '総合の低い3人を選んでいない');
+        page.press('mode');
+        assert.equal(cards(true).length, 3, 'おすすめの3人が入っていない');
+        while (cards(true).length) page.click(cards(true)[0]);
+        for (let i = 0; i < 3; i += 1) page.click(cards(false).sort((a, b) => total(a) - total(b))[0]);
+        assert.ok(Math.max(...cards(true).map(total)) <= Math.min(...cards(false).map(total)), '総合の低い3人を選んでいない');
       }
       page.click(page.primary());
     },

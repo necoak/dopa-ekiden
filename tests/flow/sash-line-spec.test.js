@@ -17,7 +17,7 @@ const vm = require('node:vm');
 const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 const LOST_TEXT = '襷がつながらない（繰り上げスタート）';
 const PAIRS = [[600, 1200], [300, 600], [300, 480]]; // [一斉スタート, 繰り上げ]（秒）
 const BASE = [3750, 4080, 3690, 4350, 3600, 3780, 4380, 4140];
@@ -318,7 +318,7 @@ function wantScreen(view, state, next, massSec, limitSec) {
   const all = [view.race.runs.map((r) => r.time), ...state.day.rivals.map((r) => r.times)];
   const r = next > 4 ? road(all, next - 1, massSec, limitSec) : null;
   const counts = [5, 6, 7].includes(next);
-  const asks = [4, 5, 8].includes(next);
+  // T-649（D-060）：8区間の全部に声の札が出るので、「線まであと」の行の場所はない。1分を切ったら、線の一言が「あと○秒で」になる
   const left = counts ? limitSec - r.gap : null;
   const mine = view.race.standings.find((t) => t.isMine).gapSec;
   const lineSec = counts ? mine + left : null;
@@ -326,17 +326,16 @@ function wantScreen(view, state, next, massSec, limitSec) {
   const near = counts && left > 0 && left < 60;
   return {
     below,
-    cut: !counts ? null : `${near && asks ? `あと${span(left)}で` : lineSec === limitSec ? `先頭から${span(limitSec)}で` : 'ここから'}襷がつながらない`,
-    margin: counts && !asks && left > 0 ? { text: `線まであと ${span(left)}`, hurry: near } : null,
+    cut: !counts ? null : `${near ? `あと${span(left)}で` : lineSec === limitSec ? `先頭から${span(limitSec)}で` : 'ここから'}襷がつながらない`,
+    hurry: Boolean(near), // 線の一言を強く見せる印（data-hurry）
     lost: !!r && r.lost[0].includes(next),
     head: r && next === 5 && r.mass.some(Boolean) ? `${r.mass.filter(Boolean).length}校が一斉スタート` : null,
     mine: next === 5 && !!r && r.mass[0],
-    asks,
   };
 }
 
-test('T-647 の1〜5・T-640：順位表の線・「線まであと」・一斉スタートの知らせ・「襷がつながらない」が、分の数3組と、場面ごとの差で、決まりのとおり', () => {
-  const seen = { line: 0, margin: 0, hurry: 0, nearAsk: 0, lost: 0, lostAsk: 0, mass: 0, mine: 0, shifted: 0 };
+test('T-647 の1〜5・T-640：順位表の線・1分を切ったときの「あと○秒で」・一斉スタートの知らせ・「襷がつながらない」が、分の数3組と、場面ごとの差で、決まりのとおり', () => {
+  const seen = { line: 0, hurry: 0, near: 0, lost: 0, mass: 0, mine: 0, shifted: 0 };
   for (const [massSec, limitSec] of PAIRS) {
     const { D, ui } = loadUi();
     Object.assign(D.config.race.handoff, { massStartSec: massSec, limitSec });
@@ -358,18 +357,15 @@ test('T-647 の1〜5・T-640：順位表の線・「線まであと」・一斉�
             seen.line += 1;
             assert.deepEqual([got.lines, got.below, got.marked, got.cut], [1, want.below, want.below, want.cut], where);
             assert.equal(got.above.length + got.below.length, 16, where);
-            assert.deepEqual(marginOf(tree), want.margin, where);
-            if (want.margin) seen.margin += 1;
-            if (want.margin && want.margin.hurry) seen.hurry += 1;
-            if (want.cut.startsWith('あと')) seen.nearAsk += 1;
+            assert.equal(marginOf(tree), null, where);
+            assert.equal(byClass(tree, 'cutoff').every((node) => ('data-hurry' in node.attrs) === want.hurry), true, `${where}：線の一言の強さ`);
+            if (want.hurry) seen.hurry += 1;
+            if (want.cut.startsWith('あと')) seen.near += 1;
             if (want.cut.startsWith('ここから')) seen.shifted += 1;
           }
           const chips = byClass(tree, 'lost-chip').length;
           assert.equal(body.includes(LOST_TEXT) || chips > 0, want.lost && next <= 8, where);
-          if (want.lost && next <= 8) {
-            seen.lost += 1;
-            if (want.asks) seen.lostAsk += 1;
-          }
+          if (want.lost && next <= 8) seen.lost += 1;
           const head = byClass(tree, 'teams-head')[0].textContent;
           assert.equal(head.startsWith(want.head ?? '8位までシード権'), true, `${where}：見出し ${head}`);
           if (want.head) seen.mass += 1;
@@ -387,8 +383,5 @@ test('T-647 の1〜5・T-640：順位表の線・「線まであと」・一斉�
     assert.deepEqual([byClass(tree, 'cutoff').length, byClass(tree, 'margin').length], [0, 0]);
     assert.doesNotMatch(tree.textContent, /線まで|襷がつながらない|一斉スタート/);
   }
-  // 5区の前の「あと」は、一斉スタートで道の上の差が10分までに縮むので、この3組では出ない（線まで3分以上）
-  assert.equal(seen.nearAsk, 0);
-  delete seen.nearAsk;
   for (const [key, count] of Object.entries(seen)) assert.ok(count >= 3, `${key} が ${count} 回`);
 });

@@ -80,7 +80,7 @@ export function loadTargets() {
 // - WebSocket は route を通らない（T-502 で確かめた）。作った時点で止めて、window.__dopaProblems に記録する
 // - e2e（の中の Playwright）がページで処理を動かすと、ページは「ユーザーの操作の直後」になる。
 //   音や振動の自己テストが崩れるので、navigator.userActivation を「操作なし」に固定する（active: true は対照の実験用）
-// - window.__next(state)：state で、何も選ばずに主ボタンを押したら渡る操作。おすすめのある所（勧誘の案・練習の方針・声を聞く区間の声）は、
+// - window.__next(state)：state で、何も選ばずに主ボタンを押したら渡る操作。おすすめのある所（勧誘の案・練習の方針・区間エントリーの並び・声の札）は、
 //   はじめから選ばれているおすすめ。ほかは操作の先頭（docs/api.md 3節）。画面を動かさずに道を調べるとき（readRoads など）に使う
 export async function guard(browser, { active = false } = {}) {
   const net = [];
@@ -91,6 +91,7 @@ export async function guard(browser, { active = false } = {}) {
       const best = (list) => list.find((x) => x.best);
       if (v.phase === 'recruit') return { type: 'recruit', picks: best(v.recruit.plans).picks };
       if (v.phase === 'train' && !v.train.done) return { type: 'train', policy: best(v.train.policies).key };
+      if (v.phase === 'entry') return { type: 'enter', lineup: v.entry.best }; // はじめから入っている、いちばん速い並び
       if (v.phase === 'race' && best(v.race.choices)) return { type: 'run', call: best(v.race.choices).call };
       return engine.actions(state)[0];
     };
@@ -187,19 +188,19 @@ export async function noTapGuard(browser) {
 // 「何も選ばずに進む」（主ボタンだけを押す。guard が足す window.__next の操作）を続けたときの道を、シード1から count 個ぶん、ページの中のエンジンで調べる。
 // いま開いているページの名門度と記録から始める（契約を終えたあとに呼べば、次の契約の道になる）。
 // 数値の調整でシードごとの道が変わっても、テストが見たい場面（落選の年、故障のいるエントリーなど）を選び直せるように、シードを直書きせずに使う。
-// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, springs: [{ year, reason: おすすめの理由の key, plans: 案の数, runs: おすすめの3人のうち正月に走る見込みの数, marked: 補強の印が付いた候補の数 }], entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い）, risky: 予報に雪があって、転倒が起きうる区間の番号, asked: その大会で声を聞かれた3回の、おすすめ（push・none・calm） }] }]
+// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, springs: [{ year, reason: おすすめの理由の key, plans: 案の数, runs: おすすめの3人のうち正月に走る見込みの数, marked: 補強の印が付いた候補の数 }], entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い）, risky: 予報に雪があって、転倒が起きうる区間の番号, hands: 区間ごとの、配られた3枚の札の key とレア度（ 'push normal' など。引き直さない道）, advised: 区間ごとの、おすすめの札の key, advice: 入れ替えにすすめのある朝の区間の番号（1か5） }] }]
 export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
   return browser.evaluate(([m, n]) => {
     const { engine, season, save, ui } = globalThis.Dopa;
     const carry = save.carry(ui.app.profile);
     const swaps = (v) => {
-      const { auto, fits, unavailable } = v.entry;
+      const { best: auto, fits, unavailable } = v.entry; // いちばん速い並び
       const bench = v.members.map((x) => x.id).filter((id) => !auto.includes(id) && !unavailable.includes(id));
       const order = [...auto, ...bench];
       const sec = (id, i) => (i < auto.length ? fits[id][i].sec : 0);
       const out = [];
       for (let a = 0; a < auto.length; a++) for (let b = a + 1; b < order.length; b++) out.push(sec(order[b], a) + sec(order[a], b) - sec(order[a], a) - sec(order[b], b));
-      return { year: v.year, out: unavailable.length, best: Math.min(...out), worst: Math.max(...out), risky: v.entry.sections.map((s) => s.no).filter((_, i) => fits[auto[0]][i].slip !== null), asked: [] };
+      return { year: v.year, out: unavailable.length, best: Math.min(...out), worst: Math.max(...out), risky: v.entry.sections.map((s) => s.no).filter((_, i) => fits[auto[0]][i].slip !== null), hands: [], advised: [], advice: [] };
     };
     return Array.from({ length: n }, (_, k) => {
       const seed = k + 1;
@@ -217,7 +218,12 @@ export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
         }
         const action = window.__next(state);
         if (!action) return { ...road, ending: v.contract.ending, alumni: v.contract.alumni.length };
-        if (v.phase === 'race' && v.race.ask) road.entries.at(-1).asked.push(action.call ?? 'none');
+        if (v.phase === 'race' && !v.race.done) {
+          const e = road.entries.at(-1);
+          e.hands.push(v.race.choices.map((c) => `${c.call} ${c.rare}`));
+          e.advised.push(action.call);
+          if (v.race.advice) e.advice.push(v.race.next);
+        }
         state = season.apply(state, action, { brief: true }).state; // 結果の秒は使わないので、計算を省く
       }
     });
@@ -251,7 +257,7 @@ export async function settle(browser) {
 
 // ---- 襷がつながらない決まり（企画書6節、docs/decisions.md D-052。本番の画面の race.e2e.mjs と motion.e2e.mjs が使う） ----
 
-// ページに window.__line(state) を足す。state で、出ているはずの線・「あと」・一斉スタートの知らせ（演出のない画面のもの）。
+// ページに window.__line(state) を足す。state で、出ているはずの線・「あと○秒で」・一斉スタートの知らせ（演出のない画面のもの）。
 // view.race.handoff・massStart を写さず、走った秒と決まりから数え直す：
 // - 往路の4区間では、何も起きない。5区は、先頭から massStartSec 以上おくれた校が、先頭のその秒数あとにまとめて出る
 // - 5区・6区・7区の終わりの中継所で、先頭が通ってから limitSec たっても来ない校は、次の区間が繰り上げ（道の上の差は、次の区間から limitSec に縮む）
@@ -279,21 +285,19 @@ export async function installLine(browser) {
         if (no < 8 && gaps[0] >= limitSec) lost.push(no + 1);
       }
       const counts = [5, 6, 7].includes(next);
-      const asks = [4, 5, 8].includes(next);
       const left = counts ? limitSec - gaps[0] : null;
       const mine = v.standings ? v.standings.find((t) => t.isMine).gapSec : null;
       const at = counts ? mine + left : null;
       const over = counts ? v.standings.filter((t) => t.gapSec >= at).length : 0;
-      const near = left > 0 && left < NEAR;
       const lostNow = lost.includes(next);
+      const near = !lostNow && left > 0 && left < NEAR;
       const inMass = n === 4 && mass[0];
-      const late = lostNow ? (asks ? '襷がつながらない' : '襷がつながらない（繰り上げスタート）') : null;
+      const late = lostNow ? '襷がつながらない（繰り上げスタート）' : null;
       return {
         rows: v.standings ? v.standings.map((t) => `${t.rank} ${t.name}`) : v.field.rows.map((t) => `${t.order} ${t.name}`),
         at: counts ? 16 - over : null, // 線の上にいる校の数（線がなければ null）
         over, // 線の下の印が付いた校の数
-        cut: !counts ? null : `${near && asks ? `あと${span(left)}で` : at === limitSec ? `先頭から${span(limitSec)}で` : 'ここから'}襷がつながらない`,
-        margin: counts && !asks && left > 0 ? `線まであと ${span(left)}` : null, // 5区の前は、札で場所がないので、近いときだけ、線に書く
+        cut: !counts ? null : `${near ? `あと${span(left)}で` : at === limitSec ? `先頭から${span(limitSec)}で` : 'ここから'}襷がつながらない`,
         hurry: near,
         late,
         head: n === 4 && mass.some(Boolean) ? `${mass.filter(Boolean).length}校が一斉スタート` : n > 0 ? '8位までシード権' : null,
@@ -317,8 +321,7 @@ export const readLine = (browser) => browser.evaluate(() => {
     at: at < 0 ? null : lines > 1 ? `線が${lines}本` : at,
     over: all('.rows .row[data-over]').length,
     cut: text('.cutoff'),
-    margin: text('.margin'),
-    hurry: all(':is(.margin, .cutoff)[data-hurry]').length > 0,
+    hurry: all('.cutoff[data-hurry]').length > 0,
     late: text('.relay-title.lost') ?? text('.lost-chip'),
     head: document.querySelector('#app .teams.field') ? null : text('.teams-head > :first-child'),
     mass: text('.mass'),
