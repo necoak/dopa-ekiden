@@ -52,7 +52,7 @@ test('天候 × 区間（5 × 8）の役とタイムが、企画書の式の書�
     for (let i = 0; i < 8; i += 1) {
       for (let k = 0; k < 300; k += 1) {
         const abilities = Object.fromEntries(KEYS.map((key) => [key, 1 + rng.next() * 99]));
-        const [form, call, slip] = [rng.next(), [null, 'push', 'calm'][k % 3], [rng.next(), rng.next()]];
+        const [form, call, slip] = [rng.next(), [null, ...naiveRace.CARDS][k % 8], [rng.next(), rng.next()]];
         const got = race.perform(sections[i], person(abilities), form, call, weather, slip);
         const want = naiveRace.run({ i, abilities, form, call, weather, slip });
         assert.deepEqual([got.tier.sec, got.accident ? got.accident.sec : 0, got.time], [want.tierSec, want.slipSec, want.time], `${weather} ${i + 1}区 ${call}`);
@@ -61,16 +61,16 @@ test('天候 × 区間（5 × 8）の役とタイムが、企画書の式の書�
   }
 });
 
-test('役の確率：重みに天候の倍率を掛け、合計を1に割り戻す。本番力・声かけとも掛け合わさる', () => {
-  const probs = (nerve, call, times) => Dopa.slot.raceProbabilities(nerve, call, times).map((r) => r.prob);
+test('役の確率：重みに天候の倍率を掛け、合計を1に割り戻す。本番力・声の札とも掛け合わさる', () => {
+  const probs = (nerve, call, times, weather) => Dopa.slot.raceProbabilities(nerve, call, times, weather).map((r) => r.prob);
   for (const weather of SKIES) {
     for (let i = 0; i < 8; i += 1) {
       const effect = Dopa.config.race.weathers.find((w) => w.key === weather).effects.find((e) => e.sections.includes(i + 1));
       for (const nerve of [1, 30, 50, 69, 70, 100]) {
-        for (const call of [null, 'push', 'calm']) {
+        for (const call of [null, ...naiveRace.CARDS]) {
           const want = naiveRace.weightsOf(i, nerve, call, weather);
           const total = want.reduce((a, b) => a + b);
-          probs(nerve, call, effect ? effect.tierTimes : {}).forEach((p, t) => near(p, want[t] / total, 1e-12, `${weather} ${i + 1}区 本番力${nerve} ${call}`));
+          probs(nerve, call, effect ? effect.tierTimes : {}, weather).forEach((p, t) => near(p, want[t] / total, 1e-12, `${weather} ${i + 1}区 本番力${nerve} ${call}`));
         }
       }
     }
@@ -225,7 +225,7 @@ test('予報はエントリーから、天候は 1日目がエントリーのあ
         assert.deepEqual(v.race.runs.map((r) => r.weather), LEGS.slice(0, n).map((leg) => sky[leg].weather));
         assert.deepEqual(sets, n === 0 || n === 4 ? [{ type: 'weatherSet', leg: n ? 'back' : 'out', weather: v.race.weather[n ? 'back' : 'out'] }] : []);
         if (sets.length) {
-          assert.equal(events.at(-1).type, 'weatherSet', 'raceStarted のあとと、4区のいちばん後ろ');
+          assert.deepEqual(events.slice(-2).map((e) => e.type), ['weatherSet', 'dealt'], 'raceStarted のあとと、4区のいちばん後ろ。そのあとは、札を配るだけ');
           seen.add(sets[0].leg + sets[0].weather.key);
         }
         return assert.equal(events[0].type, a.type === 'enter' ? 'raceStarted' : 'sectionRun');

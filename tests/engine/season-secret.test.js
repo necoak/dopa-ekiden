@@ -187,7 +187,7 @@ test('ライバルの悪路・スタミナ・転倒：ぶれの大きさを変�
     assert.equal(JSON.stringify(D.season.view(s)), JSON.stringify(season.view(s)));
     const roughs = (E) => E.race.drawRivals(s.seed, s.year, s.day.weather).map((r) => [r.rough, r.stamina]);
     assert.notDeepEqual(roughs(D), roughs(Dopa));
-    if (season.view(s).race.ask) asked += 1;
+    if (season.view(s).race.choices.length) asked += 1;
   });
   assert.ok(asked > 10);
 });
@@ -244,8 +244,9 @@ test('決まった天候：1日目は enter まで、2日目は4区を走り終�
         const [a, b] = [s, other].map((x) => step(Dopa, x, { type: 'run', call: null }).events);
         if (n < 3) assert.deepEqual(b, a);
         else {
-          assert.deepEqual(b.slice(0, -1), a.slice(0, -1), '4区のイベントで変わるのは、最後の発表だけ');
-          assert.notDeepEqual(b.at(-1), a.at(-1));
+          const [x, y] = [a, b].map((list) => list.filter((e) => e.type !== 'weatherSet'));
+          assert.deepEqual([y, a.length - x.length], [x, 1], '4区のイベントで変わるのは、天候の発表だけ');
+          assert.notDeepEqual(b, a);
         }
       } else {
         seen.after += 1;
@@ -344,11 +345,11 @@ test('悔いの1区間：8区を走り終えたところではまだ出ない。
   assert.ok(shown > 0);
 });
 
-test('seed：どの局面の view にも、断ったときのイベントにも、大会の始まりにも出ない（本番で見せるライバルの強さだけは、seed から決まる）', () => {
+test('seed：どの局面の view にも、断ったときのイベントにも、大会の始まりにも出ない（本番で見せるライバルの強さと札だけは、seed から決まる）', () => {
   // 本番のライバルの強さと、そこから出る材料を外した view（docs/api.md 11.5節。見せてよいのは、本番に入ってから）
   const withoutStrength = (state) => {
     const v = season.view(state);
-    if (v.race) Object.assign(v.race, { field: null, choices: [], ours: v.race.ours.map(({ order, ...mine }) => mine) });
+    if (v.race) Object.assign(v.race, { field: null, choices: [], plain: null, ours: v.race.ours.map(({ order, ...mine }) => mine) });
     return v;
   };
   const phases = new Set();
@@ -364,7 +365,8 @@ test('seed：どの局面の view にも、断ったときのイベントにも�
     // エントリーを決めると、出来とライバルが seed から決まる。走るまでは、違いが見えない
     const [a, b] = [s, other].map((x) => step(Dopa, x, season.actions(x)[0]));
     assert.notDeepEqual(b.state.day.forms, a.state.day.forms);
-    assert.deepEqual(b.events, a.events);
+    const [x, y] = [a, b].map((out) => out.events.filter((e) => e.type !== 'dealt')); // 配った札は、見せる
+    assert.deepEqual(y, x);
     assert.deepEqual(withoutStrength(b.state), withoutStrength(a.state), '大会の始まり');
   });
   assert.equal(phases.size, 7);

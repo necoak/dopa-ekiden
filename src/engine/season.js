@@ -266,7 +266,7 @@
         return ['enter'];
       case 'race':
         if (Dopa.race.isDone(state.day)) return ['next'];
-        return Dopa.race.swapOptions(state.day, state.members) ? ['run', 'swap'] : ['run'];
+        return ['run', ...(Dopa.race.dealsLeft(state.day) > 0 ? ['deal'] : []), ...(Dopa.race.swapOptions(state.day, state.members) ? ['swap'] : [])];
       case 'result':
         return ['next'];
       default:
@@ -277,6 +277,13 @@
   // 重なりのない size 個の配列か。includes は穴（[0, 1, , ]）も undefined として見つける（every や filter は穴を飛ばす）
   const isSet = (list, size) => Array.isArray(list) && list.length === size && !list.includes(undefined) && new Set(list).size === size;
   const callOf = (action) => (action.call === undefined ? null : action.call);
+
+  // 次の区間の札を配る（引き直しも）
+  function deal(state, events) {
+    const dealt = Dopa.race.deal(state.day, state.seed, state.year);
+    state.day = dealt.day;
+    events.push(...dealt.events);
+  }
 
   // 種類ごとの { refuse, act }。refuse(state, action) は断る理由か null。
   // act(state, action, events, brief) は state（浅い写し）の項目を置き換え、events に足す
@@ -357,15 +364,14 @@
         });
         state.phase = 'race';
         events.push({ type: 'raceStarted', lineup: action.lineup.slice() }, Dopa.race.weatherEvent(state.day, 'out'));
+        deal(state, events);
       },
     },
 
     run: {
       refuse(state, action) {
         const call = callOf(action);
-        if (call === null) return null;
-        if (!Dopa.util.find(Dopa.config.call.kinds, call)) return '知らない声かけ';
-        return Dopa.race.callsLeft(state.day) > 0 ? null : '声かけの残りがない';
+        return call === null || state.day.hand.includes(call) ? null : '配られていない札';
       },
       act(state, action, events) {
         const ran = Dopa.race.run(state.day, state.members, callOf(action), state.school.name);
@@ -381,7 +387,14 @@
           const record = { time, holder: { name, school: state.school.name } };
           state.records = state.records.map((r, i) => (i === section - 1 ? record : r));
         }
+        if (!Dopa.race.isDone(state.day)) deal(state, events);
       },
+    },
+
+    // 札の引き直し。局面も区間も進まない
+    deal: {
+      refuse: () => null,
+      act: (state, action, events) => deal(state, events),
     },
 
     // 朝の入れ替え。局面も区間も進まない
@@ -448,8 +461,7 @@
       case 'enter':
         return [{ type, lineup: Dopa.race.autoLineup(state.members) }];
       case 'run': {
-        const calls = Dopa.race.callsLeft(state.day) > 0 ? config.call.kinds.map((c) => c.key) : [];
-        return [null, ...calls].map((call) => ({ type, call }));
+        return [null, ...state.day.hand].map((call) => ({ type, call }));
       }
       case 'swap': {
         const { sections, bench } = Dopa.race.swapOptions(state.day, state.members);

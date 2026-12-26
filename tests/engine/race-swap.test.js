@@ -10,7 +10,7 @@ const naiveRace = require('../helpers/naive-race.js');
 
 const SKIES = ['sunny', 'cold', 'hot', 'rain', 'snow'];
 const NOS = { out: [1, 2, 3, 4], back: [5, 6, 7, 8] };
-const CALLS = [null, 'push', null, 'calm', 'calm', null, null, null];
+const CARDS = [null, 0, null, 1, 2, null, null, null]; // 区間ごとに、手の何枚目の札を使うか（null は声なし）
 
 // 必ず予選会を抜け、天候が決まっているエンジン（天候は out と back で別にできる）
 function engineOf(out, back = out) {
@@ -27,7 +27,7 @@ const engines = Object.fromEntries(SKIES.map((key) => [key, engineOf(key)]));
 const entryOf = (D, seed, year = 1) => play(D, D.season.create({ seed }), { until: at('entry', year) });
 const enter = (D, entry, lineup = D.race.autoLineup(entry.members)) => step(D, entry, { type: 'enter', lineup }).state;
 const benchIds = (s) => s.members.filter((m) => m.rest === 0 && !s.day.lineup.includes(m.id)).map((m) => m.id);
-const run = (D, s, call = null) => step(D, s, { type: 'run', call }).state;
+const run = (D, s, card = null) => step(D, s, { type: 'run', call: card === null ? null : s.day.hand[card] }).state;
 const swap = (D, s, section, memberId) => step(D, s, { type: 'swap', section, memberId });
 const swapOf = (D, s) => D.season.view(s).race.swap;
 const canSwap = (D, s) => D.season.actions(s).some((a) => a.type === 'swap');
@@ -67,7 +67,7 @@ test('補欠がいないとき（故障が4人）は、入れ替えを出さな�
   assert.deepEqual(swapOf(D, hurt(bench.slice(1))).bench, [bench[0]]);
   assert.deepEqual(Object.keys(swapOf(D, hurt(bench.slice(1))).fits).sort(), [bench[0], ...s.day.lineup.slice(0, 4)].sort());
   assert.equal(swapOf(D, hurt(bench)), null);
-  assert.deepEqual(D.season.actions(hurt(bench)).map((a) => a.type), ['run', 'run', 'run']);
+  assert.deepEqual(D.season.actions(hurt(bench)).map((a) => a.type), ['run', 'run', 'run', 'run', 'deal']);
 });
 
 test('断る：時期が違う・2回目・ほかの日の区間・知らない部員・故障・並びにいる部員・番号でない区間。state はそのまま', () => {
@@ -103,7 +103,7 @@ test('断る：時期が違う・2回目・ほかの日の区間・知らない�
   for (const section of [undefined, null, '1', 0, 9, 1.5, NaN, [1], {}]) refuse(morning, { section, memberId: id }, `区間 ${section}`);
 });
 
-test('入れ替えで変わるのは並びだけ：天候・出来・アクシデントの数・ライバル・声の残り・局面・次の区間はそのまま。イベントと swaps は名前つき', () => {
+test('入れ替えで変わるのは並びだけ：天候・出来・アクシデントの数・ライバル・札と引き直しの残り・局面・次の区間はそのまま。イベントと swaps は名前つき', () => {
   for (const key of SKIES) {
     const D = engines[key];
     let s = deepFreeze(enter(D, entryOf(D, 5)));
@@ -121,10 +121,10 @@ test('入れ替えで変わるのは並びだけ：天候・出来・アクシ�
       assert.deepEqual({ ...out.state, day: null }, { ...s, day: null });
       const [before, after] = [s, out.state].map((x) => D.season.view(x).race);
       assert.deepEqual(after.swaps, [...before.swaps, row]);
-      for (const name of ['next', 'callsLeft', 'weather', 'runs', 'rank', 'standings', 'accidents', 'done']) assert.deepEqual(after[name], before[name], name);
+      for (const name of ['next', 'dealsLeft', 'weather', 'runs', 'rank', 'standings', 'accidents', 'done']) assert.deepEqual(after[name], before[name], name);
       assert.equal(after.lineup[section - 1].memberId, id);
       s = deepFreeze(out.state);
-      for (const call of CALLS.slice(section < 5 ? 0 : 4, section < 5 ? 4 : 8)) s = deepFreeze(run(D, s, call));
+      for (const card of CARDS.slice(section < 5 ? 0 : 4, section < 5 ? 4 : 8)) s = deepFreeze(run(D, s, card));
     }
   }
 });
@@ -139,9 +139,9 @@ test('入れ替えて走った大会は、はじめからその並びでエン�
       const rng = D.rng.stream(seed, 'race-swap.test');
       const finish = (lineup, morning) => {
         let s = enter(D, entry, lineup);
-        CALLS.forEach((call, i) => {
+        CARDS.forEach((card, i) => {
           s = morning(s, i);
-          s = run(D, s, call);
+          s = run(D, s, card);
         });
         return s;
       };

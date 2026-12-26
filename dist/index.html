@@ -351,6 +351,7 @@ nerve: 50,
 
 rough: { base: 50, pull: 0.5, spread: 10 },
 staminaSpread: 7,
+paceSec: 0,
 },
 
 
@@ -416,14 +417,33 @@ firstRecord: { fit: 80, tier: 'blaze' },
 };
 
 
-
 const call = {
-max: 3,
-ask: [4, 5, 8],
+hand: 3,
+deals: 3,
 adviceMargin: 2,
+rares: ['normal', 'rare', 'super', 'dopa'],
+
+
+
+
 kinds: [
-{ key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 }, accidentTimes: 1 },
-{ key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 }, accidentTimes: 0.5 },
+{ key: 'push', label: '行け！', note: '本番力B以上に。低いと大失速しやすい', rare: 'normal', share: 26, weightTimes: { brake: 8, hold: 0.6, fast: 4, blaze: 4 }, moves: null, accidentTimes: 1, inWeather: null },
+{ key: 'calm', label: '落ち着け', note: '大失速しない。雪の峠の転倒も半分', rare: 'normal', share: 26, weightTimes: { brake: 0, hold: 0.5, fast: 0.7, blaze: 0.7 }, moves: null, accidentTimes: 0.5, inWeather: null },
+{
+key: 'water',
+label: '給水',
+note: 'だれにでも少し効く。暑い日は大当たり',
+rare: 'normal',
+share: 20,
+weightTimes: { brake: 0.5, hold: 0.6, fast: 1.2, blaze: 1.2 },
+moves: null,
+accidentTimes: 1,
+inWeather: { weather: 'hot', weightTimes: { brake: 0, hold: 0.6, fast: 1.8, blaze: 1.8 } },
+},
+{ key: 'cheer', label: '大声援', note: '快走が出やすい。前を追うときに', rare: 'rare', share: 12, weightTimes: { fast: 2.5, blaze: 2.5 }, moves: null, accidentTimes: 1, inWeather: null },
+{ key: 'front', label: '前に付け', note: '崩れない。順位を守るときに', rare: 'rare', share: 10, weightTimes: { fast: 1.4, blaze: 1.4 }, moves: { from: ['brake', 'hold'], to: 'good' }, accidentTimes: 1, inWeather: null },
+{ key: 'secret', label: '秘策', note: '快走か激走が、かならず出る', rare: 'super', share: 5.3, weightTimes: { brake: 0, hold: 0, good: 0 }, moves: null, accidentTimes: 1, inWeather: null },
+{ key: 'zone', label: 'ゾーン', note: '激走が、かならず出る', rare: 'dopa', share: 0.7, weightTimes: { brake: 0, hold: 0, good: 0, fast: 0 }, moves: null, accidentTimes: 1, inWeather: null },
 ],
 };
 
@@ -448,10 +468,8 @@ kinds: [
 
 const sim = {
 growthPerYear: 10,
-push: { fromSection: 1 },
 
-
-smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } },
+deal: { rare: 'super', dealer: { fromSection: 4 }, early: { fromSection: 1 } },
 morning: { minGainSec: 1 },
 };
 
@@ -764,27 +782,40 @@ return rng.between(tier.growth[0], tier.growth[1]);
 
 
 
-slot.raceProbabilities = function (nerve, callKey, skyTimes = {}) {
+
+slot.raceProbabilities = function (nerve, callKey, skyTimes = {}, weather = null) {
 const race = Dopa.config.race;
 const effect = race.nerveEffect;
 const call = callKey === null ? null : Dopa.util.find(Dopa.config.call.kinds, callKey);
-const raw = race.tiers.map((tier) => {
-let weight = tier.weight;
-if (tier.key === effect.tier) weight *= Math.max(0, effect.base - (nerve / effect.per) * effect.slope);
-if (call && call.weightTimes[tier.key] !== undefined) weight *= call.weightTimes[tier.key];
-if (skyTimes[tier.key] !== undefined) weight *= skyTimes[tier.key];
-return { tier, weight };
-});
+const special = call && call.inWeather && call.inWeather.weather === weather ? call.inWeather : call;
+const callTimes = special ? special.weightTimes : {};
+const raw = race.tiers.map((tier) => ({
+tier,
+weight: tier.key === effect.tier ? tier.weight * Math.max(0, effect.base - (nerve / effect.per) * effect.slope) : tier.weight,
+}));
+if (call && call.moves) {
+const to = raw.find((row) => row.tier.key === call.moves.to);
+for (const row of raw) {
+if (!call.moves.from.includes(row.tier.key)) continue;
+to.weight += row.weight;
+row.weight = 0;
+}
+}
 let sum = 0;
-for (const row of raw) sum += row.weight;
+for (const row of raw) {
+const { key } = row.tier;
+if (callTimes[key] !== undefined) row.weight *= callTimes[key];
+if (skyTimes[key] !== undefined) row.weight *= skyTimes[key];
+sum += row.weight;
+}
 return raw.map((row) => ({ tier: row.tier, prob: row.weight / sum }));
 };
 
 
-slot.raceTier = function (form, nerve, callKey, skyTimes) {
+slot.raceTier = function (form, nerve, callKey, skyTimes, weather) {
 let edge = 0;
 let tier = null;
-for (const row of slot.raceProbabilities(nerve, callKey, skyTimes)) {
+for (const row of slot.raceProbabilities(nerve, callKey, skyTimes, weather)) {
 if (row.prob <= 0) continue;
 tier = row.tier;
 edge += row.prob;
@@ -1334,6 +1365,8 @@ Dopa.train = train;
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -1443,7 +1476,7 @@ return mix ? fit * (1 - mix.weight) + abilities[mix.ability] * mix.weight : fit;
 
 race.outcome = function (section, runner, callKey, weather) {
 const fit = race.fitUnder(section, runner.fit, runner.abilities, weather);
-const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, race.effectOn(section, weather).tierTimes);
+const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, race.effectOn(section, weather).tierTimes, weather);
 const slips = race.canSlip(section, weather) && runner.slip[0] < race.slipChance(runner.abilities.rough, callKey);
 const accident = slips ? viewAccident(slipSec(runner.slip[1])) : null;
 return { tier, accident, time: race.sectionTime(section, fit, tier.sec + (accident ? accident.sec : 0)) };
@@ -1511,7 +1544,7 @@ race.outcome(section, { fit: fits[s], abilities, form: forms[s], slip: slips[sec
 return {
 name, power, fits, rough, stamina,
 tiers: runs.map((r) => r.tier.key),
-times: runs.map((r) => r.time),
+times: runs.map((r) => r.time - cfg.rivals.paceSec),
 accidents: runs.flatMap((r, s) => (r.accident ? [{ section: cfg.sections[s].no, sec: r.accident.sec }] : [])),
 };
 });
@@ -1542,6 +1575,8 @@ const { seed, year, members, lineup, records, weather = perLeg(fine) } = options
 return {
 lineup: lineup.slice(),
 calls: [],
+hand: null,
+deals: sectionsOf().map(() => 0),
 swaps: [],
 weather: { ...weather },
 forms: race.drawForms(seed, year, members),
@@ -1587,8 +1622,34 @@ race.isDone = function (day) {
 return day.calls.length === sectionsOf().length;
 };
 
-race.callsLeft = function (day) {
-return Dopa.config.call.max - day.calls.filter((c) => c !== null).length;
+
+
+
+
+
+race.dealsLeft = (day) => Dopa.config.call.deals - sum(day.deals);
+
+
+
+function drawHand(rng, before) {
+const { kinds, hand } = Dopa.config.call;
+for (;;) {
+const keys = [];
+while (keys.length < hand) keys.push(rng.weighted(kinds.filter((k) => !keys.includes(k.key)), (k) => k.share).key);
+if (!before || keys.some((key) => !before.includes(key))) return keys;
+}
+}
+
+
+
+race.deal = function (day, seed, year) {
+const at = day.calls.length;
+const section = sectionsOf()[at].no;
+const again = day.hand !== null;
+const deals = day.deals.map((n, i) => (i === at && again ? n + 1 : n));
+const hand = drawHand(Dopa.rng.stream(seed, 'call', year, section, deals[at] + 1), day.hand);
+const next = { ...day, hand, deals };
+return { day: next, events: [{ type: 'dealt', section, cards: hand.slice(), again, left: race.dealsLeft(next) }] };
 };
 
 const firstOfLeg = (leg) => sectionsOf().findIndex((s) => s.leg === leg);
@@ -1622,12 +1683,12 @@ function expectedParts(section, person, weather) {
 const { mix } = race.effectOn(section, weather);
 const fit = Dopa.member.fit(person, section);
 const own = fit * (1 - (mix ? mix.weight : 0));
-const { tiers, slip } = oddsOf(section, weather, person.abilities, null);
+const { tiers, slip } = expectedSecs(oddsOf(section, weather, person.abilities, null));
 return {
 fit: -section.secPerPoint * own,
 weather: -section.secPerPoint * (race.fitUnder(section, fit, person.abilities, weather) - own),
-tier: sum(tiers.map(({ tier, prob }) => prob * tier.sec)),
-slip: slip * Dopa.util.average(Dopa.config.race.accident.sec),
+tier: tiers,
+slip,
 };
 }
 
@@ -1655,7 +1716,7 @@ return best;
 
 
 race.run = function (day, members, callKey, schoolName) {
-const next = Object.assign({}, day, { calls: day.calls.concat([callKey]) });
+const next = Object.assign({}, day, { calls: day.calls.concat([callKey]), hand: null });
 const n = next.calls.length;
 const runs = race.viewRuns(next, members);
 const run = runs[n - 1];
@@ -2085,8 +2146,16 @@ return { section: sectionsOf()[i].no, order: strengths.order, rows: rows.map((r,
 
 function oddsOf(section, weather, { nerve, rough }, callKey) {
 return {
-tiers: Dopa.slot.raceProbabilities(nerve, callKey, race.effectOn(section, weather).tierTimes),
+tiers: Dopa.slot.raceProbabilities(nerve, callKey, race.effectOn(section, weather).tierTimes, weather),
 slip: race.canSlip(section, weather) ? race.slipChance(rough, callKey) : 0,
+};
+}
+
+
+function expectedSecs({ tiers, slip }) {
+return {
+tiers: sum(tiers.map(({ tier, prob }) => prob * tier.sec)),
+slip: slip * Dopa.util.average(Dopa.config.race.accident.sec),
 };
 }
 
@@ -2108,10 +2177,11 @@ return chance;
 
 
 function diffAtMost(limit, section, lead, mine, theirs) {
+const { paceSec } = Dopa.config.race.rivals;
 let chance = 0;
 for (const a of mine.tiers) {
 for (const b of theirs.tiers) {
-const rest = limit + section.secPerPoint * lead - a.tier.sec + b.tier.sec;
+const rest = limit + section.secPerPoint * lead - a.tier.sec + b.tier.sec - paceSec;
 chance += a.prob * b.prob * slipDiffAtMost(rest, mine.slip, theirs.slip);
 }
 }
@@ -2125,19 +2195,29 @@ return oddsOf(section, weather, { nerve, rough: rough.base + rough.pull * (stren
 }
 
 
-const CHOICES = ['push', null, 'calm'];
 
-
-
-const PLAIN_REASON = 'plain';
-const REASONS = { push: { pass: 'chase', passed: 'away', slip: null }, calm: { pass: 'steady', passed: 'guard', slip: 'slip' } };
-
-function reasonKey(best, plain) {
-if (best === plain) return PLAIN_REASON;
-const keys = REASONS[best.call];
-if (best.slip !== null && keys.slip) return keys.slip;
-return best.pass - plain.pass >= plain.passed - best.passed ? keys.pass : keys.passed;
+function seedChance(section, mine, rivals) {
+const { seedRank } = Dopa.config.race;
+return sum(mine.tiers.filter((own) => own.prob > 0).map((own) => {
+let counts = [1];
+for (const { lead, odds } of rivals) {
+const faster = 1 - diffAtMost(0, section, lead, { tiers: [{ tier: own.tier, prob: 1 }], slip: mine.slip }, odds);
+const next = [...counts, 0].map((p, n) => p * (1 - faster) + (n > 0 ? counts[n - 1] * faster : 0));
+counts = next.slice(0, seedRank);
 }
+return own.prob * sum(counts);
+}));
+}
+
+
+function reasonKey(best, plain, isSure) {
+if (isSure) return 'sure';
+if (best.slip !== null && best.slip < plain.slip) return 'slip';
+const [chase, guard] = [best.pass - plain.pass + (best.seed - plain.seed), plain.passed - best.passed];
+if (chase > 0 && chase >= guard) return 'chase';
+return guard > 0 ? 'guard' : 'even';
+}
+
 
 
 function viewChoices(day, members, strengths, i, ahead, behind) {
@@ -2145,47 +2225,56 @@ const section = sectionsOf()[i];
 const weather = day.weather[section.leg];
 const { abilities } = byId(members, day.lineup[i]);
 const slips = race.canSlip(section, weather);
-const opponent = (near) => {
-const value = strengths.rivals[day.rivals.findIndex((r) => r.name === near.name)];
-return { gapSec: near.gapSec, lead: strengths.mine - value, odds: rivalOdds(section, weather, value) };
-};
-const [front, back] = [ahead, behind].map((near) => near && opponent(near));
-
-const choices = CHOICES.map((call) => {
-const mine = oddsOf(section, weather, abilities, call);
-return {
-call,
+const against = (value) => ({ lead: strengths.mine - value, odds: rivalOdds(section, weather, value) });
+const [front, back] = [ahead, behind].map((near) => near && { gapSec: near.gapSec, ...against(strengths.rivals[day.rivals.findIndex((r) => r.name === near.name)]) });
+const all = i === 0 ? strengths.rivals.map(against) : null;
+const outlook = (mine) => ({
 
 pass: front && percentOf(diffAtMost(-front.gapSec, section, front.lead, mine, front.odds)),
 passed: back && percentOf(1 - diffAtMost(back.gapSec, section, back.lead, mine, back.odds)),
+seed: all && percentOf(seedChance(section, mine, all)),
 slip: slips ? percentOf(mine.slip) : null,
+});
+const plain = outlook(oddsOf(section, weather, abilities, null));
+const cards = day.hand.map((key) => {
+const mine = oddsOf(section, weather, abilities, key);
+const shown = outlook(mine);
+return {
+shown,
+kind: Dopa.util.find(Dopa.config.call.kinds, key),
+score: shown.seed + shown.pass - shown.passed,
+sec: sum(Object.values(expectedSecs(mine))),
+isSure: mine.tiers.every(({ tier, prob }) => prob === 0 || tier.sec < 0),
 };
 });
 
 
 
-const [plain, calm] = [null, 'calm'].map((call) => choices.find((c) => c.call === call));
-const { adviceMargin } = Dopa.config.call;
-const scoreOf = (c) => c.pass - c.passed;
-const top = choices.reduce((a, b) => (scoreOf(b) > scoreOf(a) ? b : a), plain);
-const steady = slips && calm.slip < plain.slip && scoreOf(plain) - scoreOf(calm) <= adviceMargin ? calm : plain;
-const best = scoreOf(top) - scoreOf(plain) > adviceMargin ? top : steady;
-const reason = { key: reasonKey(best, plain), section: Dopa.member.viewSection(section) };
-return choices.map((c) => ({ ...c, best: c === best, reason: c === best ? reason : null }));
+const top = Math.max(...cards.map((c) => c.score));
+const best = cards.filter((c) => top - c.score <= Dopa.config.call.adviceMargin).reduce((a, b) => (b.sec < a.sec ? b : a));
+return {
+choices: cards.map((c) => ({
+call: c.kind.key,
+label: c.kind.label,
+rare: c.kind.rare,
+...c.shown,
+best: c === best,
+reason: c === best ? { key: reasonKey(c.shown, plain, c.isSure), section: Dopa.member.viewSection(section) } : null,
+})),
+plain,
+};
 }
 
 
 function viewMaterials(day, members, schoolName, rivalFits, ahead, behind) {
+const none = { choices: [], plain: null };
+if (!rivalFits) return { field: null, ours: [], ...none };
 const n = day.calls.length;
-const next = sectionsOf()[n];
-const ask = Boolean(next) && Dopa.config.call.ask.includes(next.no) && race.callsLeft(day) > 0;
-if (!rivalFits) return { field: null, ours: [], ask, choices: [] };
 const strengths = sectionsOf().map((_, i) => strengthsAt(day, members, rivalFits, i));
 return {
-field: next ? viewField(day, schoolName, strengths[n], n) : null,
+field: race.isDone(day) ? null : viewField(day, schoolName, strengths[n], n),
 ours: sectionsOf().map((s, i) => ({ section: s.no, memberId: day.lineup[i], value: strengths[i].mine, rank: Dopa.util.rankOf(strengths[i].mine), order: strengths[i].order })),
-ask,
-choices: ask ? viewChoices(day, members, strengths[n], n, ahead, behind) : [],
+...(day.hand ? viewChoices(day, members, strengths[n], n, ahead, behind) : none),
 };
 }
 
@@ -2215,9 +2304,9 @@ next,
 nextHandoffLost: handoffsLost.includes(next),
 handoff: viewHandoff(day, runs),
 massStart: viewMassStart(day, runs, schoolName),
-callsLeft: race.callsLeft(day),
-callsMax: Dopa.config.call.max,
-calls: Dopa.config.call.kinds.map((c) => ({ key: c.key, label: c.label, note: c.note })),
+dealsLeft: race.dealsLeft(day),
+dealsMax: Dopa.config.call.deals,
+calls: Dopa.config.call.kinds.map(({ key, label, note, rare }) => ({ key, label, note, rare })),
 runs,
 rank: last ? last.rankAfter : null,
 leaderGap: last ? last.gapAfter : null,
@@ -2782,7 +2871,7 @@ case 'entry':
 return ['enter'];
 case 'race':
 if (Dopa.race.isDone(state.day)) return ['next'];
-return Dopa.race.swapOptions(state.day, state.members) ? ['run', 'swap'] : ['run'];
+return ['run', ...(Dopa.race.dealsLeft(state.day) > 0 ? ['deal'] : []), ...(Dopa.race.swapOptions(state.day, state.members) ? ['swap'] : [])];
 case 'result':
 return ['next'];
 default:
@@ -2793,6 +2882,13 @@ return [];
 
 const isSet = (list, size) => Array.isArray(list) && list.length === size && !list.includes(undefined) && new Set(list).size === size;
 const callOf = (action) => (action.call === undefined ? null : action.call);
+
+
+function deal(state, events) {
+const dealt = Dopa.race.deal(state.day, state.seed, state.year);
+state.day = dealt.day;
+events.push(...dealt.events);
+}
 
 
 
@@ -2873,15 +2969,14 @@ weather: { out: state.sky.out.weather, back: state.sky.back.weather },
 });
 state.phase = 'race';
 events.push({ type: 'raceStarted', lineup: action.lineup.slice() }, Dopa.race.weatherEvent(state.day, 'out'));
+deal(state, events);
 },
 },
 
 run: {
 refuse(state, action) {
 const call = callOf(action);
-if (call === null) return null;
-if (!Dopa.util.find(Dopa.config.call.kinds, call)) return '知らない声かけ';
-return Dopa.race.callsLeft(state.day) > 0 ? null : '声かけの残りがない';
+return call === null || state.day.hand.includes(call) ? null : '配られていない札';
 },
 act(state, action, events) {
 const ran = Dopa.race.run(state.day, state.members, callOf(action), state.school.name);
@@ -2897,7 +2992,14 @@ if (isRecord) {
 const record = { time, holder: { name, school: state.school.name } };
 state.records = state.records.map((r, i) => (i === section - 1 ? record : r));
 }
+if (!Dopa.race.isDone(state.day)) deal(state, events);
 },
+},
+
+
+deal: {
+refuse: () => null,
+act: (state, action, events) => deal(state, events),
 },
 
 
@@ -2964,8 +3066,7 @@ return [state.train.policy, ...rest].map((policy) => ({ type, policy }));
 case 'enter':
 return [{ type, lineup: Dopa.race.autoLineup(state.members) }];
 case 'run': {
-const calls = Dopa.race.callsLeft(state.day) > 0 ? config.call.kinds.map((c) => c.key) : [];
-return [null, ...calls].map((call) => ({ type, call }));
+return [null, ...state.day.hand].map((call) => ({ type, call }));
 }
 case 'swap': {
 const { sections, bench } = Dopa.race.swapOptions(state.day, state.members);
@@ -3607,9 +3708,9 @@ const valuesOf = (person) => Object.fromEntries(person.abilities.map((a) => [a.k
 
 
 
-function tierSec(section, nerve, callKey, weather) {
+function tierSec(section, nerve, weather) {
 const { tierTimes } = Dopa.race.effectOn(section, weather);
-return Dopa.slot.raceProbabilities(nerve, callKey, tierTimes).reduce((sum, { tier, prob }) => sum + prob * tier.sec, 0);
+return Dopa.slot.raceProbabilities(nerve, null, tierTimes).reduce((sum, { tier, prob }) => sum + prob * tier.sec, 0);
 }
 
 
@@ -3712,7 +3813,7 @@ const expected = {};
 for (const m of view.members.filter((m) => fits[m.id])) {
 const abilities = valuesOf(m);
 const extra = (section, slip, weather) =>
-mixSec(section, abilities, weather) + tierSec(section, abilities.nerve, null, weather) + (Dopa.race.canSlip(section, weather) ? slipSec(slip) : 0);
+mixSec(section, abilities, weather) + tierSec(section, abilities.nerve, weather) + (Dopa.race.canSlip(section, weather) ? slipSec(slip) : 0);
 expected[m.id] = fits[m.id].map(({ sec, slip }, i) => ({
 sec: forecast[sections[i].leg].odds.reduce((sum, o) => sum + (o.percent / 100) * extra(sections[i], slip, o.key), sec),
 }));
@@ -3731,40 +3832,28 @@ return draw('lineup', 0).shuffle(ids).slice(0, view.entry.sections.length);
 auto: (view) => view.entry.auto,
 };
 
+const bestCall = (view) => view.race.choices.find((c) => c.best).call;
+const rarity = (key) => Dopa.config.call.rares.indexOf(key);
+
+
 const callers = {
 none: () => null,
+advised: bestCall,
+dealer: bestCall,
+early: bestCall,
 
-advised(view) {
-const best = view.race.choices.find((c) => c.best);
-return best ? best.call : null;
-},
-push(view) {
-const { next, callsLeft } = view.race;
-return callsLeft > 0 && next >= Dopa.config.sim.push.fromSection ? 'push' : null;
-},
+rarest: (view) => view.race.choices.reduce((a, b) => (rarity(b.rare) > rarity(a.rare) ? b : a)).call,
+random: (view, draw) => draw('call', view.race.next).pick(view.race.choices).call,
 
-smart(view) {
-const { calm, push } = Dopa.config.sim.smart;
-const { next, callsLeft, rank, lineup } = view.race;
-if (callsLeft === 0 || rank === null) return null;
-if (rank === 1) return next >= calm.fromSection ? 'calm' : null;
-if (next < push.fromSection) return null;
-const nerves = lineup
-.filter((l) => l.section >= next)
-.map((l) => view.members.find((m) => m.id === l.memberId).abilities.find((a) => a.key === 'nerve').value);
-const higher = nerves.filter((nerve) => nerve > nerves[0]).length;
-return nerves[0] >= push.minNerve && higher < callsLeft ? 'push' : null;
-},
-
-snow(view) {
-const { next, nextSlip, callsLeft, lineup, weather } = view.race;
-if (!nextSlip || callsLeft === 0) return null;
-const section = Dopa.config.race.sections.find((s) => s.no === next);
-const { nerve } = valuesOf(view.members.find((m) => m.id === lineup[next - 1].memberId));
-const expected = (callKey, percent) => tierSec(section, nerve, callKey, weather[section.leg].key) + slipSec(percent);
-return expected('calm', nextSlip.calm) < expected(null, nextSlip.percent) ? 'calm' : null;
-},
+snow: (view) => (view.race.nextSlip && view.race.choices.some((c) => c.call === 'calm') ? 'calm' : bestCall(view)),
 };
+
+
+function redeals(view, kind) {
+const { rare, [kind]: rule } = Dopa.config.sim.deal;
+const { next, dealsLeft, choices } = view.race;
+return Boolean(rule) && dealsLeft > 0 && next >= rule.fromSection && choices.every((c) => rarity(c.rare) < rarity(rare));
+}
 
 
 const swappers = {
@@ -3780,7 +3869,7 @@ if (!swap) return null;
 const expected = (id, no) => {
 const { sec, slip } = swap.fits[id].find((f) => f.section === no);
 const { nerve } = valuesOf(view.members.find((m) => m.id === id));
-return sec + tierSec(Dopa.config.race.sections.find((s) => s.no === no), nerve, null, weather[swap.leg].key) + slipSec(slip);
+return sec + tierSec(Dopa.config.race.sections.find((s) => s.no === no), nerve, weather[swap.leg].key) + slipSec(slip);
 };
 const { minGainSec } = Dopa.config.sim.morning;
 let best = null;
@@ -3816,7 +3905,8 @@ return { type: 'enter', lineup: lineups[ai.lineup](view, draw) };
 case 'race': {
 if (view.race.done) return { type: 'next' };
 const swap = swappers[ai.swap || 'none'](view);
-return swap ? { type: 'swap', ...swap } : { type: 'run', call: callers[ai.call](view) };
+if (swap) return { type: 'swap', ...swap };
+return redeals(view, ai.call) ? { type: 'deal' } : { type: 'run', call: callers[ai.call](view, draw) };
 }
 case 'result':
 return { type: 'next' };
@@ -3836,12 +3926,13 @@ const RIVALS_ON_TOP = 3;
 
 function powerRank({ seed, year, members, day }) {
 const calm = (fits) => Dopa.config.race.sections.reduce((sum, section, i) => sum + Dopa.race.sectionTime(section, fits[i], 0), 0);
+const pace = Dopa.config.race.rivals.paceSec * day.lineup.length;
 const mine = day.lineup.map((id, i) => Dopa.member.fit(members.find((m) => m.id === id), Dopa.config.race.sections[i]));
-return Dopa.race.rankAmong(calm(mine), Dopa.race.drawRivals(seed, year).map((r) => calm(r.fits)));
+return Dopa.race.rankAmong(calm(mine), Dopa.race.drawRivals(seed, year).map((r) => calm(r.fits) - pace));
 }
 
 
-const emptyRace = () => ({ weather: null, power: null, slips: 0, swaps: 0, rivalSlips: 0, topSlip: false });
+const emptyRace = () => ({ weather: null, power: null, calls: [], slips: 0, swaps: 0, rivalSlips: 0, topSlip: false });
 function countRace(count, events, state) {
 const { rivals } = Dopa.config.race;
 const top = Dopa.names.rivals.slice(rivals.count - RIVALS_ON_TOP, rivals.count);
@@ -3852,7 +3943,7 @@ if (e.type === 'accident' && !e.isMine) {
 count.rivalSlips += 1;
 count.topSlip = count.topSlip || top.includes(e.name);
 }
-if (e.type === 'raceFinished') Object.assign(count, { weather: { ...state.day.weather }, power: powerRank(state) });
+if (e.type === 'raceFinished') Object.assign(count, { weather: { ...state.day.weather }, power: powerRank(state), calls: state.day.calls.map((key, i) => ({ key, deals: state.day.deals[i] })) });
 }
 }
 

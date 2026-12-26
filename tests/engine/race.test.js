@@ -1,17 +1,18 @@
 'use strict';
-// 予選会と大会（企画書5節「本番のスピン」「声かけ」、6節「大会」、docs/api.md 1・6・7節）。
+// 予選会と大会（企画書5節「本番のスピン」「声の札」、6節「大会」、docs/api.md 1・6・7節）。
 // 期待する数字は企画書から写し、手で計算した。悔いの1区間は race-regret.test.js。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
+const { CARDS } = require('../helpers/naive-race.js');
 
 const Dopa = loadEngineFast();
 const { race } = Dopa;
 const plain = (v) => structuredClone(v);
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const TIERS = ['ブレーキ', '粘り', '好走', '快走', '激走'];
-const CALLS = [null, 'push', 'calm'];
+const CALLS = [null, ...CARDS];
 const BASE = [3750, 4080, 3690, 4350, 3600, 3780, 4380, 4140]; // 1:02:30 1:08:00 1:01:30 1:12:30 1:00:00 1:03:00 1:13:00 1:09:00
 const near = (got, want, tol, label) => assert.ok(Math.abs(got - want) <= tol, `${label}：${got}（目標 ${want} ± ${tol}）`);
 const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -50,16 +51,17 @@ function runAll(day, members, calls = []) {
 // 区間のタイム
 // ---------------------------------------------------------------------------
 
-test('区間のタイム：手で計算した例と合う（8区間、声かけ3通り）', () => {
+test('区間のタイム：手で計算した例と合う（8区間、声なしと7つの札）', () => {
   // 本番力50 だとブレーキの重みは 5×1.0。役の境目は
-  //   声なし（合計100）5 / 30 / 75 / 96％、行け！（70・25・45・63・12＝215）32.6 / 44.2 / 65.1 / 94.4％、
-  //   落ち着け（0・25・45・10.5・2＝82.5）0 / 30.3 / 84.8 / 97.6％
+  //   声なし（合計100）5 / 30 / 75 / 96％、行け！（40・15・45・84・16＝200）20 / 27.5 / 50 / 92％、
+  //   落ち着け（0・12.5・45・14.7・2.8＝75）0 / 16.7 / 76.7 / 96.3％、給水（2.5・15・45・25.2・4.8＝92.5）2.7 / 18.9 / 67.6 / 94.8％、
+  //   大声援（5・25・45・52.5・10＝137.5）3.6 / 21.8 / 54.5 / 92.7％、前に付け（0・0・75・29.4・5.6＝110）0 / 0 / 68.2 / 94.9％、秘策（21・4）快走が 84％ まで
   const p = person(1, 0, { speed: 62.4, stamina: 57.3, mountain: 71.3, rough: 44.5, nerve: 50 });
   const cases = [
     // [区, 出来, 声, 役, 秒] 基準 − 係数×（適性−50）＋ 役
     [1, 0.03, null, 'ブレーキ', 3835], // 適性 54.96（50×0.6 ＋ 62.4×0.4）。3750 − 4.96 + 90 = 3835.04
-    [2, 0.4, 'push', '粘り', 4075], // 適性 59.85。4080 − 24.625 + 20 = 4075.375
-    [3, 0.2, 'calm', '粘り', 3702], // 適性 55.24（62.4×0.6 ＋ 44.5×0.4）。3690 − 7.86 + 20 = 3702.14
+    [2, 0.25, 'push', '粘り', 4075], // 適性 59.85。4080 − 24.625 + 20 = 4075.375
+    [3, 0.1, 'calm', '粘り', 3702], // 適性 55.24（62.4×0.6 ＋ 44.5×0.4）。3690 − 7.86 + 20 = 3702.14
     [4, 0.8, null, '快走', 4235], // 4350 − 85.2 − 30 = 4234.8
     [5, 0.95, 'push', '激走', 3520], // 適性 57.9（71.3 と 44.5 の半分ずつ）。3600 − 19.75 − 60 = 3520.25
     [6, 0.9, 'calm', '快走', 3742], // 適性 55.24。3780 − 7.86 − 30 = 3742.14
@@ -72,6 +74,15 @@ test('区間のタイム：手で計算した例と合う（8区間、声かけ3
     [4, 0.7, null, '好走', 4265], // 4264.8
     [4, 0.7, 'push', '快走', 4235],
     [4, 0.7, 'calm', '好走', 4265],
+    [4, 0.7, 'water', '快走', 4235],
+    [4, 0.6, 'water', '好走', 4265],
+    [4, 0.6, 'cheer', '快走', 4235],
+    [4, 0.01, 'cheer', 'ブレーキ', 4355], // 4350 − 85.2 + 90 = 4354.8
+    [4, 0.6, 'front', '好走', 4265],
+    [4, 0, 'front', '好走', 4265],
+    [4, 0, 'secret', '快走', 4235],
+    [4, 0.85, 'secret', '激走', 4205], // 4350 − 85.2 − 60 = 4204.8
+    [4, 0, 'zone', '激走', 4205],
   ];
   for (const [no, form, call, tier, time] of cases) {
     const got = race.perform(Dopa.config.race.sections[no - 1], p, form, call);
@@ -84,17 +95,18 @@ test('適性：効く能力の重み付きの平均（企画書6節の表）', (
   assert.deepEqual(plain(Dopa.config.race.sections.map((s) => Dopa.member.fit(p, s))), [34, 15, 22, 30, 35, 22, 20, 35]);
 });
 
-test('出来 → 役：悪い順に並び、出来がよいほど役が悪くならない。「落ち着け」と本番力70以上は、出来0でもブレーキにならない', () => {
+test('出来 → 役：悪い順に並び、出来がよいほど役が悪くならない。出来0でも、「落ち着け」と本番力70以上はブレーキに、「前に付け」は粘りにならず、「秘策」は快走、「ゾーン」は激走', () => {
   for (const nerve of [1, 30, 60, 69, 70, 100]) {
     for (const call of CALLS) {
       let last = -1;
+      const worst = { calm: '粘り', front: '好走', secret: '快走', zone: '激走' }[call] || (nerve >= 70 ? '粘り' : 'ブレーキ');
       for (let i = 0; i < 2000; i += 1) {
         const at = TIERS.indexOf(Dopa.slot.raceTier(i / 2000, nerve, call).label);
         assert.ok(at >= last);
         last = at;
       }
       assert.equal(last, 4);
-      assert.equal(Dopa.slot.raceTier(0, nerve, call).label, call === 'calm' || nerve >= 70 ? '粘り' : 'ブレーキ');
+      assert.equal(Dopa.slot.raceTier(0, nerve, call).label, worst);
       assert.equal(Dopa.slot.raceTier(1 - 2 ** -32, nerve, call).label, '激走');
     }
   }
@@ -106,11 +118,12 @@ test('出来 → 役：悪い順に並び、出来がよいほど役が悪くな
   }
 });
 
-test('声かけの「計算した値」の表（企画書5節）を、平均±0.5秒・ぶれ±1秒で再現する', () => {
+test('札ごとの平均とぶれ（docs/backlog.md T-649 の表の重みから、手で計算した。晴れ）を、平均±0.5秒・ぶれ±1秒で再現する', () => {
   const table = {
-    30: [[5.1, 34], [36.8, 55], [0.8, 18]],
-    60: [[-1.5, 25], [5.8, 46], [0.8, 18]],
-    90: [[-3.9, 21], [-14.6, 23], [0.8, 18]],
+    // 声なし・行け！・落ち着け・給水・大声援・前に付け・秘策・ゾーン
+    30: [[5, 34], [16.8, 55], [-4.8, 19], [-3.1, 30], [-5.4, 35], [-10.6, 17], [-34.8, 11], [-60, 0]],
+    60: [[-1.5, 25], [-7.7, 40], [-4.8, 19], [-6.9, 24], [-10.7, 27], [-11.3, 17], [-34.8, 11], [-60, 0]],
+    90: [[-3.9, 21], [-19.9, 22], [-4.8, 19], [-8.3, 21], [-12.6, 23], [-11.6, 18], [-34.8, 11], [-60, 0]],
   };
   const n = 100000;
   for (const [nerve, row] of Object.entries(table)) {
@@ -169,7 +182,7 @@ test('ライバルの毎年のぶれは、前の年を引きずらない', () =>
   near(avg(a.map((x, i) => x * b[i])) / 9, 0, 0.08, '1年目と2年目の相関');
 });
 
-test('乱数の約束 守ること1・2：並びと声かけを変えた200通りで、ライバルのタイムと、部員の出来・役が変わらない', () => {
+test('乱数の約束 守ること1・2：並びと声を変えた200通りで、ライバルのタイムと、部員の出来・役が変わらない', () => {
   const pick = Dopa.rng.stream('race.test', 'orders');
   const members = Array.from({ length: 12 }, (_, i) =>
     person(i + 1, 0, Object.fromEntries(KEYS.map((k) => [k, 30 + pick.next() * 50]))));
@@ -181,7 +194,7 @@ test('乱数の約束 守ること1・2：並びと声かけを変えた200通�
   for (let k = 0; k < 200; k += 1) {
     const lineup = pick.shuffle(members.map((m) => m.id)).slice(0, 8);
     const at = pick.shuffle([0, 1, 2, 3, 4, 5, 6, 7]).slice(0, pick.int(4));
-    const calls = lineup.map((_, i) => (at.includes(i) ? pick.pick(['push', 'calm']) : null));
+    const calls = lineup.map((_, i) => (at.includes(i) ? pick.pick(CARDS) : null));
     const { day } = runAll(start(lineup), members, calls);
     assert.deepEqual(plain(day.rivals), first.rivals);
     assert.deepEqual(plain(day.forms), first.forms);
@@ -413,30 +426,30 @@ test('襷：復路の中継所で、先頭が通ってから1200秒たっても�
 // 進め方と、見せる形
 // ---------------------------------------------------------------------------
 
-test('1区の前の view.race：順位も順位表もなく、次は1区、声かけは3回', () => {
+test('1区の前の view.race：順位も順位表もなく、次は1区、引き直しは3回', () => {
   const { members, day } = flatDay(() => 0);
   const view = plain(race.viewRace(day, members, 'x'));
   assert.deepEqual(
-    [view.done, view.next, view.nextHandoffLost, view.callsLeft, view.callsMax, view.runs, view.rank, view.leaderGap, view.ahead, view.behind, view.standings, view.rankHistory, view.legs, view.handoffsLost],
+    [view.done, view.next, view.nextHandoffLost, view.dealsLeft, view.dealsMax, view.runs, view.rank, view.leaderGap, view.ahead, view.behind, view.standings, view.rankHistory, view.legs, view.handoffsLost],
     [false, 1, false, 3, 3, [], null, null, null, null, null, [], { out: null, back: null }, []],
   );
-  assert.deepEqual(view.calls.map((c) => [c.key, c.label]), [['push', '行け！'], ['calm', '落ち着け']]);
+  assert.deepEqual(view.calls.map((c) => [c.key, c.label, c.rare]), [
+    ['push', '行け！', 'normal'], ['calm', '落ち着け', 'normal'], ['water', '給水', 'normal'], ['cheer', '大声援', 'rare'], ['front', '前に付け', 'rare'], ['secret', '秘策', 'super'], ['zone', 'ゾーン', 'dopa'],
+  ]);
   assert.deepEqual(view.lineup[7], { section: 8, memberId: 'm008', name: '部員 8', grade: 1 });
 });
 
-test('1区間ずつ進む：Run とイベントの形、声かけの残り、8区で終わり。渡された day と members は変わらない', () => {
+test('1区間ずつ進む：Run とイベントの形、8区で終わり。渡された day と members は変わらない', () => {
   const { members, day } = flatDay(() => 1);
   const before = plain({ day, members });
-  const one = race.run(day, members, 'push');
+  const one = race.run(day, members, 'calm');
   assert.deepEqual(plain({ day, members }), before);
   const run = {
-    section: 1, memberId: 'm001', name: '部員 1', grade: 2, call: 'push', callSec: 0, tier: 'good', tierLabel: '好走', tierSec: 0, time: 3750,
+    section: 1, memberId: 'm001', name: '部員 1', grade: 2, call: 'calm', callSec: 0, tier: 'good', tierLabel: '好走', tierSec: 0, time: 3750,
     sectionRank: 1, isPrize: true, isRecord: false, rankAfter: 1, gapAfter: 0, weather: 'sunny', accident: null,
   };
   assert.deepEqual(plain(one.events), [{ type: 'sectionRun', run, rankBefore: null, rankAfter: 1, gapBefore: null, gapAfter: 0 }]);
-  assert.equal(race.callsLeft(one.day), 2);
   const two = race.run(one.day, members, null);
-  assert.equal(race.callsLeft(two.day), 2);
   assert.deepEqual([two.events[0].rankBefore, two.events[0].gapBefore], [1, 0]);
   const { day: end } = runAll(day, members);
   const view = race.viewRace(end, members, 'x');

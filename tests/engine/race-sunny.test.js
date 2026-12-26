@@ -11,7 +11,7 @@ const { loadEngineFast } = require('../helpers/engine.js');
 const { force } = require('../helpers/season.js');
 const { contractsDigest } = require('../helpers/races.js');
 
-const STAGE1 = { digest: 'e3b966a0fb3887a07dd1346dd716c3fecad5338e9d141a31dfd10f8dc24a22ea', races: 1033, regrets: 980 };
+const STAGE1 = { digest: '0b5fc94e98ba82e62379af1eda1c50b708f27445eaacd07132e1dd54b422b9b9', races: 1039, regrets: 962 };
 
 function stage1Values(D) {
   const { race, qualifier, member, recruit, title } = D.config;

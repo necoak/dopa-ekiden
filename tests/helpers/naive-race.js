@@ -18,11 +18,17 @@ function mixOf(i, weather) {
   return [null, 0];
 }
 
+// 声の札（docs/backlog.md T-649 の表の「直しの案」）
+const CARDS = ['push', 'calm', 'water', 'cheer', 'front', 'secret', 'zone'];
+
 // 役の重み（悪い順に5つ）
 function weightsOf(i, nerve, call, weather) {
   const w = [5 * Math.max(0, 3.5 - (nerve / 100) * 5), 25, 45, 21, 4];
-  if (call === 'push') { w[0] *= 14; w[3] *= 3; w[4] *= 3; }
-  if (call === 'calm') { w[0] = 0; w[3] /= 2; w[4] /= 2; }
+  const times = {
+    push: [8, 0.6, 1, 4, 4], calm: [0, 0.5, 1, 0.7, 0.7], water: weather === 'hot' ? [0, 0.6, 1, 1.8, 1.8] : [0.5, 0.6, 1, 1.2, 1.2],
+    cheer: [1, 1, 1, 2.5, 2.5], front: [0, 0, 1 + (w[0] + w[1]) / w[2], 1.4, 1.4], secret: [0, 0, 0, 1, 1], zone: [0, 0, 0, 0, 1],
+  }[call];
+  if (times) times.forEach((t, k) => { w[k] *= t; });
   if (weather === 'cold' && [0, 4].includes(i)) w[0] *= 2;
   if (weather === 'hot' && [1, 6, 7].includes(i)) w[0] *= 1.5;
   if (weather === 'rain' && i === 4) w[0] *= 2;
@@ -52,4 +58,4 @@ function run({ i, abilities, fit = FIT[i](abilities), form, call, weather, slip 
 const runIn = (day, m, i) =>
   run({ i, abilities: m.abilities, form: day.forms[m.id], call: day.calls[i], weather: i < 4 ? day.weather.out : day.weather.back, slip: day.slips[m.id] });
 
-module.exports = { BASE, PER_POINT, FIT, mixOf, weightsOf, run, runIn };
+module.exports = { CARDS, BASE, PER_POINT, FIT, mixOf, weightsOf, run, runIn };

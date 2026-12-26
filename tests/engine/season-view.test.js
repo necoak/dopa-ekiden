@@ -62,9 +62,12 @@ const Forecast = {
 };
 const Percent = (v) => int(v) && v >= 1 && v <= 60;
 const Score = (v) => int(v) && v >= 0 && v <= 100;
+const Card = oneOf('push', 'calm', 'water', 'cheer', 'front', 'secret', 'zone');
+const Rare = oneOf('normal', 'rare', 'super', 'dopa');
+const Outlook = { pass: orNull(Score), passed: orNull(Score), seed: orNull(Score), slip: orNull(Percent) };
 const Accident = { key: oneOf('fall', 'stuck'), label: oneOf('転倒', '立ち往生'), sec: (v) => int(v) && v >= 150 && v <= 360 };
 const Run = {
-  section: int, memberId: text, name: text, grade: int, call: orNull(text), callSec: orNull(int), tier: text, tierLabel: text, tierSec: int, time: int,
+  section: int, memberId: text, name: text, grade: int, call: orNull(Card), callSec: orNull(int), tier: text, tierLabel: text, tierSec: int, time: int,
   sectionRank: int, isPrize: bool, isRecord: bool, rankAfter: int, gapAfter: int,
   weather: WeatherKey, accident: orNull(Accident),
 };
@@ -113,11 +116,12 @@ const PARTS = {
   race: {
     done: bool, sections: [Section], lineup: [{ section: int, memberId: text, name: text, grade: int }], next: orNull(int), nextHandoffLost: bool,
     handoff: { limitSec: oneOf(1200), leftSec: orNull(int), lineSec: orNull(int), counts: bool }, massStart: orNull({ limitSec: oneOf(600), names: [text], mine: bool }),
-    callsLeft: int, callsMax: int, calls: [{ key: text, label: text, note: text }], runs: [Run], rank: orNull(int), leaderGap: orNull(int),
+    dealsLeft: oneOf(0, 1, 2, 3), dealsMax: oneOf(3), calls: [{ key: Card, label: text, note: text, rare: Rare }], runs: [Run], rank: orNull(int), leaderGap: orNull(int),
     ahead: Near, behind: Near,
     field: orNull({ section: int, order: int, rows: [{ order: int, name: text, isMine: bool, value: Score, rank: Rank }] }),
-    ours: [{ section: int, memberId: text, value: Score, rank: Rank, order: int }], ask: bool,
-    choices: [{ call: oneOf('push', null, 'calm'), pass: orNull(Score), passed: orNull(Score), slip: orNull(Percent), best: bool, reason: orNull({ key: oneOf('chase', 'away', 'steady', 'guard', 'slip', 'plain'), section: SectionRef }) }],
+    ours: [{ section: int, memberId: text, value: Score, rank: Rank, order: int }],
+    choices: [{ call: Card, label: text, rare: Rare, ...Outlook, best: bool, reason: orNull({ key: oneOf('sure', 'slip', 'chase', 'guard', 'even'), section: SectionRef }) }],
+    plain: orNull(Outlook),
     standings: orNull([{ rank: int, name: text, isMine: bool, total: int, gapSec: int }]), rankHistory: [int],
     legs: { out: orNull(Leg), back: orNull(Leg) }, handoffsLost: [int],
     weather: { out: Weather, back: orNull(Weather) }, nextSlip: orNull({ percent: Percent, calm: Percent }), accidents: [{ section: oneOf(4, 5), name: text, isMine: bool, ...Accident }],

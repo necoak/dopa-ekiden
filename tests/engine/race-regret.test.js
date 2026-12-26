@@ -85,7 +85,7 @@ for (const [sky, races] of [['晴れ', 500], ['まざり', 200], ['雪', 200]]) 
     const runnable = members.filter((m) => m.rest === 0).map((m) => m.id);
     let lineup = seed % 2 ? race.autoLineup(members) : rng.shuffle(runnable).slice(0, 8);
     const at = rng.shuffle([0, 1, 2, 3, 4, 5, 6, 7]).slice(0, rng.int(4));
-    const calls = lineup.map((_, i) => (at.includes(i) ? rng.pick(['push', 'calm']) : null));
+    const calls = lineup.map((_, i) => (at.includes(i) ? rng.pick(naiveRace.CARDS) : null));
     const weather = weatherOf[sky](seed);
     let day = finish(seed, members, lineup, calls, weather);
     if (seed % 5 === 0) {
@@ -163,7 +163,7 @@ test('同じ秒なら、部員どうし → 補欠、区間の小さい順。故
   assert.equal(race.regret(day, members), null);
 });
 
-test('声かけは区間に付いたまま：入れ替わって来た部員に、その区間の声が効く', () => {
+test('声の札は区間に付いたまま：入れ替わって来た部員に、その区間の声が効く', () => {
   const { members, day } = flat();
   day.calls[0] = 'calm'; // 1区だけ「落ち着け」
   day.forms.m008 = 0.01; // 8区の人は、声なしならブレーキ（+90）、落ち着けなら粘り（+20）
