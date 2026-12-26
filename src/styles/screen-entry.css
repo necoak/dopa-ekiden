@@ -5,6 +5,8 @@
 
 .entry .lead h2 { color: var(--accent-deep); font-size: 20px; line-height: 28px; }
 .entry .lead p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: var(--fs-label); line-height: 22px; }
+.entry .lead .lead-lit { gap: 8px; font-size: var(--fs-min); line-height: 20px; }
+.lead-lit .like { width: 12px; height: 12px; margin-left: 4px; }
 .lead-what { margin-right: -6px; color: var(--ink-weak); }
 .lead-day strong { font-size: var(--fs-body); }
 
@@ -38,7 +40,7 @@
 .entry .person-grade[data-last] { padding: 0 1px; border-radius: 4px; background: var(--ink-weak); color: #ffffff; font-weight: 700; line-height: 17px; }
 
 /* 選んだ行：太い枠と、地の色 */
-.screen button.person[aria-pressed="true"] { border-color: var(--accent); background: #dbe9ff; box-shadow: inset 0 0 0 2px var(--accent); }
+.person[data-picked] { border-color: var(--accent); background: #dbe9ff; box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* ---- 下の帯：主ボタンの上に重なる ---- */
 .entry .foot > .desk { position: absolute; left: var(--gap); right: var(--gap); bottom: 100%; margin-bottom: -4px; }
@@ -67,14 +69,16 @@
 .desk-size { visibility: hidden; }
 .hint { color: var(--ink-weak); font-size: var(--fs-label); line-height: 24px; text-align: center; }
 @media (max-width: 389px) {
-  .entry .person-side { font-size: var(--fs-min); letter-spacing: -.4px; }
+  .entry .person-side { font-size: var(--fs-min); letter-spacing: -.7px; }
   .person-side .snow-chip { margin-right: 2px; padding: 0 2px; }
   .best-chip { padding: 0 3px; }
 }
 @media (max-width: 359px) {
   .entry .lead p { column-gap: 8px; font-size: var(--fs-min); }
   .entry .lead-day strong { font-size: var(--fs-label); }
-  .lead-what { margin-right: -3px; }
+  .entry .lead .lead-lit { gap: 8px; font-size: var(--fs-min); line-height: 20px; }
+.lead-lit .like { width: 12px; height: 12px; margin-left: 4px; }
+.lead-what { margin-right: -3px; }
   .entry .person-side { letter-spacing: -.9px; }
   .best-chip { padding: 0 2px; }
   .entry .person-ability { padding-left: 3px; }

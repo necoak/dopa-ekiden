@@ -222,6 +222,7 @@
     }
     return parts.roster({
       name: 'train',
+      sash: view.school.color,
       rows: view.members.map(function (m) {
         var r = at[m.id];
         return {

@@ -19,7 +19,7 @@
   var ui = Dopa.ui;
 
   // docs/backlog.md「見本の決まり」の決め方（Dopa.sim.choose に渡す）
-  var AI = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
+  var AI = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
   // 探すのをあきらめるまでに、エンジンを進める回数（1契約は約60回。およそ700契約ぶん）
   var STEPS = 45000;
 
@@ -30,7 +30,7 @@
   // 弱い並びの決め方。襷が途切れるほどおくれる場面は、ふつうの決め方では、まず出ない
   sample.WEAK = { recruit: 'random', lineup: 'random' };
   // 強い決め方（どの選びも、おすすめのまま）。優勝・区間賞・首位は、ふつうの決め方では、まれ
-  sample.STRONG = { recruit: 'advised', place: 'advised', lineup: 'advised', call: 'advised' };
+  sample.STRONG = { recruit: 'advised', place: 'advised', menu: 'advised', lineup: 'advised', call: 'advised' };
 
   function choose(state, ai) {
     return Dopa.sim.choose(state, Object.assign({}, AI, ai));

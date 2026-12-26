@@ -165,7 +165,7 @@
         // 一覧の行には、先頭の称号と、残りの数だけが出る
         var names = member.titles.map(function (t) { return t.label; });
         if (shown[n].some(function (t) { return names.indexOf(t) < 0; })) return h.name + 'の称号が、結果 ' + shown[n].join() + ' → 翌年 ' + names.join();
-        var row = ctx.root.querySelector('[data-person="' + h.memberId + '"]');
+        var row = ctx.root.querySelector('.person[data-person="' + h.memberId + '"]');
         function text(field) { return row.querySelector('[data-field="' + field + '"]').textContent; }
         if (text('honor') !== names[0] + (names.length > 1 ? '+' + (names.length - 1) : '')) return h.name + 'の一覧の称号が ' + text('honor');
         var nerve = nerveOf(before.members.filter(function (m) { return m.id === h.memberId; })[0]) + h.nerveGain;
@@ -180,7 +180,7 @@
 
   var STEPS = { regret: 2 };
   function ai(path) {
-    return Object.assign({ recruit: 'total', place: 'random', lineup: 'fit', call: 'none' }, path.ai);
+    return Object.assign({ recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' }, path.ai);
   }
   function box(ctx, selector) {
     var b = ctx.root.querySelector(selector).getBoundingClientRect();

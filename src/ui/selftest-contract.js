@@ -134,7 +134,7 @@
 
   // ---- 演出（motion.js）。人の押しは作れないので、始める所からあとを確かめる。押したときの効き方は e2e が見る ----
 
-  var AI = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
+  var AI = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
 
   test('演出：段の長さの上限。名将だけが祝いを通り、ほかの終わり方は、すぐに結果カードが出る', kit.withMs('contract', 40, function (ctx) {
     var bad = '';

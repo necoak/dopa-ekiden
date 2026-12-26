@@ -3,6 +3,7 @@
 // 走者の行は、走る区間に効く能力だけを強く、ほかは弱く見せる。
 // 替えたい人は、行を2つ順に押すと入れ替わる。1つ押したあいだは、ほかの全員の右に「その人と入れ替えたら、8人の合計が何秒変わるか」が出て、
 // いちばんよい相手に印が付く。行の場所は動かない（中の部員だけが替わる）。
+// 予報のどちらかの日の天候に強い人（view.entry.lit）は、名前の右の丸い印が光る。行の左はし（顔と札）を押すと、詳細の板。
 // local：{ slots: [部員の id。先頭から、区間の数だけが1区から順の走者、残りが補欠], picked: 選んだ行の番号 }
 // - 適性・秒・転倒の見込みは view.entry.fits のまま。画面でするのは、並びの合計（sec の足し算）と、はじめの並びとの差だけ（docs/api.md 7節）
 // - 天候は、上の予報の行と、fits の slip（雪だったときの転倒の見込み。起きない区間は null）だけ。秒には混ぜない
@@ -62,6 +63,7 @@
     return el('div', { class: 'lead' }, [
       el('h2', { 'data-nowrap': true, text: changed ? '自分で替えた並び' : 'いちばん速い並びにしてある' }),
       el('p', {}, [text('lead-what', '予報'), day('1日目', entry.forecast.out), day('2日目', entry.forecast.back)]),
+      entry.lit.length ? el('p', { class: 'lead-lit' }, [el('i', { class: 'like', 'data-like': 'rain', 'data-lit': true, 'aria-hidden': 'true' }), text('', '光る印の人は、予報の天候に強い')]) : null,
     ]);
   }
 
@@ -133,6 +135,7 @@
           side: side(i),
           marks: section ? keys(section) : own === null ? [] : keys(entry.sections[i]),
           above: slipNote(i),
+          lit: entry.lit.indexOf(slots[i]) >= 0,
           key: 'slot-' + i,
           pressed: picked === i,
           onclick: function () { press(local, slots, count, i); },
@@ -146,9 +149,10 @@
         var slip = i < count ? entry.fits[slots[i]][i].slip : null;
         return slip === null ? null : el('p', { class: 'slip-note' }, [el('span', { class: 'snow-chip', 'data-nowrap': true, text: parts.hazard().weather.label + 'なら' + parts.hazard().label + ' ' + slip + '%' })]);
       }
+      function roster(rows) { return parts.roster({ name: 'entry', sash: view.school.color, rows: rows }); }
       function leg(name, key, legend) {
         var rows = entry.sections.map(function (s, i) { return s.leg === key ? row(i) : null; }).filter(Boolean);
-        return group(name, parts.roster({ name: 'entry', rows: rows }), legend);
+        return group(name, roster(rows), legend);
       }
       function group(name, box, legend) {
         return el('section', { class: 'slots' }, [el('div', { class: 'slots-head' }, [el('h2', { 'data-nowrap': true, text: name }), legend || null]), box]);
@@ -163,7 +167,7 @@
           lead(entry, changed),
           leg('1日目（往路）', 'out', el('p', { class: 'legend' }, [el('span', { 'data-nowrap': true }, [el('i', { 'aria-hidden': 'true' }), '＝区間に効く']), text('', '秒は−が速い')])),
           leg('2日目（復路）', 'back'),
-          rest.length ? group('走らない部員', parts.roster({ name: 'entry', rows: rest })) : null,
+          rest.length ? group('走らない部員', roster(rest)) : null,
           // 下の帯が重なるぶんの空き。いちばん高い帯と同じ高さにして、いつも空けておく（選ぶたびに足し引きすると、行が飛ぶ）
           el('div', { class: 'desk-room' }, [
             el('p', { class: 'hint', text: '替えたいときは、行を2つ、順に押す' }),
@@ -215,6 +219,23 @@
           },
         },
         open: function () { return { picked: 3 }; },
+      },
+      {
+        // 予報の天候に強い人の印が光る。控えにも1人以上いる
+        preset: 'lit',
+        sample: {
+          what: '2日の予報の天候に強い部員が3人以上いて、控えにもいる（2年目より先）', seed: 3, until: function (v) { return v.phase === 'entry' && v.year > 1; },
+          want: function (v) { return v.entry.lit.length >= 3 && v.entry.lit.some(function (id) { return v.entry.best.indexOf(id) < 0; }); },
+        },
+      },
+      {
+        // 1区を走る部員の顔を押したところ（詳細の板）
+        preset: 'profile',
+        sample: {
+          what: '1区を走る部員が、去年も走っていて、称号がある', seed: 51, until: function (v) { return v.phase === 'entry'; },
+          want: function (v) { var m = v.members.filter(function (x) { return x.id === v.entry.best[0]; })[0]; return !!m.last && m.last.ran && m.titles.length > 0; },
+        },
+        open: function () { return { profile: ui.view().entry.best[0] }; },
       },
     ],
   });

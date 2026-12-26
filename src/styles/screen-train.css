@@ -80,7 +80,7 @@
 .side-out { color: var(--danger); }
 .side-from { color: var(--ink-weak); }
 .train .side-from .rank, .train .side-from strong { font-weight: 400; }
-.person-tag[data-tone="heal"] { background: #1c6b3c; color: #ffffff; font-size: 14px; }
+.person-tag[data-tone="heal"] .person-place { background: #1c6b3c; color: #ffffff; }
 .talent[data-mood="hit"], [data-mood="hit"] > .talent { border-color: #b07a00; background: #ffc93a; color: #7d0a1c; font-weight: 800; }
 .talent[data-mood="miss"], [data-mood="miss"] > .talent { background: #4b5362; color: #e3e8f0; }
 

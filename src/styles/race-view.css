@@ -206,6 +206,14 @@
 .report-call { margin: 0 -3px; font-size: var(--fs-min); } /* かぎ括弧の外側の余白を詰める */
 .report-time { margin-left: auto; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .report .medal { line-height: 15px; }
+.liked { padding: 0 4px; border-radius: 3px; background: #d9f5e0; color: #0a4a25; font-size: var(--fs-min); font-weight: 800; line-height: 15px; }
+.outward .said-end { display: none; }
+@media (max-width: 429px) {
+  .report-line:has(.liked) { gap: 2px; letter-spacing: var(--tight, -.5px); }
+  .report-line:has(.liked) > * { padding: 0 2px; }
+}
+@media (max-width: 389px) { .said-end { display: none; } }
+@media (max-width: 359px) { .said-fast { display: none; } .report { --tight: -.9px; } }
 .report-slip { padding: 0 4px; border-radius: 3px; background: #ffd34d; color: #10233f; font-weight: 800; line-height: 15px; }
 .report-others { margin-left: auto; font-size: var(--fs-min); }
 .report-big { font-size: 14px; }

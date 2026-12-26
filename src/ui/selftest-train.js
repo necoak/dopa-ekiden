@@ -108,9 +108,9 @@
       var event = last ? EVENTS.filter(function (e) { return last[e[0]].some(function (x) { return x.memberId === m.id; }); }).map(function (e) { return e[1]; })[0] : m.injured ? '故障' : null;
       var gains = last ? last.members.filter(function (x) { return x.memberId === m.id; })[0].abilities : [];
       var side = last && !m.canRun ? '今年は走れない' : !r ? '—' : r.before ? figure(r.before) + ' → ' + figure(r) + r.sec + (r.sec ? '秒速い' : '秒') : '適性' + figure(r);
-      return (event || (r ? r.no + '区' : '控え')) + m.name + m.grade + '年' + (m.pace || m.read).label + '総合' + figure({ rank: m.rank, value: m.total }) + kit.suitsText(m.sections) +
-        (m.titles.length ? m.titles[0].label + (m.titles.length > 1 ? '+' + (m.titles.length - 1) : '') : '—') + side +
-        m.abilities.map(function (a) { return figure(a) + gains.filter(function (g) { return g.key === a.key && g.gain; }).map(function (g) { return '+' + g.gain; }).join(''); }).join('');
+      var plus = {};
+      gains.forEach(function (g) { plus[g.key] = g.gain; });
+      return kit.personText(m, { tag: event || (r ? r.no + '区' : '控え'), side: side, gains: plus });
     });
     var got = kit.texts(ctx, '[data-roster="train"] > [data-person]');
     var bad = want.filter(function (t, i) { return got[i] !== t; });
@@ -492,7 +492,7 @@
 
   // ---- 演出（motion.js）。人の押しは作れないので、始める所からあとを確かめる。押したときの効き方は e2e が見る ----
 
-  var AI = { recruit: 'total', place: 'advised', lineup: 'fit', call: 'none' };
+  var AI = { recruit: 'total', place: 'advised', menu: 'advised', lineup: 'fit', call: 'none' };
   var STEPS = { reel: 7, open: 3 };
   function ready(v) {
     return v.phase === 'train' && !v.train.done;
@@ -509,12 +509,12 @@
   }
   // ふつうに遊んで出る回：通るはずの段と、控えのシード（書き方は samples.js）
   function real(what, beats, seed, want) {
-    return { what: what, beats: beats, seed: seed, press: true, ai: { place: 'advised' }, until: ready, want: function (v) { return beatsOf(v.train.last) === beats && (!want || want(v.train)); } };
+    return { what: what, beats: beats, seed: seed, press: true, ai: { place: 'advised', menu: 'advised' }, until: ready, want: function (v) { return beatsOf(v.train.last) === beats && (!want || want(v.train)); } };
   }
   // めったに出ない回（1000契約に1回ほど）：どのシードにもある回の、結果の view の写しだけを書き換える（state には触らない）
   function rare(what, beats, until, tiers, awakened) {
     return {
-      what: what, beats: beats, seed: 1, ai: { place: 'advised' }, until: until,
+      what: what, beats: beats, seed: 1, ai: { place: 'advised', menu: 'advised' }, until: until,
       rewrite: function (v) {
         var last = v.train.last;
         last.reels.forEach(function (r, i) {
@@ -538,7 +538,7 @@
     MISS, HUGE, DOPA, BOTH, LAST_DOPA, OPEN, OPEN_ALL,
     real('1回目に特大', 'reel,huge,open', 2),
     // 見立てが違う3人（賭けの大きい順に選んだ春）
-    Object.assign(real('1回目に、大当たりとはずれ', 'reel,open', 1, function (t) { return t.last.opened.some(function (m) { return m.mood === 'hit'; }) && t.last.opened.some(function (m) { return m.mood === 'miss'; }); }), { ai: { recruit: 'gamble', place: 'advised' } }),
+    Object.assign(real('1回目に、大当たりとはずれ', 'reel,open', 1, function (t) { return t.last.opened.some(function (m) { return m.mood === 'hit'; }) && t.last.opened.some(function (m) { return m.mood === 'miss'; }); }), { ai: { recruit: 'gamble', place: 'advised', menu: 'advised' } }),
     AWAKE,
     rare('特大3本と覚醒', 'reel,huge,open,awake', ready, ['huge', 'none', 'huge', 'small', 'huge'], 1),
     rare('ドパ級2本と覚醒', 'reel,dopa,open,awake', ready, ['none', 'dopa', 'mid', 'dopa', 'none'], 1),
