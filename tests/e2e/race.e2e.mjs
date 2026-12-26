@@ -3,7 +3,7 @@
 // ここは動きを減らす設定（札はめくれずに出る）。めくれる途中と、飛ばし方と、連打は hand.e2e.mjs と motion.e2e.mjs
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, appHtml, guard, installLine, noTapGuard, readLine, readRoads, readSash, setHandoff, useSeed, waitReady, wantLine } from './support.mjs';
+import { PAGE, appHtml, findRoad, guard, installLine, noTapGuard, readLine, readSash, setHandoff, useSeed, waitReady, wantLine } from './support.mjs';
 
 const PRIMARY = '#app [data-primary]';
 const COUNT = 8; // 区間の数
@@ -54,20 +54,19 @@ const read = (browser) => browser.evaluate(() => {
     hint: text('.pick-hint'),
     left: text('.redeal-left'),
     dealsLeft: v.race.dealsLeft,
-    swap: [app.querySelectorAll('[data-key="swap-open"]').length, app.textContent.includes('入れ替え'), v.race.advice !== null],
+    morning: app.querySelectorAll('.morning').length, // 朝の2択（D-062）
     call: app.querySelector('.screen').getAttribute('data-call'),
     places: { primary: place(app.querySelector('[data-primary]')), cards: cards.map(place).join(' ') },
   };
 });
 
-// タイトルから本番の1区の前まで進む。want：最初の大会の区間エントリー（readRoads の entries）で道を選ぶとき。count：探すシードの数
-async function enter({ app, screen, browser }, want = () => true, count = 60) {
+// タイトルから本番の1区の前まで進む。want：最初の大会の区間エントリー（readRoads の entries）で道を選ぶとき。朝の2択が出ない大会だけ（2択は race morning が見る）
+async function enter({ app, screen, browser }, want = () => true) {
   const net = await guard(browser);
   await app.open(PAGE);
   await waitReady(browser);
   await noTapGuard(browser);
-  const road = (await readRoads(browser, { count })).find((r) => r.phases.includes('race') && want(r.entries[0]));
-  expect(road).toBeDefined();
+  const road = await findRoad(browser, (r) => r.phases.includes('result') && r.entries[0].advice.length === 0 && want(r.entries[0]), { years: 2 });
   await useSeed(browser, road.seed);
   await screen.getByRole('button', '通常ではじめる').tap();
   await browser.locator(PRIMARY).tap();
@@ -106,7 +105,7 @@ const checkHand = (now, no) => {
   const best = now.odds[now.hand.indexOf(now.best[1])];
   expect.soft([no, now.why, now.why in SAYS ? SAYS[now.why](best, now.odds, no) : true, now.odds]).toEqual([no, now.why, true, now.odds]);
   expect.soft([no, now.left]).toEqual([no, now.dealsLeft ? `あと${now.dealsLeft}回` : null]);
-  expect.soft([no, now.swap]).toEqual([no, [now.swap[2] ? 1 : 0, now.swap[2], now.swap[2]]]); // 入れ替えのボタンも字も、すすめのある朝だけ（T-642 の4）
+  expect.soft([no, now.morning]).toEqual([no, 0]); // 札があるときは、朝の2択はもうない
 };
 test('race call pick', async ({ app, screen, browser }) => {
   const { net, start } = await enter({ app, screen, browser });
@@ -277,7 +276,7 @@ for (const [name, limits] of [['', null], [' near', [150, 240]], [' late', [60, 
       expect.soft([now.screen, now.ran.length]).toEqual(['race', n]);
     }
     console.log(`race eight spins${name}: ${seen.map((x, i) => `${i + 1}区の前 ${x || 'なし'}`).join('｜')}`);
-    expect.soft([now.primary, now.cards, now.old, now.out, now.left, now.swap]).toEqual(['結果へ', [], null, null, null, [0, false, false]]);
+    expect.soft([now.primary, now.cards, now.old, now.out, now.left, now.morning]).toEqual(['結果へ', [], null, null, null, 0]);
     const end = await readLine(browser);
     expect.soft(end).toEqual(await wantLine(browser));
     expect.soft([end.at, end.late, end.mass]).toEqual([null, null, null]);
@@ -304,7 +303,7 @@ test('race handoff scenes', async ({ app, browser }) => {
       window.__states = [];
       for (let seed = 1; window.__states.length < 6 * 9; seed++) {
         let state = engine.create({ seed, mode: 'normal', school: engine.suggestSchool(seed) });
-        const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'advised', ...(seed % 2 ? ui.sample.WEAK : {}) };
+        const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'advised', ...(seed % 2 ? ui.sample.WEAK : {}) };
         for (let a; (a = sim.choose(state, ai)) && engine.view(state).phase !== 'result';) {
           if (engine.view(state).phase === 'race') window.__states.push(state);
           state = engine.apply(state, a).state;
@@ -313,7 +312,7 @@ test('race handoff scenes', async ({ app, browser }) => {
       return window.__states.length;
     });
     for (let i = 0; i < states; i++) {
-      const no = await browser.evaluate((n) => { const { ui } = globalThis.Dopa; ui.app.state = window.__states[n]; ui.showState(); return ui.view().race.runs.length; }, i);
+      const no = await browser.evaluate((n) => { const { ui } = globalThis.Dopa; ui.app.state = window.__states[n]; const { year, race } = ui.view(); ui.app.answered = race.done ? null : year + race.sections[race.next - 1].leg; ui.showState(); return race.runs.length; }, i); // 朝の2択には、答えたことにする
       const now = await read(browser);
       if (no < COUNT) { // 開いたときに選ばれているのは、いつもおすすめ
         checkHand(now, no + 1);
@@ -338,7 +337,7 @@ test('race handoff scenes', async ({ app, browser }) => {
   expect.soft([...(await browser.evaluate(() => window.__dopaProblems)), ...net]).toEqual([]);
 });
 
-// ---- 朝の入れ替え（T-642 の4〜6、T-627、D-056） ----
+// ---- 朝の2択（D-062。すすめのある朝だけ、声の札の場所で聞く） ----
 
 const TAP = 44; // 押せる場所の下限（px）
 const key = (browser, k) => browser.locator(`#app [data-key="${k}"]`);
@@ -351,23 +350,21 @@ const swapParts = (browser) => browser.evaluate(() => {
   const primary = app.querySelector('[data-primary]');
   const best = race.choices.find((c) => c.best);
   return {
-    go: best ? [`「${best.label}」でスピン`, false] : null, // 入れ替えを開いていないときの主ボタン（おすすめの声）
+    go: best ? `「${best.label}」でスピン` : null, // 札が出ているときの主ボタン（おすすめの声）
     lineup: race.lineup.map((x) => x.memberId),
     swaps: race.swaps.map((s) => `${s.leg} ${s.section} ${s.out.id} ${s.in.id}`),
     ran: race.runs.map((r) => `${r.section} ${r.memberId}`),
     hand: race.choices.map((c) => c.call),
     dealsLeft: race.dealsLeft,
-    option: race.swap,
     advice: race.advice && { section: race.advice.section, in: race.advice.in.id, out: race.advice.out.id, sec: race.advice.sec, why: race.advice.reason.key },
     names: Object.fromEntries(members.map((m) => [m.id, m.name])),
-    open: app.querySelectorAll('.swap').length,
-    button: app.querySelectorAll('[data-key="swap-open"]').length,
-    word: app.textContent.includes('入れ替え'),
+    morning: app.querySelectorAll('.morning').length,
+    calls: app.querySelectorAll('.pick input[data-key^="call-"]').length,
+    ask: text('.morning-line'),
+    sec: text('.morning-sec'),
+    picked: [...app.querySelectorAll('.morning .pick input:checked')].map((n) => n.value).join(),
     note: text('.swap-note'),
-    guide: text('.swap-guide'),
-    reason: text('.swap-reason'),
-    picked: [...app.querySelectorAll('.swap [aria-pressed="true"]')].map((n) => n.getAttribute('data-key')).join(),
-    primary: [primary.textContent, primary.disabled],
+    primary: primary.textContent,
     runner: text('.relay-name'),
   };
 });
@@ -396,7 +393,7 @@ async function checkButtons(browser, at = '') {
 }
 const tapAt = async (browser, x, y) => { await browser.mouse.move(x, y); await browser.mouse.down(); await browser.mouse.up(); };
 
-// 入れ替えにすすめのある朝（leg：'out' は1区の前、'back' は5区の前）を、「何も選ばずに進む」道から探して出す。まれ（約23契約に1回）なので、タイトルからは入らない。
+// すすめのある朝（leg：'out' は1区の前、'back' は5区の前）を、「何も選ばずに進む」道から探して出す。
 // want：すすめの理由の key など（view.race を渡す）
 async function openAdvice(browser, leg, want = () => true) {
   const found = await browser.evaluate(([l, src]) => {
@@ -408,6 +405,7 @@ async function openAdvice(browser, leg, want = () => true) {
         const v = season.view(state, { lazy: true });
         if (v.phase !== 'race' || v.race.runs.length !== (l === 'out' ? 0 : 4) || !v.race.advice || !pick(v.race)) continue;
         ui.app.state = state;
+        ui.app.answered = null;
         ui.showState();
         return [seed, v.year, v.race.advice.reason.key];
       }
@@ -425,163 +423,113 @@ async function openRace({ app, browser }) {
   return net;
 }
 
-// ボタン → すすめの組が選ばれている → 主ボタン、の2タップで替わる。替わるのは、その区間の走者だけ。札は同じ3枚・残りも同じ。その日はもう出ない
-for (const leg of ['out', 'back']) {
-  test(`race swap ${leg}`, async ({ app, browser }) => {
+// 「替える」がはじめから選ばれていて、主ボタン1つで替わる。替わるのは、その区間の走者だけ。札は同じ3枚・残りも同じ。その日はもう聞かない。
+// 「そのまま」なら、何も替わらない。どちらも、答えるだけでは走らない。答えたあとに引き直しても、もう聞かない
+for (const leg of ['out', 'back']) for (const answer of ['swap', 'keep']) {
+  test(`race morning ${leg} ${answer}`, async ({ app, browser }) => {
     const net = await openRace({ app, browser });
     const [seed, year, why] = await openAdvice(browser, leg);
     const from = leg === 'out' ? 0 : 4;
     const before = await readSwap(browser);
     const { advice } = before;
-    console.log(`race swap ${leg}: シード${seed} ${year}年目、${advice.section}区、理由 ${why}`);
-    expect.soft([before.button, before.open, before.note, before.primary, before.ran.length]).toEqual([1, 0, null, before.go, from]);
+    const surname = (id) => before.names[id].split(' ')[0];
+    console.log(`race morning ${leg} ${answer}: シード${seed} ${year}年目、${advice.section}区、理由 ${why}「${before.ask}」`);
+    expect.soft([before.morning, before.calls, before.note, before.ran.length]).toEqual([1, 0, null, from]); // 答えるまで、声の札は出ない
+    expect.soft(before.ask.includes(surname(advice.in)) && before.ask.endsWith(`${advice.section}区に入れる？`)).toBe(true);
+    expect.soft([before.picked, before.sec, before.primary]).toEqual(['swap', `約${span(advice.sec)}速い`, `${surname(advice.in)}に替える`]);
     await checkButtons(browser);
-    await key(browser, 'swap-open').tap();
+    // 選び直せる。選ぶだけでは、何も替わらない
+    for (const k of ['keep', 'swap', answer]) {
+      await key(browser, `morning-${k}`).tap();
+      const now = await readSwap(browser);
+      expect.soft([now.morning, now.picked, now.primary]).toEqual([1, k, k === 'swap' ? `${surname(advice.in)}に替える` : `${surname(advice.out)}のまま`]);
+      expect.soft([now.lineup, now.swaps, now.ran]).toEqual([before.lineup, before.swaps, before.ran]);
+    }
+    await spin(browser);
     let now = await readSwap(browser);
-    const surname = (id) => now.names[id].split(' ')[0];
-    expect.soft([now.open, now.picked, now.primary]).toEqual([1, `swap-out-${advice.section},swap-in-${advice.in}`, ['入れ替える', false]]); // すぐ決められる
-    expect.soft(now.guide).toBe(`約${span(advice.sec)}速くなる見込み`);
-    // 理由の1行に、すすめた人（転倒なら、外れる人と区間）の名前がある
-    const named = why === 'slip' ? `${advice.section}区の${surname(advice.out)}は、` : surname(advice.in);
-    expect.soft(now.reason.startsWith(`おすすめ${named}`)).toBe(true);
-    expect.soft([now.lineup, now.swaps, now.ran]).toEqual([before.lineup, before.swaps, before.ran]); // 決めるまでは何も替わらない
-    await checkButtons(browser);
-    await spin(browser); // 主ボタン「入れ替える」
-    now = await readSwap(browser);
-    expect.soft(now.lineup).toEqual(before.lineup.map((id, i) => (i === advice.section - 1 ? advice.in : id)));
-    expect.soft(now.swaps).toEqual([...before.swaps, `${leg} ${advice.section} ${advice.out} ${advice.in}`]);
+    const swapped = answer === 'swap';
+    expect.soft(now.lineup).toEqual(before.lineup.map((id, i) => (swapped && i === advice.section - 1 ? advice.in : id)));
+    expect.soft(now.swaps).toEqual([...before.swaps, ...(swapped ? [`${leg} ${advice.section} ${advice.out} ${advice.in}`] : [])]);
     expect.soft([now.ran, now.hand, now.dealsLeft]).toEqual([before.ran, before.hand, before.dealsLeft]); // 走らない。札も、引き直しの残りも同じ
-    expect.soft([now.open, now.button, now.option, now.primary]).toEqual([0, 0, null, now.go]);
-    expect.soft(now.note).toBe(`入れ替えた：${surname(advice.out)}→${surname(advice.in)}`); // その朝は、何を入れ替えたかが分かる
-    checkHand({ ...(await read(browser)), swap: [0, false, false] }, from + 1);
-    // 替えた並びのとおりに走る。入れ替えのボタンは、その日はもう出ない
+    expect.soft([now.morning, now.calls, now.primary]).toEqual([0, 3, now.go]);
+    expect.soft(now.note).toBe(swapped ? `入れ替えた：${surname(advice.out)}→${surname(advice.in)}` : null); // その朝は、何を入れ替えたかが分かる
+    checkHand(await read(browser), from + 1);
+    await deal(browser);
+    now = await readSwap(browser);
+    expect.soft([now.morning, now.dealsLeft]).toEqual([0, before.dealsLeft - 1]);
+    // 並びのとおりに走る。その日は、もう聞かない（往路の朝に答えたときの、復路の朝は、あれば聞かれる）
     for (let no = from + 1; no <= COUNT; no++) {
-      const at = await readSwap(browser);
-      expect.soft([no, at.runner]).toEqual([no, at.names[now.lineup[no - 1]]]);
-      if (no > from + 1 && (leg === 'back' || no !== 5)) expect.soft([no, at.button, at.word]).toEqual([no, 0, false]);
+      let at = await readSwap(browser);
+      if (at.morning) {
+        expect.soft([no, leg]).toEqual([5, 'out']);
+        await spin(browser);
+        at = await readSwap(browser);
+      }
+      expect.soft([no, at.runner]).toEqual([no, at.names[at.lineup[no - 1]]]);
+      if (no <= 4 || leg === 'back') expect.soft([no, at.lineup]).toEqual([no, now.lineup]);
       await spin(browser);
-      expect.soft((await readSwap(browser)).ran.at(-1)).toBe(`${no} ${now.lineup[no - 1]}`);
+      expect.soft((await readSwap(browser)).ran.at(-1)).toBe(`${no} ${at.lineup[no - 1]}`);
     }
     await noProblems(browser, net);
   });
 }
 
-// すすめと違う組にも替えられる：選び直し、片方だけでは決められない。「やめる」で、何も替わらずに元の画面に戻る（どこまで選んでいても、次に開くと、すすめの組に戻っている）
-test('race swap cancel', async ({ app, browser }) => {
-  const net = await openRace({ app, browser });
-  await openAdvice(browser, 'out', (race) => race.swap.bench.length > 1);
-  const before = await readSwap(browser);
-  const { section, in: sub } = before.advice;
-  const [otherNo, otherIn] = [before.option.sections.find((n) => n !== section), before.option.bench.find((id) => id !== sub)];
-  const [O, I, O2, I2] = [`swap-out-${section}`, `swap-in-${sub}`, `swap-out-${otherNo}`, `swap-in-${otherIn}`];
-  for (const [steps, picked, guide] of [
-    [[], `${O},${I}`, /^約.*速くなる見込み$/],
-    [[O], I, /^走者を選ぶ$/],
-    [[I], O, /^補欠を選ぶ$/],
-    [[O, I], '', /^走者を選ぶ$/],
-    [[O2], `${O2},${I}`, /^いま(より .*(速い|遅い)|と同じ速さ)$/],
-    [[I2, O2], `${O2},${I2}`, /^いま(より .*(速い|遅い)|と同じ速さ)$/],
-    [[I2, I], `${O},${I}`, /^約.*速くなる見込み$/],
-  ]) {
-    await key(browser, 'swap-open').tap();
-    expect.soft((await readSwap(browser)).picked).toBe(`${O},${I}`); // 前の選びは残っていない
-    for (const s of steps) await key(browser, s).tap();
-    const now = await readSwap(browser);
-    expect.soft([steps, now.picked, guide.test(now.guide) ? '合う' : now.guide, now.primary]).toEqual([steps, picked, '合う', ['入れ替える', picked.split(',').length < 2]]);
-    await key(browser, 'swap-close').tap();
-    expect.soft(await readSwap(browser)).toEqual(before);
-  }
-  // 選び直した組で決める
-  await key(browser, 'swap-open').tap();
-  await key(browser, O2).tap();
-  await key(browser, I2).tap();
-  await spin(browser);
-  const now = await readSwap(browser);
-  expect.soft(now.lineup).toEqual(before.lineup.map((id, i) => (i === otherNo - 1 ? otherIn : id)));
-  expect.soft([now.hand, now.dealsLeft, now.ran]).toEqual([before.hand, before.dealsLeft, []]);
-  await noProblems(browser, net);
-});
-
-// 使わずに走っても、1区を走ったあとは出ない
-test('race swap pass', async ({ app, browser }) => {
-  const net = await openRace({ app, browser });
-  await openAdvice(browser, 'out');
-  const { lineup } = await readSwap(browser);
-  for (let no = 1; no <= COUNT; no++) {
-    await spin(browser);
-    const now = await readSwap(browser);
-    expect.soft([no, now.lineup, now.swaps, now.note]).toEqual([no, lineup, [], null]);
-    if (no !== 4) expect.soft([no, now.button, now.word]).toEqual([no, 0, false]);
-    else expect.soft([no, now.button]).toEqual([no, now.advice ? 1 : 0]);
-  }
-  await noProblems(browser, net);
-});
-
-// 小さく見える「入れ替え」と「引き直す」は、押せる場所が44px以上で、となりのもの（声の札・順位表・主ボタン）と取り違えない（ふちの内と外を、本物の押しで）
-test('race swap button', async ({ app, browser }) => {
+// 「引き直す」は、押せる場所が44px以上で、となりのもの（声の札・順位表・主ボタン）と取り違えない（ふちの内と外を、本物の押しで）
+test('race redeal button', async ({ app, browser }) => {
   const net = await openRace({ app, browser });
   for (const leg of ['out', 'back']) {
     await openAdvice(browser, leg);
+    await spin(browser); // 朝の2択に答える
     const home = await browser.evaluate(() => { window.__home = globalThis.Dopa.ui.app.state; return window.__home.day.hand.length; });
     expect(home).toBe(3);
     const reset = () => browser.evaluate(() => { const { ui } = globalThis.Dopa; ui.app.state = window.__home; ui.showState(); });
     const { picked, ran, dealsLeft } = await read(browser);
-    const state = async () => { const now = await readSwap(browser); return [now.open, now.open ? null : (await read(browser)).picked, now.dealsLeft, now.ran.length]; };
+    const state = async () => { const now = await read(browser); return [now.picked, now.dealsLeft, now.ran.length]; };
     const by = Object.fromEntries((await checkButtons(browser)).map((b) => [b.key, b]));
-    const [open, again] = [by['swap-open'], by.deal];
+    const again = by.deal;
     const inside = (b) => { const [cx, cy] = [(b.left + b.right) / 2, (b.top + b.bottom) / 2]; return [[cx, b.top + 2], [cx, b.bottom - 2], [b.left + 2, cy], [b.right - 2, cy]]; };
-    console.log(`race swap button: ${leg} 入れ替え ${Math.round(open.right - open.left)}×${Math.round(open.bottom - open.top)}、引き直す ${Math.round(again.right - again.left)}×${Math.round(again.bottom - again.top)}`);
-    for (const [x, y] of inside(open)) { // 四つの辺の内側（2px）では開く
+    console.log(`race redeal button: ${leg} 引き直す ${Math.round(again.right - again.left)}×${Math.round(again.bottom - again.top)}`);
+    for (const [x, y] of inside(again)) { // 四つの辺の内側（2px）では引き直す
       await tapAt(browser, x, y);
-      expect.soft(await state()).toEqual([1, null, dealsLeft, ran.length]);
-      await key(browser, 'swap-close').tap();
-    }
-    for (const [x, y] of inside(again)) {
-      await tapAt(browser, x, y);
-      expect.soft((await state()).slice(2)).toEqual([dealsLeft - 1, ran.length]);
-      expect.soft((await readSwap(browser)).open).toBe(0);
+      expect.soft((await state()).slice(1)).toEqual([dealsLeft - 1, ran.length]);
       await reset();
     }
-    // 札の上のふち（2px 内側）：開かず、引き直さずに、声が選ばれる
+    // 札の上のふち（2px 内側）：引き直さずに、声が選ばれる
     for (const k of ['push', 'calm', 'water', 'cheer', 'front', 'secret', 'zone'].filter((x) => by[`call-${x}`])) {
       const card = by[`call-${k}`];
       await tapAt(browser, (card.left + card.right) / 2, card.top + 2);
-      expect.soft([k, await state()]).toEqual([k, [0, k, dealsLeft, ran.length]]);
+      expect.soft([k, await state()]).toEqual([k, [k, dealsLeft, ran.length]]);
     }
     await call(browser, picked);
     // 左どなり（走者の名前の側）を押しても、何も起きない
-    const left = Math.min(open.left, again.left);
-    await tapAt(browser, left - 3, (open.top + open.bottom) / 2);
-    expect.soft(await state()).toEqual([0, picked, dealsLeft, ran.length]);
+    await tapAt(browser, again.left - 3, (again.top + again.bottom) / 2);
+    expect.soft(await state()).toEqual([picked, dealsLeft, ran.length]);
   }
   await noProblems(browser, net);
 });
 
-// いちばん詰まった形（転倒の見込みの行・一斉スタートの知らせ・ドパ級・補欠4人）と、低い画面・狭い画面でも、札と主ボタンと引き直すが、送らずに見えて押せる
-test('race swap sizes', async ({ app, browser }) => {
+// いちばん詰まった形（転倒の見込みの行・一斉スタートの知らせ・ドパ級・朝の2択）と、低い画面・狭い画面でも、札と主ボタンと引き直すが、送らずに見えて押せる
+test('race sizes', async ({ app, browser }) => {
   const net = await guard(browser);
   for (const [width, height] of [[390, 844], [360, 560], [320, 568], [320, 560]]) {
     await browser.setViewport({ width, height });
-    for (const preset of ['', 'mid', 'rare', 'dopa', 'again', 'snow', 'mass', 'near', 'late', 'advice', 'swap']) {
+    for (const preset of ['', 'mid', 'rare', 'dopa', 'again', 'snow', 'mass', 'near', 'late', 'like', 'swap']) {
       await app.open(`${PAGE}?screen=race${preset && `&preset=${preset}`}`);
       await waitReady(browser);
+      await noTapGuard(browser);
       const at = `${width}×${height} ${preset}`;
-      const fits = async () => {
+      const fits = async (morning) => {
         const list = await checkButtons(browser, at);
         expect.soft([at, list.filter((b) => b.top < 0 || b.bottom > height || b.left < 0 || b.right > width).map((b) => b.key)]).toEqual([at, []]);
         const page = await browser.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
         expect.soft([at, ...page.map((x) => Math.max(0, x))]).toEqual([at, 0, 0]); // 横にも縦にもはみ出さない
-        return list.map((b) => b.key);
+        const keys = list.map((b) => b.key);
+        expect.soft([at, keys.filter((k) => k.startsWith('call-')).length, keys.filter((k) => k.startsWith('morning-')).length, keys.includes('deal'), keys.includes('go')]).toEqual([at, ...(morning ? [0, 2, false] : [3, 0, preset !== 'again']), true]);
       };
-      if (preset !== 'swap') {
-        const keys = await fits();
-        expect.soft([at, keys.filter((k) => k.startsWith('call-')).length, keys.includes('deal'), keys.includes('swap-open'), keys.includes('go')]).toEqual([at, 3, preset !== 'again', await browser.evaluate(() => globalThis.Dopa.ui.view().race.advice !== null), true]);
-        if (preset !== 'advice') continue;
-        await key(browser, 'swap-open').tap();
-      }
-      expect.soft((await fits()).filter((k) => /^swap-(out|in)-/.test(k)).length).toBeGreaterThan(4); // 走者4人と、補欠1人以上
-      await key(browser, 'swap-close').tap();
-      expect.soft((await readSwap(browser)).open).toBe(0);
+      await fits(preset === 'swap');
+      if (preset !== 'swap') continue;
+      await spin(browser);
+      await fits(false);
     }
     expect.soft([...(await browser.evaluate(() => window.__dopaProblems)), ...net]).toEqual([]);
   }

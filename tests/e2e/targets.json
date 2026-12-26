@@ -45,23 +45,23 @@
  },
  {
   "screen": "recruit",
-  "preset": "gamble"
+  "preset": "other"
  },
  {
   "screen": "recruit",
-  "preset": "pick"
+  "preset": "second"
  },
  {
   "screen": "recruit",
-  "preset": "members"
- },
- {
-  "screen": "recruit",
-  "preset": "pair"
+  "preset": "third"
  },
  {
   "screen": "recruit",
   "preset": "last"
+ },
+ {
+  "screen": "recruit",
+  "preset": "members"
  },
  {
   "screen": "recruit",
@@ -72,16 +72,32 @@
   "preset": "unsaved"
  },
  {
+  "screen": "recruit",
+  "preset": "profile"
+ },
+ {
   "screen": "train",
   "preset": null
  },
  {
   "screen": "train",
-  "preset": "pick"
+  "preset": "menu"
+ },
+ {
+  "screen": "train",
+  "preset": "own"
  },
  {
   "screen": "train",
   "preset": "result"
+ },
+ {
+  "screen": "train",
+  "preset": "summer"
+ },
+ {
+  "screen": "train",
+  "preset": "sales"
  },
  {
   "screen": "train",
@@ -152,6 +168,14 @@
   "preset": "pick"
  },
  {
+  "screen": "entry",
+  "preset": "lit"
+ },
+ {
+  "screen": "entry",
+  "preset": "profile"
+ },
+ {
   "screen": "race",
   "preset": null
  },
@@ -217,11 +241,11 @@
  },
  {
   "screen": "race",
-  "preset": "advice"
+  "preset": "swap"
  },
  {
   "screen": "race",
-  "preset": "swap"
+  "preset": "like"
  },
  {
   "screen": "race",
@@ -288,6 +312,22 @@
   "preset": "regret"
  },
  {
+  "screen": "review",
+  "preset": null
+ },
+ {
+  "screen": "review",
+  "preset": "spared"
+ },
+ {
+  "screen": "review",
+  "preset": "dismissed"
+ },
+ {
+  "screen": "review",
+  "preset": "won"
+ },
+ {
   "screen": "contract",
   "preset": null
  },
@@ -297,11 +337,11 @@
  },
  {
   "screen": "contract",
-  "preset": "dismissed"
+  "preset": "end"
  },
  {
   "screen": "contract",
-  "preset": "end"
+  "preset": "alumni"
  },
  {
   "screen": "contract",
@@ -318,5 +358,21 @@
  {
   "screen": "records",
   "preset": "end"
+ },
+ {
+  "screen": "profile",
+  "preset": null
+ },
+ {
+  "screen": "profile",
+  "preset": "team"
+ },
+ {
+  "screen": "profile",
+  "preset": "open"
+ },
+ {
+  "screen": "profile",
+  "preset": "candidate"
  }
 ]

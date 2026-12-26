@@ -14,7 +14,7 @@ export const SHOT = { threshold: 0.1, maxDiffPixels: 0 };
 // 高さ560でも崩さない約束の画面（企画書「画面構成・UI」。プレイ中の画面）。360×640 の環境で、360×560 でも自己テストと比較を回す。
 // recruit と train は、送ってよい画面（T-639 の17）。主ボタンと札の全部が送らずに見えることは、画面の自己テストが見る。
 // 画面を足すのは dev-ui と相談して、タスクの中で行う
-export const SHORT_SCREENS = ['recruit', 'train', 'qualifier', 'race'];
+export const SHORT_SCREENS = ['recruit', 'train', 'qualifier', 'race', 'review'];
 export const SHORT_VIEWPORT = { width: 360, height: 560 };
 
 // 使えない場所（上の時計とブラウザの帯・下の操作の帯）のあるスマホ。ユーザーの iPhone の大きさ（docs/backlog.md T-640 の2）。
@@ -80,19 +80,24 @@ export function loadTargets() {
 // - WebSocket は route を通らない（T-502 で確かめた）。作った時点で止めて、window.__dopaProblems に記録する
 // - e2e（の中の Playwright）がページで処理を動かすと、ページは「ユーザーの操作の直後」になる。
 //   音や振動の自己テストが崩れるので、navigator.userActivation を「操作なし」に固定する（active: true は対照の実験用）
-// - window.__next(state)：state で、何も選ばずに主ボタンを押したら渡る操作。おすすめのある所（勧誘の案・練習の方針・区間エントリーの並び・声の札）は、
+// - window.__next(state)：state で、何も選ばずに主ボタンを押したら渡る操作。おすすめのある所（勧誘の1人ずつ・個人メニューと夏の予算・区間エントリーの並び・朝の2択・声の札）は、
 //   はじめから選ばれているおすすめ。ほかは操作の先頭（docs/api.md 3節）。画面を動かさずに道を調べるとき（readRoads など）に使う
 export async function guard(browser, { active = false } = {}) {
   const net = [];
   await browser.addInitScript(() => {
     window.__next = (state) => {
-      const { season, engine } = globalThis.Dopa;
+      const { season, engine, config } = globalThis.Dopa;
       const v = season.view(state, { lazy: true }); // 使わない所は計算しない
-      const best = (list) => list.find((x) => x.best);
-      if (v.phase === 'recruit') return { type: 'recruit', picks: best(v.recruit.plans).picks };
-      if (v.phase === 'train' && !v.train.done) return { type: 'train', policy: best(v.train.policies).key };
+      if (v.phase === 'recruit') {
+        const picks = [];
+        while (picks.length < config.recruit.pick) picks.push(engine.recruitBoard(state, picks).suggest.index); // 1人取るたびに、次のおすすめ
+        return { type: 'recruit', picks };
+      }
+      if (v.phase === 'train' && !v.train.done) return { type: 'train', place: v.train.board.place, menus: { ...v.train.board.menus }, keep: v.train.menus.filter((m) => m.own !== null).map((m) => m.memberId) };
       if (v.phase === 'entry') return { type: 'enter', lineup: v.entry.best }; // はじめから入っている、いちばん速い並び
-      if (v.phase === 'race' && best(v.race.choices)) return { type: 'run', call: best(v.race.choices).call };
+      if (v.phase === 'race' && v.race.advice) return { type: 'swap', section: v.race.advice.section, memberId: v.race.advice.in.id }; // 朝の2択。「替える」がはじめから選ばれている
+      const call = v.phase === 'race' && v.race.choices.find((x) => x.best);
+      if (call) return { type: 'run', call: call.call };
       return engine.actions(state)[0];
     };
   });
@@ -174,7 +179,7 @@ export async function waitReady(browser, { timeoutMs = 30_000 } = {}) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     if (await browser.evaluate(() => document.documentElement.getAttribute('data-ready') === '1')) return;
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 20));
   }
   throw new Error(`ページの準備が ${timeoutMs / 1000} 秒で終わらない`);
 }
@@ -188,9 +193,10 @@ export async function noTapGuard(browser) {
 // 「何も選ばずに進む」（主ボタンだけを押す。guard が足す window.__next の操作）を続けたときの道を、シード1から count 個ぶん、ページの中のエンジンで調べる。
 // いま開いているページの名門度と記録から始める（契約を終えたあとに呼べば、次の契約の道になる）。
 // 数値の調整でシードごとの道が変わっても、テストが見たい場面（落選の年、故障のいるエントリーなど）を選び直せるように、シードを直書きせずに使う。
-// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, springs: [{ year, reason: おすすめの理由の key, plans: 案の数, runs: おすすめの3人のうち正月に走る見込みの数, marked: 補強の印が付いた候補の数 }], entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い）, risky: 予報に雪があって、転倒が起きうる区間の番号, hands: 区間ごとの、配られた3枚の札の key とレア度（ 'push normal' など。引き直さない道）, advised: 区間ごとの、おすすめの札の key, advice: 入れ替えにすすめのある朝の区間の番号（1か5） }] }]
-export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
-  return browser.evaluate(([m, n]) => {
+// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, prestige: 終わりの評判, springs: [{ year, reason: 1人目のおすすめの理由の key, gaps: 来年「抜け」になる区間の数, exempt: 予選会のない年か }], reviews: 契約更新の verdict の並び（1〜9年目）, entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い）, risky: 予報に雪があって、転倒が起きうる区間の番号, hands: 区間ごとの、配られた3枚の札の key とレア度（ 'push normal' など。引き直さない道）, advised: 区間ごとの、おすすめの札の key, advice: 朝の2択が出て、替えた区間の番号（1か5） }] }]
+// from：始めのシード。years：この年の終わりまでで調べるのをやめる（1契約は10年あるので、はじめの年だけを見たいとき。ending は null）
+export async function readRoads(browser, { mode = 'normal', count = 60, from = 1, years = Infinity } = {}) {
+  return browser.evaluate(([m, n, first, stop]) => {
     const { engine, season, save, ui } = globalThis.Dopa;
     const carry = save.carry(ui.app.profile);
     const swaps = (v) => {
@@ -203,31 +209,43 @@ export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
       return { year: v.year, out: unavailable.length, best: Math.min(...out), worst: Math.max(...out), risky: v.entry.sections.map((s) => s.no).filter((_, i) => fits[auto[0]][i].slip !== null), hands: [], advised: [], advice: [] };
     };
     return Array.from({ length: n }, (_, k) => {
-      const seed = k + 1;
-      const road = { seed, phases: [], ending: null, alumni: 0, springs: [], entries: [] };
+      const seed = first + k;
+      const road = { seed, phases: [], ending: null, alumni: 0, springs: [], reviews: [], entries: [] };
       let state = engine.create({ seed, mode: m, school: engine.suggestSchool(seed), carry });
       for (;;) {
         const v = season.view(state, { lazy: true });
+        if (stop !== null && v.year > stop) return road;
         if (road.phases.at(-1) !== v.phase) {
           road.phases.push(v.phase);
           if (v.phase === 'recruit') {
-            const plan = v.recruit.plans.find((p) => p.best);
-            road.springs.push({ year: v.year, reason: plan.reason.key, plans: v.recruit.plans.length, runs: plan.next.length, marked: v.recruit.candidates.filter((c) => c.marks.length).length });
+            const { suggest, next } = engine.recruitBoard(state, []);
+            road.springs.push({ year: v.year, reason: suggest.reason.key, gaps: next.filter((x) => x.id === null).length, exempt: v.exempt });
           }
           if (v.phase === 'entry') road.entries.push(swaps(v));
         }
         const action = window.__next(state);
-        if (!action) return { ...road, ending: v.contract.ending, alumni: v.contract.alumni.length };
-        if (v.phase === 'race' && !v.race.done) {
+        if (!action) return { ...road, ending: v.contract.ending, alumni: v.contract.alumni.length, prestige: v.contract.prestige.after };
+        if (v.phase === 'review') road.reviews.push(v.review.verdict);
+        if (v.phase === 'race' && action.type === 'swap') road.entries.at(-1).advice.push(v.race.next);
+        if (v.phase === 'race' && action.type === 'run') {
           const e = road.entries.at(-1);
           e.hands.push(v.race.choices.map((c) => `${c.call} ${c.rare}`));
           e.advised.push(action.call);
-          if (v.race.advice) e.advice.push(v.race.next);
         }
         state = season.apply(state, action, { brief: true }).state; // 結果の秒は使わないので、計算を省く
       }
     });
-  }, [mode, count]);
+  }, [mode, count, from, Number.isFinite(years) ? years : null]);
+}
+
+// 条件に合う最初の道（シード1から count まで）。1契約が10年あって全部を調べると長いので、少しずつ調べて、見つかったらやめる
+export async function findRoad(browser, want, { count = 300, ...o } = {}) {
+  const STEP = 5;
+  for (let from = 1; from <= count; from += STEP) {
+    const road = (await readRoads(browser, { ...o, from, count: STEP })).find(want);
+    if (road) return road;
+  }
+  throw new Error(`見たい道がない（シード1〜${count}）：${want}`);
 }
 
 // 画面が次に決めるシードを、これにする（画面は Math.random から1回ごとのシードを作る）

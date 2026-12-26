@@ -366,38 +366,35 @@ for (const [name, device] of Object.entries(STILL)) {
   });
 }
 
-// T-642 の5：朝の入れ替えのボタンを2度押ししても、すすめの組は選ばれたまま（open）。「入れ替える」を2度押ししても、替わるのは1回で、走らない（decide）
-const readBoard = (browser) => browser.evaluate(() => { const { race } = globalThis.Dopa.ui.view(); return { open: document.querySelectorAll('#app .swap').length, picked: [...document.querySelectorAll('#app .swap [aria-pressed="true"]')].map((n) => n.getAttribute('data-key')).join(), swaps: race.swaps.length, ran: race.runs.length, hand: race.choices.map((c) => c.call).join(), left: race.dealsLeft, primary: document.querySelector('#app [data-primary]').textContent }; });
-for (const what of ['open', 'decide']) {
-  test(`hand swap twice ${what}`, async ({ app, browser }) => {
+// 朝の2択（D-062）：「○○に替える」「○○のまま」を2度押ししても、替わるのは1回だけで、走らない。2回目の押しは、めくれる札も飛ばさない
+const readBoard = (browser) => browser.evaluate(() => { const { race } = globalThis.Dopa.ui.view(); return { morning: document.querySelectorAll('#app .morning').length, swaps: race.swaps.length, ran: race.runs.length, hand: race.choices.map((c) => c.call).join(), left: race.dealsLeft }; });
+for (const answer of ['swap', 'keep']) {
+  test(`hand morning twice ${answer}`, async ({ app, browser }) => {
     const net = await open({ app, browser });
-    await browser.evaluate(() => { const { engine } = globalThis.Dopa; for (const [name, n] of [['1区', 1], ['5区', 5]]) (window.__kept ??= {})[name] = window.__findRace((y) => engine.view(y.states[n]).race.advice !== null).states[n]; });
-    const twice = async (key) => {
-      const [x, y] = await browser.evaluate((k) => { const r = document.querySelector(`#app [data-key="${k}"]`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, key);
-      await forget(browser);
-      await browser.mouse.move(x, y);
-      for (let i = 0; i < 2; i++) { await browser.mouse.down(); await browser.mouse.up(); }
-      const t = await taps(browser);
-      expect(t[1].from - t[0].from).toBeLessThan(MS); // ここで落ちたら、機械が遅い
-    };
+    await browser.evaluate(() => { window.__kept = { '1区': window.__findMorning('out').ask, '5区': window.__findMorning('back').ask }; });
     for (const [name, device] of Object.entries(STILL)) {
       await browser.setViewport({ width: device.width, height: device.height });
-      for (const from of ['1区', '5区']) {
-        await back(browser, from);
-        await setGuard(browser, MS);
-        await passGuard(browser);
-        const before = await readBoard(browser);
-        const pair = await browser.evaluate(() => { const { advice } = globalThis.Dopa.ui.view().race; return `swap-out-${advice.section},swap-in-${advice.in.id}`; });
-        if (what === 'open') {
-          await twice('swap-open');
-          expect.soft([name, from, await readBoard(browser)]).toEqual([name, from, { ...before, open: 1, picked: pair, primary: '入れ替える' }]);
-          continue;
+      for (const media of [calm, lively]) {
+        await browser.emulateMedia(media);
+        for (const from of ['1区', '5区']) {
+          await back(browser, from);
+          await setGuard(browser, MS);
+          await passGuard(browser);
+          const before = await readBoard(browser);
+          expect(before.morning).toBe(1);
+          if (answer === 'keep') await press(browser, 'morningKeep');
+          await forget(browser);
+          for (let i = 0; i < 2; i++) await press(browser, 'primary');
+          const t = await taps(browser);
+          expect(t[1].from - t[0].from).toBeLessThan(MS); // ここで落ちたら、機械が遅い
+          if (media === lively) {
+            expect.soft([name, from, await beatNow(browser)]).toEqual([name, from, expect.stringMatching(/^(charge|deal)$/)]);
+            await waitBeat(browser, null);
+          }
+          await passGuard(browser);
+          expect.soft([name, from, await readBoard(browser)]).toEqual([name, from, { ...before, morning: 0, swaps: before.swaps + (answer === 'swap' ? 1 : 0) }]);
+          expect.soft(await primary(browser)).toMatch(/^「.+」でスピン$/);
         }
-        await press(browser, 'swapOpen');
-        await twice('swap');
-        const after = await readBoard(browser);
-        expect.soft([name, from, after]).toEqual([name, from, { ...before, swaps: before.swaps + 1, primary: after.primary }]);
-        expect.soft(after.primary).toMatch(/^「.+」でスピン$/);
       }
     }
     await noProblems(browser, net);

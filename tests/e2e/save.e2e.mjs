@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, noTapGuard, readRoads, readSelftest, useSeed, waitReady, watchStorage } from './support.mjs';
+import { PAGE, findRoad, guard, noTapGuard, readSelftest, useSeed, waitReady, watchStorage } from './support.mjs';
 
 const KEY = 'dopaekiden.v1';
 const BROKEN = '前の記録の一部が読めませんでした';
@@ -85,25 +85,27 @@ const skipTo = (browser, phase, year) => browser.evaluate(([p, y]) => window.__s
 const press = (browser, key) => browser.locator(`#app [data-key="${key}"]`).tap();
 const noProblems = async (browser, net) => expect.soft([...(await browser.evaluate(() => window.__dopaProblems)), ...net]).toEqual([]);
 
-// 解任されずに4年を終え、名門度が上がる道
-async function takeRoad(browser, not = null) {
-  const road = (await readRoads(browser)).find((r) => r.ending !== 'dismissed' && r.seed !== not);
-  expect(road).toBeDefined();
+// 解任されずに10年を終える道。over：終わりの評判が、この値より高い（1つ目の契約は、次でまだ上がるように、上限の100には着かない道）
+async function takeRoad(browser, not = null, over = 0) {
+  const road = await findRoad(browser, (r) => r.ending !== 'dismissed' && r.seed !== not && r.prestige > over && (not !== null || r.prestige < 100));
   await useSeed(browser, road.seed);
   return road;
 }
 
-// 名門度と続きの両方がある保存を作る：1契約を終えて、次の契約の2年目の春まで
+// 評判と続きの両方がある保存を作る：1契約を終えて、次の契約の2年目の春まで
 async function makeSave({ app, browser }) {
   await open({ app, browser });
   const road = await takeRoad(browser);
   await skipTo(browser, 'contract');
   await skipTo(browser, 'title');
   await takeRoad(browser, road.seed);
+  await skipTo(browser, 'recruit', 1);
+  const first = await read(browser);
+  expect(first.kept).toEqual({ run: true, contracts: 1, prestige: first.viewPrestige });
+  expect(first.viewPrestige).toBeGreaterThan(0);
   await skipTo(browser, 'recruit', 2);
   const r = await read(browser);
-  expect(r.kept).toEqual({ run: true, contracts: 1, prestige: r.viewPrestige });
-  expect(r.viewPrestige).toBeGreaterThan(0);
+  expect(r.kept).toEqual(first.kept); // 契約のあいだに動く評判は、続き（run）の中だけ。残る評判は、契約の終わりまで動かない
   return r;
 }
 
@@ -149,15 +151,15 @@ test('save resume', async ({ app, browser }) => {
   r = await read(browser);
   expect.soft([r.at, r.view === spring.view, r.html === spring.html, r.writes]).toEqual(['recruit 2年目', true, true, 0]);
 
-  // 続けたものも、閉じなかったときと同じ終わりに着く。書くのは3年目と4年目の春と、判定だけ
+  // 続けたものも、閉じなかったときと同じ終わりに着く。書くのは3〜10年目の春と、契約の終わりだけ
   await skipTo(browser, 'contract');
   r = await read(browser);
-  expect.soft([r.ending, r.writes, r.session]).toEqual([road.ending, 3, 0]);
+  expect.soft([r.ending, r.writes, r.session]).toEqual([road.ending, 9, 0]);
   expect.soft(r.kept).toEqual({ run: false, contracts: 1, prestige: r.after });
   await noProblems(browser, net);
 });
 
-// T-639：練習の途中・結果のあとで閉じて開き直すと、その年の春から始まり（保存するのは春だけ）、同じ札で回せば、同じ結果の画面に着く。
+// T-639：練習の途中・結果のあとで閉じて開き直すと、その年の春から始まり（保存するのは春だけ）、同じ選びで回せば、同じ結果の画面に着く。
 // 途中の state を、保存と同じ書き方（JSON）で書いて読み直しても、結果の画面は1文字も変わらない（last の新しい項目も、そのまま残る）
 test('save train reopen', async ({ app, browser }) => {
   const net = await prepare(browser);
@@ -166,12 +168,17 @@ test('save train reopen', async ({ app, browser }) => {
   await skipTo(browser, 'recruit', 1);
   const { raw } = await read(browser);
   const go = () => browser.locator('#app [data-primary]').tap();
-  // 春から n 回、おすすめのまま回す。2回目だけは、おすすめでない札で
+  // 春から n 回、おすすめのまま回す。2回目（夏）だけは、おすすめでない予算の札と、1人だけ替えた個人メニューで
   const spins = async (n) => {
     const looks = [];
-    await go();
+    for (let i = 0; i < 3; i++) await go(); // 3人を取る
     for (let i = 1; i <= n; i++) {
-      if (i === 2) await browser.locator('#app .pick:nth-child(3) input').tap();
+      if (i === 2) {
+        await browser.locator('#app .pick:nth-child(3) input').tap();
+        await press(browser, 'tab-menu');
+        await browser.locator('#app [data-key^="member-"]').first().tap();
+        await browser.locator('#app .aim[aria-pressed="false"]').first().tap();
+      }
       await go();
       looks.push((await read(browser)).html);
     }
@@ -198,56 +205,18 @@ test('save train reopen', async ({ app, browser }) => {
   await noProblems(browser, net);
 });
 
-// T-639：前の版（段2の、選びを変える前）の保存から続けられる。保存は春のものだけなので、1〜4年目の春の保存を「続きから」で開き、勧誘・練習3回・次の局面まで、主ボタンだけで進む。
-// 練習の途中で版が替わったとき（last に、新しい項目がない）も、秒の段が見込みになるだけで、落ちずに続けられる
-test('save old version', async ({ app, browser }) => {
+// 前の版（版4。4年の契約）の保存から、10年目まで続けられる。どれも1〜4年目の春と、周回で残るもの。
+// stage2：段2のエンジンのもの。trial3：試遊③（T-639 まで）のエンジン（コミット b2794fb）で作ったもの
+// 続きから入り、本物の押しで主ボタンだけを押して、その年の本番（8区間。朝の2択があれば、それも）を走り終えて、次の年の春まで。そこから契約の終わりまでは click() で飛ばす。
+// 版4では最後の年だった4年目も、そこで終わらず、5年目の春へ続く
+const OLD = [['stage2', '../helpers/save-stage2.json'], ['trial3', './save-trial3.json']];
+for (const [name, file] of OLD) test(`save old version ${name}`, async ({ app, browser }) => {
   const net = await prepare(browser);
-  const { format, profile, runs } = JSON.parse(readFileSync(new URL('../helpers/save-stage2.json', import.meta.url), 'utf8'));
-  const go = () => browser.locator('#app [data-primary]').tap();
-  for (const year of [1, 2, 3, 4]) {
-    await open({ app, browser });
-    await browser.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify({ format, profile, run: runs.find((r) => r.year === year) })]);
-    await open({ app, browser });
-    expect.soft((await read(browser)).broken).toBe(false);
-    await press(browser, 'resume');
-    expect((await read(browser)).at).toBe(`recruit ${year}年目`);
-    await go();
-    for (const index of [1, 2, 3]) {
-      await go();
-      expect.soft(await browser.evaluate(() => /^見込み \d+秒→実際 \d+秒速くなった$/.test(document.querySelector('#app .train-outcome').textContent))).toBe(true);
-      const old = await browser.evaluate(() => {
-        const { ui } = globalThis.Dopa;
-        const own = ui.app.state;
-        ui.app.state = structuredClone(own);
-        for (const k of ['sections', 'sec', 'expected']) delete ui.app.state.train.last[k];
-        ui.showState();
-        const rows = [...new Set([...document.querySelectorAll('#app .strength-cell')].map((n) => n.getAttribute('data-row')))];
-        const out = [document.querySelector('#app .train-outcome').textContent, rows.includes('gain'), document.querySelectorAll('#app [data-person]').length, /undefined|null|NaN/.test(document.getElementById('app').textContent)];
-        document.querySelector('#app [data-primary]').click(); // 続けられる
-        const v = ui.view();
-        out.push(v.phase === 'train' ? `${v.train.last.index}回目` : v.phase);
-        ui.app.state = own;
-        ui.showState();
-        return out;
-      });
-      expect.soft([year, index, ...old.slice(1, 4)]).toEqual([year, index, false, 12, false]);
-      expect.soft(old[0]).toBe(`${index === 2 ? '夏合宿' : `${index}回目の練習`}の結果`);
-      expect.soft(index < 3 ? old[4] === `${index + 1}回目` : ['qualifier', 'entry'].includes(old[4])).toBe(true);
-    }
-    await go();
-    expect.soft((await read(browser)).screen).toMatch(/^(qualifier|entry)$/);
-    expect.soft(await browser.evaluate(() => window.__dopaProblems)).toEqual([]);
-  }
-  await noProblems(browser, net);
-});
-
-// T-649・T-642：試遊③（T-639 まで。声の札が3回だけだった版）の保存から、続けられる。save-trial3.json は、その版のエンジン（コミット b2794fb）で作った、1〜4年目の春と、周回で残るもの。
-// 続きから入り、主ボタンだけで、その年の本番（8区間。新しい声の札）を走り終えて、次の春か契約の判定まで進める。次の年の春の保存も書かれる
-test('save trial version', async ({ app, browser }) => {
-  const net = await prepare(browser);
-  const { format, profile, runs } = JSON.parse(readFileSync(new URL('./save-trial3.json', import.meta.url), 'utf8'));
-  expect(runs.map((r) => r.year)).toEqual([1, 2, 3, 4]);
+  const { format, profile, runs: list } = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+  const runs = [1, 2, 3, 4].map((year) => list.find((r) => r.year === year));
+  expect(runs.map((r) => r.v)).toEqual([4, 4, 4, 4]);
   let raced = 0;
+  const ends = [];
   for (const run of runs) {
     await open({ app, browser });
     await browser.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify({ format, profile, run })]);
@@ -257,24 +226,36 @@ test('save trial version', async ({ app, browser }) => {
     await press(browser, 'resume');
     expect((await read(browser)).at).toBe(`recruit ${run.year}年目`);
     const hands = [];
+    const look = () => browser.evaluate(() => {
+      const v = globalThis.Dopa.ui.view();
+      const root = document.getElementById('app');
+      return { phase: v.phase, year: v.year, morning: Boolean(root.querySelector('.morning')), cards: root.querySelectorAll('.pick input[data-key^="call-"]').length, bad: /undefined|null|NaN/.exec(root.textContent)?.[0] ?? null };
+    });
     let now = null;
     for (let i = 0; i < 40; i++) {
       await browser.locator('#app [data-primary]').tap();
-      now = await browser.evaluate(() => { const v = globalThis.Dopa.ui.view(); const root = document.getElementById('app'); return { phase: v.phase, year: v.year, cards: root.querySelectorAll('.pick input[data-key^="call-"]').length, bad: /undefined|null|NaN/.exec(root.textContent)?.[0] ?? null }; });
+      now = await look();
       expect.soft([run.year, i, now.bad]).toEqual([run.year, i, null]);
-      if (now.phase === 'race') hands.push(now.cards);
+      if (now.phase === 'race' && !now.morning) hands.push(now.cards);
       if (now.phase === 'contract' || (now.phase === 'recruit' && now.year > run.year)) break;
     }
     if (hands.length) { raced += 1; expect.soft([run.year, hands]).toEqual([run.year, [3, 3, 3, 3, 3, 3, 3, 3, 0]]); } // 8区間の前に3枚ずつ
-    expect.soft([run.year, now.phase]).toEqual([run.year, run.year === 4 ? 'contract' : 'recruit']);
+    const failsTwice = now.phase === 'contract'; // 2年続けて予選会に落ちて、解任
+    expect.soft([run.year, now.phase]).toEqual([run.year, failsTwice ? 'contract' : 'recruit']);
+    if (!failsTwice) await skipTo(browser, 'contract');
+    const end = await browser.evaluate(() => { const v = globalThis.Dopa.ui.view(); return { year: v.year, ending: v.contract.ending, rows: document.querySelectorAll('#app .years > li').length, bad: /undefined|null|NaN/.exec(document.getElementById('app').textContent)?.[0] ?? null }; });
+    ends.push(end);
+    expect.soft([run.year, end.rows, end.bad, end.ending === 'dismissed' || end.year === 10]).toEqual([run.year, end.year, null, true]); // 1年1行で、契約の始めから全部
     const kept = await read(browser);
-    expect.soft([run.year, kept.kept.run, kept.kept.contracts]).toEqual([run.year, run.year !== 4, profile.contracts + (run.year === 4 ? 1 : 0)]);
+    expect.soft([run.year, kept.kept.run, kept.kept.contracts]).toEqual([run.year, false, profile.contracts + 1]);
   }
-  expect(raced).toBeGreaterThan(2);
+  console.log(`save old version ${name}: ${ends.map((e, i) => `${i + 1}年目の春から ${e.year}年目 ${e.ending}`).join('、')}`);
+  expect(raced).toBeGreaterThan(1);
+  expect(ends.some((e) => e.year === 10)).toBe(true); // 10年目まで続いた
   await noProblems(browser, net);
 });
 
-// T-301 の3：契約が終わったら一度だけ足し、続きは消える。次の契約は、足したあとの名門度で始まる
+// T-301 の3：契約が終わったら一度だけ足し、続きは消える。次の契約は、足したあとの評判で始まる
 test('save contract once', async ({ app, browser }) => {
   const net = await prepare(browser);
   await open({ app, browser });
@@ -287,10 +268,10 @@ test('save contract once', async ({ app, browser }) => {
   // 結果カードの画面で開き直す
   await open({ app, browser });
   let r = await read(browser);
-  expect.soft([r.resume, r.prestige, r.confirms, r.writes, r.raw === end.raw]).toEqual([null, `名門度 ${end.after}`, 0, 0, true]);
+  expect.soft([r.resume, r.prestige, r.confirms, r.writes, r.raw === end.raw]).toEqual([null, `評判 ${end.after}`, 0, 0, true]);
 
   // 次の契約。続きがないので、はじめるは1回
-  await takeRoad(browser, road.seed);
+  await takeRoad(browser, road.seed, end.after);
   await press(browser, 'normal');
   await browser.locator('#app [data-primary]').tap();
   r = await read(browser);
@@ -304,10 +285,10 @@ test('save contract once', async ({ app, browser }) => {
   expect.soft(two.after).toBeGreaterThan(end.after);
   await browser.locator('#app [data-primary]').tap();
   r = await read(browser);
-  expect.soft([r.screen, r.resume, r.prestige, r.writes, r.raw === two.raw]).toEqual(['title', null, `名門度 ${two.after}`, two.writes, true]);
+  expect.soft([r.screen, r.resume, r.prestige, r.writes, r.raw === two.raw]).toEqual(['title', null, `評判 ${two.after}`, two.writes, true]);
   await open({ app, browser });
   r = await read(browser);
-  expect.soft([r.resume, r.prestige, r.raw === two.raw]).toEqual([null, `名門度 ${two.after}`, true]);
+  expect.soft([r.resume, r.prestige, r.raw === two.raw]).toEqual([null, `評判 ${two.after}`, true]);
   await noProblems(browser, net);
 });
 
@@ -394,7 +375,7 @@ test('save broken', async ({ app, browser }) => {
   const kept = await makeSave({ app, browser });
   await open({ app, browser });
   const healthy = await read(browser);
-  expect.soft([healthy.broken, healthy.prestige]).toEqual([false, `名門度 ${kept.kept.prestige}`]);
+  expect.soft([healthy.broken, healthy.prestige]).toEqual([false, `評判 ${kept.kept.prestige}`]);
 
   for (const b of BREAKS) {
     const raw = b.spoil(kept.raw);
@@ -428,7 +409,7 @@ test('save broken', async ({ app, browser }) => {
   await noProblems(browser, net);
 });
 
-// T-301 の10・11：保存が使えない端末。どの壊れ方でも1契約を最後まで遊べて、開いているあいだは続きと名門度が残る
+// T-301 の10・11：保存が使えない端末。どの壊れ方でも1契約を最後まで遊べて、開いているあいだは続きと評判が残る
 const setItemFails = () => {
   const set = Storage.prototype.setItem;
   window.__full = true;
@@ -476,11 +457,11 @@ for (const u of UNUSABLE) {
       const spring = await read(browser);
       expect.soft([year, spring.unsaved, spring.saved]).toEqual([year, !u.saves, u.saves]);
       if (!u.saves) {
-        // 知らせは、案の札のすぐ下（札は、送らずに見える所に置く。T-639 の17）。「1人ずつ選ぶ」より上
+        // 知らせは、選ぶ表のすぐ下（表は、送らずに見える所に置く）。いまの部員の一覧より上
         expect.soft(await browser.evaluate((t) => {
           const p = [...document.querySelectorAll('#app .notice')].find((n) => n.textContent === t);
-          return [p.previousElementSibling.matches('.picks'), p.nextElementSibling.getAttribute('data-key')];
-        }, UNSAVED)).toEqual([true, 'mode']);
+          return [p.previousElementSibling.matches('.matrix'), p.nextElementSibling.matches('.mates')];
+        }, UNSAVED)).toEqual([true, true]);
       }
       // 「タイトルへ」で戻っても、続きは手元に残っている
       await press(browser, 'title');
@@ -492,9 +473,9 @@ for (const u of UNUSABLE) {
     const end = await read(browser);
     expect.soft(end.ending).toBe(road.ending);
     await browser.locator('#app [data-primary]').tap();
-    expect.soft((await read(browser)).prestige).toBe(`名門度 ${end.after}`);
+    expect.soft((await read(browser)).prestige).toBe(`評判 ${end.after}`);
 
-    // 次の契約も、足したあとの名門度で始まる
+    // 次の契約も、足したあとの評判で始まる
     await skipTo(browser, 'recruit', 1);
     expect.soft((await read(browser)).viewPrestige).toBe(end.after);
     expect.soft(await notice()).toEqual([!u.saves, u.saves]);
@@ -516,9 +497,8 @@ test('records button', async ({ app, browser }) => {
   await open({ app, browser });
   expect.soft(await buttons()).toEqual(['easy', 'normal']);
 
-  // 1回目の契約の途中では、続きがあっても、開き直しても、まだ出ない。解任で終える道を選ぶ（名門度0・名鑑なしでも、終えれば出る）
-  const road = (await readRoads(browser)).find((r) => r.ending === 'dismissed' && r.alumni === 0 && r.phases.filter((p) => p === 'recruit').length >= 2);
-  expect(road).toBeDefined();
+  // 1回目の契約の途中では、続きがあっても、開き直しても、まだ出ない。解任で終える道を選ぶ（評判0・名鑑なしでも、終えれば出る）
+  const road = await findRoad(browser, (r) => r.ending === 'dismissed' && r.alumni === 0 && r.springs.length >= 2);
   await useSeed(browser, road.seed);
   await skipTo(browser, 'recruit', 2);
   await press(browser, 'title');
@@ -589,8 +569,7 @@ test('records alumni', async ({ app, browser }) => {
   const kept = []; // 契約ごとの卒業生。新しい契約が先
   const used = [];
   for (const count of [1, 2]) {
-    const road = (await readRoads(browser)).find((r) => r.alumni > 0 && !used.includes(r.seed));
-    expect(road).toBeDefined();
+    const road = await findRoad(browser, (r) => r.alumni > 0 && r.alumni <= 15 && !used.includes(r.seed)); // 2契約ぶんで、名鑑の上限（40人）を超えない
     used.push(road.seed);
     await useSeed(browser, road.seed);
     await skipTo(browser, 'contract');

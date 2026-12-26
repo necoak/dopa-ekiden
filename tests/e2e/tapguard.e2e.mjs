@@ -5,12 +5,13 @@
 //   from から400ミリ秒までの押しは必ず止まり、to から400ミリ秒が過ぎた押しは必ず通る
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, appHtml as html, guard, readRoads, useSeed, waitReady } from './support.mjs';
+import { PAGE, appHtml as html, findRoad, guard, useSeed, waitReady } from './support.mjs';
 
 const MS = 400; // 約束の長さ（企画の決定 M3-1。既定の値が変わったら、ここで気づけるように書いておく）
 const PRIMARY = '#app [data-primary]';
 const MASH = 4; // 連打の回数。1回目のほかに3回
-const TRAIN = (n) => new RegExp(`^train 1年目 ${n}回 (スピード|距離|山|調整)を伸ばす$`); // 主ボタンは、おすすめの方針の名前
+const TAKE = (year, n) => new RegExp(`^recruit ${year}年目 .+を取る（${n}人目）$`); // 1人ずつ。主ボタンは、選んでいる候補の名前
+const TRAIN = (n, year = 1) => new RegExp(`^train ${year}年目 ${n}回 (?!予選会へ|区間エントリーへ).+$`); // 主ボタンは、春・秋は練習、夏は選んでいる行き先しだい
 const SPIN = (year, n) => new RegExp(`^race ${year}年目 ${n}回 「(行け！|落ち着け|給水|大声援|前に付け|秘策|ゾーン)」でスピン$`); // 8区間のどれも、おすすめの声の札が選ばれている（T-649）
 const LATE = 250; // 連打のあと、よけている間の終わりごろにもう1回押す時刻（1回目から）。押しても間が延びないことを見る
 
@@ -50,11 +51,10 @@ async function open({ app, browser }, path = PAGE) {
   return net;
 }
 
-// 1年目に予選会を通って正月を走り、最後の年も正月を走って契約が終わる道
-async function takeRoad(browser) {
-  const first = 'recruit train qualifier entry race result recruit';
-  const road = (await readRoads(browser)).find((r) => r.phases.join(' ').startsWith(first) && r.phases.at(-2) === 'result');
-  expect(road).toBeDefined();
+// 1年目に予選会を通って正月を走り（朝の2択はない年）、最後の年も正月を走って契約が終わる道。morning：1年目の1区の前に、朝の2択がある道
+async function takeRoad(browser, { morning = false } = {}) {
+  const first = 'recruit train qualifier entry race result review recruit';
+  const road = await findRoad(browser, (r) => r.phases.join(' ').startsWith(first) && r.phases.at(-2) === 'result' && r.entries[0].advice.join() === (morning ? '1' : ''));
   await useSeed(browser, road.seed);
 }
 
@@ -129,8 +129,10 @@ test('tapguard mash year', async ({ app, browser }) => {
   const net = await open({ app, browser });
   await takeRoad(browser);
   await mash(browser, 'mouse', 'school この大学ではじめる');
-  await mash(browser, 'mouse', 'recruit 1年目 この3人を取る');
   const road = [
+    TAKE(1, 1), // 1人ずつ。次の子まで取らない
+    TAKE(1, 2),
+    TAKE(1, 3),
     TRAIN(0), // 1回目を回す前で止まる
     TRAIN(1),
     TRAIN(2),
@@ -140,10 +142,22 @@ test('tapguard mash year', async ({ app, browser }) => {
     'entry 1年目 この並びで走る',
     ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => SPIN(1, n)), // 1区間ずつ
     'race 1年目 8回 結果へ', // 8区の結果を飛ばさない
-    'result 1年目 来年の春へ',
+    'result 1年目 契約更新へ',
+    'review 1年目 来年の春へ',
+    TAKE(2, 1),
   ];
   for (const want of road) await mash(browser, 'mouse', want);
-  await mash(browser, 'mouse', 'recruit 2年目 この3人を取る');
+  await noProblems(browser, net);
+});
+
+// 朝の2択（D-062）：区間エントリーを連打しても、答えずに止まる。答えを連打しても、1区は走らない
+test('tapguard mash morning', async ({ app, browser }) => {
+  const net = await open({ app, browser });
+  await takeRoad(browser, { morning: true });
+  await skipTo(browser, 'entry 1年目');
+  await mash(browser, 'mouse', /^race 1年目 0回 .+に替える$/);
+  await mash(browser, 'mouse', SPIN(1, 0));
+  await mash(browser, 'mouse', SPIN(1, 1));
   await noProblems(browser, net);
 });
 
@@ -164,15 +178,15 @@ test('tapguard mash keyboard', async ({ app, browser }) => {
   const net = await open({ app, browser });
   await takeRoad(browser);
   const last = await browser.evaluate(() => globalThis.Dopa.config.contract.years);
-  await mash(browser, 'key', 'school この大学ではじめる');
-  await skipTo(browser, 'recruit 1年目');
-  const steps = [TRAIN(0), TRAIN(1), TRAIN(2), 'train 1年目 3回 予選会へ'];
+  await mash(browser, 'key', 'school この大学ではじめる', { first: 1 });
+  const steps = [TAKE(1, 1), TAKE(1, 2), TAKE(1, 3), TRAIN(0), TRAIN(1), TRAIN(2), 'train 1年目 3回 予選会へ'];
   for (const [i, want] of steps.entries()) await mash(browser, 'key', want, { first: i }); // 進む1回も、Enter とスペースの両方で
   await skipTo(browser, 'race 1年目 0回');
   await mash(browser, 'key', SPIN(1, 1));
   await skipTo(browser, 'race 1年目 7回');
   await mash(browser, 'key', 'race 1年目 8回 結果へ', { first: 1 });
-  await mash(browser, 'key', 'result 1年目 来年の春へ');
+  await mash(browser, 'key', 'result 1年目 契約更新へ');
+  await mash(browser, 'key', 'review 1年目 来年の春へ', { first: 1 });
   await skipTo(browser, `result ${last}年目`);
   await mash(browser, 'key', `contract ${last}年目 タイトルへ`, { first: 1 });
   await mash(browser, 'key', 'title 通常ではじめる');
@@ -211,14 +225,13 @@ test('tapguard confirm title', async ({ app, browser }) => {
 
 // T-304 の2：ほかのボタン・札・行は、進んだ直後でもすぐに押せる。
 // from：ここまで飛ばして、本物の1回で進める。to：着いた先。press：すぐに押すもの。done：押せたと分かる所
-const on = (css, name, value) => [`${css}[${name}="${value}"]`, css];
 const OTHER = '#app .pick:not([data-best]) input';
 const OTHERS = [
-  { name: '3人組の案', from: 'school', to: 'recruit 1年目', press: OTHER, done: [`${OTHER}:checked`] }, // おすすめでない札に替える（下の方針・声も同じ）
-  { name: '1人ずつ選ぶ', from: 'school', to: 'recruit 1年目', press: '#app [data-key="mode"]', done: ['#app [data-roster="candidates"]'] },
-  { name: '方針', from: 'train 1年目 0回', to: 'train 1年目 1回', press: OTHER, done: [`${OTHER}:checked`] },
-  { name: '区間の行', from: 'qualifier 1年目 区間エントリーへ', to: 'entry 1年目', press: '#app [data-key="slot-0"]', done: on('#app [data-key="slot-0"]', 'aria-pressed', 'true') },
-  { name: '声', from: 'race 1年目 3回', to: 'race 1年目 4回', press: OTHER, done: [`${OTHER}:checked`] }, // 5区の前
+  { name: '候補', from: 'school', to: 'recruit 1年目', press: '#app [data-roster="candidates"] > [aria-pressed="false"]', done: '#app [data-roster="candidates"] > [aria-pressed="true"]:not(:has([data-tone="best"]))' }, // おすすめでない子に替える
+  { name: '個人メニュー', from: 'train 1年目 0回', to: 'train 1年目 1回', press: '#app [data-key="tab-menu"]', done: '#app [data-key="tab-menu"][aria-pressed="true"]' },
+  { name: '夏の予算', from: 'train 1年目 0回', to: 'train 1年目 1回', press: OTHER, done: `${OTHER}:checked` }, // おすすめでない札に替える（下の声も同じ）
+  { name: '区間の行', from: 'qualifier 1年目 区間エントリーへ', to: 'entry 1年目', press: '#app [data-key="slot-0"]', done: '#app [data-key="slot-0"][aria-pressed="true"]' },
+  { name: '声', from: 'race 1年目 3回', to: 'race 1年目 4回', press: OTHER, done: `${OTHER}:checked` }, // 5区の前
 ];
 
 test('tapguard others', async ({ app, browser }) => {
@@ -253,7 +266,7 @@ test('tapguard others', async ({ app, browser }) => {
     await browser.locator(o.press).first().tap();
     await soon();
     expect.soft((await mark(browser)).startsWith(o.to)).toBe(true);
-    expect.soft([o.name, await browser.evaluate((s) => document.querySelectorAll(s).length, o.done[0])]).toEqual([o.name, 1]);
+    expect.soft([o.name, await browser.evaluate((s) => document.querySelectorAll(s).length, o.done)]).toEqual([o.name, 1]);
   }
   await noProblems(browser, net);
 });

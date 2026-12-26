@@ -5,13 +5,14 @@
 // - 見た目は撮らない（画面のファイルは検査用の1枚と同じで、見た目は screens.e2e.mjs が見る）
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { guard, readRoads, useSeed, waitReady } from './support.mjs';
+import { findRoad, guard, useSeed, waitReady } from './support.mjs';
 
 const RELEASE = 'index.html';
 const TARGETS = ['chromium-360', 'webkit-390']; // 1契約が長いので、この2つの環境だけで回す（docs/backlog.md「M5」割り当て表の回6）
 const KEY = 'dopaekiden.v1';
 const MAX_PRESSES = 400; // この回数までに終わる約束（T-006 の5）
-const PHASES = ['recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract']; // 7つの局面
+const PHASES = ['recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'review', 'contract']; // 8つの局面
+const LONG = 300_000; // 1契約は約200タップ（10年）。1タップごとに連打よけの間を待つので、ふつうの上限（2分）では足りない
 const GAP = 420; // 連打よけの約束の長さ（0.4秒。D-024）より少し長く
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -56,8 +57,7 @@ async function checkClean(browser, net) {
 
 // 通る局面が全部ある、解任されない道
 async function takeRoad(browser) {
-  const road = (await readRoads(browser, { count: 200 })).find((r) => PHASES.every((p) => r.phases.includes(p)) && r.ending !== 'dismissed');
-  expect(road).toBeDefined();
+  const road = await findRoad(browser, (r) => PHASES.every((p) => r.phases.includes(p)) && r.ending !== 'dismissed');
   await useSeed(browser, road.seed);
   return road;
 }
@@ -89,7 +89,7 @@ const FRESH = ['title', '通常ではじめる', null, { run: false, contracts: 
 const titleOf = (r) => [r.screen, r.primary, r.resume, r.kept];
 
 // 「通常ではじめる」から契約の終わりまで進んで、タイトルに戻る
-test('release contract', async ({ app, screen, browser }) => {
+test('release contract', { timeout: LONG }, async ({ app, screen, browser }) => {
   if (!(await onTarget(browser))) return;
   const net = await guard(browser);
   await open({ app, browser });
@@ -104,7 +104,7 @@ test('release contract', async ({ app, screen, browser }) => {
 });
 
 // 年の途中で開き直すと「続きから」が出て、その年の春から契約の終わりまで遊べる
-test('release resume', async ({ app, screen, browser }) => {
+test('release resume', { timeout: LONG }, async ({ app, screen, browser }) => {
   if (!(await onTarget(browser))) return;
   const net = await guard(browser);
   await open({ app, browser });

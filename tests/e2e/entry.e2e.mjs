@@ -3,12 +3,12 @@
 // 画面は「いちばん速い並び」から始まる。1人を押すと、ほかの全員の右に「入れ替えたら、8人の合計が何秒変わるか」が出る
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, noTapGuard, readRoads, useSeed, waitReady } from './support.mjs';
+import { PAGE, findRoad, guard, noTapGuard, useSeed, waitReady } from './support.mjs';
 
 const PRIMARY = '#app [data-primary]';
 const COUNT = 8; // 区間の数
 
-const row = (browser, i) => browser.locator(`#app button.person[data-key="slot-${i}"]`);
+const row = (browser, i) => browser.locator(`#app .person-press[data-key="slot-${i}"]`);
 const reset = (browser) => browser.locator('#app .foot .desk [data-key="reset"]');
 const noProblems = async (browser, net) => expect.soft([...(await browser.evaluate(() => window.__dopaProblems)), ...net]).toEqual([]);
 
@@ -24,8 +24,7 @@ async function enter({ app, screen, browser }, risky = null) {
   await waitReady(browser);
   await noTapGuard(browser);
   const fits = (e) => e.out > 0 && e.out < 3 && e.worst > 0 && (risky === null || e.risky.join() === risky); // 補欠は2人より多い
-  const road = (await readRoads(browser, { count: 200 })).find((r) => r.entries.length > 0 && fits(r.entries[0]));
-  expect(road).toBeDefined();
+  const road = await findRoad(browser, (r) => r.entries.length > 0 && fits(r.entries[0]), { years: 2 });
   await useSeed(browser, road.seed);
   await screen.getByRole('button', '通常ではじめる').tap();
   await browser.locator(PRIMARY).tap();
@@ -49,16 +48,16 @@ async function enter({ app, screen, browser }, risky = null) {
 // 画面の様子。上から、走れる部員の行の順
 const read = (browser) => browser.evaluate(() => {
   const app = document.getElementById('app');
-  const rows = [...app.querySelectorAll('button.person')];
+  const rows = [...app.querySelectorAll('.person')].filter((n) => n.querySelector('.person-press')); // 押せる行（走れる部員）。押す所は、行に重ねたボタン
   const text = (root, s) => { const n = root.querySelector(s); return n ? n.textContent : ''; };
   const above = (r) => (r.previousElementSibling?.matches('.slip-note') ? r.previousElementSibling.textContent : '');
   return {
     names: rows.map((r) => text(r, '.person-name')),
-    tags: rows.map((r) => text(r, '.person-tag')),
+    tags: rows.map((r) => text(r, '.person-place')),
     abilities: [...app.querySelectorAll('.person')].map((r) => [...r.querySelectorAll('.person-ability')].map((n) => n.textContent).join('/')), // 故障の人も
     marks: rows.map((r) => [...r.querySelectorAll('.person-ability[data-mark]')].map((n) => n.getAttribute('data-field')).join()),
     sides: rows.map((r) => text(r, '.person-side')),
-    picked: rows.map((r, i) => (r.getAttribute('aria-pressed') === 'true' ? i : -1)).filter((i) => i >= 0).join(),
+    picked: rows.map((r, i) => (r.querySelector('.person-press').getAttribute('aria-pressed') === 'true' ? i : -1)).filter((i) => i >= 0).join(),
     chips: rows.map((r, i) => (r.querySelector('.swap-diff.best-chip') ? i : -1)).filter((i) => i >= 0),
     slips: rows.map(above),
     head: text(app, '.lead h2'),
@@ -161,10 +160,10 @@ test('entry swap', async ({ app, screen, browser }) => {
   await check('');
 
   // 故障の部員：「故障」と出て、何も選んでいないときも、相手を選んだあとも、押しても変わらない
-  const outs = () => browser.evaluate(() => [...document.querySelectorAll('#app div.person')].map((n) => {
+  const outs = () => browser.evaluate(() => [...document.querySelectorAll('#app .person')].filter((n) => !n.querySelector('.person-press')).map((n) => {
     n.scrollIntoView({ block: 'center' });
     n.click();
-    return `${n.querySelector('.person-tag').textContent} ${n.querySelector('.person-name').textContent} ${n.querySelector('.person-side').textContent}`;
+    return `${n.querySelector('.person-place').textContent} ${n.querySelector('.person-name').textContent} ${n.querySelector('.person-side').textContent}`;
   }));
   const wantOuts = entry.unavailable.map((id) => `故障 ${who[id].name} —`);
   expect.soft(await outs()).toEqual(wantOuts);

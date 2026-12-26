@@ -9,7 +9,7 @@ import { PAGE, guard, noTapGuard, useSeed, waitReady } from './support.mjs';
 const PRIMARY = '#app [data-primary]';
 const GAIN = 3; // 初めての区間賞で、来年から増える本番力（企画書7節）
 const GRADES = 4;
-const YEARS = 4;
+const YEARS = 10;
 
 // 今年の区間賞（区間の順）と、大会のあとの部員
 const readRace = (browser) => browser.evaluate(() => {
@@ -34,7 +34,7 @@ const readMember = (browser, id) => browser.evaluate((k) => {
   return { honor: row.querySelector('[data-field="honor"]').textContent, nerve: Number(/^[A-Z]+ (\d+)/.exec(row.querySelector('[data-field="nerve"]').textContent)[1]) };
 }, id);
 
-// 見る契約。3年目までの結果に出る区間賞の種類（'初めて'＝来年も残って本番力が増える、'2度目'＝来年も残るが増えない、'4年生'、'天候'＝来年も残る部員の、雪か雨の日の区間賞、'区間新'＝同じく区間新）がそろう道
+// 見る契約。9年目までの結果に出る区間賞の種類（'初めて'＝来年も残って本番力が増える、'2度目'＝来年も残るが増えない、'4年生'、'天候'＝来年も残る部員の、雪か雨の日の区間賞、'区間新'＝同じく区間新）がそろう道
 const CONTRACTS = [
   { name: 'gain', needs: ['初めて', '2度目', '4年生'] },
   { name: 'weather', needs: ['天候', '区間新'] },
@@ -74,7 +74,7 @@ for (const { name, needs } of CONTRACTS) test(`titles contract ${name}`, async (
   const won = {}; // 部員の id → 区間賞の全部
   let last = null; // 前の年の大会のあと
   const count = { honors: 0, gains: 0, again: 0, checked: 0 };
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 300; i++) {
     const at = await browser.evaluate(() => [document.getElementById('app').getAttribute('data-screen'), globalThis.Dopa.ui.view().race?.done ?? false]);
     if (at[0] === 'contract') break;
     if (at[0] === 'recruit') {
