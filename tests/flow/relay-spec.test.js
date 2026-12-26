@@ -12,7 +12,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { withSvg } = require('./fake-svg.js');
 const { teamsAt, windowOf } = require('./relay-expected.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 const BEATS = ['reel', 'slip', 'gap', 'rank', 'sash', 'sky'];
 const SEEDS = 200;
 

@@ -12,7 +12,7 @@ const vm = require('node:vm');
 const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js', 'screen-result.js', 'screen-contract.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js', 'screen-result.js', 'screen-contract.js'];
 const SKIP = 'タップで飛ばす';
 const GUARD = 400; // ミリ秒。D-024
 

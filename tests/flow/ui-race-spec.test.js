@@ -14,7 +14,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
 const { teamsAt, windowOf, shortName, pinsText, boardText, road, allTimes, leftOf, lineAt, withLine, marginText } = require('./relay-expected.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 const SEEDS = 1200; // 朝の入れ替えや首位・最下位などの場面が出る数
 
 // 企画書5・6節から写した値

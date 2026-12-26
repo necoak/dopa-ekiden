@@ -10,7 +10,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-qualifier.js', 'screen-entry.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'samples.js', 'screen-qualifier.js', 'screen-entry.js'];
 const SEEDS = 400;
 
 // 企画書3節の型の表の「向く区間」（key は docs/api.md 7節・9.5節）。卒業生と補欠は、型の代わりに向く区間だけ（T-613 の5）

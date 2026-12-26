@@ -17,7 +17,7 @@ const vm = require('node:vm');
 const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 const LOST_TEXT = '襷がつながらない（繰り上げスタート）';
 const PAIRS = [[600, 1200], [300, 600], [300, 480]]; // [一斉スタート, 繰り上げ]（秒）
 const BASE = [3750, 4080, 3690, 4350, 3600, 3780, 4380, 4140];

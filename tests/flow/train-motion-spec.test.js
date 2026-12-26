@@ -11,7 +11,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js'];
 const LENGTH = { reel: 1000, huge: 500, dopa: 1000, open: 1200, awake: 400, wait: 800 }; // open は 1200 以下（api.md 9節「演出」）
 const STEPS = { reel: 7, open: 3 }; // 段の区切りの数（素質は1人ずつ）
 // 3節の素質の表と見立ての表。mood は api.md 9.5節（天才・晩成が当たり、早熟・凡才がふつう、サボり癖がはずれ）
@@ -107,6 +107,13 @@ const byClass = (node, c) => find(node, (n) => (n.className || '').split(' ').in
 const byKey = (node, key) => find(node, (n) => n.attrs['data-key'] === key)[0];
 const dump = (node) => ('text' in node ? node.text : `<${node.tag} ${node.className || ''} ${node.checked ? 'checked ' : ''}${JSON.stringify(node.attrs)}>${node.childNodes.map(dump).join('')}</>`);
 const textOf = (node, c) => byClass(node, c).map((n) => n.textContent);
+// 3択の札は、選んでいる札を押し直しても呼ぶので、click で受ける（parts.picks の again）
+function pressRadio(env, key) {
+  const node = byKey(env.root, key);
+  assert.ok(node, `札がない：${key}`);
+  if (node.on.click) node.on.click({ target: node });
+  else node.on.change();
+}
 
 // ---- 1回を人が押して、段ごとの画面を全部取る ----
 
@@ -161,9 +168,10 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
     let policy = null;
     if (type === 'train') {
       // 方針をいろいろに選んでから回す
-      const keys = view0.train.policies.map((p) => p.key);
+      // T-639：札は3枚。押すと、表の秒の段がその札の見込みになる（おすすめを押し直しても出る）
+      const keys = view0.train.policies.filter((p) => p.order).map((p) => p.key);
       policy = keys[(state.year + view0.train.index) % keys.length];
-      byKey(env.root, `policy-${policy}`).on.change();
+      pressRadio(env, `policy-${policy}`);
       seen.policies.add(policy);
     }
     const before = env.root.childNodes[0];
@@ -214,28 +222,43 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
       const label = (key) => view0.train.reels.find((r) => r.key === key).label;
       const stopped = s.beat === 'reel' ? Math.max(0, s.step - 1) : 5;
       const camp = view0.train.camp;
-      const caption = (camp ? '夏合宿' : `${view0.train.index}回目の練習`) + (s.beat === 'reel' ? '' : 'の結果') + '平均の伸び（覚醒は別）';
       assert.equal(textOf(s.tree, 'hud').join(), hud(view0), at);
-      const strips = textOf(s.tree, 'strip');
-      assert.equal(strips[0], caption, at);
-      assert.equal(strips[1], `チームの平均　総合 ${view0.team.rank} ${view0.team.total}${view0.qualifyChance === null ? '' : `突破の見込み ${view0.qualifyChance}%`}`, at);
+      assert.equal(textOf(s.tree, 'train-outcome').join(), `${camp ? '夏合宿' : `${view0.train.index}回目の練習`}中`, at);
       const reels = view0.train.reels.map((r, i) => r.label + (i < stopped ? `${of('reelStopped')[i].tierLabel}+${of('reelStopped')[i].gain.toFixed(1)}` : ''));
       assert.deepEqual(textOf(s.tree, 'reel'), reels, at);
       assert.equal(byClass(s.tree, 'spin').length, 5 - stopped, at);
-      // 平均の値は押す前のまま。その下の伸びは、演出のあいだは前の回の数を残さず「−」にする（T-404 の4）。増えたときの色も付けない
-      assert.deepEqual(textOf(s.tree, 'average'), view0.team.abilities.map((a) => `${a.rank} ${a.value}−`), at);
-      assert.deepEqual([byClass(s.tree, 'delta').map((n) => n.textContent), byClass(s.tree, 'up').length], [view0.team.abilities.map(() => '−'), 0], at);
+      // T-639 の15：表（適性・走者・見込みの秒）・問い・部員12人の行は、押す前の値だけ。前の回の「+3」や結果の秒も出さず、次の結果はまだ1つもない
+      const sections = view0.train.sections;
+      const plan = view0.train.policies.find((p) => p.key === policy);
+      const surname = (id) => view0.members.find((m) => m.id === id).name.split(' ')[0];
+      const column = (row) => find(s.tree, (x) => x.attrs['data-row'] === row && 'data-section' in x.attrs).map((x) => x.textContent);
+      assert.deepEqual(column('fit'), sections.map((x) => `${x.runner.rank} ${x.runner.value}`), at);
+      assert.deepEqual(column('runner'), sections.map((x) => surname(x.runner.memberId)), at);
+      assert.deepEqual(column('plan'), plan.sections.map((sec) => `${sec}秒`), at);
+      assert.equal(column('gain').length + byClass(s.tree, 'person-gain').length + byClass(s.tree, 'side-sec').length + byClass(s.tree, 'side-from').length, 0, `${at}：結果が出ている`);
+      assert.equal(byClass(s.tree, 'train-ask').map(dump).join(), byClass(before, 'train-ask').map(dump).join(), `${at}：問いと見込みが先に変わった`);
+      const rows = find(s.tree, (x) => 'data-person' in x.attrs);
+      assert.equal(rows.length, view0.members.length, at);
+      rows.forEach((row, i) => {
+        const m = view0.members[i];
+        const field = (name) => find(row, (x) => x.attrs['data-field'] === name)[0].textContent;
+        const run = sections.find((x) => x.runner.memberId === m.id);
+        assert.equal(field('tag'), m.injured ? '故障' : run ? `${run.no}区` : '控え', at);
+        assert.equal(field('talent'), m.pace ? m.pace.label : m.read.label, `${at}：素質は open の段より前に出ない（一覧）`);
+        assert.equal(field('total'), `総合${m.rank} ${m.total}`, at);
+        assert.equal(field('side'), run ? `適性${run.runner.rank} ${run.runner.value}` : '—', at);
+        for (const x of m.abilities) assert.equal(field(x.key), `${x.rank} ${x.value}`, `${at}：${m.name} ${x.key}`);
+      });
       // 当たりの印：止まったばかりの1本か、大当たりの段の当たった窓だけ
       const hits = byClass(s.tree, 'reel').map((n) => n.attrs['data-hit'] || '-');
       assert.deepEqual(hits, tiers.map((t, i) => (s.beat === 'reel' ? (i === stopped - 1 ? t : '-') : (s.beat === 'huge' || s.beat === 'dopa') && (t === 'huge' || t === 'dopa') ? t : '-')), at);
-      // 知らせの場所：reel は前の知らせのまま、そのあとは見せ場
-      const news = byClass(s.tree, 'news');
+      // 見せ場の場所：reel はまだない。そのあとは、札と一覧の上に重なる（下のものは消さない）
       const stage = byClass(s.tree, 'stage');
+      const covered = byClass(s.tree, 'lower')[0].attrs['data-covered'] !== undefined;
       if (s.beat === 'reel') {
-        assert.deepEqual([news.length, stage.length], [1, 0], at);
-        assert.equal(news[0].textContent, byClass(before, 'news')[0].textContent, `${at}：知らせが先に変わった`);
+        assert.deepEqual([stage.length, covered], [0, false], at);
       } else {
-        assert.deepEqual([news.length, stage.length], [0, 1], at);
+        assert.deepEqual([stage.length, covered], [1, true], at);
         assert.equal(stage[0].attrs['data-stage'], s.beat, at);
         let text;
         if (s.beat === 'open') {
@@ -264,8 +287,7 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
         }
         assert.equal(stage[0].textContent, text, at);
       }
-      // 方針：押す前の回の番号で、選んだ方針が選ばれたまま、選べない見た目
-      assert.equal(textOf(s.tree, 'plan-next').join(), `${camp ? '夏合宿' : ''}${view0.train.index}回目（全3回）の練習中`, at);
+      // 方針：選んだ札が選ばれたまま、選べない見た目
       assert.equal(byClass(s.tree, 'finished').length, 0, at);
       const inputs = find(s.tree, (x) => x.tag === 'input');
       assert.deepEqual(inputs.map((n) => [n.attrs['aria-disabled'], 'disabled' in n.attrs]), inputs.map(() => ['true', false]), at);
@@ -304,7 +326,7 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
   assert.deepEqual(Object.keys(shouts).sort(), ['even', 'hit', 'miss']);
   assert.equal(new Set(Object.values(shouts)).size, 3, `当たりとはずれの言葉が同じ：${JSON.stringify(shouts)}`);
   assert.ok(seen.train > 3000, `${seen.train} 回`);
-  assert.equal(seen.policies, 4);
+  assert.equal(seen.policies, 3); // 札は3枚。「調整」は見込みがいつも最下位で、出てこない（D-051 の7）
   // 覚醒5人以上（「ほか○人」）は、このシードの範囲ではほぼ出ない。出なければ、自己テストの多い人数の見本に任せる
   for (const [k, v] of Object.entries(seen)) if (k !== 'more') assert.ok(v > 0, `${k} の場面がない`);
 });

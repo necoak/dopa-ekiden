@@ -564,14 +564,17 @@ test('T-628 の2・3・4・7：結果の札・区間の行・翌年の一覧・�
         show(one, state);
         for (const old of want.view.members.filter((m) => m.grade < 4)) {
           const titles = titlesOf(prizes.get(old.id) || []).map((t) => t.label);
-          const row = () => find(env.root, (x) => (x.className || '') === 'member' && byKey(x, `member-${old.id}`))[0];
-          assert.deepEqual(texts(row(), 'honor'), titles.slice(0, 1), '閉じた行は1つ');
+          // T-639：部員の行は共通の行（開くしくみはない）。称号は先頭の1つと「+残りの数」
+          const list = find(env.root, (x) => x.attrs['data-roster'] === 'members')[0];
+          const row = find(list, (x) => x.attrs['data-person'] === old.id)[0];
+          const field = (name) => find(row, (x) => x.attrs['data-field'] === name)[0];
+          assert.deepEqual(texts(field('honor'), 'honor'), titles.slice(0, 1), `seed ${seed} 称号は先頭の1つ`);
+          assert.equal(field('honor').textContent, titles.length ? `${titles[0]}${titles.length > 1 ? `+${titles.length - 1}` : ''}` : '—', `seed ${seed} 残りの数`);
           if (titles.length || want.gains.has(old.id)) {
-            click(env, byKey(env.root, `member-${old.id}`), true);
-            assert.deepEqual(texts(row(), 'honor'), titles, '開くと全部');
             const nerveBefore = old.abilities.find((a) => a.key === 'nerve').value;
             const nerveNow = view.members.find((m) => m.id === old.id).abilities.find((a) => a.key === 'nerve').value;
             assert.equal(nerveNow, Math.min(100, nerveBefore + (want.gains.has(old.id) ? 3 : 0)), `seed ${seed} 本番力`);
+            assert.equal(Number(field('nerve').textContent.split(' ')[1]), nerveNow, `seed ${seed} 一覧の本番力`);
             seen.rows += titles.length ? 1 : 0;
           }
         }
