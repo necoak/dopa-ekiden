@@ -5,9 +5,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
 
-test('Dopa.engine は Dopa.season の5つの関数を指すだけ', () => {
+test('Dopa.engine は Dopa.season の6つの関数を指すだけ', () => {
   const D = loadEngineFast();
-  assert.deepEqual(Object.keys(D.engine).sort(), ['actions', 'apply', 'create', 'suggestSchool', 'view']);
+  assert.deepEqual(Object.keys(D.engine).sort(), ['actions', 'apply', 'create', 'recruitBoard', 'suggestSchool', 'view']);
   for (const key of Object.keys(D.engine)) assert.equal(D.engine[key], D.season[key], key);
 });
 

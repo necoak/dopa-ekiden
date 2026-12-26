@@ -245,7 +245,7 @@ test('おまかせの並び・秒の見込み・弱点・予選会は、天候�
     const [a, b] = [snow, sunny].map((D) => {
       const s = play(D, D.season.create({ seed }), { until: (x) => x.phase === 'entry' || x.phase === 'contract' });
       if (s.phase !== 'entry') return null;
-      const { forecast, fits, ...rest } = D.season.view(s).entry;
+      const { forecast, fits, lit, ...rest } = D.season.view(s).entry; // 印が光る人（lit）は、予報で決まる
       return { rest, fits: Object.values(fits).map((list) => list.map(({ slip, ...f }) => f)), weak: D.race.weakSections(s.members), qualifier: s.qualifier };
     });
     assert.deepEqual(a, b);

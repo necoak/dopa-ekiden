@@ -136,7 +136,7 @@ function flat() {
     id: `m${String(i + 1).padStart(3, '0')}`, name: `部員 ${i + 1}`, grade: 1, type: 'sprint', pace: 'normal', abilities: Object.fromEntries(KEYS.map((k) => [k, 50])), delta: {}, rest: 0, prizes: [],
   }));
   const day = finish(1, members, members.slice(0, 8).map((m) => m.id), new Array(8).fill(null));
-  for (const m of members) day.forms[m.id] = 0.5;
+  for (const m of members) Object.assign(day, { forms: { ...day.forms, [m.id]: 0.5 }, likes: { ...day.likes, [m.id]: null } });
   return { members, day };
 }
 

@@ -5,7 +5,7 @@
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
 
-  const { create, apply, view, actions, suggestSchool } = Dopa.season;
+  const { create, apply, view, actions, suggestSchool, recruitBoard } = Dopa.season;
 
-  Dopa.engine = { create, apply, view, actions, suggestSchool };
+  Dopa.engine = { create, apply, view, actions, suggestSchool, recruitBoard };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -48,7 +48,9 @@ const SectionRef = { no: oneOf(1, 2, 3, 4, 5, 6, 7, 8), name: text, short: text 
 const Title = {
   key: oneOf(...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((no) => [`section${no}`, `face${no}`]), 'snow', 'rain', 'record', 'all'), label: text,
 };
-const Member = { id: text, name: text, grade: oneOf(1, 2, 3, 4), sections: [SectionRef], pace: orNull(Pace), read: orNull(Read), total: int, rank: Rank, abilities: [Ability], isNew: bool, injured: bool, canRun: bool, prizes: int, titles: [Title] };
+const Like = { key: oneOf('rain', 'snow', 'hot', 'cold'), label: oneOf('雨に強い', '雪に強い', '暑さに強い', '寒さに強い'), mark: oneOf('雨', '雪', '暑', '寒') };
+const Last = (v) => v === null || (v.ran === false ? Object.keys(v).length === 1 : check(v, { ran: oneOf(true), section: SectionRef, rank: (r) => int(r) && r >= 1 && r <= 16 }, 'last') === undefined);
+const Member = { id: text, name: text, grade: oneOf(1, 2, 3, 4), sections: [SectionRef], pace: orNull(Pace), read: orNull(Read), total: int, rank: Rank, abilities: [Ability], isNew: bool, injured: bool, canRun: bool, prizes: int, titles: [Title], like: orNull(Like), last: Last };
 const Margin = { passed: bool, marginSec: (v) => int(v) && v !== 0 };
 const Year = {
   year: int, exempt: bool, qualifier: orNull(Margin), ran: bool, rank: orNull(int), outRank: orNull(int), backRank: orNull(int),
@@ -69,7 +71,7 @@ const Accident = { key: oneOf('fall', 'stuck'), label: oneOf('転倒', '立ち�
 const Run = {
   section: int, memberId: text, name: text, grade: int, call: orNull(Card), callSec: orNull(int), tier: text, tierLabel: text, tierSec: int, time: int,
   sectionRank: int, isPrize: bool, isRecord: bool, rankAfter: int, gapAfter: int,
-  weather: WeatherKey, accident: orNull(Accident),
+  weather: WeatherKey, accident: orNull(Accident), like: orNull({ key: Like.key, label: Like.label, sec: oneOf(45) }),
 };
 const Leg = { rank: int, time: int, won: bool };
 const Near = orNull({ name: text, gapSec: int });
@@ -92,11 +94,12 @@ const PARTS = {
   recruit: {
     pick: int, weak: [SectionRef],
     sections: Strength,
-    candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], read: Read, total: int, rank: Rank }],
-    plans: [{
-      key: oneOf('fill', 'now', 'gamble'), picks: [int], best: bool, reason: { key: oneOf('fill', 'fillNext', 'now', 'gamble'), section: orNull(SectionRef) },
-      next: [{ no: int, id: text, value: Score, rank: Rank }], grown: Grown, spread: orNull({ index: int, hit: Grown, miss: Grown, percent: (v) => int(v) && v >= 1 && v <= 99 }),
-    }],
+    candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], read: Read, total: int, rank: Rank, like: orNull(Like) }],
+    grid: {
+      isLastYear: bool, now: [{ no: int, memberId: text, value: Score, rank: Rank, leaves: bool }],
+      members: [{ memberId: text, grade: oneOf(2, 3, 4), leaves: bool, at: orNull(int), now: [Grown], next: orNull([Grown]) }],
+      candidates: [{ index: int, next: [Grown], grown: Grown, spread: orNull({ hit: Grown, miss: Grown, percent: (v) => int(v) && v >= 1 && v <= 99 }) }],
+    },
   },
   train: {
     sections: Strength,
@@ -120,7 +123,7 @@ const PARTS = {
     }),
   },
   qualifier: { done: bool, runners: int, result: orNull(Margin), dismissed: bool, isLastYear: bool, graduates: orNull([Member]), budget: orNull(Budget) },
-  entry: { sections: [Section], forecast: { out: Forecast, back: Forecast }, fits: mapOf([{ value: int, rank: Rank, sec: int, slip: orNull(Percent) }]), auto: [text], best: [text], unavailable: [text] },
+  entry: { sections: [Section], forecast: { out: Forecast, back: Forecast }, fits: mapOf([{ value: int, rank: Rank, sec: int, slip: orNull(Percent) }]), auto: [text], best: [text], unavailable: [text], lit: [text] },
   race: {
     done: bool, sections: [Section], lineup: [{ section: int, memberId: text, name: text, grade: int }], next: orNull(int), nextHandoffLost: bool,
     handoff: { limitSec: oneOf(1200), leftSec: orNull(int), lineSec: orNull(int), counts: bool }, massStart: orNull({ limitSec: oneOf(600), names: [text], mine: bool }),
@@ -135,7 +138,7 @@ const PARTS = {
     weather: { out: Weather, back: orNull(Weather) }, nextSlip: orNull({ percent: Percent, calm: Percent }), accidents: [{ section: oneOf(4, 5), name: text, isMine: bool, ...Accident }],
     swap: orNull({ leg: Leg4, bench: [text], sections: [int], fits: mapOf([{ section: int, value: int, rank: Rank, sec: int, slip: orNull(Percent) }]) }),
     swaps: [{ leg: Leg4, section: int, in: Person, out: Person }],
-    advice: orNull({ section: int, out: Person, in: Person, sec: (v) => int(v) && v >= 15, slip: orNull({ out: Percent, in: Percent }), reason: { key: oneOf('slip', 'weather', 'fast'), section: SectionRef } }),
+    advice: orNull({ section: int, out: Person, in: Person, sec: (v) => int(v) && v >= 15, slip: orNull({ out: Percent, in: Percent }), like: orNull(Like), reason: { key: oneOf('slip', 'weather', 'like', 'fast'), section: SectionRef } }),
   },
   result: {
     rank: int, total: int, seeded: bool, won: bool, isLastYear: bool, newBestRank: bool,

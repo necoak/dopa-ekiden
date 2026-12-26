@@ -447,7 +447,7 @@ test('1区間ずつ進む：Run とイベントの形、8区で終わり。渡�
   assert.deepEqual(plain({ day, members }), before);
   const run = {
     section: 1, memberId: 'm001', name: '部員 1', grade: 2, call: 'calm', callSec: 0, tier: 'good', tierLabel: '好走', tierSec: 0, time: 3750,
-    sectionRank: 1, isPrize: true, isRecord: false, rankAfter: 1, gapAfter: 0, weather: 'sunny', accident: null,
+    sectionRank: 1, isPrize: true, isRecord: false, rankAfter: 1, gapAfter: 0, weather: 'sunny', accident: null, like: null,
   };
   assert.deepEqual(plain(one.events), [{ type: 'sectionRun', run, rankBefore: null, rankAfter: 1, gapBefore: null, gapAfter: 0 }]);
   const two = race.run(one.day, members, null);

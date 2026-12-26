@@ -206,5 +206,6 @@ test('行き先の表を段2の方針に差し替えると、コミット 62ab55
   qualifier.line = 55.2;
   Object.assign(member.rookie, { abilitySpread: 3, personSpread: 2 });
   member.paces.find((p) => p.key === 'late').growthTimes = 1.8;
+  race.likes.sec = 0; // 得意な天候は、そのコミットにはない（付くだけで、ほかの抽選を動かさないことも、ここで分かる）
   assert.deepEqual(contractsDigest(D, 1, 300, oldTraining(D)), { digest: 'bf9556fe96eadb51e8f64da19dd9faf265310f56fffdc0ada68f9c8cb6d139ee', races: 1036, regrets: 991 });
 });

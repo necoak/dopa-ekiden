@@ -1,6 +1,6 @@
 'use strict';
-// 選びの材料：勧誘の3人組の案と、練習の見込み（企画書3節「選び方」、docs/api.md 11.5節「T-639 の決まり」）。Dopa.advice。
-// 使うのは、画面に見えている値と config だけ。候補は view の形で受け取る（見せていない能力と素質が、案と見込みに混ざらないように）。
+// 選びの材料：勧誘の表と、練習の見込み（企画書3節「選び方」、docs/api.md 11.5節）。Dopa.advice。
+// 使うのは、画面に見えている値と config だけ。候補は view の形で受け取る（見せていない能力と素質が、おすすめと見込みに混ざらないように）。
 //
 // ここで「人」と言うのは、見込みを出すための形 { id, abilities, rest, paceTimes }。paceTimes は素質の倍率（開く前は、見立ての期待値）。
 // 「回」（round）は、練習1回の { times: 能力ごとの倍率, rolls: 役ごとの確率と伸び }。どこで何をするかは、呼ぶ側が決める（倍率はここで持たない）。
@@ -41,115 +41,128 @@
     }, person);
 
   // =========================================================================
-  // 勧誘
+  // 勧誘の表（docs/api.md 11.5節「勧誘の表（T-648）」）。
+  // spring：この春のこと { members：いまの部員（state の形）, candidates：view.recruit.candidates, year：何年目か, rounds：1年ぶんの練習の回 }
   // =========================================================================
+
+  const sectionsOf = () => Dopa.config.race.sections;
+  const byId = (list, id) => list.find((p) => p.id === id);
+  const fitsOf = (person) => sectionsOf().map((s) => shown(Dopa.member.fit(person, s)));
 
   // 契約の最後の正月まで、あと何年ぶん練習するか（今年も入れる）
   const yearsLeft = (year) => Dopa.config.contract.years - year + 1;
+  const isLastSpring = (year) => yearsLeft(year) === 1;
+  // 来年いない人（4年）
+  const leaves = (m) => m.grade === Dopa.config.member.grades;
 
-  // 契約の最後の正月までに、1つの能力（総合も同じ）がどれだけ伸びるかの目安。候補を並べるためのもの（見せる見込みは grow）
-  advice.growthLeft = (year, person) => Dopa.config.sim.growthPerYear * yearsLeft(year) * advice.paceTimes(person);
-  // 候補の見積もり：目安の伸びを足した総合
-  advice.estimate = (year) => (c) => c.total + advice.growthLeft(year, c);
-
-  // 候補を、scores の1つ目の高い順（同じなら2つ目の高い順…）に並べる。最後まで同じなら番号の小さいほう
-  advice.ranked = function (candidates, ...scores) {
-    const compare = (a, b) => scores.reduce((diff, score) => diff || score(b) - score(a), 0) || a.index - b.index;
-    return candidates.slice().sort(compare);
-  };
-
-  const suits = (c, no) => c.sections.some((s) => s.no === no);
-
-  // 選び方。recruit は view.recruit の { pick, candidates, weak }、year は何年目か → 候補を、選ぶ順に pick 人
-  advice.pickers = {
-    // 総合の高い順
-    now: ({ pick, candidates }) => advice.ranked(candidates, (c) => c.total).slice(0, pick),
-    // 賭けの大きい順。同じ大きさなら、見積もりの高いほう
-    gamble: ({ pick, candidates }, year) => advice.ranked(candidates, (c) => c.read.stake.level, advice.estimate(year)).slice(0, pick),
-    // 区間（nos）の順に、そこに合う候補から1人ずつ（もう取った人が合っていれば、次の区間へ）。残りは見積もりの高い順。
-    // has(候補, 区間の番号)：合うか。省いたら、向く区間を見る
-    fill({ pick, candidates }, year, nos, has = suits) {
-      const order = advice.ranked(candidates, advice.estimate(year));
-      const chosen = [];
-      for (const no of nos) {
-        const found = chosen.length < pick && !chosen.some((c) => has(c, no)) && order.find((c) => has(c, no));
-        if (found) chosen.push(found);
-      }
-      return [...chosen, ...order.filter((c) => !chosen.includes(c))].slice(0, pick);
-    },
-  };
-
-  // 「弱い区間を埋める」案 → { picked, reason }。sections は view.recruit.sections。
-  // 埋める区間 ＝ 弱点の順に、向く候補がいる最初の所。弱点のどれにもいなければ、残りを伸びしろの大きい順に。
-  // 弱点が1つもない春（めったにない）は、いちばん先に見つかった区間を、弱い区間とみなす
-  function planFill(recruit, year, sections) {
-    const weakNos = recruit.weak.map((s) => s.no);
-    const others = sections.filter((s) => !weakNos.includes(s.no)).sort((a, b) => b.gain - a.gain || a.no - b.no).map((s) => s.no);
-    const target = [...weakNos, ...others].find((no) => recruit.candidates.some((c) => suits(c, no)));
-    const picked = advice.pickers.fill(recruit, year, weakNos.includes(target) ? weakNos : [target]);
-    const isFirst = weakNos.length === 0 || target === weakNos[0];
-    return { picked, reason: { key: isFirst ? 'fill' : 'fillNext', section: Dopa.member.viewSection(Dopa.config.race.sections[target - 1]) } };
-  }
-
-  // 賭けがいちばん大きい1人の、当たりとはずれの、最後の総合。rounds は最後の正月までの回の全部
-  function viewSpread(candidate, rounds) {
-    const person = advice.fromCandidate(candidate);
-    const mean = (odds) => {
-      const share = odds.reduce((sum, o) => sum + o.percent, 0);
-      return shown(odds.reduce((sum, o) => sum + o.percent * Dopa.member.total(advice.grow({ ...person, paceTimes: timesOf(o.key) }, rounds)), 0) / share);
-    };
-    const hits = candidate.read.odds.filter((o) => moodOf(o.key) === 'hit');
-    const misses = candidate.read.odds.filter((o) => moodOf(o.key) !== 'hit');
-    if (!hits.length || !misses.length) return null;
-    return { index: candidate.index, hit: mean(hits), miss: mean(misses), percent: hits.reduce((sum, o) => sum + o.percent, 0) };
-  }
-
-  // 3人組の案（view.recruit.plans）。先頭がおすすめ。
-  // recruit：view.recruit の { pick, candidates, weak }。sections：view.recruit.sections。members：いまの部員（state の形）。
-  // year：何年目か。rounds：1年ぶんの練習の回
-  advice.recruitPlans = function ({ recruit, sections, members, year, rounds }) {
-    const isLastYear = yearsLeft(year) === 1;
+  // 見込みの正月（来年。契約の最後の年は、今年）まで伸ばした人たち → { stays: いまの部員のうち、まだいる人, comers: [{ index, now, next, end }] }。
+  // comers は候補（now：いま、next：見込みの正月、end：契約の最後の正月）。来年の新入生は数えない
+  function peopleOf({ members, candidates, year, rounds }) {
     const repeat = (years) => Array.from({ length: years }, () => rounds).flat();
-
-    const wanted = {
-      fill: planFill(recruit, year, sections),
-      now: { picked: advice.pickers.now(recruit), reason: { key: 'now', section: null } },
-      gamble: { picked: advice.pickers.gamble(recruit, year), reason: { key: 'gamble', section: null } },
-    };
-    const best = isLastYear ? 'now' : 'fill';
-    const setOf = (key) => wanted[key].picked.map((c) => c.index).sort((a, b) => a - b).join();
-    const keys = [best, ...Object.keys(wanted).filter((key) => key !== best)];
-    const plans = keys.filter((key, i) => !keys.slice(0, i).some((other) => setOf(other) === setOf(key))); // 同じ3人は、先のものだけ
-
-    // 来年の正月（最後の年は、今年の正月）まで：いまの部員のうち、まだいる人。来年の新入生は数えない
-    const toNext = repeat(isLastYear ? 1 : 2);
-    const stays = members.filter((m) => isLastYear || m.grade < Dopa.config.member.grades).map((m) => advice.grow(advice.fromMember(m, 0), toNext));
-    const toEnd = repeat(yearsLeft(year));
-    const people = new Map(recruit.candidates.map((c) => {
-      const person = advice.fromCandidate(c);
-      return [c.index, { next: advice.grow(person, toNext), total: Dopa.member.total(advice.grow(person, toEnd)) }];
-    }));
-
-    return plans.map((key) => {
-      const { picked, reason } = wanted[key];
-      const joined = picked.map((c) => people.get(c.index).next);
-      const team = [...stays, ...joined];
-      const next = Dopa.race.fastestRunners(team)
-        .map((id, i) => ({ section: Dopa.config.race.sections[i], person: joined.find((p) => p.id === id) }))
-        .filter(({ person }) => person)
-        .map(({ section, person }) => ({ no: section.no, id: person.id, ...shown(Dopa.member.fit(person, section)) }));
-      const isTarget = (n) => (reason.section && reason.section.no === n.no ? 0 : 1); // 理由の区間が先。ほかは区間の順のまま
-      return {
-        key,
-        picks: picked.map((c) => c.index),
-        best: key === best,
-        reason,
-        next: next.sort((a, b) => isTarget(a) - isTarget(b)),
-        grown: shown(Dopa.util.average(picked.map((c) => people.get(c.index).total))),
-        spread: key === 'gamble' ? viewSpread(picked[0], toEnd) : null,
-      };
+    const toNext = isLastSpring(year) ? 1 : 2;
+    const stays = members.filter((m) => isLastSpring(year) || !leaves(m)).map((m) => advice.grow(advice.fromMember(m, 0), repeat(toNext)));
+    const comers = candidates.map((c) => {
+      const now = advice.fromCandidate(c);
+      const next = advice.grow(now, repeat(toNext));
+      return { index: c.index, now, next, end: advice.grow(next, repeat(yearsLeft(year) - toNext)) };
     });
+    return { stays, comers };
+  }
+
+  // 候補の、当たりとはずれの、契約の終わりの総合。素質が1つに決まっている（賭けのない）候補は null。person は候補のいまの姿、rounds は最後の正月までの回の全部
+  function viewSpread(person, { odds }, rounds) {
+    const mean = (list) => {
+      const share = list.reduce((sum, o) => sum + o.percent, 0);
+      return shown(list.reduce((sum, o) => sum + o.percent * Dopa.member.total(advice.grow({ ...person, paceTimes: timesOf(o.key) }, rounds)), 0) / share);
+    };
+    const hits = odds.filter((o) => moodOf(o.key) === 'hit');
+    const misses = odds.filter((o) => moodOf(o.key) !== 'hit');
+    if (!hits.length || !misses.length) return null;
+    return { hit: mean(hits), miss: mean(misses), percent: hits.reduce((sum, o) => sum + o.percent, 0) };
+  }
+
+  // 部員と候補 × 1〜8区の表のうち、選んでも変わらないもの（view.recruit.grid）。strength：いまの部員の戦力（race.viewStrength）
+  advice.recruitGrid = function (spring, strength) {
+    const { members, candidates, year, rounds } = spring;
+    const { stays, comers } = peopleOf(spring);
+    const toEnd = Array.from({ length: yearsLeft(year) }, () => rounds).flat();
+    const sectionOf = new Map(strength.map((s) => [s.runner.memberId, s.no]));
+    return {
+      isLastYear: isLastSpring(year),
+      now: strength.map(({ no, runner }) => ({ no, ...runner, leaves: leaves(byId(members, runner.memberId)) })),
+      members: members.map((m) => {
+        const grown = byId(stays, m.id);
+        return { memberId: m.id, grade: m.grade, leaves: leaves(m), at: sectionOf.get(m.id) || null, now: fitsOf(m), next: grown ? fitsOf(grown) : null };
+      }),
+      candidates: comers.map(({ index, now, next, end }, i) => ({
+        index,
+        next: fitsOf(next),
+        grown: shown(Dopa.member.total(end)),
+        spread: viewSpread(now, candidates[i].read, toEnd),
+      })),
+    };
   };
+
+  // いちばん速い並び（1区から順に、人か null）。区間の数に足りなければ、能力0の人を足して並べ、その人の区間を null（抜け）にする
+  function lineUp(team) {
+    const missing = Math.max(0, sectionsOf().length - team.length);
+    const nobody = Array.from({ length: missing }, (_, i) => ({ id: 'nobody' + i, abilities: Dopa.member.perAbility(() => 0) }));
+    return Dopa.race.fastestRunners([...team, ...nobody]).map((id) => byId(team, id) || null);
+  }
+
+  // 候補 picks（番号の配列）を取ったときの、見込みの正月の並びと、次のおすすめ（Dopa.engine.recruitBoard）
+  advice.recruitBoard = function (spring, picks) {
+    const { stays, comers } = peopleOf(spring);
+    const isPicked = (c) => picks.includes(c.index);
+    const team = [...stays, ...comers.filter(isPicked).map((c) => c.next)];
+    const next = viewNext(spring, stays, team);
+    const left = picks.length < Dopa.config.recruit.pick ? comers.filter((c) => !isPicked(c)) : [];
+    return { next, suggest: left.length ? suggestOne(spring, stays, team, next, left) : null };
+  };
+
+  // 見込みの正月の並び（recruitBoard の next）。team は stays（いまの部員のうち、まだいる人）に、取った候補を足したもの
+  function viewNext({ members, year }, stays, team) {
+    const today = Dopa.race.fastestRunners(members).map((id) => byId(members, id));
+    return lineUp(team).map((person, i) => {
+      const section = sectionsOf()[i];
+      if (!person) return { no: section.no, id: null, isNew: false, value: null, rank: null, down: false };
+      const cell = shown(Dopa.member.fit(person, section));
+      const isGone = !isLastSpring(year) && leaves(today[i]); // いま走る人が4年で、来年いない
+      return { no: section.no, id: person.id, isNew: !byId(stays, person.id), ...cell, down: isGone && cell.value < shown(Dopa.member.fit(today[i], section)).value };
+    });
+  }
+
+  // 残りの候補 left から、足すと並びの合計の秒がいちばん縮む1人（同じなら、契約の終わりの見込みが高いほう、番号の小さいほう）。next：いまの team の表。
+  // だれを足しても、1秒も縮まないか、表の数がよくならなければ、並びに入らない人の中で、契約の終わりの見込みがいちばん高い人
+  function suggestOne(spring, stays, team, next, left) {
+    const { addCosts, emptyBest, round } = Dopa.util;
+    const costsOf = (person) => sectionsOf().map((s) => -s.secPerPoint * Dopa.member.fit(person, s));
+    const settled = team.reduce((best, p) => addCosts(best, costsOf(p)), emptyBest(sectionsOf().length));
+    // 合計は、置けるだけ置いたものがいちばん小さい（どの区間の秒も負なので）。だれもいない区間は 0 と数える
+    const before = Math.min(...settled);
+    const gainOf = (c) => round(before - Math.min(...addCosts(settled, costsOf(c.next))), 6); // 小数の誤差を落とす
+    const rows = left.map((c) => ({ c, end: Dopa.member.total(c.end), gain: gainOf(c) })).sort((a, b) => b.gain - a.gain || b.end - a.end || a.c.index - b.c.index);
+
+    const [best] = rows;
+    const sec = Math.round(best.gain);
+    const reason = sec > 0 && reasonFor(next, viewNext(spring, stays, [...team, best.c.next]), best.c.next.id);
+    if (reason) return { index: best.c.index, reason, sec };
+    const bench = rows.filter(({ c }) => !lineUp([...team, c.next]).some((p) => p && p.id === c.next.id));
+    const { c } = (bench.length ? bench : rows).reduce((a, b) => (b.end > a.end || (b.end === a.end && b.c.index < a.c.index) ? b : a));
+    return { index: c.index, reason: { key: isLastSpring(spring.year) ? 'bench' : 'grow', section: null }, sec: 0 };
+  }
+
+  // すすめる理由。before・after は、その人（id）を足す前と後の表。表の数で確かめられることだけを言う：
+  // その人が走る区間の「抜け」が埋まるか、数が上がれば、その区間。入ったことで前の走者がほかの区間へ動いて、そちらがよくなったのなら、
+  // よくなった区間（埋まった「抜け」、なければ数の上がりが秒でいちばん大きい所）。どこもよくならなければ null
+  function reasonFor(before, after, id) {
+    const better = after
+      .map((cell, i) => ({ i, isOwn: cell.id === id, isFilled: before[i].id === null && cell.id !== null, sec: sectionsOf()[i].secPerPoint * (cell.value - before[i].value) }))
+      .filter((x) => x.isFilled || (before[x.i].id !== null && x.sec > 0));
+    if (!better.length) return null;
+    const { i, isFilled } = better.reduce((a, b) => ((b.isOwn - a.isOwn || (!a.isOwn && (b.isFilled - a.isFilled || b.sec - a.sec))) > 0 ? b : a));
+    return { key: isFilled ? 'empty' : before[i].down ? 'leave' : 'faster', section: Dopa.member.viewSection(sectionsOf()[i]) };
+  }
 
   // =========================================================================
   // 練習

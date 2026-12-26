@@ -154,6 +154,14 @@
     return Dopa.util.find(Dopa.config.member.paces, person.pace);
   };
 
+  // 得意な天候の key か、なければ null（docs/api.md 11.5節「得意な天候」）。seed と部員の id だけで決まる
+  //（候補も、入部したあとも、卒業まで同じ。state には持たない。能力・素質・見立て・型は使わないので、そこから何も漏れない）
+  member.likeOf = function (seed, id) {
+    let left = Dopa.rng.stream(seed, 'like', id).next();
+    const got = Dopa.config.race.likes.kinds.find((kind) => (left -= kind.share) < 0);
+    return got ? got.key : null;
+  };
+
   // 名門度の分（新入生の各能力に足す数）
   member.prestigeBonus = function (prestige) {
     const cfg = Dopa.config.prestige;
@@ -231,6 +239,13 @@
   member.viewPace = function (key) {
     const { label, note } = Dopa.util.find(Dopa.config.member.paces, key);
     return { key, label, note };
+  };
+
+  // 得意な天候の key（なければ null）→ { key, label, mark } か null
+  member.viewLike = function (like) {
+    if (like === null) return null;
+    const { key, label, mark } = Dopa.util.find(Dopa.config.race.likes.kinds, like);
+    return { key, label, mark };
   };
 
   // 見立ての key → { key, label, stake, odds }。odds は、ありうる素質だけ（素質の表の順）

@@ -73,26 +73,38 @@
   // 勧誘
   // =========================================================================
 
-  // 候補の並べ方・見積もりと、mark・gamble・total の決め方は、勧誘の案（advice.js）と同じもの
-  const topPicks = (view, ...scores) => Dopa.advice.ranked(view.recruit.candidates, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
-  const estimate = (view) => Dopa.advice.estimate(view.year);
-  const indexes = (picked) => picked.map((c) => c.index);
+  // 契約の最後の正月までに、1つの能力（総合も同じ）がどれだけ伸びるかの目安。候補を並べるためのもの（見せる見込みは Dopa.advice.grow）
+  const growthLeft = (view, person) => Dopa.config.sim.growthPerYear * (Dopa.config.contract.years - view.year + 1) * Dopa.advice.paceTimes(person);
+  // 候補の見積もり：目安の伸びを足した総合
+  const estimate = (view) => (c) => c.total + growthLeft(view, c);
+
+  // 候補を、scores の1つ目の高い順（同じなら2つ目の高い順…）に並べる。最後まで同じなら番号の小さいほう
+  function ranked(view, ...scores) {
+    const compare = (a, b) => scores.reduce((diff, score) => diff || score(b) - score(a), 0) || a.index - b.index;
+    return view.recruit.candidates.slice().sort(compare);
+  }
+  const topPicks = (view, ...scores) => ranked(view, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
 
   // 契約の最後の正月の、区間ごとの、適性 × 係数の見積もり（小さいほど速いように、負で返す）。
   // 天候の平均の効きも入れる：shares（weatherShares）の割合で、天候込みの適性と、アクシデントの見込み × 平均の長さを足し合わせる
   function lastYearCosts(view, person, now, shares) {
-    const grown = Dopa.advice.growthLeft(view.year, person);
+    const grown = growthLeft(view, person);
     const abilities = Dopa.member.perAbility((key) => Dopa.member.clampAbility(now[key] + grown));
     const slip = slipSec(100 * Dopa.race.slipChance(abilities.rough, null));
     return Dopa.config.race.sections.map((s) =>
       shares.reduce((sum, { key, share }) => sum + share * (mixSec(s, abilities, key) + (Dopa.race.canSlip(s, key) ? slip : 0)), -s.secPerPoint * Dopa.member.fit({ abilities }, s)));
   }
 
+  // board(picks)：勧誘の表の「来年」の段と、次のおすすめ（画面が読むのと同じ Dopa.season.recruitBoard）
   const recruiters = {
     // 見えている総合の高い順
-    total: (view) => indexes(Dopa.advice.pickers.now(view.recruit)),
-    // いつもおすすめの案（view.recruit.plans の best）
-    advised: (view) => view.recruit.plans.find((p) => p.best).picks,
+    total: (view) => topPicks(view, (c) => c.total),
+    // いつもおすすめ（suggest）を、1人ずつ
+    advised(view, draw, board) {
+      const picks = [];
+      while (picks.length < view.recruit.pick) picks.push(board(picks).suggest.index);
+      return picks;
+    },
     // 見積もりの高い順
     pace: (view) => topPicks(view, estimate(view)),
     // 向く区間も見る：契約の最後の正月に残っている部員と合わせて、区間の適性 × 係数の合計がいちばん大きくなる3人。
@@ -119,11 +131,18 @@
     },
     // 補強の印に従う：弱点の順に、その印の付いた候補から1人ずつ（もう取った人が持っていれば、次の弱点へ）。残りは見積もりの高い順
     mark(view) {
+      const { pick, weak } = view.recruit;
       const isMarked = (c, no) => c.marks.some((m) => m.no === no);
-      return indexes(Dopa.advice.pickers.fill(view.recruit, view.year, view.recruit.weak.map((w) => w.no), isMarked));
+      const order = ranked(view, estimate(view));
+      const chosen = [];
+      for (const { no } of weak) {
+        const found = chosen.length < pick && !chosen.some((c) => isMarked(c, no)) && order.find((c) => isMarked(c, no));
+        if (found) chosen.push(found);
+      }
+      return [...chosen, ...order.filter((c) => !chosen.includes(c))].slice(0, pick).map((c) => c.index);
     },
     // 賭けの大きい順・小さい順。同じ大きさなら、見積もりの高いほう
-    gamble: (view) => indexes(Dopa.advice.pickers.gamble(view.recruit, view.year)),
+    gamble: (view) => topPicks(view, (c) => c.read.stake.level, estimate(view)),
     safe: (view) => topPicks(view, (c) => -c.read.stake.level, estimate(view)),
     // 参考だけ：向く区間が悪路型の候補を先に。残りと、その中の順は、見積もりの高い順
     rough: (view) => topPicks(view, (c) => (Dopa.member.typeOfSections(c.sections).key === 'rough' ? 1 : 0), estimate(view)),
@@ -266,12 +285,12 @@
   // 中身は画面が読む view と同じ。どの決め方も一部しか読まないので、読んだ所だけを作らせる
   const viewOf = (state) => Dopa.season.view(state, { lazy: true });
 
-  // view だけから決める。state は、抽選の種にだけ使う
+  // view と、画面からも呼べる問い合わせ（recruitBoard）だけから決める。state は、それと抽選の種にだけ使う
   function decide(view, state, ai) {
     const draw = drawerOf(state, view.year);
     switch (view.phase) {
       case 'recruit':
-        return { type: 'recruit', picks: recruiters[ai.recruit](view, draw) };
+        return { type: 'recruit', picks: recruiters[ai.recruit](view, draw, (picks) => Dopa.season.recruitBoard(state, picks)) };
       case 'train':
         return view.train.done ? { type: 'next' } : { type: 'train', place: placeOf(ai.place, view, draw) };
       case 'qualifier':

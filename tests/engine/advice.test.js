@@ -1,5 +1,5 @@
 'use strict';
-// 選びの材料（docs/api.md 11.5節「T-639 の決まり」、企画書3節「選び方」）：勧誘の案（view.recruit.plans）、
+// 選びの材料（docs/api.md 11.5節「T-639 の決まり」、企画書3節「選び方」）：
 // 練習の見込みとすすめる3枚（view.train.places・sections）、結果の秒（view.train.last の sections・sec・expected）、自動プレイの advised。
 // 見込みと実際の5千回の比べは `node tests/helpers/advice-odds.js`。ここでは数を減らして回す。
 
@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { loadEngineFast } = require('../helpers/engine.js');
 const { step, randomChooser, play, at, deepFreeze, force } = require('../helpers/season.js');
-const { ADVISED, mean, stateAt, trainOdds, recruitOdds } = require('../helpers/advice-odds.js');
+const { ADVISED, stateAt, trainOdds } = require('../helpers/advice-odds.js');
 
 const Dopa = loadEngineFast();
 const { season } = Dopa;
@@ -28,15 +28,13 @@ const TIMES = { home: {}, cross: { mountain: 1.8, rough: 1.8 }, altitude: { stam
 const BOOSTS = { cross: ['mountain', 'rough'], altitude: ['stamina', 'speed'], abroad: KEYS }; // 1倍より伸びる能力
 const PACE_TIMES = { genius: 1.25, early: 0.7, normal: 1, late: 1.8, lazy: 0.4 };
 const READ_TIMES = { finished: 0.755, promising: 0.865, steady: 1, upside: 1.27, gamble: 1.1 }; // 見立ての確率 × 倍率
-const STAKES = { finished: 1, promising: 2, steady: 1, upside: 2, gamble: 3 };
 // 役の伸びの平均 × ぶれの平均。特大（3.5% × 9）とドパ級（0.5% × 15）の重みが huge 倍のとき
 const rollOf = (huge) => ((2.41 + (huge - 1) * (0.315 + 0.075)) / (1 + (huge - 1) * 0.04)) * 1.12;
 const ROLL = rollOf(1);
 const WAKE = 0.128; // 覚醒：4% × 能力2つ ÷ 5 × 8
 
 const fitOf = (abilities, i) => Object.entries(WEIGHTS[i]).reduce((sum, [k, w]) => sum + abilities[k] * w, 0);
-const totalOf = (m) => KEYS.reduce((sum, k) => sum + m.abilities[k], 0) / 5;
-// 勧誘の春・練習の回を、何百契約ぶんか見て回る
+// 練習の回を、何百契約ぶんか見て回る
 function walk(phase, contracts, visit, ai) {
   for (let seed = 1; seed <= contracts; seed += 1) {
     const choose = ai ? (_, s) => Dopa.sim.choose(s, ai) : randomChooser(Dopa, seed);
@@ -202,160 +200,6 @@ test('自動プレイ用に brief で回した state は、結果の秒がない
   });
 });
 
-// ---------------------------------------------------------------------------
-// 勧誘の案
-// ---------------------------------------------------------------------------
-
-const setOf = (picks) => picks.slice().sort().join();
-const suits = (c, no) => c.sections.some((x) => x.no === no);
-// 企画書3節・backlog「自動プレイの決め方」から書き直した、3つの選び方
-function picksByHand({ candidates, weak }, year) {
-  const estimate = (c) => c.total + 10 * (5 - year) * READ_TIMES[c.read.key];
-  const best = (list, ...keys) => list.slice().sort((a, b) => keys.map((k) => k(b) - k(a)).find((d) => Math.abs(d) > 1e-9) || a.index - b.index);
-  const fill = [];
-  for (const { no } of weak) if (!fill.some((c) => suits(c, no))) fill.push(...best(candidates.filter((c) => suits(c, no)), estimate).slice(0, 1));
-  fill.push(...best(candidates.filter((c) => !fill.includes(c)), estimate).slice(0, 3 - fill.length));
-  const indexes = (list) => list.slice(0, 3).map((c) => c.index);
-  return { fill: indexes(fill), now: indexes(best(candidates, (c) => c.total)), gamble: indexes(best(candidates, (c) => STAKES[c.read.key], estimate)) };
-}
-
-test('勧誘の案：2つか3つで、どの2つも1人以上違う。おすすめは1つで先頭（最後の年は now、ほかは fill）。中身は印・総合・賭けの決め方のまま', () => {
-  const seen = { springs: 0, two: 0, three: 0, last: 0, fill: 0, fillNext: 0, unmarked: 0, onTarget: 0 };
-  walk('recruit', 400, (s, action, out, { year, recruit }) => {
-    seen.springs += 1;
-    const { plans, candidates, weak, sections } = recruit;
-    const main = year === 4 ? 'now' : 'fill';
-    seen.last += year === 4;
-    seen[plans.length === 2 ? 'two' : 'three'] += 1;
-    assert.ok(plans.length === 2 || plans.length === 3);
-    assert.equal(new Set(plans.map((p) => setOf(p.picks))).size, plans.length);
-    assert.deepEqual(plans.map((p) => p.best), plans.map((_, i) => i === 0));
-    const order = [main, ...['fill', 'now', 'gamble'].filter((k) => k !== main)];
-    assert.deepEqual(plans.map((p) => p.key), order.filter((k) => plans.some((p) => p.key === k)));
-    assert.equal(plans[0].key, main);
-
-    const want = picksByHand(recruit, year);
-    const marked = candidates.some((c) => c.marks.length);
-    for (const p of plans) {
-      assert.ok(p.picks.length === 3 && new Set(p.picks).size === 3);
-      if (p.key !== 'fill') assert.deepEqual([p.picks, p.reason], [want[p.key], { key: p.key, section: null }]);
-      assert.ok(season.apply(s, { type: 'recruit', picks: p.picks }).state !== s, 'そのまま操作に渡せる');
-    }
-    // なくなった案は、先にある案と同じ3人
-    const fill = plans.find((p) => p.key === 'fill');
-    for (const key of ['now', 'gamble']) if (!plans.some((p) => p.key === key)) assert.ok(plans.some((p) => setOf(p.picks) === setOf(want[key])), key);
-    if (!fill) return;
-    const { key, section } = fill.reason;
-    seen[key] += 1;
-    if (marked) assert.deepEqual(fill.picks, want.fill);
-    else seen.unmarked += 1;
-    // 理由の区間に向く子が入っている。fillNext なら、いちばん弱い区間に向く子は1人もいない。飛ばした区間にも、向く子はいない
-    assert.ok(suits(candidates.find((c) => c.index === fill.picks[0]), section.no));
-    assert.deepEqual(section, (({ no, name, short }) => ({ no, name, short }))(sections[section.no - 1]));
-    assert.equal(key, weak.length === 0 || section.no === weak[0].no ? 'fill' : 'fillNext');
-    const nos = weak.map((w) => w.no);
-    const line = [...nos, ...sections.filter((x) => !nos.includes(x.no)).sort((a, b) => b.gain - a.gain || a.no - b.no).map((x) => x.no)];
-    for (const no of line.slice(0, line.indexOf(section.no))) assert.ok(!candidates.some((c) => suits(c, no)), `${no}区`);
-    seen.onTarget += fill.next.length > 0 && fill.next[0].no === section.no;
-  });
-  assert.ok(seen.springs > 1000 && Object.values(seen).every((n) => n > 50), JSON.stringify(seen));
-});
-
-test('案の見込み：来年走る所・最後の総合・当たりとはずれが、手で書き直した式と、全部の春で合う', () => {
-  const TIERS = [[0.42, 1.5], [0.24, 3.5], [0.1, 5.5], [0.035, 9], [0.005, 15]]; // 役の確率と、伸びの真ん中
-  const MEAN_TIMES = { speed: 3.6 / 3, stamina: 4.2 / 3, mountain: 3.8 / 3, rough: 3.8 / 3, nerve: 1 }; // 自校・クロカン・高所の倍率の平均
-  const TYPES = { '2,3,6': ['speed', 28], '2,7': ['speed stamina', 16], 7: ['stamina', 28], 4: ['mountain', 28], '1,5,8': ['rough nerve', 16] };
-  // years 年ぶん、1年に3回ずつ回す。100 で止まる。rest 回は休む
-  const grow = (abilities, pace, years, rest = 0) => {
-    const now = { ...abilities };
-    for (let n = rest; n < years * 3; n += 1) {
-      for (const k of KEYS) {
-        const times = MEAN_TIMES[k] * pace * 1.12;
-        const got = TIERS.reduce((sum, [prob, growth]) => sum + prob * Math.min(100 - now[k], growth * times), 0);
-        now[k] = Math.min(100, now[k] + got + WAKE);
-      }
-    }
-    return now;
-  };
-  const show = (v) => Math.floor(v);
-  const seen = { plans: 0, spread: 0, last: 0, empty: 0, rested: 0, capped: 0 };
-  walk('recruit', 200, (s, action, out, { year, mode, recruit }) => {
-    if (mode.key !== 'normal') return;
-    const starts = new Map(recruit.candidates.map((c) => {
-      const [names, bonus] = TYPES[c.sections.map((x) => x.no).join()];
-      const list = names.split(' ');
-      return [c.index, Object.fromEntries(KEYS.map((k) => [k, c.total - (bonus * list.length) / 5 + (list.includes(k) ? bonus : 0)]))];
-    }));
-    const toNext = year === 4 ? 1 : 2;
-    const stays = s.members.filter((m) => year === 4 || m.grade < 4).map((m) => ({ id: m.id, abilities: grow(m.abilities, PACE_TIMES[m.pace], toNext, m.rest) }));
-    seen.rested += s.members.some((m) => m.rest > 0);
-    seen.capped += stays.some((m) => KEYS.some((k) => m.abilities[k] > 99));
-    seen.last += year === 4;
-    for (const plan of recruit.plans) {
-      seen.plans += 1;
-      const picked = plan.picks.map((index) => recruit.candidates.find((c) => c.index === index));
-      const end = picked.map((c) => grow(starts.get(c.index), READ_TIMES[c.read.key], 5 - year));
-      assert.equal(plan.grown.value, show(mean(end.map((abilities) => totalOf({ abilities })))));
-      assert.equal(plan.grown.rank, Dopa.util.rankOf(plan.grown.value));
-
-      // 走る所：理由の区間が先で、あとは区間の順。値は、伸ばしたあとの適性
-      const nos = plan.next.map((n) => n.no);
-      const target = plan.reason.section && nos.includes(plan.reason.section.no) ? plan.reason.section.no : null;
-      assert.deepEqual(nos, [...(target ? [target] : []), ...nos.filter((no) => no !== target).sort()]);
-      assert.equal(new Set(plan.next.map((n) => n.id)).size, plan.next.length);
-      if (year < 4) assert.ok(plan.next.length === 2 || plan.next.length === 3, '9人のうち8人が走るので、必ず2人か3人');
-      else seen.empty += plan.next.length === 0;
-      const joined = picked.map((c) => ({ id: c.id, abilities: grow(starts.get(c.index), READ_TIMES[c.read.key], toNext) }));
-      for (const n of plan.next) assert.ok(joined.some((p) => p.id === n.id) && n.rank === Dopa.util.rankOf(n.value));
-      const runners = Dopa.race.viewStrength([...stays, ...joined]).map((x) => x.runner);
-      assert.deepEqual(plan.next.slice().sort((a, b) => a.no - b.no), runners.flatMap((r, i) => (joined.some((p) => p.id === r.memberId) ? [{ no: i + 1, id: r.memberId, value: r.value, rank: r.rank }] : [])));
-
-      // 賭け：いちばん大きい1人の、当たりの素質の平均と、残りの平均
-      assert.equal(plan.spread !== null, plan.key === 'gamble');
-      if (!plan.spread) continue;
-      const c = picked.find((x) => x.index === plan.spread.index);
-      assert.equal(STAKES[c.read.key], Math.max(...picked.map((x) => STAKES[x.read.key])));
-      assert.equal(plan.spread.percent, { promising: 30, upside: 45, gamble: 50 }[c.read.key]);
-      assert.ok(plan.spread.hit.value > plan.spread.miss.value);
-      const totals = (key) => grow(starts.get(c.index), PACE_TIMES[key], 5 - year);
-      const missOf = { gamble: [['lazy', 1]], upside: [['normal', 40 / 55], ['lazy', 15 / 55]], promising: [['early', 1]] }[c.read.key];
-      const hitOf = c.read.key === 'promising' ? 'genius' : 'late';
-      seen.spread += 1;
-      assert.equal(plan.spread.hit.value, show(totalOf({ abilities: totals(hitOf) })));
-      assert.equal(plan.spread.miss.value, show(missOf.reduce((sum, [key, share]) => sum + share * totalOf({ abilities: totals(key) }), 0)));
-    }
-  });
-  assert.ok(seen.plans > 1000 && Object.values(seen).every((n) => n > 30), JSON.stringify(seen));
-});
-
-test('漏れない：候補の5つの能力と素質だけを替えても（総合の見える数は同じ）、案・おすすめ・見込み・自動プレイのおすすめが1文字も変わらない', () => {
-  const paces = Object.keys(PACE_TIMES);
-  const seen = { springs: 0, moved: 0 };
-  walk('recruit', 120, (s, action, out, view) => {
-    seen.springs += 1;
-    const want = JSON.stringify(view);
-    const change = (edit) => {
-      const other = copy(s);
-      other.candidates.forEach(edit);
-      return other;
-    };
-    [1, 2, 3, 4].forEach((n) => {
-      const other = change((c, i) => {
-        const total = Math.floor(Dopa.member.total(c)) + [0.02, 0.35, 0.7, 0.98][(n + i) % 4]; // 見えない小数も替える
-        const values = [n, -2 * n, 7, n - 7, 0];
-        KEYS.forEach((k, j) => (c.abilities[k] = total + values[(j + i) % 5]));
-        c.pace = paces[(paces.indexOf(c.pace) + n) % 5];
-      });
-      assert.equal(JSON.stringify(season.view(deepFreeze(other))), want);
-      assert.deepEqual(Dopa.sim.choose(other, ADVISED), Dopa.sim.choose(s, ADVISED));
-    });
-    // 見えている総合が替われば、案の見込みも変わる（比べ方に意味がある）
-    const strong = change((c) => KEYS.forEach((k) => (c.abilities[k] = Math.min(100, c.abilities[k] + 10))));
-    seen.moved += JSON.stringify(season.view(strong).recruit.plans) !== JSON.stringify(view.recruit.plans);
-  });
-  assert.ok(seen.springs > 300 && seen.moved === seen.springs, JSON.stringify(seen));
-});
-
 test('漏れない：入部してから最初の練習まで、新入生の素質を替えても、練習の見込みとおすすめが変わらない。開いたあとは変わる', () => {
   const paces = Object.keys(PACE_TIMES);
   const seen = { closed: 0, opened: 0 };
@@ -392,21 +236,6 @@ test('見込みが当たる（練習）：同じ場面から1200回ずつ回し�
   assert.ok(looked >= 14, `${looked}`); // 払えない行き先は数えない
 });
 
-test('見込みが当たる（勧誘）：来年の適性・最後の総合・賭けの当たりとはずれが、320契約の平均と ±10% 以内。当たる割合も、見せた確率のとおり', () => {
-  const groups = {};
-  const luck = [];
-  recruitOdds(Dopa, 1, 320, (row) => {
-    for (const name of [row.kind, `${row.kind}${row.year}`]) (groups[name] = groups[name] || []).push(row);
-    if (row.percent) luck.push((row.kind === 'hit' ? 100 : 0) - row.percent);
-  });
-  for (const [name, rows] of Object.entries(groups)) {
-    const [expected, actual] = ['expected', 'actual'].map((key) => mean(rows.map((r) => r[key])));
-    assert.ok(rows.length > 30 && Math.abs(expected - actual) <= actual * 0.1, `${name} ${rows.length}件 見込み${expected} 実際${actual}`);
-  }
-  assert.equal(Object.keys(groups).length, 20);
-  assert.ok(Math.abs(mean(luck)) < 9, `${mean(luck)}`); // 約460件。標準誤差は 2.3
-});
-
 // ---------------------------------------------------------------------------
 // 自動プレイと、前の保存
 // ---------------------------------------------------------------------------
@@ -424,7 +253,12 @@ test('自動プレイの advised：いつもおすすめを選ぶ。並びは en
           if (action.type === 'enter') assert.deepEqual(action.lineup, entry.best);
           if (race) assert.equal(action.type === 'swap', Boolean(swap && race.advice));
           if (action.type === 'swap') assert.deepEqual(action, { type: 'swap', section: race.advice.section, memberId: race.advice.in.id });
-          if (action.type === 'recruit') assert.deepEqual(action.picks, recruit.plans[0].picks);
+          if (action.type === 'recruit') {
+            assert.ok(recruit);
+            const picks = [];
+            for (let n = 0; n < 3; n += 1) picks.push(D.season.recruitBoard(s, picks).suggest.index);
+            assert.deepEqual(action.picks, picks);
+          }
           if (action.type === 'train') assert.equal(action.place, train.places.find((p) => p.order === 1).key);
           seen[action.type] = (seen[action.type] || 0) + 1;
         },
@@ -436,7 +270,7 @@ test('自動プレイの advised：いつもおすすめを選ぶ。並びは en
   assert.ok(row.ended);
 });
 
-test('段1・段2で保存した途中の契約（201通り）が読めて、案と見込みが出る。読み替えたものは、書き直しても1文字も変わらず、最後まで進める', () => {
+test('段1・段2で保存した途中の契約（201通り）が読めて、勧誘の表と見込みが出る。読み替えたものは、書き直しても1文字も変わらず、最後まで進める', () => {
   const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'helpers', name), 'utf8'));
   const old = read('save-stage1.json');
   const { format, profile, runs } = read('save-stage2.json');
@@ -448,8 +282,8 @@ test('段1・段2で保存した途中の契約（201通り）が読めて、案
     const again = Dopa.save.pack(got); // 前の版は、いまの版に読み替わる（中身は save-stage1・2 のテスト）
     assert.deepEqual(Dopa.save.unpack(again), got);
     assert.equal(Dopa.save.pack(Dopa.save.unpack(again)), again);
-    const { recruit } = season.view(got.run);
-    assert.ok(recruit.plans.length >= 2 && recruit.plans[0].best);
+    assert.equal(season.view(got.run).recruit.grid.candidates.length, 6);
+    assert.ok(season.recruitBoard(got.run, []).suggest.reason);
     const end = play(Dopa, got.run, { choose: (_, s) => Dopa.sim.choose(s, ADVISED), until: (s) => i % 10 > 0 && at('qualifier')(s) });
     assert.ok(end.phase === 'contract' || end.train.last.sec >= 0);
   });

@@ -109,6 +109,7 @@
       train: shape({ done: same(0), sold: same(false), last: same(null), teamDelta: perAbility(Number.isInteger) }),
       qualifier: same(null),
       lastLineup: orNull(listOf(text, race.sections.length)),
+      lastRanks: orNull(listOf(form.teamRank, race.sections.length)),
       day: same(null),
       history: listOf(year),
       alumni: listOf(form.alumnus),
@@ -117,7 +118,7 @@
     if (!ok) return false;
 
     // 項目どうしのつじつま
-    const { history, members, candidates, lastLineup } = run;
+    const { history, members, candidates, lastLineup, lastRanks } = run;
     const last = history[history.length - 1];
     const ranYears = history.map((y) => y.ran);
     return (
@@ -129,7 +130,8 @@
       candidates.every((c, i) => c.index === i) &&
       unique([...members, ...candidates].map((m) => m.id)) &&
       (lastLineup === null) === !(last && last.ran) &&
-      (lastLineup === null || isLastLineup(lastLineup, members, candidates))
+      (lastLineup === null || isLastLineup(lastLineup, members, candidates)) &&
+      (lastRanks === null || (lastLineup !== null && lastRanks.filter((r) => r === 1).length === last.prizes)) // 版4 から読んだ年は、並びだけがある
     );
   }
 
@@ -147,11 +149,12 @@
   }
 
   // 版4（部費と行き先が入る前。改造の段2まで）→ 版5。ほかにおかしな所があれば null。
-  // スポンサーは、はじめの社数から、終わった年の成績を順に当てて数え直す。部費は、その春の収入だけ。前回の方針（train.policy）は捨てる
+  // スポンサーは、はじめの社数から、終わった年の成績を順に当てて数え直す。部費は、その春の収入だけ。前回の方針（train.policy）は捨てる。
+  // 去年の区間順位（lastRanks）は残っていないので null
   const OLD_RUN = 4;
   function upgraded(raw) {
     const { policy, ...train } = raw.train;
-    const run = { ...raw, v: Dopa.season.FORMAT, money: 0, sponsors: Dopa.config.money.sponsor.start, train: { ...train, sold: false } };
+    const run = { ...raw, v: Dopa.season.FORMAT, money: 0, sponsors: Dopa.config.money.sponsor.start, lastRanks: null, train: { ...train, sold: false } };
     if (!isRun(run)) return null; // 成績を数える前に、history の形を確かめる
     const budget = run.history.reduce((before, row) => Dopa.money.budget(before.sponsors.after, row), Dopa.money.budget(run.sponsors, null));
     return { ...run, money: budget.income, sponsors: budget.sponsors.after };

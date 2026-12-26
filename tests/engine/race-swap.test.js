@@ -199,10 +199,11 @@ test('swap.fits：補欠とその日の走者の4区間ぶん。決まった天�
             const [ability, share] = naiveRace.mixOf(i, weather);
             const fit = D.member.fit({ abilities }, D.config.race.sections[i]) * (1 - share) + (ability ? abilities[ability] * share : 0);
             const slips = weather === 'snow' && (section === 4 || section === 5);
+            const likes = s.day.likes[id] === weather ? naiveRace.LIKE_SEC : 0; // 得意な天候なら、そのぶんも入る
             const rounded = Math.round(naiveRace.BASE[i] - naiveRace.PER_POINT[i] * (fit - 50)) - naiveRace.BASE[i];
             if (!ability) assert.equal(rounded, sec);
             return {
-              section, value: Math.floor(fit + 1e-9), rank: D.util.rankOf(fit), sec: rounded,
+              section, value: Math.floor(fit + 1e-9), rank: D.util.rankOf(fit), sec: rounded - likes,
               slip: slips ? Math.round(Math.min(60, Math.max(2, 30 - (abilities.rough - 50)))) : null,
             };
           });

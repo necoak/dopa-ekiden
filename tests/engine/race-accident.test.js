@@ -156,7 +156,7 @@ test('view.race.accidents とイベント accident：走り終えた区間のぶ
       if (mine) {
         assert.equal(mine.name, '自分大学');
         const p = members.find((m) => m.id === run.memberId);
-        assert.equal(run.time, race.perform(sections[n - 1], p, day.forms[p.id], null, 'snow', [1, 0]).time + mine.sec, 'time には入り、tierSec には入らない');
+        assert.equal(run.time, race.perform(sections[n - 1], p, day.forms[p.id], null, 'snow', [1, 0], day.likes[p.id]).time + mine.sec, 'time には入り、tierSec には入らない');
         assert.equal(run.tierSec, { brake: 90, hold: 20, good: 0, fast: -30, blaze: -60 }[run.tier]);
         seen.mine += 1;
       }

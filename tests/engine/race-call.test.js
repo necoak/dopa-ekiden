@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngineEven } = require('../helpers/engine.js');
 const { step, randomChooser, play, force } = require('../helpers/season.js');
-const { CARDS, PER_POINT, weightsOf, runIn } = require('../helpers/naive-race.js');
+const { LIKE_SEC, CARDS, PER_POINT, weightsOf, runIn } = require('../helpers/naive-race.js');
 const { eachOdds, bands } = require('../helpers/call-odds.js');
 
 const Dopa = loadEngineEven();
@@ -69,7 +69,9 @@ function slipDiffs(p, q) {
   if (p && q) diffs.push(...[...PAIRS].map(([d, n]) => [d, (p * q * n) / 211 ** 2]));
   return diffs;
 }
-function naiveOdds({ i, weather, lead, nerve, slip, rivalSlip, call }) {
+// faster：ほかに速くなる秒（得意な天候の日）
+const likesOf = (s, i, weather) => (s.day.likes[s.day.lineup[i]] === weather ? LIKE_SEC : 0);
+function naiveOdds({ i, weather, lead, nerve, slip, rivalSlip, call, faster }) {
   const shares = (weights) => weights.map((w) => w / weights.reduce((a, b) => a + b, 0));
   const diffs = slipDiffs(slip, rivalSlip);
   const mine = shares(weightsOf(i, nerve, call, weather));
@@ -78,7 +80,7 @@ function naiveOdds({ i, weather, lead, nerve, slip, rivalSlip, call }) {
   return (test) => {
     let sum = 0;
     mine.forEach((p, a) => theirs.forEach((q, b) => {
-      for (const [sec, share] of diffs) if (test(TIER_SEC[a] - TIER_SEC[b] + sec - PER_POINT[i] * lead)) sum += p * q * share;
+      for (const [sec, share] of diffs) if (test(TIER_SEC[a] - TIER_SEC[b] + sec - PER_POINT[i] * lead - faster)) sum += p * q * share;
     }));
     return 100 * sum;
   };
@@ -88,7 +90,7 @@ function naiveOdds({ i, weather, lead, nerve, slip, rivalSlip, call }) {
 const slipOf = (value, slippery, call) => (slippery ? Math.min(0.6, Math.max(0.02, 0.3 - (value - 50) * 0.01)) * (call === 'calm' ? 0.5 : 1) : 0);
 
 test('抜く・抜かれる見込み：役の表と、見えている強さの差と、秒差だけから数えたものと同じ。雪の峠の相手の転倒は、見えている強さから見込んだ悪路で。plain は声なしのもの', () => {
-  const seen = { pass: 0, passed: 0, slip: 0 };
+  const seen = { pass: 0, passed: 0, slip: 0, like: 0 };
   for (const weather of ['sunny', 'cold', 'hot', 'rain', 'snow']) {
     walkRaces(3, (s, race) => {
       if (race.done) return;
@@ -106,7 +108,8 @@ test('抜く・抜かれる見込み：役の表と、見えている強さの�
             continue;
           }
           const theirs = race.field.rows.find((r) => r.name === near.name).value;
-          const odds = naiveOdds({ i, weather, lead: value - theirs, nerve, slip: mySlip, rivalSlip: slipOf(50 + (theirs - 50) / 2, slippery), call });
+          const odds = naiveOdds({ i, weather, lead: value - theirs, nerve, slip: mySlip, rivalSlip: slipOf(50 + (theirs - 50) / 2, slippery), call, faster: likesOf(s, i, weather) });
+          seen.like += likesOf(s, i, weather) > 0;
           // 同じ秒なら自分が上
           const want = kind === 'pass' ? odds((sec) => sec <= -near.gapSec + 1e-9) : odds((sec) => sec > near.gapSec + 1e-9);
           assert.ok(Number.isInteger(got) && Math.abs(got - want) <= 0.5 + 1e-6, `${weather} ${race.next}区 ${call} ${kind}：${got}（${want}）`);
@@ -116,7 +119,7 @@ test('抜く・抜かれる見込み：役の表と、見えている強さの�
       }
     }, weather);
   }
-  assert.ok(seen.pass > 300 && seen.passed > 300 && seen.slip > 20, JSON.stringify(seen));
+  assert.ok(seen.pass > 300 && seen.passed > 300 && seen.slip > 20 && seen.like > 50, JSON.stringify(seen));
 });
 
 test('1区の「8位以内で渡す」見込み：見えている16校の強さと役の表から、2万回引いて数えたものと同じ（±2pt）。ほかの区間は null、1区は抜く・抜かれるが null', () => {
@@ -143,7 +146,7 @@ test('1区の「8位以内で渡す」見込み：見えている16校の強さ�
       const own = drawer(weightsOf(0, nerve, call, weather));
       let hits = 0;
       for (let k = 0; k < 20000; k += 1) {
-        const time = own() - mine;
+        const time = own() - mine - likesOf(s, 0, weather);
         if (rivals.filter((v) => theirs() - v < time).length <= 7) hits += 1;
       }
       assert.ok(Math.abs(top8 - hits / 200) <= 2, `${call} ${top8}（${hits / 200}）`);
@@ -225,7 +228,7 @@ test('強さ合わせの手 paceSec：ライバルの全校・全区間がその
       const lead = rows.find((r) => r.isMine).value - rows.find((r) => r.name === race.ahead.name).value;
       const { nerve } = s.members.find((m) => m.id === s.day.lineup[i]).abilities;
       const weather = (i < 4 ? race.weather.out : race.weather.back).key;
-      const want = naiveOdds({ i, weather, lead: lead - 30 / PER_POINT[i], nerve, slip: 0, rivalSlip: 0, call: null })((sec) => sec <= -race.ahead.gapSec + 1e-9);
+      const want = naiveOdds({ i, weather, lead: lead - 30 / PER_POINT[i], nerve, slip: 0, rivalSlip: 0, call: null, faster: likesOf(s, i, weather) })((sec) => sec <= -race.ahead.gapSec + 1e-9);
       assert.ok(Math.abs(faster.plain.pass - want) <= 0.5 + 1e-6);
       if (faster.plain.pass < race.plain.pass) lower += 1;
     }
