@@ -4,6 +4,8 @@
 // 演出（motion.js）の段：reel（リールが止まる）→ slip（アクシデント。だれかに起きたときだけ）→ gap（走者が新しい場所へ。先頭との差）
 // → rank（番号と順位表）→ sash（襷が渡る）→ sky（2日目の天候の発表。往路の最後の区間のあとだけ）。区間エントリーから入ったときは sky（1日目の天候）だけ。
 // どのまとまりも、まだ来ていない段の値は cue.before.race（走る前の値）で描く：走者の場所は gap から、番号・順位表・往路の順位は rank から新しくなる。
+// 襷がつながらない線（先頭から何秒か）と、そこまでの「あと」は、view.race.handoff のまま。線は順位表の中（いま走る区間の襷渡しで数えるときだけ）、
+// 「あと」は、その下の次の走者の見出し（超えたら、同じ場所が「襷がつながらない」になる）。演出のあいだは「あと」を出さない
 // タイムには転倒の秒が入っているので、転倒が起きうる区間では、起きても起きなくても、reel が終わるまでタイムと区間順位を出さない（veiled）。
 // 過去の区間の順位と全16校は、順位表を押したときだけ、窓から次の走者までの場所に出る（ふだんは出さない。D-041）
 // 朝の入れ替え：1区の前と5区の前（view.race.swap があるとき）だけ、次の走者の札の右上に小さなボタン。押すと、窓から次の走者までの場所に、
@@ -260,6 +262,7 @@
       showSec: during(cue, 'slip'),
       move: up ? (up > 0 ? '▲' : '▼') + Math.abs(up) : null,
       from: during(cue, 'rank') && cue.live ? cue.before.race.standings : null,
+      line: (cue ? cue.before.race : race).handoff.counts, // 演出のあいだは、走った区間の襷渡しのもの
       onopen: onopen,
     });
   }
@@ -375,6 +378,15 @@
     ]);
   }
 
+  // 襷がつながらない線（順位表の線）まで、自分の大学が、あと何秒か。HURRY 秒を切ったら強く見せる。
+  // 線に届いていても、日をまたいだ次の区間は繰り上げにならない（nextHandoffLost でない）ので、そのときは、どれだけ後ろか
+  var HURRY = 60;
+  function margin(race) {
+    var h = race.handoff;
+    if (!h.counts || h.leftSec === null || race.nextHandoffLost) return null;
+    return el('span', { class: 'margin', 'data-nowrap': true, 'data-hurry': h.leftSec < HURRY }, [h.leftSec > 0 ? el('span', { class: 'margin-what', text: '線まで' }) : null, h.leftSec > 0 ? 'あと ' : '線の後ろ ', el('strong', { text: ui.span(h.leftSec) })]);
+  }
+
   // onswap：入れ替えを開く
   function relay(view, chosen, onchoose, onswap) {
     var race = view.race;
@@ -388,8 +400,8 @@
     var squeezed = t.lost && note && race.nextSlip;
     return relayCard(band, race.swap ? swapButton(onswap) : t.lost ? null : note, [
       el('p', { class: 'relay-title' + (t.lost ? ' lost' : '') + (squeezed ? ' squeezed' : ''), role: t.lost ? 'status' : null }, [
-        text('', squeezed ? t.text.split('（')[0] : t.text),
-        squeezed ? note : null,
+        text('relay-what', squeezed ? t.text.split('（')[0] : t.text),
+        squeezed ? note : margin(race),
       ]),
       runner(view, race.next), band, calls(race, chosen, onchoose, false),
     ]);
@@ -576,6 +588,23 @@
         sample: {
           what: '最後の区間が繰り上げスタートで、声の残りが0', seed: 1, ai: { call: 'push' }, until: function (v) { return v.phase === 'race' && v.race.next === v.race.sections.length; },
           want: function (v) { return v.race.nextHandoffLost && v.race.callsLeft === 0; },
+        },
+      },
+      {
+        // 自分の大学が、襷がつながらない線のすぐ手前（「あと」が強く出る）
+        preset: 'near',
+        sample: {
+          what: '襷がつながらない線まで1分を切っていて、線を超えた校もいる', seed: 8,
+          until: function (v) { return v.phase === 'race' && v.race.handoff.counts && v.race.handoff.leftSec !== null && v.race.handoff.leftSec > 0 && v.race.handoff.leftSec < HURRY; },
+          want: function (v) { return v.race.standings.some(function (t) { return t.gapSec >= v.race.handoff.limitSec; }); },
+        },
+      },
+      {
+        // 自分の大学も線を超えて、次の区間が繰り上げスタート
+        preset: 'late',
+        sample: {
+          what: '最後の区間より前で、自分の大学が線を超えた', seed: 1, until: function (v) { return v.phase === 'race' && v.race.nextHandoffLost && v.race.handoff.counts; },
+          want: function (v) { return v.race.handoff.leftSec <= 0; },
         },
       },
       {

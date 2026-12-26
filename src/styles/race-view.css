@@ -1,5 +1,6 @@
 /* 本番の中継の窓（src/ui/race-view.js）：いまの区間の帯、走っている校の道、直前の走者の帯。
-   道の中は、下から 景色 → 走者 → 雨と雪 → 札 の順に重なる。高さは割合で決めるので、道の高さが変わっても、足は道の上、札は頭の上のまま */
+   道の中は、下から 景色 → 走者 → 雨と雪 → 札 の順に重なる。高さは割合で決めるので、道の高さが変わっても、足は道の上、札は頭の上のまま。
+   札と走者の大きさは、画面の高さではなく、道そのものの高さ（入れ物 road）で決める。帯の高さは、入れ物 stage（screen-race.css）の高さで決める */
 
 .view {
   --w: min(100vw, var(--app-max)); /* 窓の幅 */
@@ -30,7 +31,7 @@
 .view-band .sky-chip { line-height: 16px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .7); }
 
 /* ---- 道 ---- */
-.road { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.road { container: road / size; position: relative; flex: 1; min-height: 76px; overflow: hidden; }
 .scene, .racers, .pins { position: absolute; inset: 0; }
 .scene { background: var(--air); }
 .scene svg, .sky-fall { position: absolute; left: 0; display: block; width: 100%; }
@@ -150,7 +151,7 @@
 }
 
 /* 1区を走り終えるまで：道を横切る線に、手前（左）から奥（右）へ16校が並ぶ */
-.pack .racer { left: calc(11% + var(--at) * 82%); bottom: calc(1% + var(--depth) * 27%); transform: none; }
+.pack .racer { left: calc(11% + var(--at) * 82%); bottom: calc(4% + var(--depth) * 25%); transform: none; }
 .pack .racer .fig { bottom: 0; height: calc(var(--size) * min(72%, 104px, var(--w) * .267)); }
 .pack .racer[data-mine]::before { bottom: -2px; }
 .start-line { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: #ffffff; clip-path: polygon(0 100%, 6% 100%, 100% 3%, 97% 3%); }
@@ -178,7 +179,7 @@
 .pin[data-mine] .pin-name { padding: 0 6px; background: var(--sash); color: var(--sash-ink); box-shadow: 0 0 0 1px #ffffff; }
 /* gap の段：番号はなく、校名だけが頭のすぐ上に付いて動く */
 [data-bare] .pin { top: auto; bottom: 53%; }
-[data-bare] .pin[data-mine] { bottom: 64%; }
+[data-bare] .pin[data-mine] { bottom: 65%; }
 /* 直前の区間で止まった校の印：番号の前の「！」。形は四角（三角は、順位の上がり下がりだけに使う）。足を止めている段では、差の行に呼び名を出す */
 .pin-mark { width: 12px; height: 14px; margin-right: 3px; border-radius: 3px; background: #ffc21a; box-shadow: 0 0 0 1px #10233f; color: #10233f; font-size: var(--fs-min); font-weight: 800; line-height: 14px; text-align: center; }
 .pin-mark::before { content: "!"; }
@@ -245,22 +246,32 @@
 @media (min-width: 360px) {
   .report-name, .report-time { font-size: var(--fs-body); }
 }
-/* 740〜779px は、順位表が全16校になって、窓の場所が減る */
-@media (min-height: 660px) and (max-height: 739px), (min-height: 780px) {
+@container stage (min-height: 524px) {
   .view-band { height: 22px; line-height: 22px; }
   .report { height: 38px; }
   .report-line { height: 18px; line-height: 18px; }
 }
-/* 道が高い画面：札と帯を大きくする */
-@media (min-height: 836px) {
-  .view-band { height: 26px; font-size: 14px; line-height: 26px; }
-  .view-band .sky-chip { line-height: 19px; }
-  .band-no { font-size: var(--fs-lead); }
-  .pin { --rank: 22px; --rank-mine: 34px; top: 3px; }
+/* 604〜643px は、順位表が全16校になって、窓の場所が減る */
+@container stage (min-height: 604px) and (max-height: 643.98px) {
+  .view-band { height: 20px; line-height: 20px; }
+  .report { height: 32px; }
+  .report-line { height: 16px; line-height: 16px; }
+}
+/* 道が低いとき（100px 未満）：札を詰めて、走る姿の頭の上をあける */
+@container road (max-height: 99.98px) {
+  .pin { --rank: 15px; --rank-mine: 18px; top: 0; }
+  .pin-rank strong { font-size: 15px; }
+  .pin[data-mine] .pin-rank strong { font-size: 20px; }
+  .pin-name, .pin-gap, .pin-slip { line-height: 13px; }
+  .racer[data-mine] .fig { height: min(60%, var(--most)); }
+}
+/* 道が高いとき（155px 以上）：札を大きくする */
+@container road (min-height: 155px) {
+  .pin { --rank: 22px; --rank-mine: 34px; top: 2px; }
   [data-bare] .pin { bottom: 57%; }
   [data-bare] .pin[data-mine] { bottom: 69%; }
   .racer .fig { bottom: 5%; height: min(47%, 82px, var(--most)); }
-  .racer[data-mine] .fig { bottom: 4%; height: min(62%, 108px, var(--most)); }
+  .racer[data-mine] .fig { bottom: 3.5%; height: min(60%, 108px, var(--most)); }
   .racer[data-mine]::before { bottom: 3%; }
   .pin-rank { font-size: var(--fs-label); }
   .pin-rank strong { font-size: 21px; }
@@ -269,25 +280,34 @@
   .pin[data-mine] .pin-rank strong { margin-right: 2px; font-size: 36px; letter-spacing: -2px; }
   .pin[data-mine] .pin-mark { width: 14px; height: 17px; font-size: 14px; line-height: 17px; }
   .pin-slip { font-size: var(--fs-label); line-height: 18px; }
-  .report { height: 46px; }
-  .report-line { height: 21px; line-height: 21px; }
+}
+/* 縦に長いスマホ：帯を大きくする */
+@container stage (min-height: 700px) {
+  .view-band { height: 26px; font-size: 14px; line-height: 26px; }
+  .view-band .sky-chip { line-height: 19px; }
+  .band-no { font-size: var(--fs-lead); }
+  .report { height: 40px; }
+  .report-line { height: 19px; line-height: 19px; }
   .report-leg { padding: 1px 7px; font-size: var(--fs-label); line-height: 17px; }
 }
-@media (min-height: 836px) and (min-width: 390px) {
-  .view-band { font-size: var(--fs-body); }
-  .pin-gap { font-size: 14px; }
-  .report { font-size: 14px; }
-  .report-name, .report-time { font-size: var(--fs-lead); }
-  .outward .report-name, .outward .report-time { font-size: var(--fs-body); }
-  .report-call { font-size: var(--fs-label); }
-  .report-big { font-size: var(--fs-body); }
+@media (min-width: 390px) {
+  @container road (min-height: 155px) { .pin-gap { font-size: 14px; } }
+  @container stage (min-height: 700px) {
+    .view-band { font-size: var(--fs-body); }
+    .report { font-size: 14px; }
+    .report-name, .report-time { font-size: var(--fs-lead); }
+    .outward .report-name, .outward .report-time { font-size: var(--fs-body); }
+    .report-call { font-size: var(--fs-label); }
+    .report-big { font-size: var(--fs-body); }
+  }
 }
 
 /* ---- 終わらない動き：本番の画面にいるあいだ、ずっと（#app[data-running]）。動かすのは transform だけ ----
    道の線は、自分の大学の足が地面を後ろへ送る速さと同じ（race-runner.css）。遠いものほど遅い */
-.view { --pace: 3.4s; } /* 道の線が、窓の幅を流れる時間 */
-@media (min-height: 620px) { .view { --pace: 3s; } }
-@media (min-height: 836px) { .view { --pace: 2.1s; } }
+.scene { --pace: 3.8s; } /* 道の線が、窓の幅を流れる時間。走る姿が大きいほど速い */
+@container road (min-height: 100px) { .scene { --pace: 3.1s; } }
+@container road (min-height: 130px) { .scene { --pace: 2.6s; } }
+@container road (min-height: 155px) { .scene { --pace: 2.1s; } }
 [data-running] .flow { animation: flow var(--pace) var(--clock) linear infinite; will-change: transform; }
 [data-running] .side.flow { animation-duration: calc(var(--pace) * 1.6); }
 [data-running] .land.flow { animation-duration: calc(var(--pace) * 12); }

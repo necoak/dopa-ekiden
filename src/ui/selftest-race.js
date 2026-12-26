@@ -95,6 +95,24 @@
     var last = r.runs[r.runs.length - 1];
     return r.accidents.filter(function (a) { return a.section === last.section && a.isMine === t.isMine && a.name === t.name; })[0];
   }
+  // 走る人が、大きく、頭から足まで見えているか（人の見た目はそのままなので、道の高さと、札との重なりだけで決まる）。
+  // 道の下限は、使える高さ 560 のときだけ 76px、それより高ければ 92px（低ければ、縦に送って 560 と同じ形）
+  // 走者1人の、頭の上と足の下。まとまり（g）の箱は、曲げた手足のぶん、見える形より大きく出るので、形の1つずつで見る
+  function bodyOf(n) {
+    var shapes = Array.prototype.map.call(n.querySelectorAll('path, ellipse'), rectOf);
+    return { top: Math.min.apply(null, shapes.map(function (r) { return r.top; })), bottom: Math.max.apply(null, shapes.map(function (r) { return r.bottom; })) };
+  }
+  function visibleProblem(ctx) {
+    var road = rectOf(ctx.root.querySelector('.road'));
+    var least = kit.room() > 568 ? 92 : 76;
+    if (road.height < least) return '窓の道の高さが ' + road.height.toFixed(1) + 'px（' + least + ' 以上のはず）';
+    var bad = '';
+    kit.all(ctx, '.racer .fig-body').forEach(function (n) {
+      var body = bodyOf(n);
+      if (body.top < road.top - 0.5 || body.bottom > road.bottom + 0.5) bad = '走者の頭か足が、道の外に切れている: ' + [body.top - road.top, road.bottom - body.bottom].map(Math.round).join('・') + 'px';
+    });
+    return bad;
+  }
   // 窓の中身。r：いまの race。field：走者の場所の側の race。o：{ down: 足を止めている段か, told: 印を出してよいか, bare: 番号を消す段か, named: 校名を出してよいか }
   function viewProblem(ctx, r, field, o) {
     var v = ui.view();
@@ -102,6 +120,7 @@
     var mine = kit.all(ctx, '.racer[data-mine]');
     if (mine.length !== 1 || !mine[0].querySelector('[data-sash="' + v.school.color + '"] svg')) return '自分の大学の走者が、襷の色で1人でない';
     if (racers.some(function (n) { return n.querySelectorAll('.arm, .thigh').length !== 4; })) return '走者に腕と足がない';
+    if (visibleProblem(ctx)) return visibleProblem(ctx);
     if (!field.standings) {
       if (racers.length !== 16 || racers.some(function (n) { return n.getAttribute('data-runner') !== ''; }) || one(ctx, '.pin')) return '1区を走り終える前の窓に、16人が並んでいないか、校名か番号がある';
       return '';
@@ -150,8 +169,9 @@
       if (box.left < road.left - 0.5 || box.right > road.right + 0.5 || box.top < road.top - 0.5) return '札が窓の外: ' + pins[i].textContent;
       if (xs[i] < box.left || xs[i] > box.right) return '走者が札の下にいない: ' + pins[i].textContent;
       var figure = rectOf(kit.all(ctx, '.racer .fig-body')[i]);
+      var head = bodyOf(kit.all(ctx, '.racer .fig-body')[i]).top;
       if (figure.height < 36 && !pins[i].hasAttribute('data-down')) return '走る姿が ' + figure.height.toFixed(1) + 'px';
-      if (figure.top < box.bottom - (pins[i].hasAttribute('data-mine') ? 7 : 1)) return '札が走る姿に重なる: ' + pins[i].textContent + ' ' + (box.bottom - figure.top).toFixed(1) + 'px';
+      if (head < box.bottom - 1) return '札が走る姿に重なる: ' + pins[i].textContent + ' ' + (box.bottom - head).toFixed(1) + 'px';
       for (var k = i + 1; k < pins.length; k++) {
         if (parts[i].some(function (x) { return parts[k].some(function (y) { return hits(x, y); }); })) return '札が重なる: ' + pins[i].textContent + ' と ' + pins[k].textContent + ' ' + [rectOf(pins[i]).right, rectOf(pins[k]).left].map(Math.round).join('＞');
       }
@@ -167,8 +187,36 @@
     return '';
   }
 
-  // 順位表の中身。placed：番号の側の race。told：印を出してよいか。sec：差の代わりに秒を出す段か。move：自分の行に出す「▲2」（なければ null）
-  function boardProblem(ctx, r, placed, told, sec, move) {
+  // 襷がつながらない線：先頭から8分の所（超えた校の、出ている行のすぐ上。だれも超えていなければ、いちばん下）に1本。
+  // line：出してよいか（この区間の襷渡しで数えるか）。seen：いま出ている行。where：表（'.rows' か、これまでの '.past-rows'）
+  function cutoffProblem(ctx, placed, line, seen, where) {
+    var list = kit.all(ctx, where + ' .cutoff');
+    if (list.length !== (line ? 1 : 0)) return '襷がつながらない線が ' + list.length + ' 本';
+    var over = kit.all(ctx, where + ' .row').filter(function (n) { return n.hasAttribute('data-over'); }).length;
+    var late = line ? placed.standings.filter(function (t) { return t.gapSec >= 480; }).length : 0;
+    if (over !== late) return '線を超えた印が ' + over + ' 校（' + late + ' のはず）';
+    if (!line) return '';
+    if (list[0].textContent !== 'ここから襷がつながらない') return '線の一言が「' + list[0].textContent + '」';
+    var box = rectOf(list[0]);
+    var teams = rectOf(ctx.root.querySelector(where));
+    if (box.height < 12 || box.width < teams.width - 1 || box.bottom > teams.bottom + 0.5) return '線が、表の幅いっぱいに見えていない: ' + box.width + '×' + box.height;
+    for (var i = 0; i < seen.length; i++) {
+      var below = rectOf(seen[i]).top > box.top;
+      if (below !== seen[i].hasAttribute('data-over')) return '線の場所が違う: ' + seen[i].textContent + ' が線の' + (below ? '下' : '上');
+    }
+    var goal = getComputedStyle(ctx.root.querySelector('.row[data-goal]'), '::after');
+    var mine = getComputedStyle(list[0]);
+    return mine.backgroundImage !== goal.backgroundImage && mine.backgroundColor !== goal.backgroundColor ? '' : '線が、シード権の線と同じ見た目';
+  }
+  // 次の走者の見出しの「あと 7分26秒」（出さないときは ''）
+  function marginText(r) {
+    var h = r.handoff;
+    return !h.counts || !r.standings || r.nextHandoffLost ? '' : (h.leftSec > 0 ? '線まであと ' : '線の後ろ ') + ui.span(h.leftSec);
+  }
+
+  // 順位表の中身。placed：番号の側の race。told：印を出してよいか。sec：差の代わりに秒を出す段か。move：自分の行に出す「▲2」（なければ null）。
+  // counts：襷がつながらない線を出してよいか
+  function boardProblem(ctx, r, placed, told, sec, move, counts) {
     var rows = kit.all(ctx, '.rows .row');
     if (!placed.standings) {
       var w = r.weather[r.sections[r.runs.length ? r.runs[r.runs.length - 1].section - 1 : r.next - 1].leg];
@@ -184,7 +232,7 @@
       if (rows[i].hasAttribute('data-mine') !== t.isMine || (rows[i].getAttribute('data-slip') || '') !== (slip ? slip.key : '')) return '順位表の行の印が違う: ' + want;
     }
     // 高さで決まる校の数。1位・8位・自分・前・後ろは、いつもいる。残りは自分に近い順
-    var size = globalThis.innerHeight >= 740 ? 16 : globalThis.innerHeight >= 620 ? 9 : 6;
+    var size = kit.room() >= 740 ? 16 : kit.room() >= 620 ? 9 : 6;
     var me = mineAt(placed);
     var must = [0, Dopa.config.race.seedRank - 1, me, me - 1, me + 1];
     var near = placed.standings.map(function (_, k) { return k; }).sort(function (a, b) {
@@ -202,6 +250,7 @@
       var skips = i < seen.length - 1 && near[i + 1] !== near[i] + 1;
       if ((getComputedStyle(seen[i], '::after').backgroundImage !== 'none') !== skips) return (near[i] + 1) + '位の下の点線が違う';
     }
+    if (cutoffProblem(ctx, placed, counts, seen, '.rows')) return cutoffProblem(ctx, placed, counts, seen, '.rows');
     var style = getComputedStyle(rows[me]);
     return style.backgroundColor !== getComputedStyle(rows[me ? 0 : 1]).backgroundColor && Number(style.fontWeight) >= 700 ? '' : '自分の大学の行が、塗りと太字でない';
   }
@@ -277,7 +326,7 @@
       '.finish, .past': '',
     };
     var seen = viewProblem(ctx, r, field, { down: beat === 'slip', told: told, bare: beat === 'gap', named: !!placed.standings }) ||
-      boardProblem(ctx, r, placed, told, beat === 'slip', beat === 'rank' && up ? (up > 0 ? '▲' : '▼') + Math.abs(up) : null);
+      boardProblem(ctx, r, placed, told, beat === 'slip', beat === 'rank' && up ? (up > 0 ? '▲' : '▼') + Math.abs(up) : null, before.handoff.counts);
     if (seen) return beat + '：' + seen;
     for (var selector in want) {
       if (one(ctx, selector) !== want[selector]) return beat + '：' + selector + ' が「' + one(ctx, selector) + '」（「' + want[selector] + '」のはず）';
@@ -320,7 +369,7 @@
     } else {
       // 襷がつながらず、転倒の見込みもあるときだけ、入れ替えた印は知らせの行に入る（知らせは短くなる）
       var squeezed = r.nextHandoffLost && r.nextSlip ? noteText(r, section) : '';
-      want['.relay-title'] = !r.nextHandoffLost ? '次の走者' : squeezed ? '襷がつながらない' + squeezed : '襷がつながらない（繰り上げスタート）';
+      want['.relay-title'] = !r.nextHandoffLost ? '次の走者' + marginText(r) : squeezed ? '襷がつながらない' + squeezed : '襷がつながらない（繰り上げスタート）';
       want['.relay-runner'] = runnerText(runnerOf(v));
       want['.swap-open'] = r.swap ? '補欠と入れ替える' : '';
       want['.swap-note'] = r.swap ? '' : noteText(r, section);
@@ -335,7 +384,7 @@
     for (var selector in want) {
       if (one(ctx, selector) !== want[selector]) return selector + ' が「' + one(ctx, selector) + '」（「' + want[selector] + '」のはず）';
     }
-    var seen = viewProblem(ctx, r, r, { down: false, told: true, bare: false, named: true }) || boardProblem(ctx, r, r, true, false, null);
+    var seen = viewProblem(ctx, r, r, { down: false, told: true, bare: false, named: true }) || boardProblem(ctx, r, r, true, false, null, r.handoff.counts);
     if (seen) return seen;
     var band = kit.all(ctx, '.odds-band')[0];
     if (band && band.hasAttribute('data-calm') !== (call === 'calm')) return '「落ち着け」のときの見込みが、選んだとおりに強調されていない';
@@ -361,6 +410,8 @@
       if (one(ctx, selector) !== want[selector]) return selector + ' が「' + one(ctx, selector) + '」（「' + want[selector] + '」のはず）';
     }
     var day = r.weather[r.sections[(r.next || r.sections.length) - 1].leg];
+    var cut = cutoffProblem(ctx, r, r.handoff.counts, kit.all(ctx, '.past-rows .row'), '.past-rows');
+    if (cut) return cut;
     return tintProblem(ctx, day.key, '') || kit.hudProblem(ctx) || kit.primaryProblem(ctx, '本番にもどる') || layoutProblem(ctx);
   }
 
@@ -483,6 +534,10 @@
         return pressed(ctx) === 'push' || '「行け！」を選んでいない';
       case 'top':
         return !r.ahead || '前に校がいる';
+      case 'near':
+        return kit.all(ctx, '.margin[data-hurry]').length === 1 || '「あと」が強く出ていない';
+      case 'late':
+        return kit.all(ctx, '.row[data-over][data-mine]').length === 1 || '自分の大学が線の下にない';
       case 'handoff':
       case 'done':
         return true;
@@ -493,6 +548,10 @@
 
   test('画面の文字が view のとおり', function (ctx) {
     return problem(ctx, ctx.params.preset === 'mid' ? 'push' : null) || true;
+  });
+
+  test('走る人が、道の中に、頭から足まで大きく見えている', function (ctx) {
+    return !ctx.root.querySelector('.road') || visibleProblem(ctx) || true;
   });
 
   test('タイムの見せ方', function () {
@@ -629,7 +688,14 @@
     return sum <= 1800 && sum - ms.rank <= 1400 && sum + ms.slip + ms.sky <= 3200 || '合計が ' + sum;
   });
 
-  test('演出：どの区間のどの段も、その段までの値だけで描かれ、主ボタンと声のボタンが動かない', kit.restoring(function (ctx) {
+  test('演出：どの区間のどの段も、その段までの値だけで描かれ、主ボタンと声のボタンが動かず、窓の道の高さも変わらない', kit.restoring(function (ctx) {
+    var tall = null; // 窓の道の高さ
+    function roadProblem() {
+      var road = ctx.root.querySelector('.road'); // 天候の発表の段には、窓がない
+      var now = road ? rectOf(road).height : tall;
+      tall = tall || now;
+      return Math.abs(now - tall) < 0.5 ? '' : '窓の道の高さが変わった: ' + tall + ' → ' + now;
+    }
     for (var i = 0; i < RACES.length; i++) {
       reach(RACES[i], 1);
       var size = ui.view().race.sections.length;
@@ -640,12 +706,12 @@
         var bad = eachBeat(RACES[i], n, function (cue) {
           beats = cue.beats.join();
           at = at || places(ctx);
-          return beatProblem(ctx, cue) || (places(ctx) === (cue.name === 'sky' ? at.split(',')[0] : at) ? '' : cue.name + 'でボタンが動いた: ' + at + ' → ' + places(ctx));
+          return beatProblem(ctx, cue) || roadProblem() || (places(ctx) === (cue.name === 'sky' ? at.split(',')[0] : at) ? '' : cue.name + 'でボタンが動いた: ' + at + ' → ' + places(ctx));
         });
         if (bad) return where + bad;
         if (beats !== beatsNow()) return where + '段が ' + beats + '（' + beatsNow() + ' のはず）';
         ui.show('race');
-        if (problem(ctx, null)) return where + '最後の見た目：' + problem(ctx, null);
+        if (problem(ctx, null) || roadProblem()) return where + '最後の見た目：' + (problem(ctx, null) || roadProblem());
         if (n < size ? places(ctx) !== at : places(ctx) !== at.split(',')[0]) return where + '最後の見た目でボタンが動いた';
       }
     }
@@ -684,6 +750,8 @@
         Object.assign(run, { rankAfter: 99 });
         Object.assign(r, { rank: 99, rankHistory: [99], legs: { out: null, back: null } });
       }
+      // 線まであと何秒かは、rank の段から
+      if (beat !== 'rank' && beat !== 'sash' && beat !== 'sky') r.handoff = { limitSec: 1, leftSec: 7, counts: !r.handoff.counts };
       if (beat !== 'sash' && beat !== 'sky') Object.assign(r, { nextHandoffLost: !r.nextHandoffLost, handoffsLost: [] });
       return v;
     }
@@ -921,6 +989,43 @@
   }));
 
   // 窓の幅と、道の高さを替えて、走者の絵（どの姿でも）と足もとの輪が、窓の外に出ないか。幅と高さの組み合わせは、端末しだいでどれもありうる
+  test('襷がつながらない線：超えた校のすぐ上（だれも超えていなければ、いちばん下）。「あと」は1分を切ると強くなり、4区・8区の走者のときは出ない', kit.restoring(function (ctx) {
+    var original = ui.view;
+    // 16校の差を、1校あたり step 秒ずつにする。自分は now のまま。left：線までの残り
+    function look(step, counts, lost) {
+      var v = JSON.parse(JSON.stringify(original()));
+      var r = v.race;
+      r.standings.forEach(function (t, i) { t.gapSec = i * step; });
+      var me = mineAt(r);
+      Object.assign(r, { leaderGap: me * step, nextHandoffLost: lost });
+      if (r.ahead) r.ahead.gapSec = step;
+      if (r.behind) r.behind.gapSec = step;
+      r.handoff = { limitSec: 480, leftSec: 480 - me * step, counts: counts };
+      ui.view = function () { return v; };
+      ui.show('race');
+      var seen = kit.all(ctx, '.rows .row').filter(function (n) { return rectOf(n).height > 0; });
+      var bad = cutoffProblem(ctx, r, counts, seen, '.rows');
+      var chip = ctx.root.querySelector('.margin');
+      if (!bad && (chip ? chip.textContent : '') !== marginText(r)) bad = '「あと」が「' + (chip && chip.textContent) + '」（「' + marginText(r) + '」のはず）';
+      if (!bad && chip && chip.hasAttribute('data-hurry') !== 480 - me * step < 60) bad = '「あと」の強さが違う: ' + chip.textContent;
+      if (!bad) bad = layoutProblem(ctx) || visibleProblem(ctx);
+      return bad && step + '秒ずつ・' + (counts ? '数える' : '数えない') + '：' + bad;
+    }
+    try {
+      reach(RACES[0], 3);
+      // 自分が7番手より後ろなら、どの段でも線をまたげる
+      var me = mineAt(original().race) || 1;
+      var steps = [1, 33, 50, 100, Math.floor(479 / me), Math.floor(421 / me), Math.floor(419 / me), Math.ceil(480 / me)];
+      for (var i = 0; i < steps.length; i++) {
+        var bad = look(steps[i], true, false) || look(steps[i], false, false) || (me * steps[i] >= 480 ? look(steps[i], true, true) : '');
+        if (bad) return bad;
+      }
+      return true;
+    } finally {
+      ui.view = original;
+    }
+  }));
+
   test('走者の絵は、窓の幅（320〜430）と道の高さ（90〜330）がどの組み合わせでも、窓の左右にはみ出さない', kit.restoring(function (ctx) {
     var original = ui.view;
     // 自分の大学が、いちばん左（最下位）と、いちばん右（首位）

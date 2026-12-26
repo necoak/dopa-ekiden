@@ -41,6 +41,13 @@
 
   /* 1画面の幅（企画書「画面構成・UI」：基準360〜430px、320pxでも崩さない） */
   --app-max: 430px;
+
+  /* 端末の、使えない場所（時計・上下の操作の帯）。どの画面も env() を直に書かず、必ずこの変数を通す
+     （ヘッドレスのブラウザでは env() が 0 のままなので、tools/shot.mjs がこの変数に値を入れて確かめる） */
+  --inset-top: env(safe-area-inset-top, 0px);
+  --inset-right: env(safe-area-inset-right, 0px);
+  --inset-bottom: env(safe-area-inset-bottom, 0px);
+  --inset-left: env(safe-area-inset-left, 0px);
 }
 
 /* 襷の色（config.school.colors の key）。[data-sash] を付けた要素の中で var(--sash) が使える。

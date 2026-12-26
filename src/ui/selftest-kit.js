@@ -38,6 +38,12 @@
     return kit.all(ctx, selector).map(function (n) { return n.textContent; });
   };
 
+  // 使える高さ：画面の高さから、端末の使えない場所（上の --inset-top・下の --inset-bottom）を引いたもの
+  kit.room = function () {
+    var s = ui.usable();
+    return s.bottom - s.top;
+  };
+
   // 字そのものの箱（行の高さや余白を含まない）
   kit.inkRect = function (node) {
     var range = document.createRange();

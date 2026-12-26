@@ -17,7 +17,8 @@
 //   --seed N            各画面の URL に &seed=N を付ける
 //   --name long         各画面の URL に &name=long を付ける（選手の名前を8文字の見本にする。名前の折れの確認）。
 //                       画像は <画面>[-<見本>]-namelong-<幅>x<高さ>.png に保存する（ふつうの画像を上書きしない）
-//   --sizes WxH,WxH     撮るサイズ（既定 390x844,360x640）
+//   --sizes WxH,WxH     撮るサイズ（既定 390x844,360x640,402x874+116+34）。幅x高さ+上+下 と書くと、端末の使えない場所
+//                       （時計や操作の帯）を、画面の CSS の変数 --inset-top・--inset-bottom に入れて撮る。高さは端末の全体
 //   --motion normal     動きを減らす設定をやめる（既定は reduce。撮るたびに絵が変わらないようにする）
 //   --details           合格した項目も含め、自己テストの全項目の detail を表のあとに出す
 //   --no-presets        見本を撮らない（画面そのものだけ）
@@ -48,7 +49,8 @@ const DEFAULT_OUT_DIR = join(ROOT, 'docs', 'qa', 'shots');
 // 撮る HTML と画像の保存先（--dist / --out で変わる。main の最初に決める）
 let DIST = DEFAULT_DIST;
 let OUT_DIR = DEFAULT_OUT_DIR;
-const DEFAULT_SIZES = '390x844,360x640';
+// 3つ目は、上116・下34 が使えない 402×874（iPhone のアプリの中で開いた大きさ。試遊で、中継の窓がつぶれた。D-048）
+const DEFAULT_SIZES = '390x844,360x640,402x874+116+34';
 // 画面ごとに既定へ足すサイズ（--sizes を指定したときと --no-extra のときは足さない）。
 // プレイ画面は高さ560以上でどの局面でも1画面に収める（POの暫定の決定）ので、下限の高さも撮る
 // 高さ560でも1画面に収める約束の画面（プレイ中の画面）。名前と大きさは tests/e2e/support.mjs の1か所に置く
@@ -79,7 +81,7 @@ const rel = (p) => {
 function usage() {
   console.log(
     [
-      '使い方: node tools/shot.mjs [画面名 | 画面名:見本名 ...] [--no-build] [--seed N] [--name long] [--sizes 390x844,360x640] [--motion normal|reduce] [--details] [--no-presets] [--no-extra] [--eval FILE] [--dist PATH] [--out DIR]',
+      '使い方: node tools/shot.mjs [画面名 | 画面名:見本名 ...] [--no-build] [--seed N] [--name long] [--sizes 390x844,360x640,402x874+116+34] [--motion normal|reduce] [--details] [--no-presets] [--no-extra] [--eval FILE] [--dist PATH] [--out DIR]',
       '  画面名を省くと、UI に登録された全画面と全部の見本を撮ります。',
       '  出力: docs/qa/shots/<画面>-<幅>x<高さ>.png、見本は docs/qa/shots/<画面>-<見本>-<幅>x<高さ>.png',
       '  --dist PATH で別の HTML（一時コピーなど）を撮ります（ビルドはしません）。画像はその HTML と同じ場所の shots/ に保存します（--out で変更）。',
@@ -90,9 +92,11 @@ function usage() {
 }
 
 function parseSize(s) {
-  const m = /^\s*(\d+)x(\d+)\s*$/.exec(s);
-  if (!m) throw new Error(`--sizes は 幅x高さ をカンマでつなげてください: ${s}`);
-  return { width: Number(m[1]), height: Number(m[2]) };
+  const m = /^\s*(\d+)x(\d+)(?:\+(\d+)\+(\d+))?\s*$/.exec(s);
+  if (!m) throw new Error(`--sizes は 幅x高さ か 幅x高さ+上+下 をカンマでつなげてください: ${s}`);
+  const size = { width: Number(m[1]), height: Number(m[2]), top: Number(m[3] || 0), bottom: Number(m[4] || 0) };
+  size.name = `${size.width}x${size.height}${size.top || size.bottom ? `-inset${size.top}-${size.bottom}` : ''}`;
+  return size;
 }
 
 // その画面で撮るサイズ（既定のサイズ＋画面ごとの追加）
@@ -101,7 +105,7 @@ function sizesFor(opts, screen) {
   const list = opts.sizeList.slice();
   for (const s of EXTRA_SIZES[screen]) {
     const size = parseSize(s);
-    if (!list.some((x) => x.width === size.width && x.height === size.height)) list.push(size);
+    if (!list.some((x) => x.name === size.name)) list.push(size);
   }
   return list;
 }
@@ -334,7 +338,28 @@ async function evaluate(page, expression, timeoutMs) {
   return res.result.value;
 }
 
+// 端末の使えない場所を入れる（env(safe-area-inset-*) は、ヘッドレスでは変えられない）。ページのスクリプトより先に、
+// <html> ができしだい、その style に書く
+const insetSource = (size) => `(() => {
+  const put = () => {
+    const h = document.documentElement;
+    if (!h) return false;
+    h.style.setProperty('--inset-top', '${size.top}px');
+    h.style.setProperty('--inset-bottom', '${size.bottom}px');
+    return true;
+  };
+  if (!put()) new MutationObserver((_, o) => { if (put()) o.disconnect(); }).observe(document, { childList: true });
+})()`;
+let insetScript = null;
+async function setInsets(page, size) {
+  if (insetScript) await page('Page.removeScriptToEvaluateOnNewDocument', { identifier: insetScript });
+  insetScript = null;
+  if (!size.top && !size.bottom) return;
+  ({ identifier: insetScript } = await page('Page.addScriptToEvaluateOnNewDocument', { source: insetSource(size) }));
+}
+
 async function setViewport(page, size, motion) {
+  await setInsets(page, size);
   await page('Emulation.setDeviceMetricsOverride', {
     width: size.width,
     height: size.height,
@@ -394,6 +419,7 @@ const MEASURE = `(() => {
   return {
     innerWidth: innerWidth,
     innerHeight: innerHeight,
+    insetTop: parseFloat(getComputedStyle(document.querySelector('.screen') || h).paddingTop),
     scrollWidth: h.scrollWidth,
     scrollHeight: h.scrollHeight,
     ready: h.getAttribute('data-ready'),
@@ -569,7 +595,7 @@ async function main() {
     mkdirSync(OUT_DIR, { recursive: true });
     for (const { screen, preset, name } of targets) {
       for (const size of sizesFor(opts, screen)) {
-        const label = `${name} ${size.width}x${size.height}`;
+        const label = `${name} ${size.name}`;
         events.consoleErrors.length = 0;
         events.exceptions.length = 0;
         events.external.length = 0;
@@ -579,7 +605,7 @@ async function main() {
         const loaded = await load(page, url, hasSelfTest);
         const m = await evaluate(page, MEASURE);
         const shot = await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-        const file = join(OUT_DIR, `${name}${opts.name ? `-name${opts.name}` : ''}-${size.width}x${size.height}.png`);
+        const file = join(OUT_DIR, `${name}${opts.name ? `-name${opts.name}` : ''}-${size.name}.png`);
         writeFileSync(file, Buffer.from(shot.data, 'base64'));
 
         const issues = [];
@@ -589,6 +615,7 @@ async function main() {
         if (m.innerWidth !== size.width || m.innerHeight !== size.height) {
           issues.push(`表示領域が指定と違います: ${m.innerWidth}x${m.innerHeight}`);
         }
+        if (size.top && m.insetTop !== size.top) issues.push(`使えない場所の値が画面に入っていません: ${m.insetTop}（${size.top} のはず）`);
         const hscroll = m.scrollWidth > m.innerWidth;
         if (hscroll) issues.push(`横スクロールあり: scrollWidth=${m.scrollWidth} > innerWidth=${m.innerWidth}`);
         if (!(m.bootErrors === 0)) issues.push(`起動エラー ${m.bootErrors}件: ${m.bootErrorText}`);
@@ -632,7 +659,7 @@ async function main() {
 
         rows.push([
           name,
-          `${size.width}x${size.height}`,
+          size.name,
           hscroll ? `あり(${m.scrollWidth})` : 'なし',
           String(m.bootErrors),
           selftestCell,
