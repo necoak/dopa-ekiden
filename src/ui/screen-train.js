@@ -388,7 +388,7 @@
         // 部員の一覧まで送った所
         preset: 'list',
         sample: {
-          what: '一覧のはじめの6人に、覚醒・故障・称号が2つ以上の部員がいる', seed: 4, ai: ADVISED, until: function (v) { return ready(v) && v.train.last !== null; },
+          what: '一覧のはじめの6人に、覚醒・故障・称号が2つ以上の部員がいる', seed: 42, ai: ADVISED, until: function (v) { return ready(v) && v.train.last !== null; },
           want: function (v) {
             return among(v, 6, has(v.train.last.awakened)) && among(v, 6, has(v.train.last.injured)) && among(v, 6, function (m) { return m.titles.length > 1; });
           },

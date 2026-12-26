@@ -133,10 +133,11 @@
     var nodes = root.querySelectorAll('*');
     for (var i = 0; i < nodes.length; i++) {
       var node = nodes[i];
-      if (node.parentElement && node.parentElement.closest('.scroll')) continue;
-      if (node.closest('[data-allow-overflow]') || !isVisible(node)) continue;
       var r = node.getBoundingClientRect();
-      if (r.bottom > bottom || r.top < top) {
+      // 枠の中のもの（ほとんど全部）は、ここで終わり。見えているか・送ってよい所かは、はみ出したものだけで調べる（全部で調べると遅い）
+      if (r.bottom <= bottom && r.top >= top) continue;
+      if (node.parentElement && node.parentElement.closest('.scroll')) continue;
+      if (!node.closest('[data-allow-overflow]') && isVisible(node)) {
         bad.push(describe(node) + ' 縦位置 ' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '（枠 ' + Math.round(top) + '〜' + Math.round(bottom) + '）');
       }
     }

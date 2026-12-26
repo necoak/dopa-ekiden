@@ -97,7 +97,7 @@
       });
     },
     sample: {
-      what: '契約を5回終え、優勝・区間の記録・名鑑の卒業生がある', seeds: [1, 2, 3, 4, 5],
+      what: '契約を5回終え、優勝・区間の記録・名鑑の卒業生がある', seeds: [171, 172, 173, 174, 175],
       want: function (v, before, kept) { return kept.wins > 0 && broken(kept) > 0 && kept.alumni.length > 0; },
     },
     // ?seed=N なら、そのシードの契約を1回終えたあと
@@ -116,7 +116,7 @@
         // いちばん下まで送った
         preset: 'end',
         sample: {
-          what: '名鑑がいっぱいで、区間賞が3つ以上の卒業生がいる', seeds: [21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+          what: '名鑑がいっぱいで、区間賞が3つ以上の卒業生がいる', seeds: [21, 22, 23, 24, 302, 25, 26, 27, 28, 29, 30, 31, 32, 33],
           want: function (v, before, kept) {
             return kept.alumni.length === kept.alumniMax && kept.alumni.some(function (m) { return m.prizes.length >= 3; });
           },

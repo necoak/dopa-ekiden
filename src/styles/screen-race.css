@@ -1,5 +1,5 @@
 /* 本番の画面のうち、窓（race-view.css）と順位表（race-board.css）のほか：画面の地、リールの台、次の走者と声かけ、朝の入れ替え、天候の発表。
-   高さ560に収める：帯58・ボタン78・次の走者の高さは、何が起きても変わらない。声を聞く区間では、次の走者の札の中に3枚の札が入る。
+   高さ560に収める：帯58・ボタン78・次の走者の高さは、何が起きても変わらない。次の走者の札の中に、いつも声の札が3枚入る。
 
    高さの割り振りは、画面の高さ（@media の min-height）では決めない。端末には使えない場所（時計や操作の帯。--inset-*）があり、
    画面の高さで決めると、台と順位表が場所を取りすぎて、走る姿の窓がつぶれる。.body（帯とボタンと使えない場所を引いた残り）を
@@ -78,7 +78,7 @@
 }
 .medal.record { background: #c81d33; color: #ffffff; }
 
-/* ---- 次の走者と声かけ：1つのまとまり。声のボタンの下に、それぞれの一言（2行） ---- */
+/* ---- 次の走者と、声の札：1つのまとまり ---- */
 .relay {
   flex: none;
   display: flex;
@@ -108,77 +108,72 @@
   justify-content: center;
 }
 .relay-runner { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); white-space: nowrap; }
-/* 襷がつながらない線まで、あと何秒か。順位表の線（.cutoff）と同じ色と、切れた襷の帯。1分を切ったら赤い札 */
-.margin {
-  --torn: #6d28b8;
-  padding: 2px 6px 0;
-  border-radius: 4px;
-  background: repeating-linear-gradient(115deg, var(--torn) 0 9px, transparent 9px 14px) 0 0 / 100% 3px no-repeat, #ecdcff;
-  color: #46117c;
-  line-height: 16px;
-  white-space: nowrap;
-}
-.margin strong { font-weight: 800; font-variant-numeric: tabular-nums; }
-.margin[data-hurry] { background: var(--danger); color: #ffffff; }
-.margin[data-hurry] strong { font-size: var(--fs-body); }
 .relay-no { color: var(--accent-deep); font-weight: 800; }
 .relay-runner { flex: none; height: 24px; line-height: 24px; }
 .relay-name { font-size: var(--fs-body); font-weight: 700; }
 .relay-runner .honor { line-height: 19px; }
 
-/* 聞かない区間：後ろの校・自分・前の校の強さ（窓と同じ向き） */
-.rivals { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-.rival {
+.relay { position: relative; }
+.relay.hand { overflow: visible; --corner: 0px; }
+.hand[data-redeal] { --corner: 76px; } /* 右上の「引き直す」のぶん、2行をせまくする */
+/* 1行目に走者と強さ、2行目に後ろと前の校、その下に3枚の札と、おすすめの理由 */
+/* 称号は、いちばん後ろに置く。入らなければ、次の行へ折れて、見えなくなる（途中で切れない） */
+.hand .relay-runner { flex-wrap: wrap; align-items: flex-start; overflow: hidden; height: 21px; margin-right: var(--corner); line-height: 21px; }
+.hand .relay-runner > * { flex: none; line-height: inherit; }
+.hand .relay-runner .honor { margin-top: 1px; line-height: 19px; }
+.relay-grade { margin-left: -2px; font-size: var(--fs-min); }
+.hand .rank { font-size: var(--fs-label); font-weight: 700; }
+.hand .relay-runner .rank strong { font-size: var(--fs-lead); }
+.order { display: inline-block; }
+.order strong { font-weight: 700; }
+.neighbors { flex: none; display: flex; justify-content: space-between; gap: 6px; height: 18px; margin-right: var(--corner); font-size: var(--fs-min); line-height: 18px; white-space: nowrap; }
+.neighbors .rank { font-size: var(--fs-min); }
+.neighbors[data-long] .near-gap { display: none; }
+.neighbors.noted { justify-content: center; }
+.relay .picks { flex: 1; padding: 1px 0 2px; }
+/* 復路の一斉スタートに、自分の大学が入っている */
+.mass,
+.lost-chip { flex: none; margin-right: var(--corner); border-radius: 5px; background: #6b3a00; color: #ffffff; font-size: var(--fs-min); font-weight: 700; line-height: 18px; text-align: center; white-space: nowrap; }
+.lost-chip { background: var(--danger); }
+
+/* ---- 引き直す：札の右上の、2行ぶんの高さのボタン。見た目は39px、押せる場所は44px（上のすき間までのばす。下の札とは重ならない） ---- */
+.screen .redeal {
+  position: absolute;
+  top: -5px;
+  right: 6px;
+  width: 72px;
+  height: 45px;
+  padding: 7px 0 2px;
+  border: 0;
+  background: none;
+}
+.redeal-face {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-width: 0;
+  height: 100%;
+  border: 1.5px solid var(--accent);
   border-radius: 9px;
-  background: var(--canvas);
-  font-size: var(--fs-min);
-  line-height: 17px;
-  text-align: center;
-  white-space: nowrap;
+  background: linear-gradient(#ffffff, #dbe9ff);
+  box-shadow: 0 2px 0 var(--accent-deep);
+  color: var(--accent-deep);
+  line-height: 15px;
 }
-.rival-head { display: flex; justify-content: center; gap: 4px; }
-.rival-name { font-weight: 700; }
-.rival-body { font-size: var(--fs-lead); font-weight: 700; line-height: 25px; }
-.rival-body .rank strong { font-size: 21px; }
-.rival.empty { color: var(--ink-weak); }
-.rival.mine { background: var(--accent); color: var(--on-accent); font-weight: 700; }
-.rival.mine .rank strong { color: inherit; }
-.next-ask { flex: none; height: 21px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 21px; text-align: center; }
-
-/* 聞く区間：1行目に走者と強さ、2行目に後ろと前の校、その下に3枚の札と、おすすめの理由 */
-/* 称号は、いちばん後ろに置く。入らなければ、次の行へ折れて、見えなくなる（途中で切れない） */
-.ask .relay-runner { flex-wrap: wrap; align-items: flex-start; overflow: hidden; height: 21px; line-height: 21px; }
-.ask .relay-runner > * { flex: none; line-height: inherit; }
-.ask .relay-runner .honor { margin-top: 1px; line-height: 19px; }
-.relay-grade { margin-left: -2px; font-size: var(--fs-min); }
-.ask .rank { font-size: var(--fs-label); font-weight: 700; }
-.ask .relay-runner .rank strong { font-size: var(--fs-lead); }
-.order { display: inline-block; }
-.order strong { font-weight: 700; }
-.neighbors { flex: none; display: flex; justify-content: space-between; height: 18px; font-size: var(--fs-min); line-height: 18px; white-space: nowrap; }
-.neighbors .rank { font-size: var(--fs-min); }
-.neighbors.noted { justify-content: center; }
-.noted .swap-note { margin: 0; }
-.relay.ask { overflow: visible; }
-.relay .picks { flex: 1; padding: 1px 0 2px; }
-/* 復路の一斉スタートに、自分の大学が入っている */
-.mass { flex: none; padding: 0 8px; border-radius: 5px; background: #6b3a00; color: #ffffff; font-size: var(--fs-min); font-weight: 700; line-height: 18px; text-align: center; white-space: nowrap; }
-.lost-chip { margin-left: auto; padding: 0 5px; border-radius: 5px; background: var(--danger); color: #ffffff; font-size: var(--fs-min); font-weight: 700; line-height: 18px; }
-.ask[data-lost] .order-of { display: none; }
+.redeal-what { font-size: var(--fs-label); font-weight: 800; }
+.redeal-left { font-size: var(--fs-min); font-weight: 700; line-height: 14px; }
+.redeal:active .redeal-face { transform: translateY(2px); box-shadow: none; }
+.screen .redeal:focus-visible { outline: 0; }
+.redeal:focus-visible .redeal-face { outline: 3px solid var(--ink); }
+.redeal[aria-disabled] .redeal-face { border-color: var(--line); background: #e4eaf2; box-shadow: none; color: var(--ink-weak); }
 
 /* ---- 朝の入れ替え：札の右上の小さなボタン（押せる場所は44px）。入れ替えたあとは、同じ場所に、その日のあいだ残る印 ---- */
-.relay { position: relative; }
 .screen .swap-open {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: -4px;
+  right: calc(var(--corner) + 4px);
   display: flex;
   align-items: flex-start;
-  padding: 0 6px 0 0;
+  padding: 6px 6px 0 0;
   border: 0;
   background: none;
   color: var(--accent-deep);
@@ -197,7 +192,6 @@
 .screen .swap-open:focus-visible { outline: 0; }
 .swap-open:focus-visible .swap-face { outline: 3px solid var(--ink); }
 .swap-note { margin-left: auto; color: var(--accent-deep); font-size: var(--fs-min); font-weight: 700; }
-.ask .swap-open { top: -4px; padding-top: 6px; }
 
 /* 開いているあいだ：リールから次の走者までの場所に、左に走者、右に補欠 */
 .swap {
@@ -338,6 +332,40 @@
 @keyframes snap { from { transform: translateX(-40px) skewX(-24deg); } 45% { transform: translateX(14px) skewX(-24deg); } to { transform: skewX(-24deg); } }
 @keyframes fall { from { opacity: 1; transform: translateX(-64px) skewX(-24deg); } 45% { opacity: 1; transform: translateX(-10px) skewX(-24deg); } to { opacity: .25; transform: translateY(22px) skewX(-24deg) rotate(38deg); } }
 
+/* ---- 引いた札のレア度が、台にも移る：ドパ級があれば台ごと光る。激レアかドパ級を選んでいれば、主ボタンも金か虹になる ---- */
+.relay[data-glow="dopa"] {
+  border-color: #ffd34d;
+  background: repeating-conic-gradient(from 4deg at 50% 62%, rgba(255, 211, 77, .3) 0 7deg, transparent 7deg 20deg), radial-gradient(ellipse at 50% 62%, #7a22c9, #1a0b2e 78%);
+  box-shadow: 0 0 0 2px #ff5fae, 0 0 0 4px #ffd34d, 0 0 14px 7px rgba(255, 211, 77, .8);
+  color: #ffffff;
+}
+[data-glow="dopa"] :is(.relay-no, .relay-runner .rank strong, .neighbors .rank strong, .pick-hint) { color: #ffe27a; }
+.relay[data-glow="super"] { border-color: #d99100; background: linear-gradient(#ffffff, #fff3cf); box-shadow: 0 0 0 1.5px #ffc93a; }
+.race[data-call="super"] .btn.primary { background: linear-gradient(#ffe486, #f7b92b 55%, #e89a0c); box-shadow: 0 4px 0 #8a4b00; color: #3a1800; }
+.race[data-call="dopa"] .btn.primary { background: linear-gradient(100deg, #b3125f, #7a22c9 35%, #1f4fd1 65%, #00737f); box-shadow: 0 4px 0 #2a1452, 0 0 0 3px #ffd34d; color: #ffffff; }
+/* charge の段（ドパ級があるときだけ）：めくれる前の一拍。リールの台も光る */
+[data-beat="charge"] .middle .machine { background: #7a22c9; box-shadow: 0 0 0 3px #ffd34d, 0 0 14px 6px rgba(255, 211, 77, .8); }
+[data-live][data-beat="charge"] .relay { animation: charge 600ms ease-in both; }
+[data-live][data-beat="charge"] .turned { animation: tremble 480ms 110ms linear both; }
+/* 光が満ちていって、めくれ始めると引く */
+[data-live][data-beat="charge"] .relay::before,
+[data-live][data-beat="deal"] .relay[data-glow="dopa"]:has(.picks:not([data-fresh]) .turned:first-child)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at 50% 62%, #ffffff 0 18%, #ffe88a 55%, #ffd34d);
+  pointer-events: none;
+  animation: fill 600ms ease-in both;
+}
+[data-live][data-beat="deal"] .relay[data-glow="dopa"]:has(.picks:not([data-fresh]) .turned:first-child)::before { animation: drain 120ms ease-out both; }
+@keyframes fill { from, 25% { opacity: 0; } to { opacity: .8; } }
+@keyframes drain { from { opacity: .8; } to { opacity: 0; } }
+[data-live][data-beat="charge"] .middle .machine { animation: charge 600ms ease-in both; }
+@keyframes charge { from { transform: none; } 70% { transform: scale(.975); } to { transform: scale(1.02); } }
+@keyframes tremble { 10%, 30%, 50%, 70%, 90% { transform: translateX(-2px) rotate(-1.2deg); } 20%, 40%, 60%, 80% { transform: translateX(2px) rotate(1.2deg); } to { transform: none; } }
+
 /* 全部の区間が終わったあと。高さは同じ */
 .finish {
   display: flex;
@@ -356,18 +384,21 @@
 
 /* 幅の狭いスマホ：せまい所では、「16校で」と、窓にも出ている差を省く。名前が長ければ、字を詰める */
 @media (max-width: 389px) {
-  .ask[data-swap] .order-of { display: none; }
-  .ask[data-lost] .relay-no { display: none; } /* 区間の番号は、窓の帯にも出ている */
-  .relay-title:has(.swap-note) .relay-what:has(+ .margin) { display: none; }
+  .near-gap, .hand[data-tight] .order-of, .hand[data-tight] .relay-no { display: none; } /* 区間の番号は窓の帯に、秒差は窓の札にも出ている */
 }
+.hand[data-swap] .order, .hand[data-swap] .relay-grade { display: none; }
+@media (max-width: 401px) {
+  .neighbors { gap: 3px; letter-spacing: -.2px; }
+  .neighbors[data-longish] .near-gap { display: none; }
+}
+@media (max-width: 429px) { .hand[data-tighter] .order-of { display: none; } }
 @media (max-width: 359px) {
-  .near-gap { display: none; }
-  .relay.ask { padding: 1px 5px 0; }
-  .ask[data-lost][data-tight] .relay-grade { display: none; }
-  .ask[data-tight] .relay-name { font-size: var(--fs-label); }
-  .relay[data-swap] .margin-what,
-  .relay-title:has(.swap-note) .margin-what { display: none; }
-  .relay-title:has(.margin + .swap-note) { gap: 3px; margin: 0 -4px; }
+  .relay.hand { padding: 1px 5px 0; }
+  .hand[data-redeal] { --corner: 70px; }
+  .screen .redeal { right: 4px; width: 68px; }
+  .order-of, .lost-more, .hand[data-swap] .relay-no { display: none; }
+  .hand[data-tight] .relay-name { font-size: var(--fs-label); }
+  .hand[data-tight][data-swap] .rank { display: none; }
 }
 
 @media (min-width: 360px) {
@@ -423,15 +454,13 @@
   .relay { height: 170px; padding-top: 6px; }
   .relay-title { height: 24px; line-height: 24px; }
   .relay-runner { height: 28px; line-height: 28px; }
-  .rival { line-height: 19px; }
-  .rival-body { line-height: 28px; }
-  .rival-body .rank strong { font-size: 25px; }
-  .ask .relay-runner { height: 24px; line-height: 24px; }
+  .hand .relay-runner { height: 24px; line-height: 24px; }
+  .screen .redeal { top: 0; height: 48px; padding: 4px 0 2px; }
   .neighbors { height: 20px; line-height: 20px; }
   .pick-figure { height: 25px; }
   .across .pick-figure:nth-child(2):nth-last-child(3),
-  .across .pick-figure:nth-child(2):nth-last-child(3) ~ .pick-figure { height: 20px; line-height: 20px; }
-  .screen .swap-open { padding: 4px 8px 0 0; }
+  .across .pick-figure:nth-child(2):nth-last-child(3) ~ .pick-figure { height: 19px; line-height: 19px; }
+  .screen .swap-open { top: 0; padding: 8px 6px 0 0; }
   .swap-face { padding: 1px 9px; line-height: 16px; }
   .baton { height: 52px; }
   .baton-side { line-height: 22px; }
@@ -453,5 +482,6 @@
     .race .swap { padding: 8px 7px; }
     .screen .swap-cell { padding: 0 6px; }
     .swap-sec { font-size: var(--fs-body); }
+    .swap-guide { font-size: var(--fs-lead); }
   }
 }

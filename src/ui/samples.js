@@ -29,6 +29,8 @@
   var sample = { moved: [] };
   // 弱い並びの決め方。襷が途切れるほどおくれる場面は、ふつうの決め方では、まず出ない
   sample.WEAK = { recruit: 'random', lineup: 'random' };
+  // 強い決め方（どの選びも、おすすめのまま）。優勝・区間賞・首位は、ふつうの決め方では、まれ
+  sample.STRONG = { recruit: 'advised', policy: 'advised', lineup: 'advised', call: 'advised' };
 
   function choose(state, ai) {
     return Dopa.sim.choose(state, Object.assign({}, AI, ai));

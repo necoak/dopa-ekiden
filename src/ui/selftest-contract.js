@@ -107,7 +107,7 @@
   }
   // 終わり方・控えのシード・決め方（書き方は samples.js）。いつもの決め方ではめったに出ない任期満了は、でたらめに選んで出す。
   // 4つの終わり方を順に開き、押してタイトルに戻り、続けて次の契約を始める
-  var ENDINGS = [['legend', 48], ['renewal', 8], ['expired', 1, { recruit: 'random', lineup: 'random' }], ['dismissed', 19]].map(function (x) {
+  var ENDINGS = [['legend', 420], ['renewal', 2], ['expired', 1, { recruit: 'random', lineup: 'random' }], ['dismissed', 19]].map(function (x) {
     return { what: '終わり方が ' + x[0], ending: x[0], seed: x[1], ai: x[2], press: true, until: beforeEnd, want: function (v) { return v.contract.ending === x[0]; } };
   });
   // 契約の判定へ進む前まで進め、そのときの view を返す

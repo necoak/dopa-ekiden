@@ -29,7 +29,9 @@
     ms: {
       train: { reel: 1000, huge: 500, dopa: 1000, open: 1200, awake: 400 }, // open はその年の1回目だけ（全部そろって 3.6秒）
       qualifier: { wait: 800 },
-      race: { reel: 600, slip: 700, gap: 400, rank: 400, sash: 400, sky: 700 }, // slip は、だれかにアクシデントが起きたときだけ。sky は1日に1回（いちばん長い雪の4区で 3.2秒）
+      // slip は、だれかにアクシデントが起きたときだけ。sky は1日に1回。deal は次の区間の札が1枚ずつめくれる（毎区間と、引き直したとき）。
+      // charge は、その3枚にドパ級があるときだけ、めくれる前の一拍（deal と合わせて 1.2秒）
+      race: { reel: 600, slip: 700, gap: 400, rank: 360, sash: 360, sky: 700, charge: 600, deal: 600 },
       result: { regret: 800 },
       contract: { cheer: 1200 },
     },

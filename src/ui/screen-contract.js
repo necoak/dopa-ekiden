@@ -118,11 +118,11 @@
       });
     },
     beats: function (cue) { return cue.before.phase !== 'contract' && ui.view().contract.cleared ? ['cheer'] : []; },
-    sample: { what: '続投の打診', seed: 8, until: ended, want: function (v) { return v.contract.ending === 'renewal'; } },
+    sample: { what: '続投の打診', seed: 2, until: ended, want: function (v) { return v.contract.ending === 'renewal'; } },
     presets: [
       {
         preset: 'legend',
-        sample: { what: '名将。優勝2回以上', seed: 48, until: ended, want: legend },
+        sample: { what: '名将。優勝2回以上', seed: 4, ai: ui.sample.STRONG, until: ended, want: legend },
       },
       {
         preset: 'dismissed',
@@ -135,7 +135,7 @@
         // いちばん下まで送った
         preset: 'end',
         sample: {
-          what: '名鑑に入る卒業生が5人以上で、最後の1人の称号が3つ以上', seed: 4, until: ended,
+          what: '名鑑に入る卒業生が5人以上で、最後の1人の称号が3つ以上', seed: 4, ai: ui.sample.STRONG, until: ended,
           want: function (v) {
             var list = v.contract.alumni;
             return list.length >= 5 && list[list.length - 1].titles.length >= 3;
@@ -146,7 +146,7 @@
       {
         // 名将の祝いで止めたもの（見本 legend の途中）
         preset: 'cheer',
-        sample: { what: '名将になるところ。優勝2回以上', seed: 48, press: true, until: function (v) { return v.phase === 'result' && v.result.isLastYear; }, want: legend },
+        sample: { what: '名将になるところ。優勝2回以上', seed: 4, ai: ui.sample.STRONG, press: true, until: function (v) { return v.phase === 'result' && v.result.isLastYear; }, want: legend },
         hold: { beat: 'cheer' },
       },
     ],
