@@ -298,6 +298,64 @@
     return { day: { ...day, lineup, swaps: [...day.swaps, swap] }, events: [{ type: 'swapped', ...viewSwap(swap, members) }] };
   };
 
+  // 1人が、声なしで1区間にかかる秒の期待値。わけごと → { fit, weather, tier, slip }。足して比べるためのもの（基準のタイムは入れない）。
+  // fit：天候を見ない適性、weather：天候で混ざる能力、tier：役の平均、slip：アクシデントの見込み × 平均の長さ。
+  // どれも、その部員の能力（と本番力・悪路）が高いほど小さい
+  function expectedParts(section, person, weather) {
+    const { mix } = race.effectOn(section, weather);
+    const fit = Dopa.member.fit(person, section);
+    const own = fit * (1 - (mix ? mix.weight : 0));
+    const { tiers, slip } = oddsOf(section, weather, person.abilities, null);
+    return {
+      fit: -section.secPerPoint * own,
+      weather: -section.secPerPoint * (race.fitUnder(section, fit, person.abilities, weather) - own),
+      tier: sum(tiers.map(({ tier, prob }) => prob * tier.sec)),
+      slip: slip * Dopa.util.average(Dopa.config.race.accident.sec),
+    };
+  }
+
+  // すすめる入れ替え（企画書6節）：いま入れ替えられる組から、発表した天候での秒の期待値がいちばんよくなる1つ → { section, out, in, sec, parts }。
+  // out・in は部員の id、sec は何秒よくなるか（小数のまま）、parts はそのわけ（expectedParts の差）。
+  // config.race.advice.minGainSec に届かなければ null。同じなら、前の区間、一覧で先の補欠。出来・アクシデントの数・ライバルは読まない
+  race.swapAdvice = function (day, members) {
+    const options = race.swapOptions(day, members);
+    if (!options) return null;
+    let best = null;
+    for (const section of sectionsOf().filter((s) => options.sections.includes(s.no))) {
+      const out = day.lineup[sectionsOf().indexOf(section)];
+      const partsOf = (id) => expectedParts(section, byId(members, id), day.weather[options.leg]);
+      const now = partsOf(out);
+      for (const id of options.bench) {
+        const next = partsOf(id);
+        const parts = Object.fromEntries(Object.keys(now).map((key) => [key, now[key] - next[key]]));
+        const sec = sum(Object.values(parts));
+        if (sec >= Dopa.config.race.advice.minGainSec && (!best || sec > best.sec)) best = { section: section.no, out, in: id, sec, parts };
+      }
+    }
+    return best;
+  };
+
+  // 走った日の朝（その日の入れ替えを決める前）の day。いまの day から戻す
+  function morningOf(day, leg) {
+    const from = firstOfLeg(leg);
+    const isEarlier = (swap) => firstOfLeg(swap.leg) < from;
+    const lineup = day.lineup.slice();
+    for (const swap of day.swaps.filter((s) => !isEarlier(s)).reverse()) lineup[sectionsOf().findIndex((s) => s.no === swap.section)] = swap.out;
+    return { ...day, lineup, calls: day.calls.slice(0, from), swaps: day.swaps.filter(isEarlier) };
+  }
+
+  // 朝の入れ替えで「もう1人」だった部員：入れ替えた区間は外れた人、入れ替えなかった日は、すすめた区間の補欠 → 区間の番号ごとの id。
+  // 走り始めた日だけ。すすめを断ったことは day に残していないので、その朝のすすめを計算し直す
+  function othersOf(day, members) {
+    const others = new Map(day.swaps.map((s) => [s.section, s.out]));
+    for (const leg of new Set(sectionsOf().map((s) => s.leg))) {
+      if (day.calls.length <= firstOfLeg(leg) || day.swaps.some((s) => s.leg === leg)) continue;
+      const advice = race.swapAdvice(morningOf(day, leg), members);
+      if (advice) others.set(advice.section, advice.in);
+    }
+    return others;
+  }
+
   // 次の1区間を走る（声かけは config.call.kinds の key か null。出せるかどうかは呼ぶ側が先に見る）。
   // schoolName はイベント accident に入れる自校の名前。→ { day, events }。渡された day は書き換えない。events は docs/api.md 6節・11.2節の順
   race.run = function (day, members, callKey, schoolName) {
@@ -533,10 +591,12 @@
   // 走り終えた区間の Run
   race.viewRuns = function (day, members) {
     const times = [];
+    const others = othersOf(day, members);
     return day.calls.map((call, i) => {
       const section = sectionsOf()[i];
       const person = byId(members, day.lineup[i]);
       const { tier, accident, time } = performIn(day, person, i);
+      const other = byId(members, others.get(section.no));
       times.push(time);
       const place = placeOf(day, times, 0, i + 1);
       const sectionRank = placeOf(day, times, i, i + 1).rank;
@@ -548,6 +608,7 @@
         grade: person.grade,
         call,
         callSec: call === null ? null : time - performIn(day, person, i, null).time, // 声なしだったら、との差（負が速い）
+        swapSec: other ? time - performIn(day, other, i).time : null, // 朝の入れ替えのもう1人が、同じ声で走ったら、との差（負なら、走った人のほうが速い）
         tier: tier.key,
         tierLabel: tier.label,
         tierSec: tier.sec,
@@ -603,6 +664,28 @@
       }));
     }
     return { ...options, fits };
+  }
+
+  // すすめる理由の key。よくなる秒のわけのうち、いちばん大きいもの。
+  // 適性か役の平均がいちばん大きいとき（並べ方を変えたときなど）は、まとめて「この区間が速い」
+  const SWAP_REASONS = { slip: 'slip', weather: 'weather', fit: 'fast', tier: 'fast' };
+
+  // すすめる入れ替え（race.swapAdvice）を、見せる形にしたもの。なければ null
+  function viewAdvice(day, members) {
+    const advice = race.swapAdvice(day, members);
+    if (!advice) return null;
+    const section = sectionsOf().find((s) => s.no === advice.section);
+    const [out, sub] = [advice.out, advice.in].map((id) => byId(members, id));
+    const slipOf = (person) => percentOf(race.slipChance(person.abilities.rough, null));
+    const top = Object.keys(advice.parts).reduce((a, b) => (advice.parts[b] > advice.parts[a] ? b : a));
+    return {
+      section: section.no,
+      out: { id: out.id, name: out.name },
+      in: { id: sub.id, name: sub.name },
+      sec: Math.round(advice.sec),
+      slip: race.canSlip(section, day.weather[section.leg]) ? { out: slipOf(out), in: slipOf(sub) } : null,
+      reason: { key: SWAP_REASONS[top], section: Dopa.member.viewSection(section) },
+    };
   }
 
   // 往路・復路。まだ終わっていなければ null
@@ -856,6 +939,7 @@
       nextSlip: viewNextSlip(day, members, n),
       accidents: race.viewAccidents(day, runs, schoolName),
       swap: viewSwapOptions(day, members),
+      advice: viewAdvice(day, members),
       swaps: day.swaps.map((s) => viewSwap(s, members)),
     };
   };

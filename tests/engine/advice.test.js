@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadEngineFast } = require('../helpers/engine.js');
-const { step, randomChooser, play, at, deepFreeze } = require('../helpers/season.js');
+const { step, randomChooser, play, at, deepFreeze, force } = require('../helpers/season.js');
 const { ADVISED, mean, stateAt, trainOdds, recruitOdds } = require('../helpers/advice-odds.js');
 
 const Dopa = loadEngineFast();
@@ -400,16 +400,19 @@ test('見込みが当たる（勧誘）：来年の適性・最後の総合・�
 // 自動プレイと、前の保存
 // ---------------------------------------------------------------------------
 
-test('自動プレイの advised：いつもおすすめを選ぶ。並びは fit と同じ、朝の入れ替えは none と同じ', () => {
-  const plain = { ...ADVISED, lineup: 'fit', swap: 'none' };
+test('自動プレイの advised：いつもおすすめを選ぶ。並びは entry.best、朝の入れ替えは race.advice があれば従う（省いたら、しない）', () => {
+  const D = loadEngineFast();
+  force.weather(D, 'snow'); // すすめが出るように
   const seen = {};
   for (const swap of ['advised', undefined]) {
-    for (let seed = 1; seed <= 40; seed += 1) {
-      play(Dopa, season.create({ seed }), {
-        choose: (_, s) => Dopa.sim.choose(s, { ...ADVISED, call: 'advised', swap }),
+    for (let seed = 1; seed <= 60; seed += 1) {
+      play(D, D.season.create({ seed }), {
+        choose: (_, s) => D.sim.choose(s, { ...ADVISED, call: 'advised', swap }),
         visit: (s, action) => {
-          assert.deepEqual(action, Dopa.sim.choose(s, { ...plain, call: 'advised' }));
-          const { recruit, train } = season.view(s);
+          const { recruit, train, entry, race } = D.season.view(s);
+          if (action.type === 'enter') assert.deepEqual(action.lineup, entry.best);
+          if (race) assert.equal(action.type === 'swap', Boolean(swap && race.advice));
+          if (action.type === 'swap') assert.deepEqual(action, { type: 'swap', section: race.advice.section, memberId: race.advice.in.id });
           if (action.type === 'recruit') assert.deepEqual(action.picks, recruit.plans[0].picks);
           if (action.type === 'train') assert.equal(action.policy, train.policies.find((p) => p.order === 1).key);
           seen[action.type] = (seen[action.type] || 0) + 1;
@@ -417,7 +420,7 @@ test('自動プレイの advised：いつもおすすめを選ぶ。並びは fi
       });
     }
   }
-  assert.ok(seen.recruit > 250 && seen.train > 800 && !seen.swap, JSON.stringify(seen));
+  assert.ok(seen.recruit > 400 && seen.train > 1200 && seen.swap > 5, JSON.stringify(seen));
   const row = Dopa.sim.career({ seed: 7, mode: 'normal', prestige: 0, ai: { ...ADVISED, call: 'advised' } });
   assert.ok(row.ended);
 });

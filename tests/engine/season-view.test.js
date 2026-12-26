@@ -64,7 +64,7 @@ const Percent = (v) => int(v) && v >= 1 && v <= 60;
 const Score = (v) => int(v) && v >= 0 && v <= 100;
 const Accident = { key: oneOf('fall', 'stuck'), label: oneOf('転倒', '立ち往生'), sec: (v) => int(v) && v >= 150 && v <= 360 };
 const Run = {
-  section: int, memberId: text, name: text, grade: int, call: orNull(text), callSec: orNull(int), tier: text, tierLabel: text, tierSec: int, time: int,
+  section: int, memberId: text, name: text, grade: int, call: orNull(text), callSec: orNull(int), swapSec: orNull(int), tier: text, tierLabel: text, tierSec: int, time: int,
   sectionRank: int, isPrize: bool, isRecord: bool, rankAfter: int, gapAfter: int,
   weather: WeatherKey, accident: orNull(Accident),
 };
@@ -109,7 +109,7 @@ const PARTS = {
     }),
   },
   qualifier: { done: bool, runners: int, result: orNull(Margin), dismissed: bool, isLastYear: bool, graduates: orNull([Member]) },
-  entry: { sections: [Section], forecast: { out: Forecast, back: Forecast }, fits: mapOf([{ value: int, rank: Rank, sec: int, slip: orNull(Percent) }]), auto: [text], unavailable: [text] },
+  entry: { sections: [Section], forecast: { out: Forecast, back: Forecast }, fits: mapOf([{ value: int, rank: Rank, sec: int, slip: orNull(Percent) }]), auto: [text], best: [text], unavailable: [text] },
   race: {
     done: bool, sections: [Section], lineup: [{ section: int, memberId: text, name: text, grade: int }], next: orNull(int), nextHandoffLost: bool,
     handoff: { limitSec: oneOf(1200), leftSec: orNull(int), lineSec: orNull(int), counts: bool }, massStart: orNull({ limitSec: oneOf(600), names: [text], mine: bool }),
@@ -123,6 +123,7 @@ const PARTS = {
     weather: { out: Weather, back: orNull(Weather) }, nextSlip: orNull({ percent: Percent, calm: Percent }), accidents: [{ section: oneOf(4, 5), name: text, isMine: bool, ...Accident }],
     swap: orNull({ leg: Leg4, bench: [text], sections: [int], fits: mapOf([{ section: int, value: int, rank: Rank, sec: int, slip: orNull(Percent) }]) }),
     swaps: [{ leg: Leg4, section: int, in: Person, out: Person }],
+    advice: orNull({ section: int, out: Person, in: Person, sec: (v) => int(v) && v >= 15, slip: orNull({ out: Percent, in: Percent }), reason: { key: oneOf('slip', 'weather', 'fast'), section: SectionRef } }),
   },
   result: {
     rank: int, total: int, seeded: bool, won: bool, isLastYear: bool, newBestRank: bool,

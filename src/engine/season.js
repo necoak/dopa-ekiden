@@ -639,15 +639,17 @@
       };
     },
 
-    entry(state) {
+    entry(state, lazy) {
       const forecast = Dopa.race.viewForecasts(state.sky);
-      return {
+      const shown = {
         sections: Dopa.race.viewSections(),
         forecast,
         fits: Dopa.race.viewFits(state.members, forecast),
         auto: Dopa.race.autoLineup(state.members),
         unavailable: state.members.filter((m) => !Dopa.member.canRun(m)).map((m) => m.id),
       };
+      put(shown, 'best', () => Dopa.race.fastestRunners(state.members.filter(Dopa.member.canRun)), lazy); // いちばん速い並び
+      return shown;
     },
 
     race(state) {

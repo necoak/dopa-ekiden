@@ -52,4 +52,4 @@ function run({ i, abilities, fit = FIT[i](abilities), form, call, weather, slip 
 const runIn = (day, m, i) =>
   run({ i, abilities: m.abilities, form: day.forms[m.id], call: day.calls[i], weather: i < 4 ? day.weather.out : day.weather.back, slip: day.slips[m.id] });
 
-module.exports = { BASE, PER_POINT, mixOf, weightsOf, run, runIn };
+module.exports = { BASE, PER_POINT, FIT, mixOf, weightsOf, run, runIn };

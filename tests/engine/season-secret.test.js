@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngineFast } = require('../helpers/engine.js');
-const { step, randomChooser, play, at, force } = require('../helpers/season.js');
+const { step, randomChooser, play, at, knownIds, force } = require('../helpers/season.js');
 
 const Dopa = loadEngineFast();
 const { season } = Dopa;
@@ -136,14 +136,15 @@ test('素質：保存データには入っている（続きからでも、同�
   assert.ok(run.candidates.every((c) => PACE_KEYS.includes(c.pace)));
 });
 
-test('当日の出来と役：その区間を走るまで出ない。補欠の出来は結果でも、悔いのほかには出ない', () => {
+test('当日の出来と役：その区間を走るまで出ない。補欠の出来は結果でも、悔いと、朝の入れ替えのもう1人（swapSec）のほかには出ない', () => {
   let regretMoved = 0;
   walk(6, (s) => {
     if (s.phase !== 'race' && s.phase !== 'result') return;
     const ran = s.day.lineup.slice(0, s.day.calls.length);
     for (const form of [0, 0.9999]) {
       const other = copy(s);
-      for (const id of Object.keys(other.day.forms)) if (!ran.includes(id)) other.day.forms[id] = form;
+      const known = knownIds(Dopa, s);
+      for (const id of Object.keys(other.day.forms)) if (!known.includes(id)) other.day.forms[id] = form;
       if (s.phase === 'race') sameView(s, other, `${ran.length}区まで走った`);
       else {
         const [a, b] = [season.view(s), season.view(other)];
@@ -152,8 +153,7 @@ test('当日の出来と役：その区間を走るまで出ない。補欠の�
       }
       // 次の区間のイベントに、そのあとの区間と補欠の出来は出ない
       if (ran.length < 8) {
-        const next = s.day.lineup[ran.length];
-        other.day.forms[next] = s.day.forms[next];
+        for (const next of knownIds(Dopa, s, ran.length + 1)) other.day.forms[next] = s.day.forms[next];
         const [a, b] = [s, other].map((x) => step(Dopa, x, { type: 'run', call: null }));
         assert.deepEqual(b.events, a.events);
         sameView(a.state, b.state, `${ran.length + 1}区を走ったあと`);
@@ -256,7 +256,7 @@ test('決まった天候：1日目は enter まで、2日目は4区を走り終�
   assert.ok(seen.entry > 10 && seen.before > 100 && seen.after > 100, JSON.stringify(seen));
 });
 
-test('アクシデントの数と、起きるかどうか：その区間を走るまで出ない（部員もライバルも）。走らなかった部員のぶんは、結果でも悔いだけ', () => {
+test('アクシデントの数と、起きるかどうか：その区間を走るまで出ない（部員もライバルも）。走らなかった部員のぶんは、結果でも悔いと swapSec だけ', () => {
   const D = loadEngineFast();
   force.weather(D, 'snow');
   const see = (x) => JSON.stringify([D.season.view(x), D.season.actions(x)]);
@@ -267,10 +267,10 @@ test('アクシデントの数と、起きるかどうか：その区間を走�
       visit: (_, action, { state: s }) => {
         if (s.phase !== 'race' && s.phase !== 'result') return;
         const n = s.day.calls.length;
-        const ran = s.day.lineup.slice(0, n);
+        const known = knownIds(D, s);
         for (const slip of [[0, 0.99], [0.999, 0]]) {
           const other = copy(s);
-          for (const id of Object.keys(other.day.slips)) if (!ran.includes(id)) other.day.slips[id] = slip;
+          for (const id of Object.keys(other.day.slips)) if (!known.includes(id)) other.day.slips[id] = slip;
           for (const r of other.day.rivals) r.accidents = [...r.accidents.filter((a) => a.section <= n), ...(slip[0] ? [] : [4, 5].filter((no) => no > n).map((section) => ({ section, sec: 299 })))];
           if (s.phase === 'result') {
             const [a, b] = [D.season.view(s), D.season.view(other)];
@@ -282,6 +282,7 @@ test('アクシデントの数と、起きるかどうか：その区間を走�
           seen.hidden += 1;
           if (n === 8) continue;
           // 走った区間でだけ、違いが見える
+          for (const id of knownIds(D, s, n + 1)) if (id !== s.day.lineup[n]) other.day.slips[id] = s.day.slips[id];
           const [a, b] = [s, other].map((x) => D.season.apply(x, { type: 'run', call: null }).events);
           if (n !== 3 && n !== 4) assert.deepEqual(b, a, `${n + 1}区のイベント`);
           else if (JSON.stringify(a) !== JSON.stringify(b)) seen.shown += 1;

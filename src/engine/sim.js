@@ -140,10 +140,10 @@
   };
   const policyOf = (kind, view, draw) => (policies[kind] ? policies[kind](view, draw) : Dopa.util.find(view.train.policies, kind).key);
 
-  const fastest = (view) => bestLineup(view.entry.fits, view.entry.sections.length);
   const lineups = {
-    fit: fastest,
-    advised: fastest, // すすめる並びは、いちばん速い並び
+    // 見えている秒（整数）の合計がいちばん小さい並び
+    fit: (view) => bestLineup(view.entry.fits, view.entry.sections.length),
+    advised: (view) => view.entry.best, // いつもおすすめ（はじめから入っている並び）
     // 予報の確率での、秒の期待値（晴れのときの秒 ＋ 天候で変わる分・役の平均・アクシデントの見込み × 平均の長さ）の合計がいちばん小さい並び
     forecast(view) {
       const { fits, forecast } = view.entry;
@@ -209,7 +209,10 @@
   // 朝の入れ替え → { section, memberId } か null
   const swappers = {
     none: () => null,
-    advised: () => null, // いまは、すすめることがない（T-642 で view.race.advice に従う）
+    // すすめ（view.race.advice）があれば従う
+    advised({ race: { advice } }) {
+      return advice && { section: advice.section, memberId: advice.in.id };
+    },
     // 発表された天候で、秒の期待値が minGainSec 以上よくなる入れ替えのうち、いちばんよい1つ（同じなら、前の区間、一覧で先の補欠）
     morning(view) {
       const { swap, weather, lineup } = view.race;

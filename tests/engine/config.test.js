@@ -390,6 +390,7 @@ test('自動プレイの決め方の数（docs/backlog.md「自動プレイの�
 
 test('企画書6節・7節：朝の入れ替えは1日1回。称号の名前と順、初めての区間賞の本番力 +3', () => {
   assert.equal(config.race.swapsPerDay, 1);
+  assert.deepEqual(config.race.advice, { minGainSec: 15 }); // 聞くのは、期待値が15秒以上よくなる日だけ
   assert.deepEqual(config.title, {
     nerveGain: 3,
     kinds: [
