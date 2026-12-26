@@ -303,10 +303,9 @@
 
   // ---- 次の走者と、声の札 ----
 
-  // 次に走る部員の、学年と、称号の1つ目（なければ null）
+  // 次に走る部員
   function memberOfId(view, id) { return find(view.members, 'id', id); }
   function memberOf(view, no) { return memberOfId(view, view.race.lineup[no - 1].memberId); }
-  function honorOf(member) { return member.titles.length ? parts.title(member.titles[0]) : null; }
   // 選んでいる札の key。まだ押していなければ、おすすめ
   function chosenOf(race, local) {
     return race.done ? null : local.call || find(race.choices, 'best', true).call;
@@ -385,7 +384,10 @@
   // 札の上の1行：後ろの校と前の校の、強さと差（窓と同じ向き）。1区の前は、いちばん強い校（自分がそうなら、2番目の校）
   function neighbors(race) {
     function one(what, t, gap) {
-      return el('span', { class: 'near-one', 'data-nowrap': true }, [what + ' ', el('span', { class: 'near-name', text: ui.raceShortName(t.name) }), ' ', parts.rank(t.rank, t.value), gap ? el('span', { class: 'near-gap', text: ' ' + gap }) : null]);
+      return el('span', { class: 'near-one' }, [
+        el('span', { 'data-nowrap': true }, [what + ' ', el('span', { class: 'near-name', text: ui.raceShortName(t.name) }), ' ', parts.rank(t.rank, t.value)]),
+        gap ? text('near-gap', ' ' + gap) : null, // 幅に入らなければ、次の行に折れて隠れる（窓の札にも、同じ秒がある）
+      ]);
     }
     if (!race.standings) {
       var top = race.field.rows[0];
@@ -393,8 +395,7 @@
     }
     var gaps = [race.behind, race.ahead].map(function (t) { return t ? ui.span(t.gapSec) : ''; });
     function near(what, team, gap, none) { return team ? one(what, strength(race, team), gap) : text('near-one', none); }
-    // 秒差が長ければ、窓の札にある秒を、ここでは省く
-    return el('p', { class: 'neighbors', 'data-long': gaps.join('').length > 8, 'data-longish': gaps.join('').length > 6 }, [near('後ろ', race.behind, gaps[0], 'いま最下位'), near('前', race.ahead, gaps[1], 'いま首位')]);
+    return el('p', { class: 'neighbors' }, [near('後ろ', race.behind, gaps[0], 'いま最下位'), near('前', race.ahead, gaps[1], 'いま首位')]);
   }
 
   var LOST = '襷がつながらない（繰り上げスタート）';
@@ -478,7 +479,8 @@
     return h.counts && h.leftSec !== null && !race.nextHandoffLost && h.leftSec > 0 && h.leftSec < HURRY;
   }
 
-  // 次の区間を走る人と、声の3枚の札。8区間のどこでも同じ形で、走っているあいだも、押す前と同じ物を同じ場所に残す。view：その区間を走る前のもの。
+  var RUNNER_FACE = 38;
+  // 次の区間を走る人（顔・名前・強さ）と、声の3枚の札。8区間のどこでも同じ形で、走っているあいだも、押す前と同じ物を同じ場所に残す。view：その区間を走る前のもの。
   // o：{ chosen: 選んでいる札の key, onchoose, ondeal: 引き直す, resting: 演出のあいだ（選べない見た目）, dealt: calls のもの（なければ null） }
   function relay(view, o) {
     var race = view.race;
@@ -489,17 +491,17 @@
     var redeal = redealButton(race, o.ondeal, o.resting);
     var member = race.lineup[race.next - 1];
     var me = strength(race, null);
+    var sash = spare(race, race.next) ? 'white' : view.school.color; // 途切れたあとは、予備の白い襷
     // 入れ替えの知らせは、入れ替えたその朝（その日の最初の区間の前）だけ
     var noted = race.sections.filter(function (s) { return s.leg === section.leg; })[0] === section ? swapNote(race, section.leg) : null;
     return el('section', { class: 'relay hand', 'data-glow': glow(race, o.dealt), 'data-redeal': !!redeal, 'data-tight': member.name.length > 5, 'data-tighter': member.name.length > 6 }, [
+      // 顔は、2行ぶんの高さ。幅のぶん、称号と区間の番号（すぐ上の窓の帯にある）は書かない（称号は、一覧と詳細で見る）
+      el('span', { class: 'relay-face' }, [ui.face(memberOf(view, race.next).face, RUNNER_FACE, sash)]),
       el('div', { class: 'relay-runner' }, [
-        text('relay-no', section.name),
         el('span', { class: 'relay-name', 'data-name': true, text: member.name }),
         text('relay-grade', member.grade + '年'),
         parts.rank(me.rank, me.value),
         orderOf(race),
-        // 称号は、残りの幅に入るときだけ見える（入らなければ、次の行に折れて、行の外に隠れる）
-        honorOf(memberOf(view, race.next)),
       ]),
       // せまいので、前後の校の行は、知らせがあれば、それと入れ替える（差は窓に、一斉スタートの校の数は順位表に出ている）
       lost ? el('p', { class: 'lost-chip', role: 'status', 'data-nowrap': true }, ['襷がつながらない', el('span', { class: 'lost-more', text: '（繰り上げスタート）' })])

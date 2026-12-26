@@ -1,4 +1,4 @@
-// 選手を選ぶ画面に共通の部品：戦力の表（1〜8区）と、選手の行（どの画面でも、全員が同じ項目・同じ場所・同じ高さ）。見た目は src/styles/parts-people.css。
+// 選手を選ぶ画面に共通の部品：人 × 1〜8区の表と、選手の行（どの画面でも、全員が同じ項目・同じ場所・同じ高さ）。見た目は src/styles/parts-people.css。
 // parts.js と同じく、要素を返すだけで状態を持たない。渡すのは ui.view() の中の形のまま（docs/api.md 7節・11.5節）。
 (function () {
   'use strict';
@@ -16,31 +16,6 @@
     return el('span', Object.assign({ class: cls || null, 'data-nowrap': true, text: t }, attrs));
   }
 
-  // 戦力の表：1〜8区の列と、その下の段。補強したい区間（view の weak）の列は、色と枠で目立たせる（段の全部を囲む）。「弱い」とは書かない（D-053 の4）。
-  // o：{ label: 表の名前（読み上げ）, sections: [{ no, name, weak }]（view の sections のまま）,
-  //      rows: [{ key, label: 左の字, cells: { 区間の番号: 適性 { rank, value } か、文字か、要素 }（ない所は空き）, whole: 8列をまたいで出す1文（cells の代わり） }] }
-  // 列の幅は CSS の --strength-label と、残りの8等分。下に並べる札の8マスも、同じ grid（.eight）を使えば縦にそろう
-  parts.strength = function (o) {
-    function at(row, column) { return 'grid-area: ' + row + ' / ' + column; }
-    var framed = o.rows.filter(function (r) { return !r.whole; }).length + 1; // 枠は、1文の段までは延ばさない（whole は、いちばん下の段だけ）
-    return el('div', { class: 'strength eight', role: 'group', 'aria-label': o.label }, [].concat(
-      o.sections.map(function (s, i) {
-        return s.weak ? el('span', { class: 'strength-weak', 'data-weak': s.no, 'aria-hidden': 'true', style: 'grid-area: 1 / ' + (i + 2) + ' / span ' + framed }) : null;
-      }),
-      o.sections.map(function (s, i) {
-        return text('strength-no', s.name, { 'data-weak': s.weak, 'aria-label': s.weak ? s.name + '（補強がいちばん効く）' : null, style: at(1, i + 2) });
-      }),
-      o.rows.map(function (row, r) {
-        return [text('strength-label', row.label, { style: at(r + 2, 1) })].concat(row.whole
-          ? el('span', { class: 'strength-whole', 'data-row': row.key, 'data-nowrap': true, style: at(r + 2, 2) + ' / auto / span 8', text: row.whole })
-          : o.sections.map(function (s, i) {
-            var cell = row.cells[s.no];
-            return cell ? el('span', { class: 'strength-cell', 'data-row': row.key, 'data-section': s.no, style: at(r + 2, i + 2), 'data-long': cell.value > 99 }, [cell.rank ? parts.rank(cell.rank, cell.value) : cell]) : null;
-          }));
-      }).reduce(function (a, b) { return a.concat(b); }, [])
-    ));
-  };
-
   // 選手の行の、1つの項目。同じ一覧の全員が、同じ項目を、同じ場所に持つ（自己テスト「選手の一覧は、全員が同じ形」が見る）
   function field(name, cls, children, attrs) {
     return el('span', Object.assign({ class: cls, 'data-field': name, 'data-nowrap': true }, attrs), children);
@@ -53,14 +28,15 @@
     return el('span', { class: 'like', 'data-like': like && like.key, 'data-lit': !!like && !!lit, 'aria-label': like && like.label + (lit ? '（予報に合う）' : ''), text: like ? like.mark : '' });
   };
 
-  // 人 × 1〜8区の表（勧誘。練習でも使う）。上に「区の見出し ＋ 段（いま・来年など）」、下に人の行。列は、段でも人でもそろう。
+  // 人 × 1〜8区の表（勧誘と練習）。上に「区の見出し ＋ 段（いま・来年など）」、下に人の行。列は、段でも人でもそろう。
   // 見出しと段は、送っても上に残る（表の中だけ）。
   // o：{ label: 表の名前（読み上げ）, columns: [{ no, name }]（view の sections のまま）,
   //      gaps: [区間の番号]（人がいない「抜け」の列。tall の行まで、列ごと色が付いて、上から下へ目で追える）,
   //      bands: [{ key, label: 左の字, whole: 8列をまたぐ1文（cells の代わり）, cells: { 区間の番号: Cell }（ない所は空き） }],
   //      groups: [{ name: 一覧の名前（data-roster）, rows: [Row] }] }
   // Cell ＝ { rank, value } か { text }（「抜け」など）に、look を足したもの。look：
-  //   'run'（走る。濃い青）| 'suit'（向く。うすい青）| 'leave'（4年が走る。オレンジ）| 'gap'（抜け。赤い枠）| 'down'（下がる。オレンジの字）| 'up'（上がる。緑）| なし
+  //   'run'（走る。濃い青）| 'suit'（向く。うすい青）| 'leave'（4年が走る。オレンジ）| 'gap'（抜け。赤い枠）| 'down'（下がる。オレンジの字）| 'up'（上がる。緑）| 'aim'（育てる区間。青）| 'own'（自分で替えた、育てる区間。紫）| なし
+  //   練習だけが使うもの：low（数の下に、もう1つの数 { rank, value }）、frame（枠。正月に走る区間）、fresh（いま替わった数。1回だけ光る）
   // Row ＝ { id: data-person, head: [左の中身（要素）。同じ組は、同じ項目を ui.field で], cells: [Cell × 8], tone: 'leave' | 'taken' | null,
   //          flag: 行の右上に重ねる札 { text, tone: 'best' | 'taken' }（なければ null）,
   //          onclick, key, pressed, label（押す行だけ。高さは 44px になる。label は、読み上げで何が起きるか） }
@@ -68,8 +44,9 @@
     var gaps = o.gaps || [];
     function cell(x, no, attrs) {
       var long = !!x && x.value > 99;
-      return el('span', Object.assign({ class: 'matrix-cell', 'data-look': x && x.look, 'data-gap': gaps.indexOf(no) >= 0, 'data-long': long }, attrs), [
+      return el('span', Object.assign({ class: 'matrix-cell', 'data-look': x && x.look, 'data-gap': gaps.indexOf(no) >= 0, 'data-long': long, 'data-frame': !!x && !!x.frame, 'data-fresh': !!x && !!x.fresh }, attrs), [
         x ? (x.rank ? parts.rank(x.rank, x.value) : text(null, x.text)) : null,
+        x && x.low ? el('span', { class: 'matrix-low', 'data-long': x.low.value > 99 }, [parts.rank(x.low.rank, x.low.value)]) : null,
       ]);
     }
     function band(b) {

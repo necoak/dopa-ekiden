@@ -86,7 +86,7 @@
     return {
       '.relay-title, .margin, .rival, .next-ask, .calls-left': '',
       '.swap-note': note,
-      '.relay-runner': section.name + who.name + who.grade + '年' + power(rowOf(r, null)) + '16校で' + r.field.order + '番目' + kit.titlesText(m.titles.slice(0, 1)),
+      '.relay-runner': who.name + who.grade + '年' + power(rowOf(r, null)) + '16校で' + r.field.order + '番目',
       '.lost-chip': lost ? '襷がつながらない（繰り上げスタート）' : '',
       '.mass': note || lost ? '' : massText(r),
       '.near-one': !plain ? '' : !r.standings ? top[0] + ' ' + shortName(top[1].name) + ' ' + power(top[1]) : [['後ろ', r.behind, 'いま最下位'], ['前', r.ahead, 'いま首位']].map(function (x) {
@@ -626,29 +626,32 @@
     kit.all(ctx, '*').reverse().forEach(function (n) {
       if (n.clientWidth && n.scrollWidth > n.clientWidth + 1) bad.push(n.className + ' の中身が横にはみ出す（' + n.scrollWidth + ' > ' + n.clientWidth + '）: ' + n.textContent);
     });
+    // 高さは、動きのないときの形で測る（めくれる途中の札は、立体に回っていて、WebKit はその奥行きも中身の高さに数える。H-028）
+    var live = ctx.root.getAttribute('data-live');
+    ctx.root.removeAttribute('data-live');
     kit.all(ctx, '.view-band, .report, .report-lines, .middle, .machine, .teams, .rows, .relay, .neighbors, .picks, .pick-list, .pick-face, .pick-head, .baton, .sky, .morning, .past, .past-rows').forEach(function (n) {
       if (n.scrollHeight > n.clientHeight + 1) bad.push(n.className + ' の中身が縦にはみ出す: ' + n.scrollHeight + ' > ' + n.clientHeight);
     });
+    if (live !== null) ctx.root.setAttribute('data-live', live);
     if (cornerProblem(ctx)) bad.push(cornerProblem(ctx));
     // 次の走者の札の中は、上から順に、重ならずに並ぶ（右上に重ねて置くものは、上の cornerProblem）
-    kit.all(ctx, '.relay:not(.finish) > :not(.redeal)').forEach(function (n) {
+    kit.all(ctx, '.relay:not(.finish) > :not(.redeal, .relay-face)').forEach(function (n) {
       var next = n.nextElementSibling;
       if (next && !next.matches('.redeal') && next.getBoundingClientRect().top < n.getBoundingClientRect().bottom - 0.5) bad.push(n.className + ' と ' + next.className + ' が重なる');
     });
-    // 走者の行：称号のほかは、いつも1行目に見える。称号は、全部見えるか、全部隠れるか
+    // 走者の行：どれも、行の中に全部見える
     // （ランクの箱は、数の字が大きいぶん、行より少し高い）
     kit.all(ctx, '.hand .relay-runner > *').forEach(function (n) {
       var box = rectOf(n.parentNode);
       var r = rectOf(n);
       if (!r.height) return;
       var inside = r.top >= box.top - 0.5 && r.bottom <= box.bottom + 3 && r.right <= box.right + 0.5;
-      if (!inside && !(n.matches('.honor') && r.top >= box.bottom - 0.5)) bad.push('走者の行の「' + n.textContent + '」が隠れるか、切れる');
+      if (!inside) bad.push('走者の行の「' + n.textContent + '」が隠れるか、切れる');
     });
     // 帯の1行・順位表の1行の中で、となりの文字と重ならない
     kit.all(ctx, '.view-band, .report-line, .report-leg, .row, .teams-head, .relay-title, .relay-runner, .neighbors, .pick-reason').forEach(function (n) {
       var shown = Array.prototype.filter.call(n.children, function (x) { return rectOf(x).height; }); // 幅の狭い画面で隠すものは、とばす
       for (var i = 1; i < shown.length && !n.matches('.report-leg'); i++) {
-        // 次の行へ折れて隠れているもの（入らない称号）とは、くらべない
         if (rectOf(shown[i]).top < rectOf(shown[i - 1]).bottom - 3 && kit.inkRect(shown[i - 1]).right > rectOf(shown[i]).left + 0.5) bad.push(n.className + ' の中で「' + shown[i - 1].textContent + '」が次に重なる');
       }
     });
@@ -1558,26 +1561,36 @@
   function lineupIds() {
     return ui.view().race.lineup.map(function (x) { return x.memberId; }).join();
   }
-  // 走者の称号：幅390 以上で名前が短ければ見える。長ければ、途中で切れずに、全部隠れる（学年は、どちらでも見える）
-  test('次の走者に、学年が出ていて、称号は、入る幅なら見える', kit.restoring(function (ctx) {
+  // 顔は、次に走る本人のもの。幅360 から見え、名前の長さによらず、名前にも前後の校にも重ならない。称号は書かない（一覧と詳細で見る）
+  test('次の走者に、顔と学年が出ていて、名前が長くても重ならない。称号は出ない', kit.restoring(function (ctx) {
     var original = ui.view;
     reach(RACES[0], 8);
     var v = JSON.parse(JSON.stringify(original()));
     var who = v.race.lineup[7];
     var m = memberOf(v, who.memberId);
+    m.titles = kit.longTitles;
     ui.view = function () { return v; };
     try {
-      var names = [['森 迅', kit.longTitles.slice(0, 1)], ['水無瀬 凛太郎', kit.longTitles.slice(-1)], ['水無瀬 凛太郎', []]];
+      var names = ['森 迅', '久保寺 龍生', '水無瀬 凛太郎'];
       for (var i = 0; i < names.length; i++) {
-        who.name = m.name = names[i][0];
-        m.titles = names[i][1];
+        who.name = m.name = names[i];
         ui.show('race');
-        if (problem(ctx, null)) return names[i][0] + '：' + problem(ctx, null);
-        var box = rectOf(ctx.root.querySelector('.hand .relay-runner'));
-        var grade = rectOf(ctx.root.querySelector('.relay-grade'));
-        if (!grade.height || grade.bottom > box.bottom + 3) return '学年が見えない';
-        var honor = ctx.root.querySelector('.hand .honor');
-        if (i === 0 && globalThis.innerWidth >= 390 && rectOf(honor).bottom > box.bottom + 0.5) return '短い名前なのに、称号が見えない';
+        if (problem(ctx, null)) return names[i] + '：' + problem(ctx, null);
+        if (kit.all(ctx, '.hand .honor').length) return '称号が出ている';
+        var face = ctx.root.querySelector('.relay-face');
+        var spareSash = v.race.handoffsLost.length > 0;
+        if (!face.firstChild.isEqualNode(ui.face(m.face, 38, spareSash ? 'white' : v.school.color))) return '顔が、次に走る人のものでない';
+        var box = rectOf(face.firstChild);
+        if (!box.height !== globalThis.innerWidth < 360) return '顔の見え方が違う（高さ ' + box.height + '）';
+        var hit = box.height && kit.all(ctx, '.relay-runner > *, .neighbors > *, .pick').filter(function (n) { return hits(rectOf(n), box); })[0];
+        if (hit) return '顔が「' + hit.textContent + '」に重なる';
+        // 前と後ろの校の秒差は、2校とも短ければ、幅402 で見える
+        if (globalThis.innerWidth < 402) continue;
+        v.race.ahead.gapSec = v.race.behind.gapSec = 12;
+        ui.show('race');
+        var line = rectOf(ctx.root.querySelector('.neighbors'));
+        var gone = kit.all(ctx, '.near-gap').filter(function (n) { return rectOf(n).top > line.bottom - 4; });
+        if (kit.all(ctx, '.near-gap').length !== 2 || gone.length) return '前後の校の秒差が見えない: ' + ctx.root.querySelector('.neighbors').textContent;
       }
       return true;
     } finally {
