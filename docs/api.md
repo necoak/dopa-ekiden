@@ -921,6 +921,16 @@ view.race.advice = null | { section, out: { id, name }, in: { id, name }, sec, s
     - 数は `config.train.advice`（`cards`・`closeShare`・`basis`）
 - 自動プレイ（段3のエンジンでの全部は 11.6節）：`ai.recruit`・`ai.policy`（段3のエンジンでは `ai.place`）・`ai.lineup`・`ai.call`・`ai.swap` に `'advised'`（いつもおすすめ）を足す。いまあるのは `ai.call` だけ：`choices` の `best` の `call` を返し、聞かれない区間は声なし。4節の表の、声かけの行は「聞く区間だけ」に直す
 
+**声の札：作ってみて決まったこと（relay。検証前。D-066。上と食い違う所は、こちらが勝つ）**
+- 札の key：`push`（行け！）・`calm`（落ち着け）・`water`（給水）・`cheer`（大声援）・`front`（前に付け）・`secret`（秘策）・`zone`（ゾーン）。`config.call.rares`（レア度の低い順）
+- `choices[]`・`plain` の「8位以内で渡す％」は `top8`（1区の前だけ。ほかは `null`）。`plain` は走り終えたあと `null`
+- `reason.key`：`sure`・`slip`・`chase`・`guard`・`both`・`even`。`chase`・`guard` は、その％が3枚の中でもいちばんのときだけ。`both` は、どちらかが声なしよりよいが、いちばんではないとき
+- `moves.from` は配列。給水の「暑い日」は、粘り 0.6倍も残る
+- 札の流れの「何回目の配りか」は1から。`row.years[].calls` は `[{ key, deals } × 8]`
+- なくなったもの：`ask`・`callsLeft`・`callsMax`・`config.call.ask`・`max`・声なしの札
+- `config.race.rivals.paceSec`（いまは仮の 22）：ライバルの全区間がその秒だけ速い。見込みの％にも入る。見えている強さは変わらない。決まりだけを見るテストは `tests/helpers/engine.js` の `loadEngineEven()`
+- 自動プレイの `call`：`none`・`advised`・`dealer`（4区から激レアを狙って引き直す）・`early`（1区から）・`rarest`・`random`
+
 #### 勧誘の表（T-648。D-057）
 
 `view.recruit.plans` はなくす（自動プレイの `ai.recruit` の `'advised'` は、下の `suggest` を3回）。`recruit.sections`・`weak` は残す（練習・自動プレイが使う）。
