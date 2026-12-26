@@ -295,7 +295,7 @@
   var STRIDES = ['run2', 'run1', 'run3', 'run2'];
   function racer(school, team, name, pose, i, attrs) {
     return el('div', Object.assign({ class: 'racer', 'data-runner': name, 'data-mine': team.isMine, 'data-sash': team.isMine ? school.color : null }, attrs, { style: '--lag: ' + lag(team, name, i) + 'ms; ' + attrs.style }), [
-      ui.raceRunner(pose, team.isMine ? school.color : null),
+      ui.raceRunner(pose, team.isMine ? school.color : null, school.spare),
     ]);
   }
   function percent(name, n) {
@@ -364,7 +364,7 @@
 
   // ---- 窓の全体 ----
 
-  // o：{ school, section: 帯に出す区間（全部終わったら null）, heading: 区間がないときの文字, weather: 帯の天候（まだ言えないなら null）,
+  // o：{ school: { color, spare: 自分の大学の走者が、予備の白い襷をかけているか }, section: 帯に出す区間（全部終わったら null）, heading: 区間がないときの文字, weather: 帯の天候（まだ言えないなら null）,
   //      sky: 景色の天候の key, ground: 景色の区間, pack: 横並びなら 'set' か 'run',
   //      elapsed: 走り出してからの時間（ミリ秒。動かしているときだけ）, field: four に渡すもの, report: 下の帯（要素）}
   ui.raceWindow = function (o) {

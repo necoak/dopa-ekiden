@@ -134,59 +134,6 @@
 }
 .honors { display: flex; flex-wrap: wrap; gap: 4px; }
 
-/* ---- 部員の一覧 ----
-   札（.card）の余白へ少し広げて置く（幅320 で、開いた能力の名前がくっつかないように） */
-.members { margin: 0 -8px; }
-.member-cols,
-.screen .member-row {
-  display: grid;
-  grid-template-columns: 28px 1fr 62px 44px 12px; /* 素質は4文字まで（幅320 で、7文字の名前と並んで1行に入る幅） */
-  align-items: center;
-  gap: 5px;
-  width: 100%;
-  padding: 0 8px;
-  text-align: left;
-}
-.member-cols {
-  color: var(--ink-weak);
-  font-size: var(--fs-label);
-}
-.member { border-top: 1px solid var(--line); }
-.screen .member-row {
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font-size: var(--fs-label);
-}
-.member-who span { display: block; }
-.member-name { font-size: var(--fs-body); font-weight: 700; line-height: 21px; }
-.member-who.titled { padding: 4px 0 6px; }
-.member-who .honor { display: table; } /* 向く区間の下に1行。幅は文字のぶんだけ */
-.member-suits { color: var(--accent-deep); font-weight: 700; line-height: 18px; }
-.member-row .talent { text-align: center; }
-.member-row .rank { font-size: var(--fs-body); }
-/* 開け閉めの印 */
-.member-row::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border: solid var(--line-strong);
-  border-width: 0 2px 2px 0;
-  transform: translateY(-3px) rotate(45deg);
-}
-.member-row[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
-.screen .member-row:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 0;
-}
-.member .honors { padding: 0 8px 6px 41px; } /* 残りの称号。左端を名前の列にそろえる */
-.member .abilities {
-  margin-bottom: var(--gap-s);
-  padding: 6px 0;
-  border-radius: 8px;
-  background: var(--canvas);
-}
-
 /* ---- リールの台：青い台に、白い窓。練習（5本）と本番（1本）で使う。役の色は、練習と本番の役の key で付ける ---- */
 .machine {
   display: flex;

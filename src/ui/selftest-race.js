@@ -1365,6 +1365,48 @@
     }
   }));
 
+  // 繰り上げでスタートした区間から最後まで、自分の大学の走者は、予備の白い襷（母校の襷は、もう戻らない）。
+  // 校名の板と足もとの輪は、大学の色のまま。シャツも、白が見分けられる色（白い襷の大学だけは、いつもこの姿）
+  test('繰り上げでスタートした区間から最後まで、自分の走者の襷は白く、シャツの色で見分けられる。途切れる演出の右側も白い', kit.restoring(function (ctx) {
+    var original = ui.view;
+    var white = 'rgb(255, 255, 255)';
+    function fill(cls) { return getComputedStyle(ctx.root.querySelector('.racer[data-mine] ' + cls)).fill; }
+    function back(sel) { return getComputedStyle(ctx.root.querySelector(sel)).backgroundColor; }
+    reach(SNOWY, 6);
+    var v = original();
+    ui.view = function () { return v; };
+    try {
+      var colors = Dopa.config.school.colors.map(function (c) { return c.key; });
+      for (var i = 0; i < colors.length; i++) {
+        v.school.color = colors[i];
+        for (var no = i ? 6 : 5; no <= (i ? 6 : 9); no++) { // 9 は、全部走り終えたあと。2色目からは、繰り上げの区間だけ
+          Object.assign(v.race, no > 8 ? { next: null, done: true, ask: false, swap: null, runs: v.race.runs.slice(0, 5).concat(Object.assign({}, v.race.runs[4], { section: 8 })) } : { next: no, ask: false });
+          v.race.handoffsLost = [6];
+          ui.show('race');
+          var spare = no >= 6;
+          var name = colors[i] + 'の' + no + '区';
+          if (ctx.root.querySelectorAll('.fig[data-spare]').length !== (spare ? 1 : 0)) return name + 'の前：予備の襷が ' + ctx.root.querySelectorAll('.fig[data-spare]').length + ' 人';
+          if ((fill('.tasuki') === white) !== (spare || colors[i] === 'white')) return name + 'の前：襷の色が ' + fill('.tasuki');
+          if (fill('.top') === fill('.tasuki')) return name + 'の前：襷がシャツと同じ色';
+          if ((back('.pin[data-mine] .pin-name') === white) !== (colors[i] === 'white')) return name + 'の前：校名の板の色まで替わった';
+        }
+        Object.assign(v.race, original().race);
+      }
+    } finally {
+      ui.view = original;
+    }
+    if (ctx.params.preset !== 'lost') return true; // 段ごとの見た目は、途切れる見本でだけ
+    ui.sample.find(kit.sampleOf('race', 'lost'));
+    return kit.eachBeat('race', { call: 'none' }, {}, function (cue) {
+      var before = cue.before.race;
+      var late = cue.name === 'sash' || cue.name === 'sky';
+      var want = (late ? ui.view().race.handoffsLost : before.handoffsLost).some(function (n) { return n <= (late ? before.next + 1 : before.next); });
+      if ((ctx.root.querySelectorAll('.fig[data-spare]').length === 1) !== want) return cue.name + 'の段で、予備の襷が違う';
+      if (cue.name !== 'sash') return '';
+      return back('.baton-band.torn') === white && back('.baton-band') !== white ? '' : '途切れた襷の、右側が白くない';
+    }) || true;
+  }));
+
   // ---- 朝の入れ替え ----
 
   function click(ctx, key) {

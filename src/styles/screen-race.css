@@ -312,9 +312,9 @@
   background: var(--sash);
   transform: skewX(-24deg);
 }
-/* 途切れる：左の切れ端は残り、右の切れ端は落ちる */
+/* 途切れる：左の切れ端は残り、右の切れ端は落ちる。右は、次の人がかける予備の白い襷 */
 .lost .baton-band { left: calc(50% - 74px); width: 64px; clip-path: polygon(0 0, 100% 0, 90% 28%, 100% 52%, 88% 76%, 96% 100%, 0 100%); }
-.lost .baton-band.torn { left: calc(50% + 16px); width: 48px; clip-path: polygon(8% 0, 100% 0, 100% 100%, 10% 100%, 0 74%, 12% 50%, 2% 26%); transform: translateY(2px) skewX(-24deg) rotate(8deg); }
+.lost .baton-band.torn { background: #ffffff; left: calc(50% + 16px); width: 48px; clip-path: polygon(8% 0, 100% 0, 100% 100%, 10% 100%, 0 74%, 12% 50%, 2% 26%); transform: translateY(2px) skewX(-24deg) rotate(8deg); }
 
 /* 動き（止めた見本では動かない）。動かすのは transform と opacity だけ */
 [data-live][data-beat="sky"] .sky-day { animation: flip-up 120ms ease-out both; }

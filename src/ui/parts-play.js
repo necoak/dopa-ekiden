@@ -1,4 +1,4 @@
-// プレイ中の共通の部品（上の帯、天候の印、ランクと値、秒の見せ方、リールの窓、5つの能力、向く区間、素質の印、称号の札、部員の一覧、卒業生の行）。見た目は src/styles/parts-play.css。
+// プレイ中の共通の部品（上の帯、天候の印、ランクと値、秒の見せ方、リールの窓、5つの能力、向く区間、素質の印、称号の札、3択の札、卒業生の行）。見た目は src/styles/parts-play.css。
 // parts.js と同じく、要素を返すだけで状態を持たない。渡すのは ui.view() の中の形のまま（docs/api.md 7節）。
 (function () {
   'use strict';
@@ -102,7 +102,7 @@
 
   // 3択の札（docs/backlog.md「3択の札」）。どの選びも、この形。おすすめの1枚をはじめから選んでおくのは、呼ぶ側（value）。
   // o：{ group: まとまりの key, label: 何を選ぶか（読み上げ）, value: 選んでいる札の key, look: 'across'（横に並べる）か 'down'（縦に積む）,
-  //      options: [{ key, label: 見出し, best: おすすめか, figures: [{ label, value, good: くらべて、いちばん良いか }]（大きな数。3つまで）, notes: [文字か要素]（小さい行） }],
+  //      options: [{ key, label: 見出し（文字。2行なら文字の配列）, best: おすすめか, figures: [{ label, value, good: くらべて、いちばん良いか }]（大きな数。3つまで）, notes: [文字か要素]（小さい行） }],
   //      reason: おすすめの理由（短い1行。なければ null）, onchange(key), resting: 演出のあいだの、選べない見た目 }
   // 選んでいる札は、太い枠・塗った見出し・チェックの印で分かる（色だけに頼らない）。押す所は data-key="<group>-<key>" のラジオボタン
   parts.picks = function (o) {
@@ -115,7 +115,7 @@
             'aria-disabled': o.resting ? 'true' : null, onchange: function () { o.onchange(opt.key); },
           }),
           el('span', { class: 'pick-face' }, [
-            el('span', { class: 'pick-head' }, [opt.best ? text('pick-best', 'おすすめ') : null, el('span', { class: 'pick-name' }, [text(null, opt.label)])]),
+            el('span', { class: 'pick-head', 'data-lines': Array.isArray(opt.label) ? opt.label.length : null }, [opt.best ? text('pick-best', 'おすすめ') : null, el('span', { class: 'pick-name' }, [].concat(opt.label).map(function (t) { return text(null, t); }))]),
           ].concat((opt.figures || []).map(function (f) {
             return el('span', { class: 'pick-figure', 'data-good': !!f.good }, [text('', f.label), el('strong', { 'data-nowrap': true, 'data-long': f.value.length > 3, text: f.value })]);
           }), (opt.notes || []).map(function (n) { return el('span', { class: 'pick-note' }, [n]); }))),
@@ -137,30 +137,6 @@
   // 称号を順に並べる（多いときは折り返す）。1つもなければ null（空きも出ない）
   parts.titles = function (list) {
     return list.length ? el('p', { class: 'honors' }, list.map(parts.title)) : null;
-  };
-
-  // 部員の一覧：学年・名前と向く区間（と、いちばん先の称号）・素質・総合。押すと、残りの称号と5つの能力が開き、もう一度押すと閉じる（開くのは何人でも）
-  // { members, open: { 部員の id: true }, ontoggle(id) }
-  parts.members = function (o) {
-    return el('div', { class: 'members' }, [
-      el('div', { class: 'member-cols', 'aria-hidden': 'true' }, ['学年', '名前と向く区間', '素質', '総合'].map(function (t) { return el('span', { text: t }); })),
-    ].concat(o.members.map(function (m) {
-      var open = !!o.open[m.id];
-      return el('div', { class: 'member' }, [
-        el('button', { type: 'button', class: 'member-row', 'data-key': 'member-' + m.id, 'aria-expanded': String(open), onclick: function () { o.ontoggle(m.id); } }, [
-          el('span', { 'data-nowrap': true, text: m.grade + '年' }),
-          el('span', { class: m.titles.length ? 'member-who titled' : 'member-who' }, [
-            el('span', { class: 'member-name', 'data-name': true, text: m.name }),
-            el('span', { class: 'member-suits', 'data-nowrap': true, text: parts.suits(m.sections) }),
-            m.titles.length ? parts.title(m.titles[0]) : null,
-          ]),
-          parts.talent(m),
-          parts.rank(m.rank, m.total),
-        ]),
-        open ? parts.titles(m.titles.slice(1)) : null,
-        open ? parts.abilities(m.abilities) : null,
-      ]);
-    })));
   };
 
   // 名鑑の卒業生の1行（ul.grads の中に並べる）。m は Alumnus（docs/api.md 7節）。

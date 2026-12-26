@@ -1,199 +1,131 @@
-/* 勧誘の画面：いまの弱点、候補の札（向く区間の板と、見立ての券）、素質の説明、いまの部員。
-   強く見せる順は、向く区間 → 見立てと賭け → 総合。弱点の行と、補強の印の板は、同じ色（--weak） */
+/* 勧誘の画面：いまの戦力の表（parts-people.css）、3人組の案の札、1人ずつ選ぶ札、区間ごとの速い3人、いまの部員。
+   札まで（帯・問い・表・札3枚・主ボタン）は、高さ560 でも送らずに見える。背の高い画面では、字と余白を大きくする（下の @media） */
 
-.recruit { --weak: #b33c00; }
-.recruit .body { gap: 7px; padding: 6px var(--gap) 8px; }
-.recruit .lead h2 {
-  color: var(--accent-deep);
-  font-size: var(--fs-lead);
-  line-height: 24px;
-}
-.weak {
-  display: flex;
-  align-items: baseline;
-  margin-top: 2px;
-  padding: 1px 8px 2px;
-  border-left: 6px solid var(--weak);
-  border-radius: 6px;
-  background: #ffe6d6;
-  font-size: var(--fs-label);
-  font-weight: 700;
-  line-height: 24px;
-}
-.weak-list { flex: 1; font-size: var(--fs-min); font-weight: 400; }
-.weak-list > span { display: inline-block; }
-.weak-list .weak-none { display: block; line-height: 18px; }
-.weak-list strong { color: var(--weak); font-size: var(--fs-lead); font-weight: 800; }
+.recruit .body { gap: 5px; padding: 4px var(--gap) 10px; }
+.question { display: flex; align-items: center; justify-content: space-between; height: 22px; }
+.question h2 { color: var(--accent-deep); font-size: var(--fs-lead); }
+.legend { color: var(--ink-weak); font-size: var(--fs-min); }
+.legend strong { margin-right: 2px; padding: 0 3px; border: 2px solid var(--weak); border-radius: 5px; background: var(--weak-bg); color: var(--weak); }
+.strength [data-row="next"] { align-self: stretch; margin: 1px 2px 3px; border-radius: 4px; background: var(--accent); color: var(--on-accent); line-height: 18px; }
+.strength [data-row="next"].strength-whole { margin-left: 0; background: #e4eaf2; color: var(--ink-weak); }
+.strength [data-row="next"] .rank strong { color: inherit; }
+.suit-marks { display: flex; justify-content: center; gap: 2px; }
+.suit-marks i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 
-/* ---- 候補の札：1段目に名前と総合、2段目に向く区間の板、3段目に見立ての券 ---- */
-.candidates {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
+/* ---- 3人組の案 ---- */
+.recruit .pick-list { grid-auto-rows: auto; }
+.recruit .pick-face { padding-bottom: 3px; }
+.recruit .pick-name { flex-direction: column; align-items: flex-start; line-height: 24px; }
+.recruit .pick-name span + span,
+.recruit .pick-name span:not(:only-child) { line-height: 17px; }
+.recruit .pick-head[data-lines] .pick-best.pick-best { line-height: 34px; }
+.recruit .pick-note { padding: 0 8px; }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 1px; }
+.trio-one { text-align: center; }
+.trio-one + .trio-one { border-left: 1px solid var(--line); }
+.trio strong { display: block; font-size: var(--fs-body); line-height: 18px; }
+.trio-suits { display: block; color: var(--accent-deep); font-size: var(--fs-min); font-weight: 700; line-height: 15px; }
+.plan-line { display: flex; align-items: center; gap: 6px; line-height: 17px; white-space: nowrap; }
+.plan-when { flex: none; width: 45px; color: var(--ink-weak); font-size: var(--fs-min); }
+.plan-line .rank { margin-left: 2px; font-weight: 600; word-spacing: -1px; }
+.plan-about { margin-right: -4px; }
+.plan-sub { color: var(--ink-weak); font-size: var(--fs-min); }
+
+/* ---- 1人ずつ選ぶ：1段目に名前と総合、2段目に8マス、3段目に見立て・賭け・素質の％。表は、送っても上に残る ---- */
+.single .strength { position: sticky; z-index: 2; top: var(--inset-top); }
+.candidates { display: flex; flex-direction: column; gap: 5px; }
 .screen .candidate {
   display: block;
   width: 100%;
-  padding: 2px 0 0;
-  overflow: hidden;
+  height: 76px;
+  padding: 0;
   border: 1.5px solid var(--line-strong);
   border-radius: 10px;
   background: var(--card);
   color: var(--ink);
+  font-size: var(--fs-min);
   text-align: left;
 }
-.candidate-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px 0 6px;
-  line-height: 23px;
-}
-.candidate-name { flex: 1; font-weight: 700; }
-.candidate-total { font-size: var(--fs-label); }
-.candidate-total .rank { font-size: var(--fs-body); }
-
-.suits {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 6px 3px;
-}
-.suits-label { flex: none; color: var(--ink-weak); font-size: var(--fs-min); line-height: 15px; }
-.suits-label span { display: block; }
-.plate {
-  flex: none;
-  min-width: 60px;
-  padding: 0 4px 1px;
-  border-radius: 6px;
-  background: #dbe9ff;
-  color: var(--accent-deep);
-  text-align: center;
-}
-.plate-no { display: block; line-height: 24px; }
-.plate-no strong { font-size: 22px; font-weight: 800; }
-.plate-no small { font-size: var(--fs-min); font-weight: 700; }
-.plate-short { display: block; color: var(--ink); font-size: var(--fs-min); line-height: 15px; }
-.plate[data-mark] { background: var(--weak); color: #ffffff; }
-.plate[data-mark] .plate-short { color: #ffffff; }
-
-/* ---- 見立ての券：賭けの大きさで、高さ・輪・字・地がまるごと違う（色が分からなくても、大きさと光の筋で分かる） ---- */
-.ticket {
-  --wheel: 26px;
-  --hub: 17px;
-  --arc-1: #6a86ad;
-  --arc-2: #b9c8dc;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 35px;
-  padding: 0 6px;
-  border-top: 1px dashed var(--line-strong);
-  background: #eef2f7;
-}
-.ticket-stake { flex: none; font-size: var(--fs-label); font-weight: 700; }
-.wheel {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--wheel);
-  height: var(--wheel);
-  border-radius: 50%;
-}
-.wheel-hub {
-  width: var(--hub);
-  height: var(--hub);
-  border-radius: 50%;
-  background: var(--card);
-  color: var(--ink);
-  font-size: var(--fs-min);
-  font-weight: 800;
-  line-height: var(--hub);
-  text-align: center;
-}
-.ticket-main { flex: 1; min-width: 0; }
-.ticket-read { display: block; font-weight: 700; line-height: 17px; }
-.odds { display: flex; gap: 6px; font-size: var(--fs-label); line-height: 15px; }
-.odd { border-bottom: 3px solid var(--arc-1); }
-.odd:nth-child(2) { border-color: var(--arc-2); }
-.odd:nth-child(3) { border-color: var(--arc-3); }
-.odd strong { font-weight: 800; }
-
-.ticket[data-stake="mid"] {
-  --wheel: 32px;
-  --hub: 20px;
-  --arc-1: #7a93b5;
-  --arc-2: #e08a00;
-  --arc-3: #54606f;
-  height: 39px;
-  border-top: 1px solid var(--warn-line);
-  background: #ffe9a8;
-}
-[data-stake="mid"] .wheel-hub { font-size: 14px; }
-
-/* 大：夜の色の地に、輪から広がる金の光 */
-.ticket[data-stake="big"] {
-  --wheel: 42px;
-  --hub: 26px;
-  --arc-1: #ffc93a;
-  --arc-2: #e8344c;
-  height: 48px;
-  border-top: 2px solid #ffc93a;
-  background:
-    repeating-conic-gradient(from 3deg at 57px 50%, rgba(255, 201, 58, .3) 0 9deg, transparent 9deg 18deg),
-    #2a1452;
-  color: #ffffff;
-}
-[data-stake="big"] .ticket-stake { color: #ffd34d; }
-[data-stake="big"] .wheel { box-shadow: 0 0 0 2px #fff3cf; }
-[data-stake="big"] .wheel-hub { background: #2a1452; color: #ffd34d; font-size: 19px; }
-[data-stake="big"] .ticket-main { padding-left: 4px; }
-[data-stake="big"] .ticket-read { color: #ffd34d; font-size: 19px; font-weight: 800; line-height: 21px; }
-[data-stake="big"] .odds { gap: 10px; font-size: var(--fs-label); line-height: 19px; }
-[data-stake="big"] .odd strong { font-size: 18px; }
-
-/* ---- 素質の説明 ---- */
-.talent-notes { margin: 0; padding: 0; list-style: none; font-size: var(--fs-label); }
-.talent-notes strong { display: inline-block; width: 4.8em; }
-
-/* 選んだ印：空の丸 → 塗った丸とチェック */
-.candidate .mark {
-  flex: none;
-  position: relative;
-  width: 22px;
-  height: 22px;
-  border: 2px solid var(--line-strong);
-  border-radius: 50%;
-}
-.screen .candidate[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: #dbe9ff;
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
-.candidate[aria-pressed="true"] .plate:not([data-mark]) { background: var(--card); }
-.candidate[aria-pressed="true"] .mark {
-  border-color: var(--accent);
-  background: var(--accent);
-}
+.candidate-top { display: flex; align-items: center; gap: 7px; padding: 0 8px 0 6px; line-height: 24px; }
+.candidate-name { flex: 1; font-size: var(--fs-body); font-weight: 700; }
+.candidate-name [data-name] { display: block; }
+.candidate-total { flex: none; width: 72px; text-align: right; }
+.candidate-total small { margin-right: 3px; color: var(--ink-weak); font-size: var(--fs-min); }
+.candidate-total .rank { font-size: var(--fs-body); font-weight: 600; }
+/* 表の左右の余白（4px と枠 1px）に、札の枠 1.5px を合わせる */
+.suit-line { padding: 0 calc(var(--strength-pad) - .5px); }
+.suit-line .strength-label { padding-left: 3px; line-height: 21px; }
+.suit-cell { height: 21px; margin: 0 1px; border-radius: 4px; background: #eef2f8; font-weight: 800; line-height: 21px; text-align: center; }
+.suit-cell[data-kind="suit"] { background: #cfe0fb; color: var(--accent-deep); }
+.suit-cell[data-kind="weak"] { background: var(--weak); color: #ffffff; }
+.candidate-read { display: flex; align-items: center; gap: 6px; padding: 3px 8px 0 6px; line-height: 20px; }
+.candidate-read .person-talent { flex: none; width: 54px; white-space: nowrap; }
+.candidate-stake { flex: none; width: 37px; font-weight: 700; }
+.odds { display: flex; flex: 1; gap: 6px; white-space: nowrap; }
+.odd strong { font-variant-numeric: tabular-nums; }
+.mark { position: relative; flex: none; width: 18px; height: 18px; border: 1.5px solid var(--line-strong); border-radius: 50%; }
+.candidate[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); background: #f2f7ff; }
+.candidate[aria-pressed="true"] .mark { border-color: var(--accent); background: var(--accent); }
 .candidate[aria-pressed="true"] .mark::after {
   content: "";
   position: absolute;
-  top: 0;
   left: 5px;
-  width: 7px;
-  height: 12px;
+  top: 2px;
+  width: 5px;
+  height: 9px;
   border: solid var(--on-accent);
-  border-width: 0 3px 3px 0;
+  border-width: 0 2.5px 2.5px 0;
   transform: rotate(45deg);
 }
-/* 人数がそろったら、ほかの札は引っ込んで見せる（押しても変わらない） */
-.screen .full .candidate[aria-pressed="false"] {
-  border-color: var(--line);
-  background: none;
+.candidates.full .candidate[aria-pressed="false"] { border-color: var(--line); }
+.screen .candidate:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+
+/* ---- 素質の説明 ---- */
+.talent-notes { margin: 0; padding: 0; list-style: none; font-size: var(--fs-label); }
+.talent-notes li { display: grid; grid-template-columns: 70px 1fr; }
+
+/* ---- 区間ごとの速い3人 ---- */
+.fits { padding: 8px 8px 6px; }
+.fits h2 { margin-bottom: 2px; }
+.fits-row { display: grid; grid-template-columns: 28px repeat(3, minmax(0, 1fr)) 64px; align-items: center; min-height: 24px; border-top: 1px solid var(--line); font-size: var(--fs-min); }
+.fits-cols { min-height: 18px; border: 0; color: var(--ink-weak); }
+.fits-no { font-size: var(--fs-label); font-weight: 700; }
+.fits-row[data-weak] { background: var(--weak-bg); }
+.fits-row[data-weak] .fits-no, .fits-row[data-weak] .fits-gain { color: var(--weak); font-weight: 800; }
+.fits-one { display: flex; gap: 3px; white-space: nowrap; }
+.fits-one .rank { word-spacing: -2px; }
+.fits-gain { text-align: right; white-space: nowrap; }
+
+/* ---- いまの部員 ---- */
+.mates { scroll-margin-top: calc(var(--inset-top) + 6px); }
+.mates h2 { margin-bottom: 4px; color: var(--accent-deep); font-size: var(--fs-body); }
+
+@media (max-width: 359px) {
+  .plan-line { gap: 4px; font-size: var(--fs-min); letter-spacing: -.3px; }
+  .plan-when { width: 42px; }
+  .candidate-read { gap: 4px; padding: 3px 4px 0; }
+  .odds { gap: 4px; }
+  .recruit .pick-name { padding-left: 21px; font-size: 14px; }
+  .fits { padding: 8px 6px 6px; }
+  .fits-row { grid-template-columns: 24px repeat(3, minmax(0, 1fr)) 60px; letter-spacing: -.3px; }
+  .fits-one { gap: 1px; }
 }
-.full .candidate[aria-pressed="false"] .mark { border-color: var(--line); }
-.screen .candidate:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
+
+/* 背の高い画面（使えない場所が上下に150 あっても、札が全部見える） */
+@media (min-height: 760px) {
+  .recruit .body { gap: 8px; }
+  .recruit:not(.single) .strength-no { line-height: 23px; }
+  .recruit:not(.single) .strength-cell, .recruit:not(.single) .strength-label { line-height: 24px; }
+  .recruit:not(.single) .strength-cell:not([data-long]) .rank { font-size: var(--fs-body); }
+  .recruit .pick-list { gap: 8px; }
+  .recruit .pick-face { padding-bottom: 7px; }
+  .recruit .pick-name { line-height: 30px; font-size: 16px; }
+  .recruit .pick-head .pick-best.pick-best { line-height: 30px; }
+  .recruit .pick-head[data-lines] .pick-best.pick-best { line-height: 40px; }
+  .recruit .pick-name span:not(:only-child) { line-height: 20px; }
+  .trio { padding: 4px 0 3px; }
+  .trio strong { font-size: var(--fs-lead); line-height: 22px; }
+  .trio-suits { font-size: var(--fs-label); line-height: 18px; }
+  .plan-line { font-size: 14px; line-height: 21px; }
+  .plan-line .rank { font-size: var(--fs-body); }
 }

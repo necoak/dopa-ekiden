@@ -76,7 +76,8 @@
 
   // 走者の絵。pose：'set'（スタートの構え）・'run1'〜'run3'（走っている。足の運びが違う）・'fall'（片ひざと手を地面に）・'stuck'（ひざに手）。
   // color：襷の色の key（自分の大学だけ。なければ、ほかの校の地味な1色）
-  ui.raceRunner = function (pose, color) {
-    return el('span', { class: 'fig', 'data-pose': pose, 'data-sash': color || null }, [ui.svg(FIGURE)]);
+  // spare：予備の白い襷をかけているか（繰り上げでスタートした区間から、最後まで）
+  ui.raceRunner = function (pose, color, spare) {
+    return el('span', { class: 'fig', 'data-pose': pose, 'data-sash': color || null, 'data-spare': !!(color && spare) }, [ui.svg(FIGURE)]);
   };
 })();

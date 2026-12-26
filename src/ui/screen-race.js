@@ -220,6 +220,11 @@
     return cue.before.race.standings ? Math.sign(place(cue.before.race) - place(race) || run.gapBefore - run.gapAfter) : 0;
   }
 
+  // no 区を走る人が、予備の白い襷をかけているか：繰り上げでスタートした区間から、最後まで（母校の襷は、もう戻らない）
+  function spare(race, no) {
+    return race.handoffsLost.some(function (lost) { return lost <= no; });
+  }
+
   // placed：番号と順位表の側の値。run（区間のイベント）があれば、gap の段からは走者の場所だけが新しい
   function relayView(view, placed, cue) {
     var race = view.race;
@@ -234,7 +239,7 @@
     var moving = during(cue, 'gap') && cue.live; // 走者が、前の並びから動いてくるところ
     var up = climbed(cue);
     return ui.raceWindow({
-      school: view.school,
+      school: { color: view.school.color, spare: spare(cue && !reached(cue, 'sash') ? cue.before.race : race, no || last.section) },
       section: section,
       heading: view.raceName,
       day: leg === 'out' ? '1日目' : '2日目',

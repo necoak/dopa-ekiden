@@ -159,15 +159,17 @@
       var left = 0;
       for (var n = 0; n < shown.length; n++) {
         var h = before.result.honors[n];
-        var at = ui.view().members.findIndex(function (m) { return m.id === h.memberId; });
-        if (at < 0) continue; // 卒業した
+        var member = ui.view().members.filter(function (m) { return m.id === h.memberId; })[0];
+        if (!member) continue; // 卒業した
         left += 1;
-        kit.all(ctx, '.member-row')[at].click();
-        var row = kit.all(ctx, '.member')[at];
-        var got = Array.prototype.map.call(row.querySelectorAll('.honor'), function (x) { return x.textContent; });
-        if (shown[n].some(function (t) { return got.indexOf(t) < 0; })) return h.name + 'の称号が、結果 ' + shown[n].join() + ' → 一覧 ' + got.join();
+        // 一覧の行には、先頭の称号と、残りの数だけが出る
+        var names = member.titles.map(function (t) { return t.label; });
+        if (shown[n].some(function (t) { return names.indexOf(t) < 0; })) return h.name + 'の称号が、結果 ' + shown[n].join() + ' → 翌年 ' + names.join();
+        var row = ctx.root.querySelector('[data-person="' + h.memberId + '"]');
+        function text(field) { return row.querySelector('[data-field="' + field + '"]').textContent; }
+        if (text('honor') !== names[0] + (names.length > 1 ? '+' + (names.length - 1) : '')) return h.name + 'の一覧の称号が ' + text('honor');
         var nerve = nerveOf(before.members.filter(function (m) { return m.id === h.memberId; })[0]) + h.nerveGain;
-        if (row.querySelector('.ability:last-child .rank').textContent.split(' ')[1] !== String(Math.min(100, nerve))) return h.name + 'の本番力が ' + row.querySelector('.ability:last-child').textContent + '（' + nerve + ' のはず）';
+        if (text('nerve').split(' ')[1] !== String(Math.min(100, nerve))) return h.name + 'の本番力が ' + text('nerve') + '（' + nerve + ' のはず）';
       }
       if (!left) return '来年も残る部員がいない';
     }

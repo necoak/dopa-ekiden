@@ -1,0 +1,99 @@
+/* 選手を選ぶ画面に共通の部品（src/ui/parts-people.js）の見た目。 */
+
+:root { --weak: #b33c00; --weak-bg: #ffe6d6; }
+
+/* ---- 戦力の表。.eight は、左の字と8つの列。下に並べる札の8マスにも使い、縦にそろえる ---- */
+.eight {
+  --strength-label: 42px;
+  --strength-pad: 4px;
+  display: grid;
+  grid-template-columns: var(--strength-label) repeat(8, minmax(0, 1fr));
+}
+.strength {
+  position: relative;
+  align-items: center;
+  padding: 0 var(--strength-pad);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  text-align: center;
+}
+.strength-weak { align-self: stretch; margin: 0 1px; border: 2px solid var(--weak); border-radius: 6px; background: var(--weak-bg); }
+.strength-no { color: var(--ink-weak); font-size: var(--fs-min); font-weight: 700; line-height: 19px; }
+.strength-no[data-weak] { color: var(--weak); font-size: var(--fs-label); font-weight: 800; }
+.strength-label { color: var(--ink-weak); font-size: var(--fs-min); line-height: 20px; text-align: left; white-space: nowrap; word-spacing: -1px; }
+.strength-cell { min-width: 0; font-size: var(--fs-label); line-height: 20px; }
+.strength .rank { font-size: 14px; letter-spacing: -.3px; word-spacing: -2px; }
+.strength-cell[data-long] .rank { font-size: var(--fs-min); letter-spacing: -.6px; word-spacing: -3px; }
+.strength-whole { white-space: nowrap; font-size: var(--fs-min); line-height: 20px; }
+
+/* ---- 選手の行。列の幅は全員同じ（中身の長さで動かさない） ---- */
+.roster {
+  --tag: 33px;
+  --name: 98px;
+  --grade: 26px;
+  --talent: 58px;
+  --suits: 60px;
+  --honor: 102px;
+  --name-size: 14px;
+  --person: 68px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.roster-cols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: -3px; padding: 0 8px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 16px; }
+.person,
+.screen button.person {
+  display: grid;
+  grid-template: 22px 18px 20px / var(--tag) minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  column-gap: 5px;
+  width: 100%;
+  height: var(--person);
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: var(--fs-min);
+  text-align: left;
+}
+.screen button.person:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+.person [data-field] { white-space: nowrap; }
+.person-tag { grid-row: 1 / 3; height: 36px; border-radius: 7px; font-size: var(--fs-body); font-weight: 800; line-height: 36px; text-align: center; }
+.person-tag[data-tone="section"] { background: var(--accent-deep); color: var(--on-accent); }
+.person-tag[data-tone="rest"] { background: #e4eaf2; color: var(--ink-weak); font-size: var(--fs-label); font-weight: 600; }
+.person-tag[data-tone="good"] { background: #ffd34d; color: #10233f; font-size: 14px; }
+.person-tag[data-tone="bad"] { background: var(--danger); color: #ffffff; font-size: 14px; }
+.person-top { display: grid; grid-template-columns: var(--name) var(--grade) var(--talent) minmax(0, 1fr); column-gap: 2px; align-items: center; line-height: 22px; }
+.person-low { display: grid; grid-template-columns: var(--suits) var(--honor) minmax(0, 1fr); align-items: center; line-height: 18px; }
+.person-name { font-size: var(--name-size); font-weight: 700; }
+.person-name [data-name] { display: block; }
+.person-talent .talent { display: block; font-size: var(--fs-min); line-height: 18px; text-align: center; }
+.person-total, .person-side { text-align: right; }
+.person-total small, .person-side small { margin-right: 3px; color: var(--ink-weak); font-size: var(--fs-min); }
+.person-total .rank { font-size: var(--fs-body); font-weight: 600; }
+.person-suits { color: var(--accent-deep); font-weight: 700; }
+.person-honor { color: var(--ink-weak); }
+.person-honor .honor { padding: 0 7px; font-size: var(--fs-min); line-height: 16px; }
+.person-honor small { margin-left: 1px; font-size: var(--fs-min); }
+.person-abilities { grid-column: 1 / 3; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); line-height: 20px; }
+.person-ability { border-radius: 5px; }
+.person .rank { word-spacing: -1px; }
+.person-side .rank, .person-ability .rank { font-size: 14px; }
+.person-ability[data-mark] { background: #ffe9a8; box-shadow: inset 0 0 0 1px var(--warn-line); }
+.person-gain { margin-left: 2px; color: #0a6b35; font-weight: 800; }
+@media (min-width: 390px) {
+  .roster { --tag: 35px; --name: 105px; --talent: 60px; --suits: 62px; --name-size: 15px; --person: 70px; }
+}
+@media (max-width: 359px) {
+  .eight { --strength-label: 38px; --strength-pad: 1px; }
+  .strength .rank { font-size: var(--fs-label); letter-spacing: -.5px; }
+  .strength-label { letter-spacing: -.5px; }
+  .roster { --name: 91px; --grade: 24px; --talent: 54px; --suits: 58px; --honor: 100px; --name-size: 13px; }
+  .person-total small { margin-right: 1px; }
+  .person-ability { letter-spacing: -.4px; }
+  .person-gain { margin-left: 1px; }
+  .person-total .rank, .person-side .rank, .person-ability .rank { font-size: var(--fs-label); }
+}
