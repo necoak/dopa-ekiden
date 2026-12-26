@@ -92,19 +92,6 @@
 .rank { display: inline-block; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rank strong { color: var(--accent); }
 
-/* ---- 5つの能力 ---- */
-.abilities {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr); /* 幅320 でも「スタミナ」が1行で入るよう、すき間なし */
-}
-.ability {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  font-size: var(--fs-label);
-}
-.ability .rank { font-size: var(--fs-body); }
-
 /* ---- 素質の印：開いた素質は、どれも同じ見た目（良し悪しは言わない）。
    まだ開いていない部員の見立ては、賭けの大きさの見た目（勧誘の札の券と同じ。[data-stake]） ---- */
 .talent {

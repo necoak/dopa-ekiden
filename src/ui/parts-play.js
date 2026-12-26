@@ -1,4 +1,4 @@
-// プレイ中の共通の部品（上の帯、天候の印、ランクと値、秒の見せ方、リールの窓、5つの能力、向く区間、素質の印、称号の札、3択の札、卒業生の行）。見た目は src/styles/parts-play.css。
+// プレイ中の共通の部品（上の帯、天候の印、ランクと値、秒の見せ方、リールの窓、向く区間、素質の印、称号の札、3択の札、卒業生の行）。見た目は src/styles/parts-play.css。
 // parts.js と同じく、要素を返すだけで状態を持たない。渡すのは ui.view() の中の形のまま（docs/api.md 7節）。
 (function () {
   'use strict';
@@ -86,13 +86,6 @@
     return el('div', { class: 'window', 'data-tier': 'spin', 'aria-hidden': 'true' }, [
       el('span', { class: 'spin', style: cue.live ? '--elapsed: ' + -cue.elapsed() + 'ms' : null }),
     ]);
-  };
-
-  // 5つの能力を横に並べる。list は view の abilities
-  parts.abilities = function (list) {
-    return el('div', { class: 'abilities' }, list.map(function (a) {
-      return el('div', { class: 'ability' }, [el('span', { 'data-nowrap': true, text: a.label }), parts.rank(a.rank, a.value)]);
-    }));
   };
 
   // 一覧の行に添える、向く区間：「2・3・6区」。sections は view の sections（部員・卒業生）

@@ -57,13 +57,14 @@
   //               gains: { 能力の key: 伸びた数 }（練習のあとだけ。0 や、ない能力は、何も書かない）,
   //               marks: [能力の key]（色の板を敷く能力。区間エントリーの、区間に効く能力）,
   //               mood: 'hit' | 'even' | 'miss'（いま開いた素質の、当たり外れ。練習のあとだけ）,
-  //               onclick, key, pressed: 押せる行にするとき }] }
+  //               above: 行のすぐ上に、行の外で出す小さな要素（区間エントリーの「雪なら転倒 34%」）,
+  //               onclick, key, pressed: 押せる行にするとき（pressed は、選んでいるか。太い枠になる） }] }
   // 画面ごとに替えてよいのは tag と side だけ（gains・marks・mood は、同じ場所に色を足すもの）
   parts.roster = function (o) {
     var first = o.rows[0].member;
     return el('div', { class: 'roster', 'data-roster': o.name }, [
       o.cols === false ? null : el('div', { class: 'roster-cols', 'aria-hidden': 'true' }, first.abilities.map(function (a) { return text(null, a.label); })),
-    ].concat(o.rows.map(person)));
+    ].concat(o.rows.reduce(function (list, row) { return list.concat(row.above || null, person(row)); }, [])));
   };
 
   function person(row) {
@@ -77,7 +78,7 @@
       field('tag', 'person-tag', [row.tag.text], { 'data-tone': row.tag.tone }),
       el('span', { class: 'person-top' }, [
         field('name', 'person-name', [el('span', { 'data-name': true, text: m.name })]),
-        field('grade', 'person-grade', [m.grade + '年']),
+        field('grade', 'person-grade', [m.grade + '年'], { 'data-last': m.grade === Dopa.config.member.grades }), // data-last：最後の学年。目立たせるかは、画面の CSS が決める
         field('talent', 'person-talent', [parts.talent(m)], { 'data-mood': row.mood }),
         field('total', 'person-total', [el('small', { text: '総合' }), parts.rank(m.rank, m.total)]),
       ]),

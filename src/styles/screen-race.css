@@ -150,7 +150,11 @@
 .next-ask { flex: none; height: 21px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 21px; text-align: center; }
 
 /* 聞く区間：1行目に走者と強さ、2行目に後ろと前の校、その下に3枚の札と、おすすめの理由 */
-.ask .relay-runner { height: 21px; line-height: 21px; }
+/* 称号は、いちばん後ろに置く。入らなければ、次の行へ折れて、見えなくなる（途中で切れない） */
+.ask .relay-runner { flex-wrap: wrap; align-items: flex-start; overflow: hidden; height: 21px; line-height: 21px; }
+.ask .relay-runner > * { flex: none; line-height: inherit; }
+.ask .relay-runner .honor { margin-top: 1px; line-height: 19px; }
+.relay-grade { margin-left: -2px; font-size: var(--fs-min); }
 .ask .rank { font-size: var(--fs-label); font-weight: 700; }
 .ask .relay-runner .rank strong { font-size: var(--fs-lead); }
 .order { display: inline-block; }
@@ -209,6 +213,7 @@
 }
 .swap-top { display: flex; align-items: center; justify-content: space-between; }
 .swap-day { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); line-height: 20px; }
+.swap-reason { justify-content: flex-start; line-height: 20px; }
 .swap-guide { color: var(--accent-deep); font-size: var(--fs-lead); font-weight: 800; line-height: 24px; }
 .screen .swap-top .btn { width: auto; min-height: var(--tap-min); padding: 0 12px; box-shadow: none; }
 .swap-cols { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -352,12 +357,13 @@
 /* 幅の狭いスマホ：せまい所では、「16校で」と、窓にも出ている差を省く。名前が長ければ、字を詰める */
 @media (max-width: 389px) {
   .ask[data-swap] .order-of { display: none; }
+  .ask[data-lost] .relay-no { display: none; } /* 区間の番号は、窓の帯にも出ている */
   .relay-title:has(.swap-note) .relay-what:has(+ .margin) { display: none; }
 }
 @media (max-width: 359px) {
   .near-gap { display: none; }
   .relay.ask { padding: 1px 5px 0; }
-  .ask[data-lost] .relay-no { display: none; }
+  .ask[data-lost][data-tight] .relay-grade { display: none; }
   .ask[data-tight] .relay-name { font-size: var(--fs-label); }
   .relay[data-swap] .margin-what,
   .relay-title:has(.swap-note) .margin-what { display: none; }

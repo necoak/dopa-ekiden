@@ -10,8 +10,9 @@
 // 聞かない区間は、同じ場所に、前と後ろの校の強さ（view.race.field）。声が効いた秒（run.callSec）は、窓の下の帯に、gap の段を過ぎてから
 // タイムには転倒の秒が入っているので、転倒が起きうる区間では、起きても起きなくても、reel が終わるまでタイムと区間順位を出さない（veiled）。
 // 過去の区間の順位と全16校は、順位表を押したときだけ、窓から次の走者までの場所に出る（ふだんは出さない。D-041）
-// 朝の入れ替え：1区の前と5区の前（view.race.swap があるとき）だけ、次の走者の札の右上に小さなボタン。押すと、窓から次の走者までの場所に、
-// その日の走者（左）と補欠（右）が出る。秒と転倒の見込みは swap.fits のまま（決まった天候での値）。画面でするのは、2人の sec の差だけ
+// 朝の入れ替え：すすめのある朝（1区か5区の前で、view.race.advice があるとき。まれ）だけ、次の走者の札の右上に小さなボタン。ない朝は、ボタンも字もない（D-056）。
+// 押すと、窓から次の走者までの場所に、その日の走者（左）と補欠（右）が、すすめの組を選んだ形で出る。すぐ決められる。
+// 秒と転倒の見込みは swap.fits のまま（決まった天候での値）。画面でするのは、2人の sec の差だけ
 // local：{ call: 選んだ声の札の key（'none' は声なし。押していなければ、おすすめ）, log: これまでを開いているか,
 //          swap: 入れ替えを開いているあいだだけ { out: 選んだ区間の番号, in: 選んだ補欠の id }（まだなら null）}。
 // 走るか入れ替えると画面が出し直され、選びは外れる
@@ -286,15 +287,17 @@
 
   // ---- 次の走者と声かけ ----
 
+  // 次に走る部員の、学年と、称号の1つ目（なければ null）
+  function memberOf(view, no) { return find(view.members, 'id', view.race.lineup[no - 1].memberId); }
+  function honorOf(member) { return member.titles.length ? parts.title(member.titles[0]) : null; }
   // no 区を走る部員（lineup の1行に、学年と、称号を1つ足して描く）
   function runner(view, no) {
-    var member = find(view.members, 'id', view.race.lineup[no - 1].memberId);
-    var title = member.titles[0];
+    var member = memberOf(view, no);
     return el('div', { class: 'relay-runner' }, [
       text('relay-no', sectionOf(view.race, no).name),
       el('span', { class: 'relay-name', 'data-name': true, text: member.name }),
       text('', member.grade + '年'),
-      title ? parts.title(title) : null,
+      honorOf(member),
     ]);
   }
 
@@ -401,10 +404,7 @@
   // その日にした入れ替え：「入れ替えた：」「雨森→渡会」（姓だけ）。していなければ null
   function swapNote(race, leg) {
     var done = find(race.swaps, 'leg', leg);
-    return done ? el('span', { class: 'swap-note' }, [text('', '入れ替えた：'), text('', surname(done.out.name) + '→' + surname(done.in.name))]) : null;
-  }
-  function surname(name) {
-    return name.split(' ')[0];
+    return done ? el('span', { class: 'swap-note' }, [text('', '入れ替えた：'), text('', ui.surname(done.out.name) + '→' + ui.surname(done.in.name))]) : null;
   }
 
   // 見た目は小さく、押せる場所は44px（まわりは透明）
@@ -428,6 +428,23 @@
     return diff ? 'いまより ' + ui.span(diff) + (diff < 0 ? '速い' : '遅い') : 'いまと同じ速さ';
   }
 
+  // すすめの理由（view.race.advice の reason.key ごとに1つ）。天候は、名前（寒い・暑い）のままでは文にならないので、ここで言いかえる
+  var STRONG_IN = { cold: '寒さ', hot: '暑さ' };
+  function adviceText(race) {
+    var a = race.advice;
+    var into = ui.surname(a.in.name);
+    var weather = race.weather[race.swap.leg];
+    switch (a.reason.key) {
+      case 'slip': return a.reason.section.name + 'の' + ui.surname(a.out.name) + 'は、' + parts.hazard().label + 'しやすい';
+      case 'weather': return into + 'は、' + (STRONG_IN[weather.key] || weather.label) + 'に強い';
+      default: return into + 'のほうが速い';
+    }
+  }
+  // 選んでいるのが、すすめの組か
+  function advised(race, picks) {
+    return picks.out === race.advice.section && picks.in === race.advice.in.id;
+  }
+
   // picks：local.swap。onchange(picks) で選び直し、onclose() で閉じる
   function swapPanel(view, picks, onchange, onclose) {
     var race = view.race;
@@ -435,7 +452,8 @@
     function fitOf(id, no) { return find(swap.fits[id], 'section', no); }
     function memberOf(id) { return find(view.members, 'id', id); }
     var now = picks.out && fitOf(race.lineup[picks.out - 1].memberId, picks.out);
-    var guide = !picks.out ? '走者を選ぶ' : !picks.in ? '補欠を選ぶ' : versus(fitOf(picks.in, picks.out).sec - now.sec);
+    // すすめの組だけは、転倒の見込みも入れた秒（advice.sec）で言う（ほかの組は、2人の秒の差だけ。転倒の見込みは札に並ぶ）
+    var guide = !picks.out ? '走者を選ぶ' : !picks.in ? '補欠を選ぶ' : advised(race, picks) ? '約' + ui.span(race.advice.sec) + '速くなる見込み' : versus(fitOf(picks.in, picks.out).sec - now.sec);
     return el('section', { class: 'swap' }, [
       el('div', { class: 'swap-top' }, [
         el('div', {}, [
@@ -444,6 +462,7 @@
         ]),
         parts.button({ label: 'やめる', key: 'swap-close', onclick: onclose }),
       ]),
+      el('p', { class: 'pick-reason swap-reason' }, [text('pick-best', 'おすすめ'), text('', adviceText(race))]),
       el('div', { class: 'swap-cols' }, [
         el('div', { class: 'swap-col', role: 'group', 'aria-label': '走者' }, [el('h2', { text: '走者' })].concat(swap.sections.map(function (no) {
           var id = race.lineup[no - 1].memberId;
@@ -483,7 +502,7 @@
     var lost = !o.now && race.nextHandoffLost;
     // 自分の大学が、復路の一斉スタートに入っている（5区の前だけ）
     var mass = race.massStart && race.massStart.mine ? '一斉スタート（先頭の' + ui.span(race.massStart.limitSec) + 'あと）' : null;
-    var swap = race.swap && !o.now ? swapButton(o.onswap, asks(race) || !!mass) : null;
+    var swap = race.advice && !o.now ? swapButton(o.onswap, asks(race) || !!mass) : null;
     if (asks(race)) {
       var member = race.lineup[race.next - 1];
       var me = strength(race, null);
@@ -492,9 +511,12 @@
         el('div', { class: 'relay-runner' }, [
           text('relay-no', sectionOf(race, race.next).name),
           el('span', { class: 'relay-name', 'data-name': true, text: member.name }),
+          text('relay-grade', member.grade + '年'),
           parts.rank(me.rank, me.value),
           orderOf(race),
           lost ? el('span', { class: 'lost-chip', role: 'status', 'data-nowrap': true, text: '襷がつながらない' }) : null,
+          // 称号は、残りの幅に入るときだけ見える（入らなければ、次の行に折れて、行の外に隠れる）。右上の入れ替えのボタンがある朝は、出さない
+          race.advice ? null : honorOf(memberOf(view, race.next)),
         ]),
         // せまいので、前後の校の行は、入れ替えの知らせか一斉スタートの知らせがあれば、それと入れ替える（差は窓に、一斉スタートの校の数は順位表に出ている）
         noted ? el('p', { class: 'neighbors noted', 'data-nowrap': true }, [noted]) : mass ? el('p', { class: 'mass', role: o.now ? null : 'status', 'data-nowrap': true, text: mass }) : neighbors(race),
@@ -564,7 +586,7 @@
     return v.race.runs.length > 0 && !!lastRun(v).call && Math.sign(-lastRun(v).callSec) === way;
   }
   function lastRun(v) { return lastOf(v.race); }
-  function nextRunner(v) { return find(v.members, 'id', v.race.lineup[v.race.next - 1].memberId); }
+  function nextRunner(v) { return memberOf(v, v.race.next); }
   // n 区間を走り終えて、次を走る前
   function ran(n) {
     return function (v) { return v.phase === 'race' && !v.race.done && v.race.runs.length === n; };
@@ -574,16 +596,6 @@
   function overnight(v) {
     var r = v.race;
     return v.phase === 'race' && r.next > 1 && r.sections[r.next - 1].leg === 'back' && r.sections[r.next - 2].leg === 'out';
-  }
-
-  // no 区を走ったときに、いちばん速い補欠と、いまの走者との秒の差
-  function secAt(swap, id, no) { return find(swap.fits[id], 'section', no).sec; }
-  function fastest(swap, no) {
-    return swap.bench.reduce(function (a, b) { return secAt(swap, b, no) < secAt(swap, a, no) ? b : a; });
-  }
-  function gainAt(v, no) {
-    var swap = v.race.swap;
-    return secAt(swap, fastest(swap, no), no) - secAt(swap, v.race.lineup[no - 1].memberId, no);
   }
 
   var RISE = {
@@ -646,7 +658,7 @@
             el('div', { class: 'middle' }, [machine(view, cue), side(race, placed, cue, function () { onlog(true); })]),
             during(cue, 'sash') ? handoff(view)
               : cue ? running(view, cue)
-                : race.done ? finish(race) : relay(view, { chosen: chosen, onchoose: onchoose, onswap: function () { onswap({ out: null, in: null }); }, now: null }),
+                : race.done ? finish(race) : relay(view, { chosen: chosen, onchoose: onchoose, onswap: function () { onswap({ out: race.advice.section, in: race.advice.in.id }); }, now: null }),
           ]),
         ],
         foot: [
@@ -670,8 +682,8 @@
     steps: { reel: SPIN_STEPS + 1 },
     running: true, // 走者の足は、待っているあいだも動く
     sample: {
-      what: '4年目の1区の前で、晴れ。走者に称号があり、補欠と入れ替えられる', seed: 15, until: function (v) { return v.phase === 'race' && v.year === 4 && !v.race.runs.length; },
-      want: function (v) { return v.race.weather.out.key === 'sunny' && nextRunner(v).titles.length > 0 && !!v.race.swap; },
+      what: '4年目の1区の前で、晴れ。走者に称号がある', seed: 15, until: function (v) { return v.phase === 'race' && v.year === 4 && !v.race.runs.length; },
+      want: function (v) { return v.race.weather.out.key === 'sunny' && nextRunner(v).titles.length > 0; },
     },
     presets: [
       {
@@ -708,8 +720,8 @@
       {
         preset: 'top',
         sample: {
-          what: '往路が終わって、首位で往路優勝。直前が区間新。補欠と入れ替えられる', seed: 4, until: overnight,
-          want: function (v) { return v.race.rank === 1 && v.race.legs.out.won && lastRun(v).isRecord && !!v.race.swap; },
+          what: '往路が終わって、首位で往路優勝。直前が区間新', seed: 4, until: overnight,
+          want: function (v) { return v.race.rank === 1 && v.race.legs.out.won && lastRun(v).isRecord; },
         },
       },
       {
@@ -763,18 +775,26 @@
         // 雪の5区の前。札の中に、転倒の見込みもある。「落ち着け」がおすすめ
         preset: 'snow',
         sample: {
-          what: '2日目が雪で、前と後ろに校がいて、おすすめが「落ち着け」。補欠と入れ替えられる', seed: 3, until: overnight,
-          want: function (v) { return isSnow(v.race.weather.back) && advises(v, 'calm') && !!v.race.ahead && !!v.race.behind && !!v.race.swap; },
+          what: '2日目が雪で、前と後ろに校がいて、おすすめが「落ち着け」', seed: 3, until: overnight,
+          want: function (v) { return isSnow(v.race.weather.back) && advises(v, 'calm') && !!v.race.ahead && !!v.race.behind; },
         },
       },
       {
-        // 1区の前に入れ替えを開き、4区の走者と、いちばん速くなる補欠を選んだ所（決める前。転倒の見込みも出て、いちばん文字が多い）
+        // すすめのある朝（まれ）。次の走者の札の右上に、入れ替えのボタン
+        preset: 'advice',
+        sample: { what: '5区の前で、補欠との入れ替えにすすめがある', seed: 57, until: overnight, want: function (v) { return !!v.race.advice; } },
+      },
+      {
+        // そのボタンを押したところ。すすめの組が選ばれていて、理由が付く（いちばん文字が多い）
         preset: 'swap',
         sample: {
-          what: '1日目が雪で、補欠が4人いて、4区を替えると速くなる', seed: 30, until: ran(0),
-          want: function (v) { return isSnow(v.race.weather.out) && !!v.race.swap && v.race.swap.bench.length === 4 && gainAt(v, 4) < 0; },
+          what: '1日目が雪で、補欠が4人いて、4区の走者が転びやすいので、入れ替えにすすめがある', seed: 30, until: ran(0),
+          want: function (v) { return !!v.race.advice && v.race.advice.reason.key === 'slip' && v.race.swap.bench.length === 4; },
         },
-        open: function () { return { swap: { out: 4, in: fastest(ui.view().race.swap, 4) } }; },
+        open: function () {
+          var a = ui.view().race.advice;
+          return { swap: { out: a.section, in: a.in.id } };
+        },
       },
       // ここから、演出の途中で止めたもの
       {
