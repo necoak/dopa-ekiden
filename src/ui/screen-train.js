@@ -1,9 +1,10 @@
-// 練習の画面（局面 train）。上から：リール5本とチームの平均、直前の結果の知らせ、次の回の方針、主ボタン。
-// 高さ560に収める。知らせと方針の場所は行の数が決まっていて、何が起きても主ボタンもリールも動かない。
-// local：{ policy: 選んでいる方針（なければ前回の方針） }
+// 練習の画面（局面 train）。上から：リール5本と、見込み → 実際の秒／戦力の表（1〜8区。区・適性・走る人・秒の段）／問いと、方針の札3枚（おすすめが、はじめから選ばれている）と理由／主ボタン。
+// ここまでが、送らずに見える（docs/backlog.md T-639 の条件17）。送ると、部員12人の一覧（共通の選手の行）。
+// local：{ policy: 選んだ札（まだ触っていなければ、おすすめ。1回でも触ったら、表の秒の段は、その札の見込みになる） }
+// 方針の札・順・おすすめ・理由の種・見込みの秒・結果の秒は、どれも view.train のまま（docs/api.md 11.5節）。画面は、理由の文と並べ方だけを持つ。
 // 演出（motion.js）の段：reel（5本が左から順に、同じ間で止まる）→ huge か dopa（大当たり）→ open（新入生の素質が1人ずつ開く。その年の1回目だけ）→ awake（覚醒）。
-// 止まった窓の役と伸びのほかは、まだ来ていない段の値を描かない。平均・見込み・故障と回復の知らせは、最後の見た目で変わる。
-// 大当たり・素質・覚醒は、知らせの場所に大きく出す（.stage。高さは同じなので、下は動かない）。
+// 止まった窓の役と伸びのほかは、まだ来ていない段の値を描かない。演出のあいだ、表・札・一覧は押す前のもの（cue.before）のままで、結果の秒と「+3」は最後の見た目で出る。
+// 大当たり・素質・覚醒の見せ場（.show）は、札と一覧の上に重ねる。下のものは消さずに見えなくするだけなので、どこも動かない。
 // まだ開いていない人の素質は、文字にも属性にも入れない。当たり外れの見せ方は mood（hit・even・miss）だけで分ける
 (function () {
   'use strict';
@@ -12,8 +13,6 @@
   var el = ui.el;
   var parts = ui.parts;
 
-  // 知らせの場所の行の数（CSS の .news の高さと合わせる）
-  var NEWS_LINES = 5;
   // 覚醒の見せ場に並べる人数（CSS の .stage の高さと合わせる）
   var AWAKE_LINES = 4;
   // reel の段は7つの区切り：2つは5本とも回っていて、そのあと1本ずつ止まる
@@ -60,86 +59,191 @@
     ]);
   }
 
-  // shown：平均と見込みを読む view（演出のあいだは、押す前のもの）
-  function machine(view, shown, cue) {
-    var train = view.train;
+  // 「夏合宿」「2回目の練習」
+  function roundName(camp, index) {
+    return camp ? '夏合宿' : index + '回目の練習';
+  }
+  // リールの下の1行：回す前は何回目か、回したあとは「見込み 41秒 → 実際 58秒速くなった」。
+  // 秒は、区間の秒と足し引きしてくらべるので、分にしない
+  function outcome(train, cue) {
     var last = train.last;
-    var caption = last ? (last.camp ? '夏合宿' : last.index + '回目の練習') + (during(cue, 'reel') ? '' : 'の結果') : view.year + '年目の練習';
+    if (cue) return [text('', roundName(last.camp, last.index) + '中')];
+    if (!last) return [text('', roundName(train.camp, train.index) + '（全' + train.count + '回）')];
+    if (last.sec === null) return [text('', roundName(last.camp, last.index) + 'の結果')]; // 前の版の保存
+    return [
+      text('outcome-plan', '見込み ' + last.expected + '秒'),
+      text('outcome-arrow', '→'),
+      el('span', { class: 'outcome-sec', 'data-nowrap': true, 'data-good': last.sec > last.expected }, ['実際 ', el('strong', { text: last.sec + '秒' }), '速くなった']),
+    ];
+  }
+
+  function machine(train, cue) {
     return el('section', { class: 'machine' }, [
-      el('div', { class: 'strip' }, [text('', caption), last ? text('', '平均の伸び（覚醒は別）') : null]), // gain に覚醒の分は入っていない
-      el('div', { class: 'reels' }, train.reels.map(function (r, i) { return reel(r, i, last, cue); })),
-      el('div', { class: 'strip' }, [
-        el('span', { 'data-nowrap': true }, ['チームの平均　総合 ', parts.rank(shown.team.rank, shown.team.total)]),
-        // 免除の年は null
-        shown.qualifyChance === null ? null : el('span', { 'data-nowrap': true }, ['突破の見込み ', el('strong', { text: shown.qualifyChance + '%' })]),
+      el('div', { class: 'reels' }, train.reels.map(function (r, i) { return reel(r, i, train.last, cue); })),
+      el('div', { class: 'train-outcome', role: cue ? null : 'status' }, outcome(train, cue)),
+    ]);
+  }
+
+  // ---- 戦力の表：区・適性・走る人・秒 ----
+
+  // 結果の区間ごとの数（1区から順）。まだ回していないか、前の版の保存なら null
+  function results(train) {
+    return train.last && train.last.sections;
+  }
+  function pickedPolicy(train, key) {
+    return train.policies.filter(function (p) { return p.key === key; })[0];
+  }
+  // 画面に出す方針の札（おすすめから順）。3回終わったら、ない
+  function cards(train) {
+    return train.policies.filter(function (p) { return p.order; }).sort(function (a, b) { return a.order - b.order; });
+  }
+
+  // 秋の故障で、今年は走れない人（走れるかは、秋の練習が終わってから分かる）
+  function out(view) {
+    return view.members.filter(function (m) { return !m.canRun; });
+  }
+
+  // key：秒の段に出す方針（null なら、直前の回の結果）。
+  // 見込みは、いまの戦力でいちばん速い並びの秒。結果は、回す前の並びのままの秒。だから、2つで走る人が違うことがある
+  function strength(view, key) {
+    var train = view.train;
+    var names = {};
+    var lost = out(view).map(function (m) { return m.id; });
+    view.members.forEach(function (m) { names[m.id] = ui.surname(m.name); });
+    var fits = {};
+    var runners = {};
+    var secs = {};
+    var plan = key === null ? null : pickedPolicy(train, key);
+    function put(no, memberId, fit) {
+      fits[no] = fit;
+      runners[no] = el('span', { 'data-name': true, 'data-out': lost.indexOf(memberId) >= 0, text: names[memberId] });
+    }
+    if (plan) {
+      var list = cards(train);
+      train.sections.forEach(function (s, i) {
+        put(s.no, s.runner.memberId, s.runner);
+        // ほかの2枚より速くなる区間は、濃く
+        var top = plan.sections[i] > 0 && list.every(function (p) { return p === plan || p.sections[i] < plan.sections[i]; });
+        secs[s.no] = el('span', { class: 'sec', 'data-top': top, 'data-long': plan.sections[i] > 99, text: plan.sections[i] + '秒' });
+      });
+    } else {
+      results(train).forEach(function (r) {
+        put(r.no, r.memberId, r);
+        secs[r.no] = el('span', { class: 'sec', 'data-up': r.sec > 0, 'data-long': r.sec > 99, text: r.sec + '秒' });
+      });
+    }
+    return parts.strength({
+      label: plan ? 'いまの戦力と、速くなる見込み' : '練習のあとの戦力と、速くなった秒',
+      sections: train.sections,
+      rows: [
+        { key: 'fit', label: '適性', cells: fits },
+        { key: 'runner', label: '走者', cells: runners },
+        { key: plan ? 'plan' : 'gain', label: plan ? '見込' : '結果', cells: secs },
+      ],
+    });
+  }
+
+  // ---- 問いと、方針の札 ----
+
+  // 理由の文（種は view の reason）
+  function reasonText(reason) {
+    return reason.key === 'weak' ? '補強したい' + reason.section.name + 'が速くなる' : 'いちばん速くなる';
+  }
+
+  function question(view) {
+    var train = view.train;
+    return el('div', { class: 'train-ask' }, [
+      el('h2', { 'data-nowrap': true }, train.done ? ['今年の練習は終わり'] : [
+        train.camp ? text('camp-tag', '夏合宿') : null,
+        (train.last ? '次は' : '') + 'どこを伸ばす？',
       ]),
-      el('div', { class: 'averages' }, shown.team.abilities.map(function (a) {
-        return el('div', { class: 'average', role: 'group', 'aria-label': a.label }, [
-          parts.rank(a.rank, a.value),
-          // 演出のあいだは「−」。前の回の伸びを残すと、いまの回の役の伸びと食い違って見える
-          cue || !shown.train.last ? text('delta', '−') : text(a.delta ? 'delta up' : 'delta', '+' + a.delta),
-        ]);
-      })),
+      // 免除の年は null
+      view.qualifyChance === null ? null : el('p', { class: 'chance', 'data-nowrap': true }, ['突破 ', el('strong', { text: view.qualifyChance + '%' })]),
     ]);
   }
 
-  // ---- 知らせ：1人1行。入りきらない分は「ほか○件」。「今年は走れない」は先頭に、必ず全員 ----
+  // running：演出のあいだ。view は押す前のもので、いま回している方針を、選べない見た目で出す
+  function planning(view, key, onchange, running) {
+    var list = cards(view.train);
+    var best = list[0];
+    var weak = best.reason.key === 'weak' ? best.reason.section : null;
+    return parts.picks({
+      group: 'policy', label: '練習の方針', value: key, look: 'across', onchange: onchange, resting: running, again: true,
+      reason: reasonText(best.reason),
+      options: list.map(function (p) {
+        return {
+          key: p.key, label: p.label, best: p.best,
+          notes: [
+            el('span', { class: 'plan-sec', 'data-nowrap': true }, ['約', el('strong', { text: p.sec + '秒' }), '速い']),
+            // おすすめの理由が1つの区間のことなら、その区間の秒を3枚に並べる（合計がいちばん大きい札とは限らないので）
+            weak ? el('span', { class: 'plan-weak', 'data-nowrap': true, text: weak.name + ' ' + p.sections[weak.no - 1] + '秒' }) : null,
+          ].filter(Boolean),
+        };
+      }),
+    });
+  }
 
-  function line(kind, tag, name, detail) {
-    return el('li', { class: 'news-line', 'data-news': kind }, [
-      text('news-tag', tag),
-      el('span', { class: 'news-name', 'data-name': true, text: name }),
-      el('span', { class: 'news-detail', 'data-nowrap': true }, [].concat(detail)),
+  // 3回終わったあと、札の場所に（高さは札と同じ）
+  function finished(view) {
+    var lost = out(view);
+    return el('section', { class: 'finished' }, [
+      el('p', { class: 'finished-title', text: '走れる部員は' + (view.members.length - lost.length) + '人' }),
+      lost.length ? el('p', { class: 'finished-out' }, [
+        text('', '今年は走れない '),
+        el('strong', { 'data-nowrap': true }, lost.map(function (m, i) { return el('span', { 'data-name': true, text: (i ? '・' : '') + ui.surname(m.name) }); })),
+      ]) : null,
+      view.exempt ? el('p', { text: 'シード権があるので、予選会はない' }) : null,
     ]);
   }
 
-  // 開いた素質：「大ばくち → 晩成」。印は当たり外れの見た目
-  function openedDetail(m) {
-    return [m.read.label + ' → ', el('span', { class: 'talent', 'data-mood': m.mood, text: m.pace.label })];
+  // ---- 部員の一覧（共通の選手の行） ----
+
+  // その回の出来事の札。2つ重なったら、先のもの
+  var EVENTS = [['injured', '故障', 'bad'], ['reformed', '改心', 'good'], ['awakened', '覚醒', 'good'], ['recovered', '回復', 'heal']];
+  function eventTag(last, id) {
+    var hit = EVENTS.filter(function (e) { return last[e[0]].some(function (m) { return m.memberId === id; }); })[0];
+    return hit ? { text: hit[1], tone: hit[2] } : null;
   }
 
-  // 並びは、走れない → 素質 → 改心 → 覚醒 → 故障 → 回復（改心した人は必ず覚醒もしているので、めずらしいほうを先に）
-  function resultLines(train) {
-    var last = train.last;
-    function lines(list, kind, tag, detail) {
-      return list.map(function (m) { return line(kind, tag, m.name, detail(m)); });
+  // 回す前（と演出のあいだ）は、いまの適性。回したあとは、伸びた数と、走る区間が何秒速くなったか
+  function squad(view, running) {
+    var train = view.train;
+    var last = running ? null : train.last;
+    var done = last && last.sections;
+    var at = {};
+    (done || train.sections.map(function (s) { return { no: s.no, memberId: s.runner.memberId, rank: s.runner.rank, value: s.runner.value }; })).forEach(function (r) { at[r.memberId] = r; });
+    var moods = {};
+    var gains = {};
+    if (last) {
+      last.opened.forEach(function (m) { moods[m.memberId] = m.mood; });
+      last.members.forEach(function (m) {
+        gains[m.memberId] = {};
+        m.abilities.forEach(function (a) { gains[m.memberId][a.key] = a.gain; });
+      });
     }
-    function always(t) { return function () { return t; }; }
-    // 「今年は走れない」と、開いた素質は、必ず全員
-    var top = lines(last.injured.filter(function (m) { return m.outForRace; }), 'out', '故障', always('今年は走れない')).concat(lines(last.opened, 'opened', '素質', openedDetail));
-    var rest = lines(last.reformed, 'reformed', '改心', function (m) { return m.pace.label + 'になった'; }).concat(
-      lines(last.awakened, 'awakened', '覚醒', function (m) { return m.abilities.map(function (k) { return abilityLabel(train, k); }).join('・') + ' +' + m.gain; }),
-      lines(last.injured.filter(function (m) { return !m.outForRace; }), 'injured', '故障', always('次の練習は伸びない')),
-      lines(last.recovered, 'recovered', '回復', always('けがが治った')));
-    var more = [];
-    if (!rest.length && top.length === last.opened.length) more = [el('li', { class: 'news-line quiet', text: '覚醒も故障もなかった' })];
-    var room = NEWS_LINES - top.length;
-    if (rest.length > room) {
-      // 1人に2つの知らせ（素質と覚醒、改心と覚醒）があることもあるので、人でなく知らせの件数を出す
-      var hidden = rest.splice(Math.max(0, room - 1));
-      more = [el('li', { class: 'news-line quiet', 'data-news': 'more', text: 'ほか' + hidden.length + '件' })];
-    }
-    return top.concat(rest, more);
+    return parts.roster({
+      name: 'train',
+      rows: view.members.map(function (m) {
+        var r = at[m.id];
+        return {
+          member: m,
+          gains: gains[m.id],
+          mood: moods[m.id],
+          tag: (last && eventTag(last, m.id)) || (!last && m.injured ? { text: '故障', tone: 'bad' } : null) || (r ? { text: r.no + '区', tone: 'section' } : { text: '控え', tone: 'rest' }),
+          side: last && !m.canRun ? [el('strong', { class: 'side-out', text: '今年は走れない' })]
+            : !r ? null
+              : !r.before ? [el('small', { text: '適性' }), parts.rank(r.rank, r.value)]
+                : [
+                  el('span', { class: 'side-from' }, [parts.rank(r.before.rank, r.before.value), ' → ']),
+                  parts.rank(r.rank, r.value),
+                  el('strong', { class: 'side-sec', 'data-up': r.sec > 0 }, [r.sec + '秒', r.sec ? el('span', { text: '速い' }) : null]),
+                ],
+        };
+      }),
+    });
   }
 
-  function rookieLines(view) {
-    var rookies = view.members.filter(function (m) { return m.isNew; });
-    return [el('li', { class: 'news-line title' }, [text('', '新しく入った' + rookies.length + '人'), text('news-total', '総合')])].concat(rookies.map(function (m) {
-      return el('li', { class: 'news-line', 'data-news': 'rookie' }, [
-        el('span', { class: 'news-name', 'data-name': true, text: m.name }),
-        text('news-suits', parts.suits(m.sections)),
-        parts.talent(m),
-        el('span', { class: 'news-total' }, [parts.rank(m.rank, m.total)]),
-      ]);
-    }), rookies.some(function (m) { return m.read; }) ? el('li', { class: 'news-line quiet', text: '1回目の練習で、' + rookies.length + '人の素質が分かる' }) : []);
-  }
-
-  // old：演出で、まだ変わっていない前の知らせ
-  function news(view, old) {
-    return el('ul', { class: old ? 'news old' : 'news' }, view.train.last ? resultLines(view.train) : rookieLines(view));
-  }
-
-  // ---- 大当たり・素質・覚醒の見せ場（演出の途中だけ。知らせと同じ場所と高さ） ----
+  // ---- 大当たり・素質・覚醒の見せ場（演出の途中だけ。札と一覧の場所に重ねる） ----
 
   // 当たった能力と、全員の平均の伸び。data-count で字の大きさが変わる
   function jackpot(train, tier) {
@@ -172,7 +276,7 @@
     ]);
   }
 
-  // だれが、どの能力か。入りきらない分は「ほか○人」（最後の知らせにも同じ形で出る）
+  // だれが、どの能力か。入りきらない分は「ほか○人」（一覧の左の札には全員出る）
   function awakening(train) {
     var all = train.last.awakened;
     var shown = all.length > AWAKE_LINES ? all.slice(0, AWAKE_LINES - 1) : all;
@@ -188,58 +292,9 @@
     ]);
   }
 
-  // ---- 方針 ----
-
-  function times(n) {
-    return n + '倍';
-  }
-  // 「スピードの伸び 2倍、故障はふつう」。倍率は policies の effects・injuryTimes をそのまま言葉にするだけ
-  function policyNote(train, policy) {
-    var groups = []; // 同じ倍率の能力をまとめる
-    policy.effects.forEach(function (e) {
-      var g = groups.filter(function (x) { return x.times === e.times; })[0];
-      if (!g) groups.push((g = { times: e.times, labels: [] }));
-      g.labels.push(abilityLabel(train, e.ability));
-    });
-    var growth = groups.map(function (g) {
-      return (g.labels.length === train.reels.length ? '全部' : g.labels.join('・')) + 'の伸び ' + times(g.times);
-    }).join('、');
-    var part = 1 / policy.injuryTimes;
-    var injury = part === 1 ? 'ふつう' : part > 1 && Number.isInteger(part) ? part + '分の1' : times(policy.injuryTimes);
-    return growth + '、故障は' + injury;
-  }
-
-  // running：演出のあいだ。view は押す前のもので、いま回している回の方針を、選べない見た目で出す
-  function planning(view, key, onchange, running) {
-    var train = view.train;
-    var policy = train.policies.filter(function (p) { return p.key === key; })[0];
-    return el('section', { class: 'plan' }, [
-      running ? el('p', { class: train.camp ? 'plan-next camp' : 'plan-next' }, [
-        train.camp ? text('camp-tag', '夏合宿') : null,
-        text('', train.index + '回目（全' + train.count + '回）の練習中'),
-      ]) : train.camp
-        ? el('p', { class: 'plan-next camp' }, [text('camp-tag', '次は夏合宿'), text('', 'よく伸びるが、故障も増える')])
-        : el('p', { class: 'plan-next', 'data-nowrap': true, text: '次は' + train.index + '回目（全' + train.count + '回）。方針を選ぶ' }),
-      parts.choices({
-        group: 'policy',
-        look: 'tabs',
-        label: '練習の方針',
-        value: key,
-        options: train.policies.map(function (p) { return { key: p.key, label: p.label }; }),
-        onchange: onchange,
-        resting: running,
-      }),
-      el('p', { class: 'plan-note', 'data-nowrap': true, text: policyNote(train, policy) }),
-    ]);
-  }
-
-  function finished(view) {
-    var able = view.members.filter(function (m) { return m.canRun; }).length;
-    return el('section', { class: 'plan finished' }, [
-      el('p', { class: 'finished-title', text: '今年の練習は終わり' }),
-      el('p', { text: '走れる部員は' + able + '人' }),
-      view.exempt ? el('p', { text: 'シード権があるので、予選会はない' }) : null,
-    ]);
+  function showing(train, cue) {
+    if (!cue || cue.name === 'reel') return null;
+    return el('div', { class: 'show' }, [cue.name === 'awake' ? awakening(train) : cue.name === 'open' ? opening(train, cue.step) : jackpot(train, cue.name)]);
   }
 
   // 見本の条件
@@ -254,29 +309,51 @@
     return ['hit', 'miss'].every(function (mood) { return opened.some(function (m) { return m.mood === mood; }); });
   }
 
+  // 部員（一覧の先頭から n 人）に、条件に合う人がいるか
+  function among(v, n, test) {
+    return v.members.slice(0, n).some(test);
+  }
+  function has(list) {
+    return function (m) { return list.some(function (x) { return x.memberId === m.id; }); };
+  }
+  var FIRST = {
+    what: '1年目の1回目を回す前で、おすすめが、いちばん速い札でなく、補強したい区間の速くなる札', seed: 2, until: ready,
+    want: function (v) {
+      var list = cards(v.train);
+      return v.year === 1 && !v.train.last && list[0].reason.key === 'weak' && list[0].sec < list[1].sec;
+    },
+  };
+  var ADVISED = { policy: 'advised' };
+
   ui.registerScreen('train', {
     render: function (local, cue) {
       var view = ui.view();
-      var shown = cue ? cue.before : view; // まだ変わっていない所（帯・平均・見込み・知らせ・方針）
+      var shown = cue ? cue.before : view; // まだ変わっていない所（帯・表・札・一覧・見込み）
       var train = view.train;
-      var policy = local.policy || train.policy;
+      var list = cards(shown.train);
+      var policy = cue ? train.last.policy : local.policy || (train.done ? null : list[0].key);
+      // 表の秒の段：回したあとは結果。札に触ったら、その札の見込み
+      var plan = cue || local.policy || !results(train) ? policy : null;
       return parts.screen({
         name: 'train',
+        scroll: true,
         head: parts.hud(shown),
         body: [
-          machine(view, shown, cue),
-          during(cue, 'awake') ? awakening(train)
-            : during(cue, 'open') ? opening(train, cue.step)
-              : during(cue, 'huge') || during(cue, 'dopa') ? jackpot(train, cue.name)
-                : news(shown, !!cue),
-          train.done && !cue ? finished(view) : planning(shown, policy, function (key) {
-            local.policy = key;
-            ui.redraw();
-          }, !!cue),
+          machine(train, cue),
+          plan === null && !results(train) ? null : strength(shown, plan),
+          question(shown),
+          el('div', { class: 'lower', 'data-covered': !!cue && cue.name !== 'reel' }, [
+            shown.train.done ? finished(shown) : planning(shown, policy, function (key) {
+              local.policy = key;
+              ui.redraw();
+            }, !!cue),
+            squad(shown, !!cue),
+            showing(train, cue),
+          ]),
         ],
         foot: [
           parts.button({
-            label: cue ? ui.motion.skipLabel : !train.done ? 'スピン' : view.exempt ? '区間エントリーへ' : '予選会へ',
+            label: cue ? ui.motion.skipLabel : !train.done ? pickedPolicy(train, policy).label + 'を伸ばす' : view.exempt ? '区間エントリーへ' : '予選会へ',
             key: 'go',
             primary: true,
             onclick: function (event) { ui.act(train.done ? { type: 'next' } : { type: 'train', policy: policy }, event); },
@@ -291,36 +368,51 @@
       return ['reel'].concat(hits(last, 'dopa').length ? 'dopa' : hits(last, 'huge').length ? 'huge' : [], last.opened.length ? 'open' : [], last.awakened.length ? 'awake' : []);
     },
     steps: { reel: REEL_STEPS, open: OPEN_STEPS },
-    sample: { what: '1年目の1回目を回す前', seed: 1, until: ready },
+    sample: FIRST,
     presets: [
+      {
+        // おすすめでない札を押した所。秒の段が、その札のものになる
+        preset: 'pick',
+        sample: FIRST,
+        open: function () { return { policy: cards(ui.view().train)[1].key }; },
+      },
       {
         preset: 'result',
         sample: {
-          // 1回目の結果は、素質の3行が入って、故障と回復まで出ない（1回目の結果は reform で見る）
-          what: '2回目（夏合宿）の結果で、覚醒・故障・治った部員の行が全部出ている', seed: 1, until: function (v) { return ready(v) && v.train.last !== null && !v.train.last.opened.length; },
+          what: '2回目（夏合宿）の結果で、見込みより速く、0秒の区間もある。次は秋', seed: 1, ai: ADVISED,
+          until: function (v) { return ready(v) && v.train.last !== null && v.train.last.camp; },
+          want: function (v) { return v.train.last.sec > v.train.last.expected && v.train.last.sections.some(function (s) { return s.sec === 0; }); },
+        },
+      },
+      {
+        // 部員の一覧まで送った所
+        preset: 'list',
+        sample: {
+          what: '一覧のはじめの6人に、覚醒・故障・称号が2つ以上の部員がいる', seed: 4, ai: ADVISED, until: function (v) { return ready(v) && v.train.last !== null; },
           want: function (v) {
-            var last = v.train.last;
-            var kinds = [last.awakened.length, last.injured.length, last.recovered.length];
-            return !last.reformed.length && Math.min.apply(null, kinds) > 0 && kinds[0] + kinds[1] + kinds[2] <= NEWS_LINES;
+            return among(v, 6, has(v.train.last.awakened)) && among(v, 6, has(v.train.last.injured)) && among(v, 6, function (m) { return m.titles.length > 1; });
           },
         },
+        after: function (root) { root.querySelector('.roster').scrollIntoView(); },
       },
       {
         preset: 'done',
         sample: {
-          what: '3回終わり、秋の故障で走れない部員がいて、次が予選会', seed: 21, until: function (v) { return v.phase === 'train' && v.train.done; },
-          want: function (v) { return !v.exempt && v.train.last.injured.some(function (m) { return m.outForRace; }); },
+          what: '3回終わり、秋の故障で走れない部員が2人以上いて、次が予選会', seed: 59, ai: ADVISED, until: function (v) { return v.phase === 'train' && v.train.done; },
+          want: function (v) { return !v.exempt && out(v).length > 1; },
         },
       },
       {
+        // 1回目の結果の、改心した部員のところまで送った所。下に、素質が開いた新入生
         preset: 'reform',
         sample: {
-          what: '1回目の結果。3人の素質（大当たりとはずれが両方）と、改心と覚醒の知らせで、5行がちょうど埋まる', seed: 18, ai: { recruit: 'gamble' },
+          what: '1回目の結果。改心した部員がいて、素質の当たりとはずれが両方いる', seed: 18, ai: { recruit: 'gamble', policy: 'advised' },
           until: function (v) { return ready(v) && v.train.last !== null && v.train.last.opened.length > 0; },
-          want: function (v) {
-            var last = v.train.last;
-            return last.reformed.length === 1 && last.awakened.length === 1 && !last.injured.length && mixed(last.opened);
-          },
+          want: function (v) { return v.train.last.reformed.length === 1 && mixed(v.train.last.opened); },
+        },
+        after: function (root) {
+          var id = ui.view().train.last.reformed[0].memberId;
+          root.querySelector('[data-person="' + id + '"]').scrollIntoView();
         },
       },
       // ここから、演出の途中で止めたもの
@@ -328,7 +420,7 @@
         // 左の2本が止まり、右の3本は回っている
         preset: 'reel',
         sample: {
-          what: '左の2本は大当たりでなく、右の3本のどれかにドパ級が出る', seed: 15, press: true, until: ready,
+          what: '左の2本は大当たりでなく、右の3本のどれかにドパ級が出る', seed: 15, press: true, ai: ADVISED, until: ready,
           want: function (v) { return !jackpots(v, 0, 2) && hits(v.train.last, 'dopa').length > 0; },
         },
         hold: { beat: 'reel', step: 3 },
@@ -336,21 +428,21 @@
       {
         preset: 'huge',
         sample: {
-          what: '特大が2本と、伸びなしがあり、ドパ級はない', seed: 8, press: true, until: ready,
+          what: '特大が2本と、伸びなしがあり、ドパ級はない', seed: 8, press: true, ai: ADVISED, until: ready,
           want: function (v) { return hits(v.train.last, 'huge').length === 2 && hits(v.train.last, 'none').length > 0 && !hits(v.train.last, 'dopa').length; },
         },
         hold: { beat: 'huge' },
       },
       {
         preset: 'dopa',
-        sample: { what: 'ドパ級が1本', seed: 15, press: true, until: ready, want: function (v) { return hits(v.train.last, 'dopa').length === 1; } },
+        sample: { what: 'ドパ級が1本', seed: 15, press: true, ai: ADVISED, until: ready, want: function (v) { return hits(v.train.last, 'dopa').length === 1; } },
         hold: { beat: 'dopa' },
       },
       {
         // 3人目まで開いたところ
         preset: 'talent',
         sample: {
-          what: '3人の素質が開き、はずれがいて、最後の1人が大当たり', seed: 1, press: true, ai: { recruit: 'gamble' }, until: ready,
+          what: '3人の素質が開き、はずれがいて、最後の1人が大当たり', seed: 1, press: true, ai: { recruit: 'gamble', policy: 'advised' }, until: ready,
           want: function (v) {
             var opened = v.train.last.opened;
             return mixed(opened) && opened[opened.length - 1].mood === 'hit';
@@ -361,7 +453,7 @@
       {
         preset: 'awake',
         sample: {
-          what: '2人が覚醒し、リールは伸びなしが3本以上で、大当たりがない', seed: 31, press: true, until: ready,
+          what: '2人が覚醒し、リールは伸びなしが3本以上で、大当たりがない', seed: 31, press: true, ai: ADVISED, until: ready,
           want: function (v) { return v.train.last.awakened.length === 2 && hits(v.train.last, 'none').length >= 3 && !jackpots(v, 0); },
         },
         hold: { beat: 'awake' },

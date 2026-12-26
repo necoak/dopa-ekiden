@@ -7,11 +7,16 @@
   var el = ui.el;
   var parts = ui.parts;
 
+  // 名前は「姓 名」。狭い所には姓だけを出す（候補と部員の姓は重ならない）
+  ui.surname = function (name) {
+    return name.split(' ')[0];
+  };
+
   function text(cls, t, attrs) {
     return el('span', Object.assign({ class: cls || null, 'data-nowrap': true, text: t }, attrs));
   }
 
-  // 戦力の表：1〜8区の列と、その下の段。弱い区間の列は、色と枠で目立たせる（段の全部を囲む）。
+  // 戦力の表：1〜8区の列と、その下の段。補強したい区間（view の weak）の列は、色と枠で目立たせる（段の全部を囲む）。「弱い」とは書かない（D-053 の4）。
   // o：{ label: 表の名前（読み上げ）, sections: [{ no, name, weak }]（view の sections のまま）,
   //      rows: [{ key, label: 左の字, cells: { 区間の番号: 適性 { rank, value } か、文字か、要素 }（ない所は空き）, whole: 8列をまたいで出す1文（cells の代わり） }] }
   // 列の幅は CSS の --strength-label と、残りの8等分。下に並べる札の8マスも、同じ grid（.eight）を使えば縦にそろう
@@ -23,7 +28,7 @@
         return s.weak ? el('span', { class: 'strength-weak', 'data-weak': s.no, 'aria-hidden': 'true', style: 'grid-area: 1 / ' + (i + 2) + ' / span ' + framed }) : null;
       }),
       o.sections.map(function (s, i) {
-        return text('strength-no', s.name, { 'data-weak': s.weak, 'aria-label': s.weak ? s.name + '（弱い）' : null, style: at(1, i + 2) });
+        return text('strength-no', s.name, { 'data-weak': s.weak, 'aria-label': s.weak ? s.name + '（補強がいちばん効く）' : null, style: at(1, i + 2) });
       }),
       o.rows.map(function (row, r) {
         return [text('strength-label', row.label, { style: at(r + 2, 1) })].concat(row.whole
@@ -51,8 +56,9 @@
   //               side: 右の2段目（文字か要素の配列。省いたら「—」）,
   //               gains: { 能力の key: 伸びた数 }（練習のあとだけ。0 や、ない能力は、何も書かない）,
   //               marks: [能力の key]（色の板を敷く能力。区間エントリーの、区間に効く能力）,
+  //               mood: 'hit' | 'even' | 'miss'（いま開いた素質の、当たり外れ。練習のあとだけ）,
   //               onclick, key, pressed: 押せる行にするとき }] }
-  // 画面ごとに替えてよいのは tag と side だけ（gains と marks は、同じ場所に色を足すもの）
+  // 画面ごとに替えてよいのは tag と side だけ（gains・marks・mood は、同じ場所に色を足すもの）
   parts.roster = function (o) {
     var first = o.rows[0].member;
     return el('div', { class: 'roster', 'data-roster': o.name }, [
@@ -72,7 +78,7 @@
       el('span', { class: 'person-top' }, [
         field('name', 'person-name', [el('span', { 'data-name': true, text: m.name })]),
         field('grade', 'person-grade', [m.grade + '年']),
-        field('talent', 'person-talent', [parts.talent(m)]),
+        field('talent', 'person-talent', [parts.talent(m)], { 'data-mood': row.mood }),
         field('total', 'person-total', [el('small', { text: '総合' }), parts.rank(m.rank, m.total)]),
       ]),
       el('span', { class: 'person-low' }, [
@@ -83,6 +89,7 @@
       el('span', { class: 'person-abilities' }, m.abilities.map(function (a) {
         var gain = (row.gains || {})[a.key];
         return field(a.key, 'person-ability', [parts.rank(a.rank, a.value), gain ? el('span', { class: 'person-gain', text: '+' + gain }) : null], {
+          'data-long': a.value > 99 && gain > 9,
           'data-mark': !!row.marks && row.marks.indexOf(a.key) >= 0,
           'aria-label': a.label + ' ' + a.rank + ' ' + a.value + (gain ? ' +' + gain : ''),
         });

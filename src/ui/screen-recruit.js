@@ -2,7 +2,7 @@
 // ここまでが、送らずに見える（docs/backlog.md T-639 の条件17）。送ると、「1人ずつ選ぶ」、区間ごとの速い3人、いまの部員9人（共通の選手の行）、「タイトルへ」。
 // 毎年の春に保存した直後の画面なので、ここにだけ「タイトルへ」を置く（docs/backlog.md M3-2）。保存できなかったら、札のすぐ下で知らせる。
 // local：{ plan: 選んでいる案の key（なければ、おすすめ）, picks: [選んだ候補の番号]（「1人ずつ選ぶ」を開いているあいだだけ） }
-// 案・おすすめ・理由の種・見込み・弱い区間・補強の印は、どれも view.recruit のまま。画面は、理由の文と並べ方だけを持つ。
+// 案・おすすめ・理由の種・見込み・補強したい区間・補強の印は、どれも view.recruit のまま。画面は、理由の文と並べ方だけを持つ。
 // 候補は、名前・総合・向く区間・見立て（と賭け・素質の％）だけ。5つの能力と本当の素質は view になく、どこにも出ない
 (function () {
   'use strict';
@@ -13,10 +13,6 @@
 
   function text(cls, t) {
     return el('span', { class: cls || null, 'data-nowrap': true, text: t });
-  }
-  // 名前は「姓 名」。札には姓だけを出す（候補と部員の姓は重ならない）
-  function surname(name) {
-    return name.split(' ')[0];
   }
   function isLast(view) {
     return view.year === view.years;
@@ -53,9 +49,9 @@
   function headline(view, plan) {
     var section = plan.reason.section;
     switch (plan.reason.key) {
-      case 'fill': return '弱い' + section.name + 'に向く子を入れる';
-      case 'fillNext': return [view.recruit.weak[0].name + 'に向く子がいない。', '次に弱い' + section.name + 'に向く子を入れる'];
-      case 'now': return isLast(view) && !plan.next.length ? ['総合の高い3人。', 'この正月は控え'] : 'この正月から走れる';
+      case 'fill': return '補強したい' + section.name + 'に向く子を入れる';
+      case 'fillNext': return [view.recruit.weak[0].name + 'に向く子がいない。', '次に補強したい' + section.name + 'に向く子を入れる'];
+      case 'now': return isLast(view) && !plan.next.length ? ['総合の高い3人。', 'この正月は控え'] : '総合の高い3人';
       default: return '大化けに賭ける';
     }
   }
@@ -64,7 +60,7 @@
   function trio(view, plan) {
     return el('span', { class: 'trio' }, plan.picks.map(function (index) {
       var c = view.recruit.candidates[index];
-      return el('span', { class: 'trio-one' }, [el('strong', { 'data-name': true, text: surname(c.name) }), text('trio-suits', parts.suits(c.sections))]);
+      return el('span', { class: 'trio-one' }, [el('strong', { 'data-name': true, text: ui.surname(c.name) }), text('trio-suits', parts.suits(c.sections))]);
     }));
   }
   function line(key, label, children) {
@@ -84,7 +80,7 @@
     if (!s) return line('grown', label, [text('plan-about', '約'), parts.rank(plan.grown.rank, plan.grown.value)]);
     return line('grown', label, [
       el('span', { class: 'plan-value', 'data-nowrap': true }, [parts.rank(s.hit.rank, s.hit.value), ' か ', parts.rank(s.miss.rank, s.miss.value), el('span', { class: 'plan-odds', text: s.percent === 50 ? '（半々）' : '（当たり' + s.percent + '%）' })]),
-      text('plan-sub', surname(view.recruit.candidates[s.index].name)),
+      text('plan-sub', ui.surname(view.recruit.candidates[s.index].name)),
     ]);
   }
 
@@ -146,7 +142,7 @@
   var TOP = 3;
   function ranking(view) {
     var names = {};
-    view.members.forEach(function (m) { names[m.id] = surname(m.name); });
+    view.members.forEach(function (m) { names[m.id] = ui.surname(m.name); });
     return el('section', { class: 'card fits' }, [
       el('h2', { text: '区間ごとの速い3人' }),
       el('div', { class: 'fits-row fits-cols', 'aria-hidden': 'true' }, [text('', ''), text('', '1番手'), text('', '2番手'), text('', '3番手'), text('fits-gain', '補強で速く')]),
@@ -186,7 +182,7 @@
   function question(label) {
     return el('div', { class: 'question' }, [
       el('h2', { 'data-nowrap': true, text: label }),
-      el('p', { class: 'legend', 'data-nowrap': true }, [el('strong', { text: '弱い' }), '＝補強で速くなる区間']),
+      el('p', { class: 'legend', 'data-nowrap': true }, [el('i', { 'aria-hidden': 'true' }), '＝補強がいちばん効く区間']),
     ]);
   }
 
@@ -203,7 +199,7 @@
     return members.reduce(function (a, b) { return b.titles.length > a.titles.length ? b : a; });
   }
   var FIRST_SPRING = {
-    what: '1年目の春で、案が3つ、おすすめがいちばん弱い区間に向く子、賭けの案が半々', seed: 2, until: function (v) { return spring(v) && v.year === 1; },
+    what: '1年目の春で、案が3つ、おすすめがいちばん補強したい区間に向く子、賭けの案が半々', seed: 2, until: function (v) { return spring(v) && v.year === 1; },
     want: function (v) { return v.recruit.plans.length === 3 && bestPlan(v).reason.key === 'fill' && v.recruit.plans[2].spread !== null && v.recruit.plans[2].spread.percent === 50; },
   };
 
@@ -264,7 +260,7 @@
         // 「1人ずつ選ぶ」を開いた所。おすすめの3人が、はじめから入っている
         preset: 'pick',
         sample: {
-          what: '弱い区間が2つ、補強の印が2つの候補と、賭けの大と、素質が3つの候補がいる', seed: 2, until: spring,
+          what: '補強したい区間が2つ、補強の印が2つの候補と、賭けの大と、素質が3つの候補がいる', seed: 2, until: spring,
           want: function (v) {
             var list = v.recruit.candidates;
             return v.recruit.weak.length === 2 && list.some(function (c) { return c.marks.length === 2; }) &&
@@ -277,7 +273,7 @@
         // いまの部員の一覧まで送った所
         preset: 'members',
         sample: {
-          what: '称号のある部員が2人以上いて、一覧のはじめのほうに称号が3つ以上の部員がいる', seed: 121, until: spring,
+          what: '称号のある部員が2人以上いて、一覧のはじめのほうに称号が3つ以上の部員がいる', seed: 74, until: spring,
           want: function (v) {
             return v.members.filter(function (m) { return m.titles.length; }).length >= 2 && v.members.indexOf(mostTitled(v.members)) < 3 && mostTitled(v.members).titles.length >= 3;
           },
@@ -295,15 +291,15 @@
         // 契約の最後の年。おすすめは総合の高い3人で、この正月には走らない見込み
         preset: 'last',
         sample: {
-          what: '契約の最後の年で、案が3つあり、おすすめの3人が正月に走らない見込み', seed: 1, until: function (v) { return spring(v) && v.year === v.years; },
+          what: '契約の最後の年で、案が3つあり、おすすめの3人が正月に走らない見込み', seed: 8, until: function (v) { return spring(v) && v.year === v.years; },
           want: function (v) { return v.recruit.plans.length === 3 && bestPlan(v).next.length === 0; },
         },
       },
       {
-        // 前の年に予選会で落ちた春。いちばん弱い区間に向く子がいない（おすすめの理由が2行で、いちばん長い）
+        // 前の年に予選会で落ちた春。いちばん補強したい区間に向く子がいない（おすすめの理由が2行で、いちばん長い）
         preset: 'warned',
         sample: {
-          what: '前の年に予選会で落ちた2年目で、いちばん弱い区間に向く候補がいない', seed: 2, until: function (v) { return spring(v) && v.year === 2; },
+          what: '前の年に予選会で落ちた2年目で、いちばん補強したい区間に向く候補がいない', seed: 15, until: function (v) { return spring(v) && v.year === 2; },
           want: function (v) { return !v.history[0].qualifier.passed && bestPlan(v).reason.key === 'fillNext'; },
         },
       },

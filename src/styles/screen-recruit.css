@@ -5,7 +5,7 @@
 .question { display: flex; align-items: center; justify-content: space-between; height: 22px; }
 .question h2 { color: var(--accent-deep); font-size: var(--fs-lead); }
 .legend { color: var(--ink-weak); font-size: var(--fs-min); }
-.legend strong { margin-right: 2px; padding: 0 3px; border: 2px solid var(--weak); border-radius: 5px; background: var(--weak-bg); color: var(--weak); }
+.legend i { display: inline-block; width: 16px; height: 14px; margin-right: 2px; border: 2px solid var(--weak); border-radius: 4px; background: var(--weak-bg); vertical-align: -2px; }
 .strength [data-row="next"] { align-self: stretch; margin: 1px 2px 3px; border-radius: 4px; background: var(--accent); color: var(--on-accent); line-height: 18px; }
 .strength [data-row="next"].strength-whole { margin-left: 0; background: #e4eaf2; color: var(--ink-weak); }
 .strength [data-row="next"] .rank strong { color: inherit; }
@@ -100,12 +100,19 @@
 .mates { scroll-margin-top: calc(var(--inset-top) + 6px); }
 .mates h2 { margin-bottom: 4px; color: var(--accent-deep); font-size: var(--fs-body); }
 
+/* 2行の見出し（「次に補強したい7区に向く子を入れる」）が、折れない大きさ */
+@media (max-width: 401px) { .recruit .pick-head[data-lines] .pick-name { font-size: var(--fs-body); } }
+@media (max-width: 389px) { .recruit .pick-head[data-lines] .pick-name { font-size: 14px; } }
 @media (max-width: 359px) {
   .plan-line { gap: 4px; font-size: var(--fs-min); letter-spacing: -.3px; }
   .plan-when { width: 42px; }
   .candidate-read { gap: 4px; padding: 3px 4px 0; }
   .odds { gap: 4px; }
+  .question h2 { font-size: var(--fs-body); }
+  .legend { letter-spacing: -.3px; }
   .recruit .pick-name { padding-left: 21px; font-size: 14px; }
+  .recruit .pick-head[data-lines] .pick-name { font-size: var(--fs-label); letter-spacing: -.4px; }
+  .recruit .pick-head[data-lines] .pick-best.pick-best { padding: 0 3px; }
   .fits { padding: 8px 6px 6px; }
   .fits-row { grid-template-columns: 24px repeat(3, minmax(0, 1fr)) 60px; letter-spacing: -.3px; }
   .fits-one { gap: 1px; }

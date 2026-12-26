@@ -103,7 +103,8 @@
   // 3択の札（docs/backlog.md「3択の札」）。どの選びも、この形。おすすめの1枚をはじめから選んでおくのは、呼ぶ側（value）。
   // o：{ group: まとまりの key, label: 何を選ぶか（読み上げ）, value: 選んでいる札の key, look: 'across'（横に並べる）か 'down'（縦に積む）,
   //      options: [{ key, label: 見出し（文字。2行なら文字の配列）, best: おすすめか, figures: [{ label, value, good: くらべて、いちばん良いか }]（大きな数。3つまで）, notes: [文字か要素]（小さい行） }],
-  //      reason: おすすめの理由（短い1行。なければ null）, onchange(key), resting: 演出のあいだの、選べない見た目 }
+  //      reason: おすすめの理由（短い1行。なければ null）, onchange(key), resting: 演出のあいだの、選べない見た目,
+  //      again: 選んでいる札をもう一度押しても onchange を呼ぶか（練習：おすすめのまま、その見込みを表に出す） }
   // 選んでいる札は、太い枠・塗った見出し・チェックの印で分かる（色だけに頼らない）。押す所は data-key="<group>-<key>" のラジオボタン
   parts.picks = function (o) {
     function text(cls, t) { return el('span', { class: cls, 'data-nowrap': true, text: t }); }
@@ -112,7 +113,8 @@
         return el('label', { class: 'pick', 'data-best': !!opt.best }, [
           el('input', {
             type: 'radio', name: o.group, value: opt.key, checked: opt.key === o.value, 'data-key': o.group + '-' + opt.key,
-            'aria-disabled': o.resting ? 'true' : null, onchange: function () { o.onchange(opt.key); },
+            'aria-disabled': o.resting ? 'true' : null, onchange: o.again ? null : function () { o.onchange(opt.key); },
+            onclick: o.again ? function (event) { if (event.target.isConnected !== false) o.onchange(opt.key); } : null, // 演出を飛ばして、もう画面にない札は、数えない
           }),
           el('span', { class: 'pick-face' }, [
             el('span', { class: 'pick-head', 'data-lines': Array.isArray(opt.label) ? opt.label.length : null }, [opt.best ? text('pick-best', 'おすすめ') : null, el('span', { class: 'pick-name' }, [].concat(opt.label).map(function (t) { return text(null, t); }))]),

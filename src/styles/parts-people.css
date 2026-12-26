@@ -87,6 +87,9 @@
 @media (min-width: 390px) {
   .roster { --tag: 35px; --name: 105px; --talent: 60px; --suits: 62px; --name-size: 15px; --person: 70px; }
 }
+@media (max-width: 389px) {
+  .person-ability[data-long] .rank { font-size: var(--fs-label); word-spacing: -2px; } /* 「S 100+34」 */
+}
 @media (max-width: 359px) {
   .eight { --strength-label: 38px; --strength-pad: 1px; }
   .strength .rank { font-size: var(--fs-label); letter-spacing: -.5px; }
@@ -95,5 +98,7 @@
   .person-total small { margin-right: 1px; }
   .person-ability { letter-spacing: -.4px; }
   .person-gain { margin-left: 1px; }
+  .person-ability[data-long] { letter-spacing: -.8px; }
+  .person-ability[data-long] .rank { font-size: var(--fs-min); word-spacing: -3px; }
   .person-total .rank, .person-side .rank, .person-ability .rank { font-size: var(--fs-label); }
 }

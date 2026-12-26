@@ -109,6 +109,20 @@
     return kit.hudProblem(ctx) || true;
   });
 
+  // 「弱い」は、表の数と食い違って見えることがある（4区 C59 に付いて、1区 D46 に付かない）ので、どこにも出さない（D-053 の4）。
+  // 素質の説明（view の note）だけは別
+  test('「弱い」の字が、画面にも読み上げの文にもない。表の印の見本と意味が出ている', function (ctx) {
+    var shown = ctx.root.cloneNode(true);
+    Array.prototype.forEach.call(shown.querySelectorAll('.talent-notes'), function (n) { n.remove(); });
+    var hit = kit.spoken(shown).match(/.{0,12}弱[い点].{0,12}/);
+    if (hit) return '残っている: ' + hit[0];
+    var legend = ctx.root.querySelector('.legend');
+    if (legend.textContent !== '＝補強がいちばん効く区間') return '意味が「' + legend.textContent + '」';
+    function look(n) { var c = getComputedStyle(n); return c.backgroundColor + c.borderTopColor; }
+    var frame = ctx.root.querySelector('.strength-weak');
+    return !frame || look(legend.firstChild) === look(frame) || '見本の色が、表の印と違う';
+  });
+
   test('見本の条件', function (ctx) {
     var v = ui.view();
     var best = v.recruit.plans[0];
@@ -128,9 +142,9 @@
   function headline(v, plan) {
     var last = v.year === v.years;
     return {
-      fill: function () { return '弱い' + plan.reason.section.name + 'に向く子を入れる'; },
-      fillNext: function () { return v.recruit.weak[0].name + 'に向く子がいない。次に弱い' + plan.reason.section.name + 'に向く子を入れる'; },
-      now: function () { return last && !plan.next.length ? '総合の高い3人。この正月は控え' : 'この正月から走れる'; },
+      fill: function () { return '補強したい' + plan.reason.section.name + 'に向く子を入れる'; },
+      fillNext: function () { return v.recruit.weak[0].name + 'に向く子がいない。次に補強したい' + plan.reason.section.name + 'に向く子を入れる'; },
+      now: function () { return last && !plan.next.length ? '総合の高い3人。この正月は控え' : '総合の高い3人'; },
       gamble: function () { return '大化けに賭ける'; },
     }[plan.reason.key]();
   }
@@ -160,7 +174,7 @@
     var list = v.recruit.sections;
     if (kit.texts(ctx, '.strength-no').join() !== list.map(function (s) { return s.name; }).join()) return '区間の列が違う';
     var weak = kit.all(ctx, '.strength-weak').map(function (n) { return n.getAttribute('data-weak'); }).join();
-    if (weak !== list.filter(function (s) { return s.weak; }).map(function (s) { return s.no; }).join()) return '弱い区間の枠が違う: ' + weak;
+    if (weak !== list.filter(function (s) { return s.weak; }).map(function (s) { return s.no; }).join()) return '補強したい区間の枠が違う: ' + weak;
     if (kit.texts(ctx, '.strength-label').slice(0, 2).join() !== 'いま,' + label) return '段の名前が違う';
     function row(name) { return kit.all(ctx, '.strength-cell[data-row="' + name + '"]').map(function (n) { return n.getAttribute('data-section') + ':' + (n.querySelectorAll('i').length || n.textContent); }).join(); }
     if (row('now') !== list.map(function (s) { return s.no + ':' + figure(s.runner); }).join()) return '「いま」が違う: ' + row('now');
@@ -237,7 +251,7 @@
   // ---- 1人ずつ選ぶ ----
 
   // 札の中の文字がちょうどこれだけ＝候補の5つの能力も、素質も、どれがよいかの判定も出していない
-  test('1人ずつ選ぶ札は、名前・総合・8マス（弱い区間と重なる所は「補強」）・見立て・賭け・素質の％だけ。view の順のまま', single(function (ctx) {
+  test('1人ずつ選ぶ札は、名前・総合・8マス（補強したい区間と重なる所は「補強」）・見立て・賭け・素質の％だけ。view の順のまま', single(function (ctx) {
     var list = ui.view().recruit.candidates;
     var want = list.map(function (c) {
       var marks = c.marks.map(function (s) { return s.no; });
