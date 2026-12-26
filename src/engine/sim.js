@@ -193,6 +193,11 @@
 
   const callers = {
     none: () => null,
+    // いつもおすすめ（view.race.choices の best）。聞かれない区間は声なし
+    advised(view) {
+      const best = view.race.choices.find((c) => c.best);
+      return best ? best.call : null;
+    },
     push(view) {
       const { next, callsLeft } = view.race;
       return callsLeft > 0 && next >= Dopa.config.sim.push.fromSection ? 'push' : null;
@@ -248,7 +253,7 @@
 
   // 次の操作を1つ。終わっていれば null。
   // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random', policy: 'random' | 方針の key,
-  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow', swap: 'none' | 'morning'（省いたら 'none'） }
+  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto', call: 'none' | 'smart' | 'push' | 'snow' | 'advised', swap: 'none' | 'morning'（省いたら 'none'） }
   const viewOf = (state) => Dopa.season.view(state, { light: true });
   sim.choose = (state, ai) => decide(viewOf(state), state, ai);
 

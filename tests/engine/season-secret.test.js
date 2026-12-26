@@ -177,6 +177,21 @@ test('ライバルの力・適性・役・悪路・スタミナ・見込み：st
   assert.ok(races > 0);
 });
 
+test('ライバルの悪路・スタミナ・転倒：ぶれの大きさを変えたエンジンで同じ state を見ても、強さ・見込み・おすすめが1文字も変わらない', () => {
+  const D = loadEngineFast();
+  D.config.race.rivals.rough.spread = 60;
+  D.config.race.rivals.staminaSpread = 60;
+  let asked = 0;
+  walk(6, (s) => {
+    if (!s.day) return;
+    assert.equal(JSON.stringify(D.season.view(s)), JSON.stringify(season.view(s)));
+    const roughs = (E) => E.race.drawRivals(s.seed, s.year, s.day.weather).map((r) => [r.rough, r.stamina]);
+    assert.notDeepEqual(roughs(D), roughs(Dopa));
+    if (season.view(s).race.ask) asked += 1;
+  });
+  assert.ok(asked > 10);
+});
+
 test('まだ走っていない区間のライバルのタイム：走るまで出ない（これからの順位・区間賞・区間新も）', () => {
   walk(6, (s) => {
     if (s.phase !== 'race') return;
@@ -329,19 +344,28 @@ test('悔いの1区間：8区を走り終えたところではまだ出ない。
   assert.ok(shown > 0);
 });
 
-test('seed：どの局面の view にも、断ったときのイベントにも、大会の始まりにも出ない', () => {
+test('seed：どの局面の view にも、断ったときのイベントにも、大会の始まりにも出ない（本番で見せるライバルの強さだけは、seed から決まる）', () => {
+  // 本番のライバルの強さと、そこから出る材料を外した view（docs/api.md 11.5節。見せてよいのは、本番に入ってから）
+  const withoutStrength = (state) => {
+    const v = season.view(state);
+    if (v.race) Object.assign(v.race, { field: null, choices: [], ours: v.race.ours.map(({ order, ...mine }) => mine) });
+    return v;
+  };
   const phases = new Set();
   walk(6, (s) => {
     phases.add(s.phase);
     const other = { ...s, seed: 0x7fffffff };
-    sameView(s, other, s.phase);
+    if (s.day) {
+      assert.deepEqual(withoutStrength(other), withoutStrength(s), s.phase);
+      if (s.phase === 'race' && s.day.calls.length < 8) assert.notDeepEqual(season.view(other).race.field, season.view(s).race.field);
+    } else sameView(s, other, s.phase);
     assert.deepEqual(season.apply(other, { type: 'x' }).events, season.apply(s, { type: 'x' }).events);
     if (s.phase !== 'entry') return;
     // エントリーを決めると、出来とライバルが seed から決まる。走るまでは、違いが見えない
     const [a, b] = [s, other].map((x) => step(Dopa, x, season.actions(x)[0]));
     assert.notDeepEqual(b.state.day.forms, a.state.day.forms);
     assert.deepEqual(b.events, a.events);
-    sameView(a.state, b.state, '大会の始まり');
+    assert.deepEqual(withoutStrength(b.state), withoutStrength(a.state), '大会の始まり');
   });
   assert.equal(phases.size, 7);
 });

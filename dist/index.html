@@ -410,6 +410,8 @@ firstRecord: { fit: 80, tier: 'blaze' },
 
 const call = {
 max: 3,
+ask: [4, 5, 8],
+adviceMargin: 2,
 kinds: [
 { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい', weightTimes: { brake: 14, fast: 3, blaze: 3 }, accidentTimes: 1 },
 { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に', weightTimes: { brake: 0, fast: 0.5, blaze: 0.5 }, accidentTimes: 0.5 },
@@ -1430,13 +1432,25 @@ return { forecast: forecast.key, weather: rng.weighted(forecast.odds).key };
 };
 
 
+function drawStrength(rng, i) {
+const { rivals } = Dopa.config.race;
+const power = rivals.weakest + rivals.step * i + rng.normal(0, rivals.yearSpread);
+return { power, fits: sectionsOf().map(() => power + rng.normal(0, rivals.sectionSpread)) };
+}
+const rivalStream = (seed, year, i) => Dopa.rng.stream(seed, 'rival', year, i);
+const rivalNames = () => Dopa.names.rivals.slice(0, Dopa.config.race.rivals.count);
+
+
+
+race.rivalFits = (seed, year) => rivalNames().map((_, i) => drawStrength(rivalStream(seed, year, i), i).fits);
+
+
 
 race.drawRivals = function (seed, year, weather = perLeg(fine)) {
 const cfg = Dopa.config.race;
-return Dopa.names.rivals.slice(0, cfg.rivals.count).map((name, i) => {
-const rng = Dopa.rng.stream(seed, 'rival', year, i);
-const power = cfg.rivals.weakest + cfg.rivals.step * i + rng.normal(0, cfg.rivals.yearSpread);
-const fits = cfg.sections.map(() => power + rng.normal(0, cfg.rivals.sectionSpread));
+return rivalNames().map((name, i) => {
+const rng = rivalStream(seed, year, i);
+const { power, fits } = drawStrength(rng, i);
 const forms = cfg.sections.map(() => rng.next());
 
 const sky = Dopa.rng.stream(seed, 'rival-weather', year, i);
@@ -1763,9 +1777,9 @@ ranking: ranked[i].map(viewRunner),
 
 
 
-function performIn(day, person, i) {
+function performIn(day, person, i, callKey = day.calls[i]) {
 const section = sectionsOf()[i];
-return race.perform(section, person, day.forms[person.id], day.calls[i], day.weather[section.leg], day.slips[person.id]);
+return race.perform(section, person, day.forms[person.id], callKey, day.weather[section.leg], day.slips[person.id]);
 }
 
 
@@ -1785,6 +1799,7 @@ memberId: person.id,
 name: person.name,
 grade: person.grade,
 call,
+callSec: call === null ? null : time - performIn(day, person, i, null).time,
 tier: tier.key,
 tierLabel: tier.label,
 tierSec: tier.sec,
@@ -1882,7 +1897,138 @@ return teams.map((t, i) => ({ rank: i + 1, name: t.name, isMine: t.isMine, total
 };
 
 
-race.viewRace = function (day, members, schoolName) {
+
+
+
+
+
+const strengthOf = (fit) => Dopa.util.show(Dopa.member.clampAbility(fit));
+
+
+function strengthsAt(day, members, rivalFits, i) {
+const mine = strengthOf(Dopa.member.fit(byId(members, day.lineup[i]), sectionsOf()[i]));
+const rivals = rivalFits.map((fits) => strengthOf(fits[i]));
+return { mine, rivals, order: 1 + rivals.filter((value) => value > mine).length };
+}
+
+
+function viewField(day, schoolName, strengths, i) {
+const rows = [
+{ name: schoolName, isMine: true, value: strengths.mine },
+...day.rivals.map((r, k) => ({ name: r.name, isMine: false, value: strengths.rivals[k] })),
+].sort((a, b) => b.value - a.value);
+return { section: sectionsOf()[i].no, order: strengths.order, rows: rows.map((r, at) => ({ order: at + 1, ...r, rank: Dopa.util.rankOf(r.value) })) };
+}
+
+
+function oddsOf(section, weather, { nerve, rough }, callKey) {
+return {
+tiers: Dopa.slot.raceProbabilities(nerve, callKey, race.effectOn(section, weather).tierTimes),
+slip: race.canSlip(section, weather) ? race.slipChance(rough, callKey) : 0,
+};
+}
+
+
+function slipDiffAtMost(limit, mine, theirs) {
+const [min, max] = Dopa.config.race.accident.sec;
+const count = max - min + 1;
+const lengthAtMost = (sec) => Dopa.util.clamp((Math.floor(sec) - min + 1) / count, 0, 1);
+let chance = (1 - mine) * (1 - theirs) * (limit >= 0 ? 1 : 0);
+if (mine > 0) chance += mine * (1 - theirs) * lengthAtMost(limit);
+if (theirs > 0) chance += (1 - mine) * theirs * (1 - lengthAtMost(Math.ceil(-limit) - 1));
+if (mine > 0 && theirs > 0) {
+let both = 0;
+for (let sec = min; sec <= max; sec += 1) both += lengthAtMost(limit + sec);
+chance += (mine * theirs * both) / count;
+}
+return chance;
+}
+
+
+function diffAtMost(limit, section, lead, mine, theirs) {
+let chance = 0;
+for (const a of mine.tiers) {
+for (const b of theirs.tiers) {
+const rest = limit + section.secPerPoint * lead - a.tier.sec + b.tier.sec;
+chance += a.prob * b.prob * slipDiffAtMost(rest, mine.slip, theirs.slip);
+}
+}
+return Dopa.util.clamp(chance, 0, 1);
+}
+
+
+function rivalOdds(section, weather, strength) {
+const { nerve, rough } = Dopa.config.race.rivals;
+return oddsOf(section, weather, { nerve, rough: rough.base + rough.pull * (strength - rough.base) }, null);
+}
+
+
+const CHOICES = ['push', null, 'calm'];
+
+
+
+const PLAIN_REASON = 'plain';
+const REASONS = { push: { pass: 'chase', passed: 'away', slip: null }, calm: { pass: 'steady', passed: 'guard', slip: 'slip' } };
+
+function reasonKey(best, plain) {
+if (best === plain) return PLAIN_REASON;
+const keys = REASONS[best.call];
+if (best.slip !== null && keys.slip) return keys.slip;
+return best.pass - plain.pass >= plain.passed - best.passed ? keys.pass : keys.passed;
+}
+
+
+function viewChoices(day, members, strengths, i, ahead, behind) {
+const section = sectionsOf()[i];
+const weather = day.weather[section.leg];
+const { abilities } = byId(members, day.lineup[i]);
+const slips = race.canSlip(section, weather);
+const opponent = (near) => {
+const value = strengths.rivals[day.rivals.findIndex((r) => r.name === near.name)];
+return { gapSec: near.gapSec, lead: strengths.mine - value, odds: rivalOdds(section, weather, value) };
+};
+const [front, back] = [ahead, behind].map((near) => near && opponent(near));
+
+const choices = CHOICES.map((call) => {
+const mine = oddsOf(section, weather, abilities, call);
+return {
+call,
+
+pass: front && percentOf(diffAtMost(-front.gapSec, section, front.lead, mine, front.odds)),
+passed: back && percentOf(1 - diffAtMost(back.gapSec, section, back.lead, mine, back.odds)),
+slip: slips ? percentOf(mine.slip) : null,
+};
+});
+
+
+
+const [plain, calm] = [null, 'calm'].map((call) => choices.find((c) => c.call === call));
+const { adviceMargin } = Dopa.config.call;
+const scoreOf = (c) => c.pass - c.passed;
+const top = choices.reduce((a, b) => (scoreOf(b) > scoreOf(a) ? b : a), plain);
+const steady = slips && calm.slip < plain.slip && scoreOf(plain) - scoreOf(calm) <= adviceMargin ? calm : plain;
+const best = scoreOf(top) - scoreOf(plain) > adviceMargin ? top : steady;
+const reason = { key: reasonKey(best, plain), section: Dopa.member.viewSection(section) };
+return choices.map((c) => ({ ...c, best: c === best, reason: c === best ? reason : null }));
+}
+
+
+function viewMaterials(day, members, schoolName, rivalFits, ahead, behind) {
+const n = day.calls.length;
+const next = sectionsOf()[n];
+const ask = Boolean(next) && Dopa.config.call.ask.includes(next.no) && race.callsLeft(day) > 0;
+if (!rivalFits) return { field: null, ours: [], ask, choices: [] };
+const strengths = sectionsOf().map((_, i) => strengthsAt(day, members, rivalFits, i));
+return {
+field: next ? viewField(day, schoolName, strengths[n], n) : null,
+ours: sectionsOf().map((s, i) => ({ section: s.no, memberId: day.lineup[i], value: strengths[i].mine, rank: Dopa.util.rankOf(strengths[i].mine), order: strengths[i].order })),
+ask,
+choices: ask ? viewChoices(day, members, strengths[n], n, ahead, behind) : [],
+};
+}
+
+
+race.viewRace = function (day, members, schoolName, rivalFits = null) {
 const runs = race.viewRuns(day, members);
 const n = runs.length;
 const done = race.isDone(day);
@@ -1895,6 +2041,7 @@ return team ? { name: team.name, gapSec: Math.abs(team.total - standings[at].tot
 };
 const handoffsLost = race.viewHandoffsLost(runs);
 const next = done ? null : sectionsOf()[n].no;
+const [ahead, behind] = [neighbor(-1), neighbor(1)];
 return {
 done,
 sections: race.viewSections(),
@@ -1911,8 +2058,9 @@ calls: Dopa.config.call.kinds.map((c) => ({ key: c.key, label: c.label, note: c.
 runs,
 rank: last ? last.rankAfter : null,
 leaderGap: last ? last.gapAfter : null,
-ahead: neighbor(-1),
-behind: neighbor(1),
+ahead,
+behind,
+...viewMaterials(day, members, schoolName, rivalFits, ahead, behind),
 standings,
 rankHistory: runs.map((r) => r.rankAfter),
 legs: race.viewLegs(day, runs),
@@ -2584,7 +2732,7 @@ unavailable: state.members.filter((m) => !Dopa.member.canRun(m)).map((m) => m.id
 },
 
 race(state) {
-return Dopa.race.viewRace(state.day, state.members, state.school.name);
+return Dopa.race.viewRace(state.day, state.members, state.school.name, Dopa.race.rivalFits(state.seed, state.year));
 },
 
 result(state) {
@@ -3168,6 +3316,11 @@ auto: (view) => view.entry.auto,
 
 const callers = {
 none: () => null,
+
+advised(view) {
+const best = view.race.choices.find((c) => c.best);
+return best ? best.call : null;
+},
 push(view) {
 const { next, callsLeft } = view.race;
 return callsLeft > 0 && next >= Dopa.config.sim.push.fromSection ? 'push' : null;

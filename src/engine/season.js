@@ -587,7 +587,7 @@
     },
 
     race(state) {
-      return Dopa.race.viewRace(state.day, state.members, state.school.name);
+      return Dopa.race.viewRace(state.day, state.members, state.school.name, Dopa.race.rivalFits(state.seed, state.year));
     },
 
     result(state) {
