@@ -11,9 +11,10 @@ export const PAGE = 'index.test.html';
 // 0.26.1 は設定ファイルの expect でまとめて決められないので、ここから渡す。通すために緩めない
 export const SHOT = { threshold: 0.1, maxDiffPixels: 0 };
 
-// 高さ560でも1画面に収める約束の画面（企画書「画面構成・UI」。プレイ中の画面）。
-// 360×640 の環境で、360×560 でも自己テストと比較を回す。画面を足すのは dev-ui と相談して、タスクの中で行う
-export const SHORT_SCREENS = ['train', 'qualifier', 'race'];
+// 高さ560でも崩さない約束の画面（企画書「画面構成・UI」。プレイ中の画面）。360×640 の環境で、360×560 でも自己テストと比較を回す。
+// recruit と train は、送ってよい画面（T-639 の17）。主ボタンと札の全部が送らずに見えることは、画面の自己テストが見る。
+// 画面を足すのは dev-ui と相談して、タスクの中で行う
+export const SHORT_SCREENS = ['recruit', 'train', 'qualifier', 'race'];
 export const SHORT_VIEWPORT = { width: 360, height: 560 };
 
 // 使えない場所（上の時計とブラウザの帯・下の操作の帯）のあるスマホ。ユーザーの iPhone の大きさ（docs/backlog.md T-640 の2）。
@@ -79,8 +80,21 @@ export function loadTargets() {
 // - WebSocket は route を通らない（T-502 で確かめた）。作った時点で止めて、window.__dopaProblems に記録する
 // - e2e（の中の Playwright）がページで処理を動かすと、ページは「ユーザーの操作の直後」になる。
 //   音や振動の自己テストが崩れるので、navigator.userActivation を「操作なし」に固定する（active: true は対照の実験用）
+// - window.__next(state)：state で、何も選ばずに主ボタンを押したら渡る操作。おすすめのある所（勧誘の案・練習の方針・声を聞く区間の声）は、
+//   はじめから選ばれているおすすめ。ほかは操作の先頭（docs/api.md 3節）。画面を動かさずに道を調べるとき（readRoads など）に使う
 export async function guard(browser, { active = false } = {}) {
   const net = [];
+  await browser.addInitScript(() => {
+    window.__next = (state) => {
+      const { season, engine } = globalThis.Dopa;
+      const v = season.view(state, { lazy: true }); // 使わない所は計算しない
+      const best = (list) => list.find((x) => x.best);
+      if (v.phase === 'recruit') return { type: 'recruit', picks: best(v.recruit.plans).picks };
+      if (v.phase === 'train' && !v.train.done) return { type: 'train', policy: best(v.train.policies).key };
+      if (v.phase === 'race' && best(v.race.choices)) return { type: 'run', call: best(v.race.choices).call };
+      return engine.actions(state)[0];
+    };
+  });
   await browser.route(/^https?:/, async (route) => {
     const r = route.request;
     net.push(`外部への通信: ${typeof r?.url === 'function' ? r.url() : (r?.url ?? String(r))}`);
@@ -170,13 +184,13 @@ export async function noTapGuard(browser) {
   await browser.evaluate(() => { globalThis.Dopa.ui.tapGuard.ms = 0; });
 }
 
-// 「何も選ばずに進む」（主ボタンだけを押す。操作の先頭 ＝ docs/api.md 3節。声を聞く区間では、はじめから選ばれているおすすめの声）を続けたときの道を、シード1から count 個ぶん、ページの中のエンジンで調べる。
+// 「何も選ばずに進む」（主ボタンだけを押す。guard が足す window.__next の操作）を続けたときの道を、シード1から count 個ぶん、ページの中のエンジンで調べる。
 // いま開いているページの名門度と記録から始める（契約を終えたあとに呼べば、次の契約の道になる）。
 // 数値の調整でシードごとの道が変わっても、テストが見たい場面（落選の年、故障のいるエントリーなど）を選び直せるように、シードを直書きせずに使う。
-// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, springs: [{ year, weak: 弱点の数, marked: 補強の印が付いた候補の数 }], entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い）, risky: 予報に雪があって、転倒が起きうる区間の番号, asked: その大会で声を聞かれた3回の、おすすめ（push・none・calm） }] }]
+// 返すもの：[{ seed, phases: 通った局面, ending: 契約の終わり方（docs/api.md 7節の contract.ending）, alumni: 名鑑に入る卒業生の数, springs: [{ year, reason: おすすめの理由の key, plans: 案の数, runs: おすすめの3人のうち正月に走る見込みの数, marked: 補強の印が付いた候補の数 }], entries: [{ year, out: 走れない部員の数, best・worst: 2人の入れ替え1回で変わる合計の秒（いちばん速い・遅い）, risky: 予報に雪があって、転倒が起きうる区間の番号, asked: その大会で声を聞かれた3回の、おすすめ（push・none・calm） }] }]
 export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
   return browser.evaluate(([m, n]) => {
-    const { engine, save, ui } = globalThis.Dopa;
+    const { engine, season, save, ui } = globalThis.Dopa;
     const carry = save.carry(ui.app.profile);
     const swaps = (v) => {
       const { auto, fits, unavailable } = v.entry;
@@ -192,17 +206,19 @@ export async function readRoads(browser, { mode = 'normal', count = 60 } = {}) {
       const road = { seed, phases: [], ending: null, alumni: 0, springs: [], entries: [] };
       let state = engine.create({ seed, mode: m, school: engine.suggestSchool(seed), carry });
       for (;;) {
-        const v = engine.view(state);
+        const v = season.view(state, { lazy: true });
         if (road.phases.at(-1) !== v.phase) {
           road.phases.push(v.phase);
-          if (v.phase === 'recruit') road.springs.push({ year: v.year, weak: v.recruit.weak.length, marked: v.recruit.candidates.filter((c) => c.marks.length).length });
+          if (v.phase === 'recruit') {
+            const plan = v.recruit.plans.find((p) => p.best);
+            road.springs.push({ year: v.year, reason: plan.reason.key, plans: v.recruit.plans.length, runs: plan.next.length, marked: v.recruit.candidates.filter((c) => c.marks.length).length });
+          }
           if (v.phase === 'entry') road.entries.push(swaps(v));
         }
-        const best = v.phase === 'race' && v.race.choices.find((c) => c.best);
-        if (best) road.entries.at(-1).asked.push(best.call ?? 'none');
-        const action = best ? { type: 'run', call: best.call } : engine.actions(state)[0];
+        const action = window.__next(state);
         if (!action) return { ...road, ending: v.contract.ending, alumni: v.contract.alumni.length };
-        state = engine.apply(state, action).state;
+        if (v.phase === 'race' && v.race.ask) road.entries.at(-1).asked.push(action.call ?? 'none');
+        state = season.apply(state, action, { brief: true }).state; // 結果の秒は使わないので、計算を省く
       }
     });
   }, [mode, count]);
@@ -311,3 +327,22 @@ export const readLine = (browser) => browser.evaluate(() => {
 
 // 分の数を、テストの中だけ小さく替える（線の近くの場面は、ふつうの数では、まず出ない）。本番の数は config のまま
 export const setHandoff = (browser, massStartSec, limitSec) => browser.evaluate(([m, l]) => { Object.assign(globalThis.Dopa.config.race.handoff, { massStartSec: m, limitSec: l }); }, [massStartSec, limitSec]);
+
+// 窓の走者の襷（T-639 の9の2）。mine：自分の大学の走者の、塗られている襷の色が、母校の色か白か（母校が白のときは、シャツの色も合わせて見る）。
+// others：ほかの校の走者のうち、白い襷の印が付いた数。窓がなければ null
+export const readSash = (browser) => browser.evaluate(() => {
+  if (!document.querySelector('#app .road')) return null;
+  const mine = document.querySelector('#app .racer[data-mine] .fig');
+  const { color } = globalThis.Dopa.ui.view().school;
+  const fill = getComputedStyle(mine.querySelector('.tasuki')).fill;
+  // その色の襷の見本（.sash）と比べる
+  const probe = document.body.appendChild(document.createElement('span'));
+  probe.setAttribute('data-sash', color);
+  probe.style.color = 'var(--sash)';
+  const own = getComputedStyle(probe).color;
+  probe.remove();
+  const white = 'rgb(255, 255, 255)';
+  const spare = mine.hasAttribute('data-spare');
+  const look = own === white ? spare : fill === white ? true : fill === own ? false : null;
+  return { mine: look !== spare ? `印は ${spare}、色は ${fill}（母校は ${own}）` : spare ? '白' : '母校', others: document.querySelectorAll('#app .racer:not([data-mine]) .fig[data-spare]').length };
+});

@@ -28,18 +28,11 @@ const readHonors = (browser) => browser.evaluate(() => {
     li.querySelector('.medal').textContent, li.querySelector('.honors-name').textContent, [...li.querySelectorAll('.honor')].map((n) => n.textContent), li.querySelector('.honors-gain')?.textContent ?? null,
   ]);
 });
-// 春の一覧の1行：閉じているときの称号と、開いたときの全部、本番力
-async function readMember(browser, id) {
-  const row = () => browser.evaluate((k) => {
-    const box = document.querySelector(`#app [data-key="member-${k}"]`).closest('.member');
-    const nerve = [...box.querySelectorAll('.ability')].find((n) => n.textContent.startsWith('本番力'));
-    return { titles: [...box.querySelectorAll('.honor')].map((n) => n.textContent), nerve: nerve ? Number(/\d+$/.exec(nerve.textContent)[0]) : null };
-  }, id);
-  const closed = await row();
-  await browser.locator(`#app [data-key="member-${id}"]`).tap();
-  const open = await row();
-  return { closed: closed.titles, open: open.titles, nerve: open.nerve };
-}
+// 春の一覧の1行：称号の先頭の1つと「+残りの数」（なければ「—」）、本番力。称号の全部の名前は、もう春の画面には出ない（T-639 の共通の選手の行）
+const readMember = (browser, id) => browser.evaluate((k) => {
+  const row = document.querySelector(`#app [data-roster="members"] > [data-person="${k}"]`);
+  return { honor: row.querySelector('[data-field="honor"]').textContent, nerve: Number(/^[A-Z]+ (\d+)/.exec(row.querySelector('[data-field="nerve"]').textContent)[1]) };
+}, id);
 
 // 見る契約。3年目までの結果に出る区間賞の種類（'初めて'＝来年も残って本番力が増える、'2度目'＝来年も残るが増えない、'4年生'、'天候'＝来年も残る部員の、雪か雨の日の区間賞、'区間新'＝同じく区間新）がそろう道
 const CONTRACTS = [
@@ -57,7 +50,7 @@ for (const { name, needs } of CONTRACTS) test(`titles contract ${name}`, async (
       let state = engine.create({ seed: s, mode: 'normal', school: engine.suggestSchool(s) });
       const before = new Set();
       const seen = new Set();
-      for (let a; (a = engine.actions(state)[0]);) {
+      for (let a; (a = window.__next(state));) {
         const v = engine.view(state);
         if (v.phase === 'result' && !v.result.isLastYear) {
           for (const run of v.race.runs.filter((r) => r.isPrize)) {
@@ -89,12 +82,11 @@ for (const { name, needs } of CONTRACTS) test(`titles contract ${name}`, async (
         for (const m of last.members.filter((x) => x.grade < GRADES)) {
           const want = titlesOf(won[m.id] ?? []).map((t) => t.label);
           const now = await readMember(browser, m.id);
-          expect.soft([m.name, now]).toEqual([m.name, { closed: want.slice(0, 1), open: want, nerve: Math.min(100, m.nerve + (last.gains.includes(m.id) ? GAIN : 0)) }]);
+          expect.soft([m.name, now]).toEqual([m.name, { honor: want.length ? want[0] + (want.length > 1 ? `+${want.length - 1}` : '') : '—', nerve: Math.min(100, m.nerve + (last.gains.includes(m.id) ? GAIN : 0)) }]);
           count.checked += want.length > 0;
         }
       }
       last = null;
-      for (const n of [0, 1, 2]) await browser.locator('#app button[aria-pressed]').nth(n).tap();
     }
     await browser.locator(PRIMARY).tap();
     if (at[0] !== 'race' || !at[1]) continue;

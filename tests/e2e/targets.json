@@ -45,19 +45,27 @@
  },
  {
   "screen": "recruit",
-  "preset": "picked"
+  "preset": "gamble"
  },
  {
   "screen": "recruit",
-  "preset": "marks"
- },
- {
-  "screen": "recruit",
-  "preset": "warned"
+  "preset": "pick"
  },
  {
   "screen": "recruit",
   "preset": "members"
+ },
+ {
+  "screen": "recruit",
+  "preset": "pair"
+ },
+ {
+  "screen": "recruit",
+  "preset": "last"
+ },
+ {
+  "screen": "recruit",
+  "preset": "warned"
  },
  {
   "screen": "recruit",
@@ -69,7 +77,15 @@
  },
  {
   "screen": "train",
+  "preset": "pick"
+ },
+ {
+  "screen": "train",
   "preset": "result"
+ },
+ {
+  "screen": "train",
+  "preset": "list"
  },
  {
   "screen": "train",

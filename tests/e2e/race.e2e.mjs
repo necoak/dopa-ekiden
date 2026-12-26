@@ -1,8 +1,8 @@
-// 【動き】の完了条件のテスト：本番の画面（docs/backlog.md の T-204 の3〜5、T-403 の4、T-627 の1〜6、T-637 の6・9、T-641 の1〜3・5・10、T-647 の1〜3・5。持ち主：e2e）
+// 【動き】の完了条件のテスト：本番の画面（docs/backlog.md の T-204 の3〜5、T-403 の4、T-627 の1〜6、T-637 の6・9、T-641 の1〜3・5・10、T-647 の1〜3・5、T-639 の9の2。持ち主：e2e）
 // タイトルから入り、本物の操作（tap）で進める。声が渡ったか、何区間走ったかは、エンジンの見せる値（ui.view()）で確かめる
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, appHtml, guard, installLine, noTapGuard, readLine, readRoads, setHandoff, useSeed, waitReady, wantLine } from './support.mjs';
+import { PAGE, appHtml, guard, installLine, noTapGuard, readLine, readRoads, readSash, setHandoff, useSeed, waitReady, wantLine } from './support.mjs';
 
 const PRIMARY = '#app [data-primary]';
 const COUNT = 8; // 区間の数
@@ -61,7 +61,6 @@ async function enter({ app, screen, browser }, want = () => true) {
   for (let i = 0; i < 80; i++) {
     const at = await browser.evaluate(() => document.getElementById('app').getAttribute('data-screen'));
     if (at === 'race') break;
-    if (at === 'recruit') for (const n of [0, 1, 2]) await browser.locator('#app button[aria-pressed]').nth(n).tap();
     await browser.locator(PRIMARY).tap();
   }
   const start = await read(browser);
@@ -266,12 +265,17 @@ test('race handoff scenes', async ({ app, browser }) => {
       const line = await readLine(browser);
       expect.soft([massSec, i, no, line]).toEqual([massSec, i, no, await wantLine(browser)]);
       for (const [key, on] of [['near', line.hurry], ['margin', line.margin], ['lost', line.late], ['head', line.head?.includes('一斉')], ['mass', line.mass], ['moved', line.cut?.startsWith('ここから')], ['near card', line.cut?.startsWith('あと')]]) if (on) (scenes[key] ??= []).push(no + 1);
+      // T-639 の9の2：繰り上げでスタートした区間から最後まで、自分の走者の襷は白。途切れていなければ、いつも母校の色
+      const running = Math.min(no + 1, COUNT);
+      const spare = (await browser.evaluate(() => window.__line(globalThis.Dopa.ui.app.state).lost)).some((n) => n <= running);
+      expect.soft([massSec, i, no, await readSash(browser)]).toEqual([massSec, i, no, { mine: spare ? '白' : '母校', others: 0 }]);
+      if (spare) (scenes['白い襷'] ??= []).push(running);
       if (no + 1 <= 4) expect.soft([line.at, line.margin, line.late, line.mass]).toEqual([null, null, null, null]);
     }
   }
   const count = Object.fromEntries(Object.entries(scenes).map(([k, list]) => [k, [...new Set(list)].sort().map((n) => `${n}区の前${list.filter((x) => x === n).length}`).join(' ')]));
   console.log(`race handoff scenes: ${JSON.stringify(count)}`);
-  expect.soft(Object.keys(scenes).sort()).toEqual(['head', 'lost', 'margin', 'mass', 'moved', 'near', 'near card', 'おすすめ calm', 'おすすめ none', 'おすすめ push']);
+  expect.soft(Object.keys(scenes).sort()).toEqual(['head', 'lost', 'margin', 'mass', 'moved', 'near', 'near card', 'おすすめ calm', 'おすすめ none', 'おすすめ push', '白い襷']);
   expect.soft([...new Set(scenes.lost)].sort()).toEqual([6, 7, 8]); // 途切れるのは、復路の中継所だけ
   expect.soft([...(await browser.evaluate(() => window.__dopaProblems)), ...net]).toEqual([]);
 });

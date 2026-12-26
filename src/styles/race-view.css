@@ -231,6 +231,9 @@
 /* 声をかけた区間で足を止めたとき：往路の順位と並ぶ朝と、幅の狭いスマホでは、秒だけにする（呼び名は、足を止めた段で大きく出ている） */
 .outward .report-line:has(.report-slip + .report-time) .report-label { display: none; }
 @media (max-width: 389px) { .report-line:has(.report-slip + .report-time) .report-label { display: none; } }
+@media (max-width: 429px) {
+  @container stage (min-height: 700px) { .report-line:has(.report-slip + .report-time) .report-label { display: none; } } /* 帯の字が大きいとき */
+}
 
 /* 幅の狭いスマホの、2日目の朝：往路の札のぶん、詰める。ほかの校の数もあるときは、呼び名の代わりに黄色い札の秒だけにする（呼び名は、足を止めた段で大きく出ている） */
 @media (max-width: 359px) {

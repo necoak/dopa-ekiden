@@ -455,6 +455,8 @@
     if (tintProblem(ctx, day.key, day.key)) return beat + '：' + tintProblem(ctx, day.key, day.key);
     if (kit.all(ctx, '.baton-band').length !== (beat !== 'sash' ? 0 : r.nextHandoffLost ? 2 : 1)) return '襷の帯の数が違う';
     if (beat === 'sash' && kit.all(ctx, '.baton')[0].getAttribute('data-sash') !== v.school.color) return '渡る襷の色が違う';
+    // 前の中継所で途切れていたら、渡るのは予備の白い襷
+    if (beat === 'sash' && kit.all(ctx, '.baton')[0].hasAttribute('data-spare') !== r.handoffsLost.some(function (no) { return no < r.next; })) return '渡る襷が、予備の襷かどうかが違う';
     var picked = beat === 'sash' ? (kit.all(ctx, '.pick').length ? '襷を渡しているのに、声の札がある' : '') : picksProblem(ctx, before, chosen, true);
     if (picked) return beat + '：' + picked;
     return kit.hudProblem(ctx) || kit.primaryProblem(ctx, ui.motion.skipLabel) || layoutProblem(ctx);

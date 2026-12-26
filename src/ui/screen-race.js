@@ -534,7 +534,7 @@
     }
     return el('section', { class: 'relay' }, [
       el('p', { class: lost ? 'relay-title lost' : 'relay-title', 'data-nowrap': true, text: lost ? LOST : '襷をつなぐ' + (newDay ? '（ここから2日目の復路）' : '') }),
-      el('div', { class: lost ? 'baton lost' : 'baton', 'data-sash': view.school.color }, [
+      el('div', { class: lost ? 'baton lost' : 'baton', 'data-sash': view.school.color, 'data-spare': spare(race, lastOf(race).section) }, [
         side(lastOf(race).section),
         side(race.next),
         el('div', { class: 'baton-track', 'aria-hidden': 'true' }, [
