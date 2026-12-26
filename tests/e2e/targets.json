@@ -157,6 +157,14 @@
  },
  {
   "screen": "race",
+  "preset": "near"
+ },
+ {
+  "screen": "race",
+  "preset": "late"
+ },
+ {
+  "screen": "race",
   "preset": "done"
  },
  {

@@ -265,8 +265,8 @@
   .pin-name, .pin-gap, .pin-slip { line-height: 13px; }
   .racer[data-mine] .fig { height: min(60%, var(--most)); }
 }
-/* 道が高いとき（155px 以上）：札を大きくする */
-@container road (min-height: 155px) {
+/* 道が高いとき（155px 以上）：札を大きくする。幅の狭いスマホは、道が高くても札が隣と重なるので、小さいまま */
+@container road (min-width: 360px) and (min-height: 155px) {
   .pin { --rank: 22px; --rank-mine: 34px; top: 2px; }
   [data-bare] .pin { bottom: 57%; }
   [data-bare] .pin[data-mine] { bottom: 69%; }

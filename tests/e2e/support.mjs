@@ -16,6 +16,35 @@ export const SHOT = { threshold: 0.1, maxDiffPixels: 0 };
 export const SHORT_SCREENS = ['train', 'qualifier', 'race'];
 export const SHORT_VIEWPORT = { width: 360, height: 560 };
 
+// 使えない場所（上の時計とブラウザの帯・下の操作の帯）のあるスマホ。ユーザーの iPhone の大きさ（docs/backlog.md T-640 の2）。
+// height は端末の全体で、top と bottom がそのうちの使えないぶん
+export const NOTCHED = { width: 402, height: 874, top: 116, bottom: 34 };
+
+// 画面の大きさと、使えない場所（top・bottom。なければ 0）を決める。app.open の前に呼ぶ。
+// env(safe-area-inset-*) はヘッドレスのブラウザでは変えられないので、ページのスクリプトより先に、<html> の style へ CSS の変数を書く
+// （tools/shot.mjs の insetSource と同じ書き方）。addInitScript は積み重なり、あとから呼んだものが勝つので、同じテストの中で何度替えてもよい
+export async function setDevice(browser, { width, height, top = 0, bottom = 0 }) {
+  await browser.setViewport({ width, height });
+  await browser.addInitScript((insets) => {
+    const put = () => {
+      const { style } = document.documentElement ?? {};
+      if (!style) return false;
+      for (const [name, px] of insets) {
+        if (px) style.setProperty(name, `${px}px`);
+        else style.removeProperty(name);
+      }
+      return true;
+    };
+    if (!put()) new MutationObserver((_, o) => { if (put()) o.disconnect(); }).observe(document, { childList: true });
+  }, [['--inset-top', top], ['--inset-bottom', bottom]]);
+}
+
+// 使えない場所が、本当に画面に入っているか：[上の余白, 主ボタンの下の余白]（px。主ボタンのない画面では、下は null）
+export const readInsets = (browser) => browser.evaluate(() => {
+  const button = document.querySelector('#app [data-primary]');
+  return [parseFloat(getComputedStyle(document.querySelector('#app .screen')).paddingTop), button ? innerHeight - button.getBoundingClientRect().bottom : null];
+});
+
 // listScreens() と listPresets() から、撮る対象の一覧を作る（画面ごとに、画面そのもの → 見本の順）
 export function toTargets({ screens, presets }) {
   const out = [];

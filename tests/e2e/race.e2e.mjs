@@ -1,4 +1,4 @@
-// 【動き】の完了条件のテスト：本番の画面（docs/backlog.md の T-204 の3〜5、T-403 の4、T-627 の1〜6、T-637 の6・9。持ち主：e2e）
+// 【動き】の完了条件のテスト：本番の画面（docs/backlog.md の T-204 の3〜5、T-403 の4、T-627 の1〜6、T-637 の6・9、T-640 の4・5。持ち主：e2e）
 // タイトルから入り、本物の操作（tap）で進める。声が渡ったか、何区間走ったかは、エンジンの見せる値（ui.view()）で確かめる
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
@@ -27,7 +27,11 @@ const read = (browser) => browser.evaluate(() => {
     band: ['.band-no', '.band-trait', '.band-day', '.view-band .sky-chip'].map(text), // 窓の帯：いまの区間の番号・性格・日・天候
     machine: text('.machine .strip'), // 台の帯：台に出ている役の区間
     out: text('.report-leg'), // 往路の順位
-    title: text('.relay-title'),
+    title: [text('.relay-what'), text('.margin'), app.querySelector('.margin[data-hurry]') !== null], // 次の走者の見出し：文字・襷がつながらない線まで・1分を切った印
+    heading: text('.relay-title'), // 見出しの全部
+    line: [...app.querySelectorAll('.rows > *')].findIndex((n) => n.matches('.cutoff')), // 順位表の、線の上にいる校の数（線がなければ -1）
+    gaps: (v.race.standings ?? []).map((t) => t.gapSec), // 先頭との差（順位の順）
+    mine: (v.race.standings ?? []).findIndex((t) => t.isMine),
     lost: v.race.nextHandoffLost,
     weather: v.race.weather,
     legs: v.race.legs,
@@ -107,6 +111,17 @@ test('race call run', async ({ app, screen, browser }) => {
 // 台の帯は、出ている役の区間（4区のあとも「4区の走り」）。往路の順位は、5区の前だけ
 const legOf = (section) => (section <= 4 ? 'out' : 'back');
 const dayOf = (section) => (section <= 4 ? '1日目' : '2日目');
+// T-640 の4・5：線は先頭から8分。1区の前と、4区・8区の走者のときは、線も「あと」も出ない。1分を切ると強く、超えると「襷がつながらない」。
+// 5区だけは、超えていても襷がつながるので「線の後ろ」。ここで見るのは演出のない画面で、線の場所の途中は motion.e2e.mjs
+const LIMIT_SEC = 480;
+const span = (sec) => (sec < 60 ? `${sec}秒` : sec % 60 ? `${Math.floor(sec / 60)}分${sec % 60}秒` : `${sec / 60}分`);
+const handoffOf = (now, section) => {
+  if (section === 1 || section === 4 || section === 8) return { line: -1, title: [now.lost ? '襷がつながらない（繰り上げスタート）' : '次の走者', null, false] };
+  const left = LIMIT_SEC - now.gaps[now.mine];
+  const line = now.gaps.filter((sec) => sec < LIMIT_SEC).length;
+  if (left <= 0 && section !== 5) return { line, title: ['襷がつながらない（繰り上げスタート）', null, false] };
+  return { line, title: ['次の走者', left > 0 ? `線まであと ${span(left)}` : `線の後ろ ${span(-left)}`, left < 60] };
+};
 test('race eight spins', async ({ app, screen, browser }) => {
   const { net, start } = await enter({ app, screen, browser });
   const { sections, raceName } = await browser.evaluate(() => { const v = globalThis.Dopa.ui.view(); return { sections: v.race.sections.map((s) => [s.name, s.trait]), raceName: v.raceName }; });
@@ -119,13 +134,16 @@ test('race eight spins', async ({ app, screen, browser }) => {
     const { out } = now.legs;
     expect.soft(now.out).toBe(n === 5 ? `往路${out.won ? '優勝' : `${out.rank}位`}` : null);
     if (n === 5) expect(now.lost).toBe(false); // 5区は翌日の出発なので、繰り上げは付かない（企画書）
-    expect.soft(now.title).toBe(now.lost ? '襷がつながらない（繰り上げスタート）' : '次の走者');
+    expect.soft({ line: now.line, title: now.title }).toEqual(handoffOf(now, n));
+    expect.soft(now.heading).toBe(now.title[0] + (now.title[1] ?? '')); // ほかの文字はない
+    if (n > 1 && n !== 5) expect.soft([n, now.lost]).toEqual([n, now.gaps[now.mine] >= LIMIT_SEC]);
     expect.soft(now.places).toEqual(start.places);
     await spin(browser);
     now = await read(browser);
     expect.soft([now.screen, now.ran.length]).toEqual(['race', n]);
   }
   expect.soft([now.primary, now.left, now.out]).toEqual(['結果へ', null, null]);
+  expect.soft([now.line, now.title]).toEqual([-1, [null, null, false]]);
   expect.soft([now.band, now.machine]).toEqual([[null, raceName, dayOf(COUNT), now.weather.back.label], `${COUNT}区の走り`]);
   expect.soft(now.places.primary).toBe(start.places.primary);
   await spin(browser);

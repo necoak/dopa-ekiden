@@ -1,4 +1,4 @@
-// 【動き】の完了条件のテスト：本番・練習・予選会・大会の結果・契約の判定の演出（docs/backlog.md の M4 の E1〜E6、T-401 の8、T-404 の1〜3、T-614 の1〜6、T-626 の1・2・4・5・7・9、T-627 の6、docs/api.md 9節「演出」と11.1・11.2節。持ち主：e2e）
+// 【動き】の完了条件のテスト：本番・練習・予選会・大会の結果・契約の判定の演出（docs/backlog.md の M4 の E1〜E6、T-401 の8、T-404 の1〜3、T-614 の1〜6、T-626 の1・2・4・5・7・9、T-627 の6、T-640 の3〜7、docs/api.md 9節「演出」と11.1・11.2節。持ち主：e2e）
 // - 環境は動きを減らす設定（e2e.config.mjs）。ふつうの設定で見る所だけ、browser.emulateMedia で切り替える（画面は、押すたびに設定を読み直す）
 // - 確かめたい押しは本物（マウス・tap・Enter。isTrusted）。そこまでの道は、ページの中の click() で飛ばす（演出は出ない）
 // - 同じ区間を何度も見るときは、押す前の state を取っておいて出し直す（エンジンは state を書き換えない）
@@ -6,7 +6,7 @@
 //   連打よけの長さも延ばす（SLOW）。既定の値（0.4秒）は open で確かめ、既定のままの間で進めるのは「待てば」（motion wait）のテスト
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, appHtml, guard, loadTargets, readRoads, useSeed, waitReady } from './support.mjs';
+import { NOTCHED, PAGE, appHtml, guard, loadTargets, readInsets, readRoads, setDevice, useSeed, waitReady } from './support.mjs';
 
 const MS = 400; // 連打よけの約束の長さ（D-024。既定の値が変わったら、ここで気づけるように書いておく）
 const LIMIT = 1800; // 本番の段の合計の上限（企画書10節）。アクシデントの段と天候の発表の段は、これに足してよいぶん
@@ -1323,12 +1323,12 @@ const readRoad = (browser) => browser.evaluate(() => {
     pins: [...document.querySelectorAll('#app .pin')].map((n) => ({ name: n.querySelector('.pin-name')?.textContent ?? '', mine: n.hasAttribute('data-mine'), rank: n.querySelector('.pin-rank')?.textContent ?? null, x: x(n) })).sort((a, b) => a.x - b.x),
   };
 });
-// 演出の動き（1回で終わるもの）を、始まりの形で止める・終わりの形にする。足や景色の、終わらない動きには触らない
+// 演出の動き（1回で終わるもの）を、始まりの形で止める・終わりの形にする・始まりから to ミリ秒の形で止める。足や景色の、終わらない動きには触らない
 const wind = (browser, to) => browser.evaluate((at) => {
   const once = document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
   for (const a of once) {
     a.pause();
-    a.currentTime = at === 'start' ? 0 : a.effect.getComputedTiming().endTime;
+    a.currentTime = at === 'start' ? 0 : at === 'end' ? a.effect.getComputedTiming().endTime : Math.min(at, a.effect.getComputedTiming().endTime);
   }
   return once.length;
 }, to);
@@ -1818,7 +1818,7 @@ test('motion relay samples still', async ({ app, browser }) => {
   const net = await guard(browser);
   await browser.emulateMedia(lively);
   const list = loadTargets().filter((t) => t.screen === 'race');
-  expect(list.length).toBe(15);
+  expect(list.length).toBe(17); // 画面と、16の見本
   for (const t of list) {
     await app.open(t.path.replace('&selftest', ''));
     await waitReady(browser);
@@ -1826,4 +1826,261 @@ test('motion relay samples still', async ({ app, browser }) => {
     expect.soft([t.name, now.running, now.all]).toEqual([t.name, null, 0]);
   }
   expect.soft([...(await browser.evaluate(() => window.__dopaProblems)), ...net]).toEqual([]);
+});
+
+// ---- 使えない場所のあるスマホの中継と、襷がつながらない線（T-640 の3〜7。どれもユーザーの iPhone の大きさで見る） ----
+
+const ROAD = 92; // 窓の道の高さの下限（T-640 の1。残りの高さが 424px のときだけ 76。ここの残りは 588px）
+const BODY = 36; // 走っている人の、頭から足までの高さの下限（自己テストの「走る姿が」と同じ。倒れている段では見ない）
+
+// 自分の走者が、本当に見えているか。頭から足までの絵の、どの点でも、いちばん手前にあるのが自分の走者か（雨と雪は透けるので除く）を、2px おきに見る。
+// 見えるはずの点：ほかのものを全部消して、窓の切り取りも外したときに、自分の走者に当たる点。画面は書き換える前に戻すので、絵は変わらない。
+// 返すもの：{ road: 道の高さ, tall: 絵の高さ, points: 見えるはずの点の数, hidden: 隠れている点の数（隠しているもの → 数）, faint: 薄いか }。窓がなければ null
+const seeMine = (browser) => browser.evaluate(() => {
+  const road = document.querySelector('#app .road');
+  if (!road) return null;
+  const fig = road.querySelector('.racer[data-mine] .fig-body');
+  const rects = [...fig.querySelectorAll('path, ellipse')].map((n) => n.getBoundingClientRect());
+  const [left, top, right, bottom] = [Math.min(...rects.map((r) => r.left)), Math.min(...rects.map((r) => r.top)), Math.max(...rects.map((r) => r.right)), Math.max(...rects.map((r) => r.bottom))];
+  const sheet = document.head.appendChild(document.createElement('style'));
+  sheet.textContent = `#app, #app * { pointer-events: auto !important; visibility: hidden !important; }
+    #app .road, #app .racers { overflow: visible !important; }
+    #app .racer[data-mine] .fig-body, #app .racer[data-mine] .fig-body * { visibility: visible !important; }`;
+  const points = [];
+  for (let y = top + 0.5; y < bottom; y += 2) for (let x = left + 0.5; x < right; x += 2) if (fig.contains(document.elementFromPoint(x, y))) points.push([x, y]);
+  sheet.textContent = '#app, #app * { pointer-events: auto !important; }';
+  // そこを塗っていないもの（透ける入れ物と、雨・雪と、まだ現れていないもの）
+  const opacity = (n) => { let all = 1; for (let k = n; k; k = k.parentElement) all *= Number(getComputedStyle(k).opacity); return all; };
+  const clear = (n) => {
+    if (n.closest('.sky-fall') || n.matches('svg') || opacity(n) === 0) return true;
+    if (n.closest('svg')) return false;
+    const { backgroundColor, backgroundImage } = getComputedStyle(n);
+    const inked = [...n.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim());
+    return !inked && backgroundImage === 'none' && /^rgba\(.*, 0\)$|^transparent$/.test(backgroundColor);
+  };
+  const hidden = {};
+  for (const [x, y] of points) {
+    const front = document.elementsFromPoint(x, y).find((n) => fig.contains(n) || !clear(n));
+    if (fig.contains(front ?? null)) continue;
+    const by = front ? (front.closest('.racer, .pin, .teams, .relay, .foot') ?? front) : null;
+    const name = by ? by.getAttribute('class') || by.tagName : '窓の外';
+    hidden[name] = (hidden[name] ?? 0) + 1;
+  }
+  sheet.remove();
+  const ys = points.map((p) => p[1]);
+  return { road: road.getBoundingClientRect().height, tall: points.length ? Math.max(...ys) - Math.min(...ys) + 1 : 0, points: points.length, hidden, faint: opacity(fig) < 0.99 };
+});
+
+// 1回のスピンのあいだ、窓の道の高さが変わらず、自分の走者が、頭から足まで隠れずに見えている（T-640 の1・7）。
+// 1区・2区（晴れ）と、雪の4区（段が全部そろい、自分の走者も転ぶ）。4区のあとの天候の発表には、窓がない。
+// ただし gap の段の途中だけは、すれ違うほかの校の走者と札が、一瞬だけ手前を通ってよい（抜かれるのを見せる動き）。
+// 100ミリ秒おきに見て、重なっているのは1回まで
+// はじめに、既定の長さの演出をそのまま流して、全部のコマの高さを記録する。次に、段ごとに止めて、走者を見る
+for (const [no, race] of [[1, 'clear'], [2, 'clear'], [4, 'snow']]) {
+  test(`motion relay notched view ${no}`, async ({ app, browser }) => {
+    await setDevice(browser, NOTCHED);
+    const net = await open({ app, browser });
+    expect((await readInsets(browser))[0]).toBe(NOTCHED.top);
+    await browser.evaluate(([r, n]) => { window.__kept = { from: window.__raceOf(r).states[n] }; }, [race, no]);
+    await browser.emulateMedia(lively);
+
+    // 流す。コマごとの、段と道の高さ
+    await back(browser, 'from');
+    const list = await expected(browser);
+    const still = await seeMine(browser);
+    await browser.evaluate(() => {
+      window.__frames = [];
+      const look = () => {
+        if (!window.__frames) return;
+        const road = document.querySelector('#app .road');
+        window.__frames.push([document.getElementById('app').getAttribute('data-beat'), road && road.getBoundingClientRect().height]);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await press(browser, 'primary');
+    await waitEnd(browser);
+    const frames = await browser.evaluate(async () => {
+      await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
+      const all = window.__frames;
+      window.__frames = null;
+      return all;
+    });
+    expect.soft([...new Set(frames.map(([beat]) => beat))]).toEqual([null, ...list]); // どの段のコマも記録できている（最後の null は、はじめと同じ値）
+    expect.soft(frames.filter(([beat, tall]) => tall === null && beat !== 'sky')).toEqual([]);
+    const heights = frames.map(([, tall]) => tall).filter((x) => x !== null);
+    expect.soft(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.5);
+    expect.soft(Math.min(...heights)).toBeGreaterThanOrEqual(ROAD);
+
+    // 段ごとに見る。1回で終わる動きは、100ミリ秒おきと、終わりの形で
+    const crossed = []; // すれ違うほかの校が、手前に重なっていた所
+    const check = (at, now, { down = false, passing = false } = {}) => {
+      console.log(`motion relay notched view ${no}: ${at} 道 ${now.road}px、走者 ${Math.round(now.tall)}px、隠れた点 ${JSON.stringify(now.hidden)}/${now.points}`);
+      const by = Object.entries(now.hidden).filter(([name]) => !passing || !/^(racer|pin)/.test(name));
+      expect.soft([at, Math.abs(now.road - still.road) < 0.5, by, now.faint]).toEqual([at, true, [], false]);
+      if (Object.keys(now.hidden).length) crossed.push(at);
+      if (!down) expect.soft([at, now.tall >= BODY]).toEqual([at, true]);
+      expect.soft(now.points).toBeGreaterThan(100); // 点を拾えている
+    };
+    check('待っているあいだ', still);
+    for (const [beat, step] of list.filter((b) => b !== 'sky').flatMap((b) => (b === 'reel' ? [[b, 0], [b, 1], [b, 2]] : [[b, 0]]))) {
+      await stopAt(browser, 'from', beat, step);
+      const pose = await browser.evaluate(() => document.querySelector('#app .racer[data-mine] .fig').getAttribute('data-pose'));
+      for (const to of [0, 100, 200, 300, 400, 500, 'end']) {
+        await wind(browser, to);
+        check(`${beat}${step} ${to}`, await seeMine(browser), { down: pose === 'fall' || pose === 'stuck', passing: beat === 'gap' && to > 0 }); // 'end' > 0 は false
+      }
+    }
+    await browser.evaluate(() => globalThis.Dopa.ui.motion.finish());
+    check('終わったあと', await seeMine(browser));
+    expect.soft(crossed.slice(1)).toEqual([]);
+    await noProblems(browser, net);
+  });
+}
+
+// 順位表の並びと、襷がつながらない線と、「線まであと」。at：線の上にいる校の数（線がなければ null）
+const readLine = (browser) => browser.evaluate(() => {
+  const list = [...document.querySelectorAll('#app .rows > *')];
+  const at = list.findIndex((n) => n.classList.contains('cutoff'));
+  const margin = document.querySelector('#app .margin');
+  return {
+    rows: list.filter((n) => n.classList.contains('row')).map((n) => ['.row-rank', '.row-name'].map((s) => n.querySelector(s).textContent).join(' ')),
+    at: at < 0 ? null : at,
+    over: list.filter((n) => n.hasAttribute('data-over')).length,
+    lines: document.querySelectorAll('#app .cutoff').length,
+    margin: margin && margin.textContent,
+    hurry: Boolean(margin && margin.hasAttribute('data-hurry')),
+    lost: Boolean(document.querySelector('#app .relay-title.lost')),
+  };
+});
+const LIMIT_SEC = 480; // 先頭から8分（企画書6節）。画面と config からは写さない
+const span = (sec) => (sec < 60 ? `${sec}秒` : sec % 60 ? `${Math.floor(sec / 60)}分${sec % 60}秒` : `${sec / 60}分`);
+// 走る前か後の view.race から、出ているはずのもの。next：次に走る区間（その走者が襷を渡す所で数えるか）
+const wantLine = (race, next) => {
+  const late = race.standings.filter((t) => t.gapSec >= LIMIT_SEC).length;
+  const left = LIMIT_SEC - race.standings.find((t) => t.isMine).gapSec;
+  const counts = next !== 4 && next !== 8;
+  const lost = left <= 0 && next !== 5;
+  return {
+    rows: race.standings.map((t) => `${t.rank} ${t.name}`),
+    at: counts ? 16 - late : null,
+    over: counts ? late : 0,
+    lines: counts ? 1 : 0,
+    margin: !counts || lost ? null : left > 0 ? `線まであと ${span(left)}` : `線の後ろ ${span(-left)}`,
+    hurry: counts && !lost && left < 60,
+    lost,
+  };
+};
+
+// 結果が出る段（rank。順位が変わらない回は、その次の sash）より前に、線の場所・超えた校・並び・「線まであと」・「襷がつながらない」が、新しい値に変わらない（T-640 の6）。
+// 変わらないことが偶然でないように、線の場所が変わる回を選ぶ
+const LINES = {
+  up: (r) => ![1, 3, 4, 8].includes(r.no) && r.before.rank > r.after.rank && r.after.handoff.leftSec > 0,
+  down: (r) => ![1, 3, 4, 8].includes(r.no) && r.before.rank < r.after.rank && r.after.handoff.leftSec > 0,
+  same: (r) => ![1, 3, 4, 8].includes(r.no) && r.before.rank === r.after.rank && r.after.handoff.leftSec > 0,
+  lost: (r) => ![1, 3, 4, 8].includes(r.no) && r.before.rank < r.after.rank && r.before.handoff.leftSec > 0 && r.after.nextHandoffLost,
+};
+for (const [name, look] of Object.entries(LINES)) {
+  test(`motion relay line secret ${name}`, async ({ app, browser }) => {
+    await setDevice(browser, NOTCHED);
+    const net = await open({ app, browser });
+    await seekRun(browser);
+    const run = await browser.evaluate(([src, limit]) => {
+      const pick = Function(`return (${src})`)(); // eslint-disable-line no-new-func
+      const late = (r) => r.standings.filter((t) => t.gapSec >= limit).length;
+      const { state, ...rest } = window.__findRun((r) => r.no > 1 && pick(r) && late(r.before) !== late(r.after));
+      window.__kept = { from: state };
+      return rest;
+    }, [String(look), LIMIT_SEC]);
+    const was = wantLine(run.before, run.no);
+    const now = wantLine(run.after, run.no); // 演出のあいだは、走った区間の襷渡しの線
+    const last = wantLine(run.after, run.no + 1);
+    expect(now.at).not.toBe(was.at);
+    await browser.emulateMedia(lively);
+    await back(browser, 'from');
+    expect.soft(await readLine(browser)).toEqual(was);
+    const list = await expected(browser);
+    const turn = list.indexOf(list.includes('rank') ? 'rank' : 'sash');
+    for (const [i, beat] of list.entries()) {
+      for (const step of beat === 'reel' ? [0, 1, 2] : [0]) {
+        await stopAt(browser, 'from', beat, step);
+        const seen = await readLine(browser);
+        const want = i < turn ? was : now;
+        expect.soft([beat, step, seen.rows, seen.at, seen.over]).toEqual([beat, step, want.rows, want.at, want.over]);
+        if (i >= turn) continue;
+        expect.soft([beat, step, [null, was.margin].includes(seen.margin) ? '新しくない' : seen.margin, seen.lost]).toEqual([beat, step, '新しくない', false]);
+        const text = await browser.evaluate(() => document.getElementById('app').outerHTML);
+        if (last.margin) expect.soft([beat, step, text.includes(last.margin.replace('線まで', ''))]).toEqual([beat, step, false]);
+        expect.soft([beat, step, text.includes('繰り上げ')]).toEqual([beat, step, false]);
+      }
+    }
+    await browser.evaluate(() => globalThis.Dopa.ui.motion.finish());
+    expect.soft(await readLine(browser)).toEqual(last);
+    console.log(`motion relay line secret ${name}: ${run.no}区 ${run.before.rank}位→${run.after.rank}位、線の上 ${was.at}校→${now.at}校、${was.margin}→${last.margin ?? '襷がつながらない'}`);
+    await noProblems(browser, net);
+  });
+}
+
+// 4区と8区の走者のあいだは、線も「あと」も出ない（T-640 の5）。先頭から8分を超えた校がいる回で、走る前・どの段でも・「これまで」でも。
+// 5区の前には、また出る。8区のあとは出ない
+for (const no of [4, 8]) {
+  test(`motion relay line none ${no}`, async ({ app, browser }) => {
+    await setDevice(browser, NOTCHED);
+    const net = await open({ app, browser });
+    await seekRun(browser);
+    const run = await browser.evaluate(([n, limit]) => {
+      const late = (r) => r.standings.some((t) => t.gapSec >= limit);
+      const { state, ...rest } = window.__findRun((r) => r.no === n && late(r.before) && late(r.after));
+      window.__kept = { from: state };
+      return rest;
+    }, [no, LIMIT_SEC]);
+    await browser.emulateMedia(lively);
+    await back(browser, 'from');
+    const none = (at, seen) => expect.soft([at, seen.at, seen.lines, seen.over, seen.margin]).toEqual([at, null, 0, 0, null]);
+    const start = await readLine(browser);
+    none('走る前', start);
+    expect.soft(start.rows).toEqual(wantLine(run.before, no).rows); // 順位表そのものは出ている
+    await press(browser, 'teams');
+    expect.soft((await readLog(browser)).open).toBe(1);
+    none('これまで', await readLine(browser));
+    const list = await expected(browser);
+    for (const beat of list) {
+      await stopAt(browser, 'from', beat);
+      none(beat, await readLine(browser));
+    }
+    await browser.evaluate(() => globalThis.Dopa.ui.motion.finish());
+    const end = await readLine(browser);
+    if (no === 4) expect.soft(end).toEqual(wantLine(run.after, 5));
+    else none('走り終えたあと', end);
+    await noProblems(browser, net);
+  });
+}
+
+// 1回のスピンで走るのは1区間だけ（次の区間が勝手に走らない）。演出が終わったあと、押さずに置いても、終わるまでのあいだに続けて押しても
+test('motion relay notched one spin', async ({ app, browser }) => {
+  await setDevice(browser, NOTCHED);
+  const net = await open({ app, browser });
+  await browser.evaluate(() => { window.__kept = Object.fromEntries(window.__raceOf('snow').states.map((s, i) => [`before ${i}`, s])); });
+  const ran = () => browser.evaluate(() => globalThis.Dopa.ui.view().race.runs.length);
+  const rest = (ms) => browser.evaluate((t) => new Promise((done) => { setTimeout(done, t); }), ms);
+  for (const [media, sections] of [[lively, [1, 4]], [calm, [2, 5]]]) {
+    await browser.emulateMedia(media);
+    for (const no of sections) {
+      for (const times of [1, 3]) {
+        await back(browser, `before ${no}`);
+        await setGuard(browser, SLOW);
+        await passGuard(browser);
+        await forget(browser);
+        for (let n = 0; n < times; n++) await press(browser, 'primary');
+        const t = await taps(browser);
+        expect(t.map((x) => x.on)).toEqual(Array(times).fill('go'));
+        expect(t.at(-1).from - t[0].from).toBeLessThan(SLOW); // ここで落ちたら、機械が遅い
+        expect.soft([no, times, await ran()]).toEqual([no, times, no]);
+        await waitBeat(browser, null);
+        await rest(SLOW + 100); // 止めた押しが、間のあとで効くこともない
+        expect.soft([no, times, await ran(), await beatNow(browser)]).toEqual([no, times, no, null]);
+      }
+    }
+  }
+  await noProblems(browser, net);
 });

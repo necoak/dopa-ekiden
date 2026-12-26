@@ -806,23 +806,24 @@
       if (beat && beat !== seen[seen.length - 1]) seen.push(beat);
     });
     watch.observe(ctx.root, { attributes: true });
-    function run(n, wait, race) {
+    // toEnd が真なら終わりまで待つ。偽なら、始まって少しで止める
+    function run(n, toEnd, race) {
       var spun = spinAt(race || RACES[2], n);
       ui.show('race');
       plain = ctx.root.cloneNode(true);
       seen = [];
       if (!ui.motion.start(spun.before, spun.events)) return Promise.resolve(n + '区で演出が始まらない');
       if (ctx.root.isEqualNode(plain)) return Promise.resolve(n + '区で最初から最後の見た目');
-      return sleep(wait).then(function () {
-        if (ui.app.cue && wait < 100) ui.motion.finish();
+      return (toEnd ? kit.untilDone() : sleep(40)).then(function () {
+        if (ui.app.cue && !toEnd) ui.motion.finish();
         if (ui.app.cue) return n + '区の演出が終わらない';
         if (!ctx.root.isEqualNode(plain)) return n + '区の最後の見た目が違う';
-        return wait < 100 || seen.join() === beatsNow() ? '' : n + '区で通った段が ' + seen.join();
+        return !toEnd || seen.join() === beatsNow() ? '' : n + '区で通った段が ' + seen.join();
       });
     }
-    return run(1, 400).then(function (bad) { return bad || run(size - 1, 400); }).then(function (bad) { return bad || run(size, 400); })
-      .then(function (bad) { return bad || run(4, 400, SNOWY); }).then(function (bad) { return bad || run(5, 400, SNOWY); })
-      .then(function (bad) { return bad || run(1, 40); }).then(function (bad) { watch.disconnect(); return bad || true; });
+    return run(1, true).then(function (bad) { return bad || run(size - 1, true); }).then(function (bad) { return bad || run(size, true); })
+      .then(function (bad) { return bad || run(4, true, SNOWY); }).then(function (bad) { return bad || run(5, true, SNOWY); })
+      .then(function (bad) { return bad || run(1, false); }).then(function (bad) { watch.disconnect(); return bad || true; });
   }));
 
   test('演出：途中の click() は、終わらせてからボタンに効く。画面が替わったら、段は片付く', withMs(60, function (ctx) {
@@ -854,7 +855,7 @@
     ui.motion.start(before, events);
     var cue = ui.app.cue;
     if (!cue || cue.beats.join() !== 'sky' || problem(ctx, null)) return Promise.resolve('発表の段：' + (cue ? cue.beats.join() + ' ' + problem(ctx, null) : '始まらない'));
-    return sleep(200).then(function () {
+    return kit.untilDone().then(function () {
       return !ui.app.cue && ctx.root.isEqualNode(plain) && problem(ctx, null) === '' || '発表のあとが、1区の前でない ' + problem(ctx, null);
     });
   }));
