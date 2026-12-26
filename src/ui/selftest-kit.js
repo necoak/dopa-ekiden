@@ -176,6 +176,8 @@
     if (!ui.app.cue || performance.now() - from > LIMIT) return null;
     return kit.sleep(10).then(function () { return untilDone(from); });
   }
+  // 演出が終わるのを待つ（上限つき。決まった時間を待つと、重い機械で落ちる）
+  kit.untilDone = function () { return untilDone(performance.now()); };
   // 次の1回（ai の決め方）を演出つきで進める。最後まで待つか（wait が真）、途中で止めて、
   // 最後の見た目が演出のないときと同じで、通った段が beats（'a,b' の形）のとおりか。違えば理由、合っていれば ''
   kit.playThrough = function (ctx, name, ai, beats, wait) {
