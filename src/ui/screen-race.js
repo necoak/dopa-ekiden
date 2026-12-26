@@ -707,24 +707,31 @@
       {
         preset: 'handoff',
         sample: {
-          what: '最後の区間が繰り上げスタートで、声を聞く', seed: 1, until: ran(7),
+          what: '最後の区間が繰り上げスタートで、声を聞く', seed: 5310, ai: ui.sample.WEAK, until: ran(7),
           want: function (v) { return v.race.nextHandoffLost && asks(v.race); },
+        },
+      },
+      {
+        // 往路で大きくおくれて、2日目の朝は一斉スタート
+        preset: 'mass',
+        sample: {
+          what: '5区の前で、自分の大学が一斉スタートに入る', seed: 6, ai: ui.sample.WEAK, until: overnight,
+          want: function (v) { return !!v.race.massStart && v.race.massStart.mine; },
         },
       },
       {
         // 自分の大学が、襷がつながらない線のすぐ手前（「あと」が強く出る）
         preset: 'near',
         sample: {
-          what: '6区か7区の前で、襷がつながらない線まで1分を切っていて、線を超えた校もいる', seed: 8,
+          what: '6区か7区の前で、襷がつながらない線まで1分を切っている', seed: 100613, ai: ui.sample.WEAK,
           until: function (v) { return v.phase === 'race' && (v.race.next === 6 || v.race.next === 7) && v.race.handoff.counts && v.race.handoff.leftSec !== null && v.race.handoff.leftSec > 0 && v.race.handoff.leftSec < HURRY; },
-          want: function (v) { return v.race.standings.some(function (t) { return t.gapSec >= (v.race.handoff.lineSec || v.race.handoff.limitSec); }); },
         },
       },
       {
         // 自分の大学も線を超えて、次の区間が繰り上げスタート
         preset: 'late',
         sample: {
-          what: '6区か7区の前で、自分の大学が線を超えた', seed: 1, until: function (v) { return v.phase === 'race' && v.race.next > 5 && v.race.nextHandoffLost && v.race.handoff.counts; },
+          what: '6区か7区の前で、自分の大学が線を超えた', seed: 17519, ai: ui.sample.WEAK, until: function (v) { return v.phase === 'race' && v.race.next > 5 && v.race.nextHandoffLost && v.race.handoff.counts; },
           want: function (v) { return v.race.handoff.leftSec <= 0; },
         },
       },
@@ -809,7 +816,7 @@
       {
         preset: 'lost',
         sample: {
-          what: '襷が途切れ、最後の区間が繰り上げスタート', seed: 1, press: true,
+          what: '襷が途切れ、最後の区間が繰り上げスタート', seed: 5310, ai: ui.sample.WEAK, press: true,
           until: function (v) { return v.phase === 'race' && v.race.next === v.race.sections.length - 1; }, want: function (v) { return v.race.nextHandoffLost; },
         },
         hold: { beat: 'sash' },

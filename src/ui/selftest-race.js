@@ -265,7 +265,7 @@
     return '';
   }
 
-  // 襷がつながらない線：先頭から8分の所（超えた校の、出ている行のすぐ上。だれも超えていなければ、いちばん下）に1本。
+  // 襷がつながらない線（超えた校の、出ている行のすぐ上。だれも超えていなければ、いちばん下）に1本。
   // line：出してよいか（この区間の襷渡しで数えるか）。seen：いま出ている行。where：表（'.rows' か、これまでの '.past-rows'）
   // hurry：線まであと何秒か（声を聞く区間の前で、1分を切っているときだけ。なければ null）
   // h：その線の handoff
@@ -642,6 +642,8 @@
         return !r.ahead || '前に校がいる';
       case 'near':
         return kit.all(ctx, '.margin[data-hurry]').length === 1 || '「あと」が強く出ていない';
+      case 'mass':
+        return ctx.root.querySelector('.mass') !== null || '自分の大学の一斉スタートが出ていない';
       case 'late':
         return kit.all(ctx, '.row[data-over][data-mine]').length === 1 || '自分の大学が線の下にない';
       case 'handoff':
@@ -715,7 +717,7 @@
     { what: '順位が上がりも下がりもする大会', seed: 1, until: done, want: function (v) { return moves(v.race, true) && moves(v.race, false); } },
     { what: '往路優勝と区間新のある大会', seed: 4, until: done, want: function (v) { return v.race.legs.out.won && v.race.runs.some(function (x) { return x.isRecord; }); } },
     {
-      what: '最下位になり、最後の区間が繰り上げになる大会', seed: 1, ai: { call: 'push' }, until: done,
+      what: '最下位になり、最後の区間が繰り上げになる大会', seed: 202729, ai: Object.assign({}, ui.sample.WEAK, { call: 'push' }), until: done,
       want: function (v) { return v.race.rankHistory.indexOf(v.race.standings.length) >= 0 && v.race.handoffsLost.indexOf(v.race.sections.length) >= 0; },
     },
     { what: '声を使い、最後の区間が区間賞の大会', seed: 4, ai: { call: 'advised' }, until: done, want: function (v) { return v.race.callsLeft < v.race.callsMax && v.race.runs[v.race.runs.length - 1].isPrize; } },

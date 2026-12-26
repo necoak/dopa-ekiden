@@ -14,6 +14,10 @@ const WAYS = {
 // 部員の区間賞の天候は、段1にはない項目なので外す
 const asStage1 = (m) => ({ ...m, prizes: m.prizes.map(({ weather, ...prize }) => prize) });
 
+// 襷が途切れる決まりは、段1のあとに変わった（D-052）。タイムと順位が変わっていないことを段1の記録と比べるため、ここだけ昔の数え方
+// （先頭から480秒以上。4区から5区は数えない）で、記録の差から数え直す
+const oldLost = (runs) => runs.filter((r) => r.gapAfter >= 480 && r.section < 8 && r.section !== 4).map((r) => r.section + 1);
+
 // シード seed の契約を終わりまで遊ぶ → { text, races, regrets }。
 // text：毎年の部員と候補、大会ごとの出来・ライバルのタイム・自校の役とタイム・順位・悔い、をつないだ文字列
 function contractLog(D, seed) {
@@ -21,6 +25,7 @@ function contractLog(D, seed) {
   const call = wayOf(WAYS.call, 1);
   const ai = { recruit: wayOf(WAYS.recruit, 12), policy: 'random', lineup: wayOf(WAYS.lineup, 4), call: call === 'calm' ? 'none' : call };
   const lines = [];
+  const lostOf = {}; // 年 → 昔の数え方での回数
   let races = 0;
   let regrets = 0;
   let state = D.season.create({ seed, mode: seed % 5 ? 'normal' : 'easy' });
@@ -35,14 +40,15 @@ function contractLog(D, seed) {
       const { lineup, calls, forms, rivals, records } = state.day;
       races += 1;
       if (regret) regrets += 1;
+      lostOf[state.year] = oldLost(race.runs).length;
       lines.push([
         lineup, calls, forms, records, rivals.map((r) => r.times), race.runs.map((r) => [r.tier, r.tierSec, r.time, r.sectionRank, r.rankAfter, r.gapAfter]),
-        result.rank, result.total, race.handoffsLost, regret && [regret.kind, regret.a, regret.b, regret.gainSec, regret.rank, regret.reach],
+        result.rank, result.total, oldLost(race.runs), regret && [regret.kind, regret.a, regret.b, regret.gainSec, regret.rank, regret.reach],
       ]);
     }
     state = D.season.apply(state, action).state;
   }
-  lines.push([state.ending, state.history]);
+  lines.push([state.ending, state.history.map((y) => ({ ...y, handoffsLost: lostOf[y.year] || 0 }))]);
   return { text: JSON.stringify(lines), races, regrets };
 }
 

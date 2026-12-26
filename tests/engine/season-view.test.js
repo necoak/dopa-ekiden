@@ -103,7 +103,7 @@ const PARTS = {
   entry: { sections: [Section], forecast: { out: Forecast, back: Forecast }, fits: mapOf([{ value: int, rank: Rank, sec: int, slip: orNull(Percent) }]), auto: [text], unavailable: [text] },
   race: {
     done: bool, sections: [Section], lineup: [{ section: int, memberId: text, name: text, grade: int }], next: orNull(int), nextHandoffLost: bool,
-    handoff: { limitSec: oneOf(480), leftSec: orNull(int), counts: bool },
+    handoff: { limitSec: oneOf(1200), leftSec: orNull(int), lineSec: orNull(int), counts: bool }, massStart: orNull({ limitSec: oneOf(600), names: [text], mine: bool }),
     callsLeft: int, callsMax: int, calls: [{ key: text, label: text, note: text }], runs: [Run], rank: orNull(int), leaderGap: orNull(int),
     ahead: Near, behind: Near,
     field: orNull({ section: int, order: int, rows: [{ order: int, name: text, isMine: bool, value: Score, rank: Rank }] }),

@@ -1,6 +1,6 @@
 'use strict';
 // 選んだ結果が見えるようにするための view の項目（docs/api.md 7節）：区間ごとの戦力（recruit.sections）、
-// 練習の結果の部員の全員の数（train.last.members）、繰り上げの線までの残り（race.handoff）。
+// 練習の結果の部員の全員の数（train.last.members）、襷が途切れる線までの残り（race.handoff）。
 // 期待する値は、エンジンの道具を使わずに計算したもの（弱点そのものの正しさは race-weak.test.js）。
 
 const test = require('node:test');
@@ -177,33 +177,58 @@ test('練習の結果：部員の全員・5つの能力の前と後が、練習�
   assert.ok(Object.values(seen).every((n) => n > 20), JSON.stringify(seen));
 });
 
-test('繰り上げの線までの残り：600大会で、線に届いた（0秒以下の）区間と、数えた繰り上げが合う', () => {
+// 道の上の差を、大会の記録（各校の区間のタイム）から数え直す。D-052 の決まりを、エンジンとは別に書いたもの
+// [自分, …ライバル] の区間ごとのタイム → { left：区間 no の前の、線までの残り, lost：途切れて繰り上げになった区間, mass：一斉スタートの校の番号 }
+function roadLog(times, MASS, LIMIT) {
+  const out = times.map((t) => t.slice(0, 4).reduce((a, b) => a + b));
+  const top = Math.min(...out);
+  const mass = out.map((t, k) => (t - top >= MASS ? k : -1)).filter((k) => k >= 0);
+  let clock = out.map((t) => Math.min(t - top, MASS)); // 5区を出る時刻（先頭が 0）
+  const left = {};
+  const lost = [];
+  for (let no = 5; no <= 7; no += 1) {
+    left[no] = LIMIT - (clock[0] - Math.min(...clock));
+    const come = clock.map((t, k) => t + times[k][no - 1]);
+    const shut = Math.min(...come) + LIMIT; // 中継所で、次の走者が先に出る時刻
+    if (come[0] >= shut) lost.push(no + 1);
+    clock = come.map((t) => Math.min(t, shut));
+  }
+  return { left, lost, mass };
+}
+
+test('襷が途切れる決まり：600大会で、線までの残り・途切れた区間・一斉スタートの校が、別に数え直したものと合う。往路では何も起きない', () => {
   const D = loadEngineFast();
   force.pass(D); // 毎年、正月を走る
-  D.config.race.rivals.weakest += 8; // 線の近くの大会を増やす
-  const seen = { races: 0, lost: 0, safe: 0, exempt: 0, last: 0 };
+  const MASS = 300;
+  const LIMIT = 480;
+  Object.assign(D.config.race.handoff, { massStartSec: MASS, limitSec: LIMIT }); // 20分だと、まず起きない。線の近くの大会を増やす
+  D.config.race.rivals.weakest += 8;
+  const seen = { races: 0, lost: 0, safe: 0, mass: 0, noMass: 0, back: 0 };
+  const none = { limitSec: LIMIT, leftSec: null, lineSec: null, counts: false };
+  let views = [];
   const visit = (s, action, out) => {
-    if (action.type === 'enter') assert.deepEqual(D.season.view(out.state).race.handoff, { limitSec: 480, leftSec: null, counts: true });
-    if (action.type !== 'run') return;
-    const before = D.season.view(s).race;
+    if (action.type === 'enter') views = [];
+    if (!['enter', 'run'].includes(action.type)) return;
     const { race } = D.season.view(out.state);
-    const ran = before.next;
-    assert.equal(before.handoff.counts, ran !== 4 && ran !== 8, '4区 → 5区は翌日の出発、8区はゴール');
-    assert.deepEqual(race.handoff, { limitSec: 480, leftSec: 480 - race.leaderGap, counts: race.next !== null && ![4, 8].includes(race.next) });
-    const reached = race.handoff.leftSec <= 0;
-    const lost = before.handoff.counts && reached;
-    assert.equal(race.handoffsLost.includes(ran + 1), lost);
-    assert.equal(race.nextHandoffLost, lost);
-    seen[lost ? 'lost' : 'safe'] += 1;
-    seen.exempt += reached && ran === 4;
-    seen.last += reached && ran === 8;
-    if (race.done) {
-      seen.races += 1;
-      assert.deepEqual([race.next, race.handoff.counts], [null, false]);
-    }
+    views.push(race);
+    if (!race.done) return;
+    seen.races += 1;
+    const names = [out.state.school.name, ...out.state.day.rivals.map((r) => r.name)];
+    const want = roadLog([race.runs.map((r) => r.time), ...out.state.day.rivals.map((r) => r.times)], MASS, LIMIT);
+    views.forEach((v, i) => {
+      const next = i + 1; // 次に走る区間
+      if (next < 5 || next > 7) assert.deepEqual(v.handoff, none, `${next}区の前`);
+      else assert.deepEqual(v.handoff, { limitSec: LIMIT, leftSec: want.left[next], lineSec: v.leaderGap + want.left[next], counts: true }, `${next}区の前`);
+      assert.equal(v.nextHandoffLost, want.lost.includes(next), `${next}区の前`);
+      assert.deepEqual(v.handoffsLost, want.lost.filter((no) => no <= next));
+      assert.deepEqual(v.massStart, next === 5 && want.mass.length ? { limitSec: MASS, names: want.mass.map((k) => names[k]), mine: want.mass.includes(0) } : null);
+    });
+    seen[want.lost.length ? 'lost' : 'safe'] += 1;
+    seen[want.mass.includes(0) ? 'mass' : 'noMass'] += 1;
+    seen.back += want.lost.some((no) => no < 8 && !want.lost.includes(no + 1)); // 途切れたあと、次はつながった
   };
   for (let seed = 1; seen.races < 600; seed += 1) play(D, D.season.create({ seed }), { choose: randomChooser(D, seed), visit });
-  assert.ok(Object.values(seen).every((n) => n > 50), JSON.stringify(seen));
+  assert.ok(Object.values(seen).every((n) => n > 5), JSON.stringify(seen));
 });
 
 test('自動プレイ用の軽い view（light）は、重い2つの項目がないだけで、ほかは同じ', () => {

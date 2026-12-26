@@ -27,6 +27,8 @@
 
   // 控えのシードでは条件に合わず、探し直したもの：[{ what, seeds }]（自己テストが使うものも入る）
   var sample = { moved: [] };
+  // 弱い並びの決め方。襷が途切れるほどおくれる場面は、ふつうの決め方では、まず出ない
+  sample.WEAK = { recruit: 'random', lineup: 'random' };
 
   function choose(state, ai) {
     return Dopa.sim.choose(state, Object.assign({}, AI, ai));

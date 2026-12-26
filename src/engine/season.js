@@ -140,7 +140,7 @@
     row.won = row.rank === 1;
     row.prizes = count(runs, (r) => r.isPrize);
     row.records = count(runs, (r) => r.isRecord);
-    row.handoffsLost = Dopa.race.viewHandoffsLost(runs).length;
+    row.handoffsLost = Dopa.race.viewHandoffsLost(state.day, runs).length;
     return row;
   }
 

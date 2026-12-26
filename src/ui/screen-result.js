@@ -241,7 +241,7 @@
         // いちばん下まで送った
         preset: 'end',
         sample: {
-          what: '最後の年に、声を使い、繰り上げがある', seed: 27, ai: { call: 'push' }, until: ended,
+          what: '最後の年に、声を使い、繰り上げがある', seed: 200041, ai: Object.assign({}, ui.sample.WEAK, { call: 'push' }), until: ended,
           want: function (v) { return v.result.isLastYear && v.race.runs.some(function (x) { return x.call; }) && v.race.handoffsLost.length > 0; },
         },
         after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },

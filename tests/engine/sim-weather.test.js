@@ -245,8 +245,9 @@ test('row：weather・power（実力順位）・slips・swaps などが、契約
   const seenKinds = new Set();
   let swaps = 0;
   let notRan = 0;
-  for (let seed = 1; seed <= 40; seed += 1) {
-    const ai = { ...READY, lineup: seed % 2 ? 'auto' : 'forecast' };
+  // 521：襷が途切れる契約（20分おくれるのは、弱い並びでも、ごくまれ）
+  for (const seed of [...Array(40).keys()].map((i) => i + 1).concat(521)) {
+    const ai = seed === 521 ? { recruit: 'random', policy: 'random', lineup: 'random', call: 'none' } : { ...READY, lineup: seed % 2 ? 'auto' : 'forecast' };
     const want = {};
     walk(D, seed, ai, (state, action, out) => {
       const year = (want[state.year] = want[state.year] || { weather: null, power: null, slips: 0, swaps: 0, rivalSlips: 0, topSlip: false, handoffsLost: 0 });
