@@ -10,6 +10,7 @@ import { PAGE, appHtml as html, guard, readRoads, useSeed, waitReady } from './s
 const MS = 400; // 約束の長さ（企画の決定 M3-1。既定の値が変わったら、ここで気づけるように書いておく）
 const PRIMARY = '#app [data-primary]';
 const MASH = 4; // 連打の回数。1回目のほかに3回
+const TRAIN = (n) => new RegExp(`^train 1年目 ${n}回 (スピード|距離|山|調整)を伸ばす$`); // 主ボタンは、おすすめの方針の名前
 const LATE = 250; // 連打のあと、よけている間の終わりごろにもう1回押す時刻（1回目から）。押しても間が延びないことを見る
 
 async function open({ app, browser }, path = PAGE) {
@@ -37,8 +38,6 @@ async function open({ app, browser }, path = PAGE) {
     w.__skipTo = (until) => {
       for (let i = 0; i < 400; i++) {
         if (w.__mark().startsWith(until)) return;
-        // 候補は番号の小さい順に3人。押すたびに描き直されるので、毎回いまの札を探す（古い札を続けて押すと、選んだものが積み上がらない）
-        for (const k of [0, 1, 2]) document.querySelector(`#app [data-key="candidate-${k}"][aria-pressed="false"]`)?.click();
         document.querySelector('#app [data-primary]').click();
       }
       throw new Error(`${until} に着かない`);
@@ -98,9 +97,8 @@ const WAYS = {
 
 // 連打する。1回だけ進んで want で止まり、400ミリ秒が過ぎるまで動かず、見た目も変わらない。
 // 終わったときには400ミリ秒が過ぎているので、続けて呼べば、その1回目が「過ぎたら1タップで進む」を確かめる
-// want が正規表現なら、合っていればよい（声を聞く区間の主ボタンは、おすすめしだいで言葉が違う）
-// stuck：着いた先の主ボタンが、もともと押せない（勧誘の「あと3人選ぶ」）
-async function mash(browser, way, want, { css = PRIMARY, stuck = false, first = 0, now = mark } = {}) {
+// want が正規表現なら、合っていればよい（練習と、声を聞く区間の主ボタンは、おすすめしだいで言葉が違う）
+async function mash(browser, way, want, { css = PRIMARY, first = 0, now = mark } = {}) {
   const { aim, press } = WAYS[way];
   await aim(browser, css, false);
   await forget(browser);
@@ -119,7 +117,7 @@ async function mash(browser, way, want, { css = PRIMARY, stuck = false, first = 
   expect(list.every((t) => t.trusted)).toBe(true);
   expect(list.at(-1).from - one.from).toBeLessThan(MS);
   expect(told(got)).toBe(String(want));
-  if (!stuck) expect(list.map((t) => t.hit)).toEqual(Array(MASH + 1).fill(true));
+  expect(list.map((t) => t.hit)).toEqual(Array(MASH + 1).fill(true));
   await waitUntil(browser, one.to + MS + 1);
   expect.soft(await now(browser)).toBe(got); // 止めた押しが、あとから効くこともない
   expect.soft(await html(browser)).toBe(look); // よけている間と、過ぎたあとで、画面は同じ
@@ -130,12 +128,11 @@ test('tapguard mash year', async ({ app, browser }) => {
   const net = await open({ app, browser });
   await takeRoad(browser);
   await mash(browser, 'mouse', 'school この大学ではじめる');
-  await mash(browser, 'mouse', 'recruit 1年目 あと3人選ぶ', { stuck: true });
-  for (const i of [0, 1, 2]) await browser.locator('#app .candidate').nth(i).tap();
+  await mash(browser, 'mouse', 'recruit 1年目 この3人を取る');
   const road = [
-    'train 1年目 0回 スピン', // 1回目を回す前で止まる
-    'train 1年目 1回 スピン',
-    'train 1年目 2回 スピン',
+    TRAIN(0), // 1回目を回す前で止まる
+    TRAIN(1),
+    TRAIN(2),
     'train 1年目 3回 予選会へ', // 3回目の結果を飛ばさない
     'qualifier 1年目 予選会に挑む',
     'qualifier 1年目 区間エントリーへ',
@@ -146,7 +143,7 @@ test('tapguard mash year', async ({ app, browser }) => {
     'result 1年目 来年の春へ',
   ];
   for (const want of road) await mash(browser, 'mouse', want);
-  await mash(browser, 'mouse', 'recruit 2年目 あと3人選ぶ', { stuck: true });
+  await mash(browser, 'mouse', 'recruit 2年目 この3人を取る');
   await noProblems(browser, net);
 });
 
@@ -169,8 +166,7 @@ test('tapguard mash keyboard', async ({ app, browser }) => {
   const last = await browser.evaluate(() => globalThis.Dopa.config.contract.years);
   await mash(browser, 'key', 'school この大学ではじめる');
   await skipTo(browser, 'recruit 1年目');
-  for (const i of [0, 1, 2]) await browser.locator('#app .candidate').nth(i).tap();
-  const steps = ['train 1年目 0回 スピン', 'train 1年目 1回 スピン', 'train 1年目 2回 スピン', 'train 1年目 3回 予選会へ'];
+  const steps = [TRAIN(0), TRAIN(1), TRAIN(2), 'train 1年目 3回 予選会へ'];
   for (const [i, want] of steps.entries()) await mash(browser, 'key', want, { first: i }); // 進む1回も、Enter とスペースの両方で
   await skipTo(browser, 'race 1年目 0回');
   await mash(browser, 'key', 'race 1年目 1回 スピン');
@@ -216,12 +212,13 @@ test('tapguard confirm title', async ({ app, browser }) => {
 // T-304 の2：ほかのボタン・札・行は、進んだ直後でもすぐに押せる。
 // from：ここまで飛ばして、本物の1回で進める。to：着いた先。press：すぐに押すもの。done：押せたと分かる所
 const on = (css, name, value) => [`${css}[${name}="${value}"]`, css];
+const OTHER = '#app .pick:not([data-best]) input';
 const OTHERS = [
-  { name: '候補', from: 'school', to: 'recruit 1年目', press: '#app .candidate', done: on('#app .candidate', 'aria-pressed', 'true') },
-  { name: '部員の行', from: 'school', to: 'recruit 1年目', press: '#app .member-row', done: on('#app .member-row', 'aria-expanded', 'true') },
-  { name: '方針', from: 'train 1年目 0回', to: 'train 1年目 1回', press: '#app input[value="hill"]', done: ['#app input[value="hill"]:checked'] },
+  { name: '3人組の案', from: 'school', to: 'recruit 1年目', press: OTHER, done: [`${OTHER}:checked`] }, // おすすめでない札に替える（下の方針・声も同じ）
+  { name: '1人ずつ選ぶ', from: 'school', to: 'recruit 1年目', press: '#app [data-key="mode"]', done: ['#app [data-roster="candidates"]'] },
+  { name: '方針', from: 'train 1年目 0回', to: 'train 1年目 1回', press: OTHER, done: [`${OTHER}:checked`] },
   { name: '区間の行', from: 'qualifier 1年目 区間エントリーへ', to: 'entry 1年目', press: '#app [data-key="slot-0"]', done: on('#app [data-key="slot-0"]', 'aria-pressed', 'true') },
-  { name: '声', from: 'race 1年目 3回', to: 'race 1年目 4回', press: '#app .pick:not([data-best]) input', done: ['#app .pick:not([data-best]) input:checked'] }, // 5区の前。おすすめでない札に替える
+  { name: '声', from: 'race 1年目 3回', to: 'race 1年目 4回', press: OTHER, done: [`${OTHER}:checked`] }, // 5区の前
 ];
 
 test('tapguard others', async ({ app, browser }) => {
@@ -264,7 +261,7 @@ test('tapguard others', async ({ app, browser }) => {
 // T-304 の2：ページを開いた直後は、主ボタンもすぐに押せる
 for (const [name, path, want] of [
   ['title', PAGE, 'school この大学ではじめる'],
-  ['train', `${PAGE}?screen=train`, 'train 1年目 1回 スピン'],
+  ['train', `${PAGE}?screen=train`, TRAIN(1)],
 ]) {
   test(`tapguard opening ${name}`, async ({ app, browser }) => {
     const net = await open({ app, browser }, path);
@@ -272,7 +269,7 @@ for (const [name, path, want] of [
     const r = await browser.evaluate(() => ({ tap: window.__taps[0], ready: window.__readyAt }));
     expect(r.tap.trusted).toBe(true);
     expect(r.tap.from - r.ready).toBeLessThan(MS); // 開いてから400ミリ秒までに押している
-    expect(await mark(browser)).toBe(want);
+    expect(await mark(browser)).toMatch(want);
     await noProblems(browser, net);
   });
 }

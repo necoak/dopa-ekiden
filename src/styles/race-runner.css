@@ -38,6 +38,10 @@
 .fig[data-sash="wisteria"] { --pants-far: #755da6; }
 .fig[data-sash="white"] { --top: #1a5fc4; --top-dark: #0f3f8c; --pants: #0f3f8c; --pants-far: #0b2d66; }
 
+/* 予備の白い襷（繰り上げでスタートしたあと）：雪の中でも襷と分かるように、シャツを大学の色にして、襷のふちどりを太くする */
+.fig[data-spare] { --top: var(--sash); --top-dark: var(--pants-far); --band: #ffffff; --band-width: 1.5; }
+.fig[data-sash="white"][data-spare] { --top: #1a5fc4; --top-dark: #0f3f8c; }
+
 .figure { display: block; width: 100%; height: 100%; overflow: visible; }
 .skin { fill: var(--skin); }
 .far .skin { fill: var(--skin-far); }
@@ -49,7 +53,7 @@
 .eye, .hair { fill: var(--hair); }
 .top { fill: var(--top); }
 .top-shade { fill: var(--top-dark); }
-.tasuki { fill: var(--band); stroke: var(--band-line); stroke-width: .9; stroke-linejoin: round; }
+.tasuki { fill: var(--band); stroke: var(--band-line); stroke-width: var(--band-width, .9); stroke-linejoin: round; }
 .pants { fill: var(--pants); }
 .far .pants { fill: var(--pants-far); }
 .sock { fill: #ffffff; }
@@ -107,7 +111,7 @@
 }
 /* 転倒：片ひざをつき、手を地面につく */
 .fig[data-pose="fall"] {
-  --lean: 74deg; --head: -16deg; --rise: 18.5px; --slide: -10px;
+  --lean: 74deg; --head: -16deg; --rise: 17px; --slide: -10px;
   --hip: -88deg; --knee: 84deg; --toe: 4deg;
   --hip-far: -4deg; --knee-far: 88deg; --toe-far: 6deg;
   --shoulder: -78deg; --elbow: -6deg;

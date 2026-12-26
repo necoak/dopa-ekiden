@@ -1,7 +1,8 @@
-// 【動き】の完了条件のテスト：保存と続きから、名鑑と記録（docs/backlog.md の T-301 の1〜4・6・7・9〜12 と T-302 の1・6、docs/api.md 8節。持ち主：e2e）
+// 【動き】の完了条件のテスト：保存と続きから、名鑑と記録（docs/backlog.md の T-301 の1〜4・6・7・9〜12 と T-302 の1・6、T-639 の途中で閉じたときと前の版の保存、docs/api.md 8節。持ち主：e2e）
 // - 閉じて開き直すのは、同じブラウザで app.open をもう一度（ページは作り直され、localStorage だけが残る）
 // - 確かめたい所は本物の押し（tap）で、そこまでの道は、ページの中の click() で主ボタンを押して飛ばす（ui.step を通るのは同じ）
 // - 1契約を1手ずつ押して「書く時」を数えるのは flow.e2e.mjs。2回押しの連打は tapguard.e2e.mjs
+import { readFileSync } from 'node:fs';
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { PAGE, guard, noTapGuard, readRoads, readSelftest, useSeed, waitReady, watchStorage } from './support.mjs';
@@ -29,8 +30,6 @@ async function prepare(browser) {
       for (let i = 0; i < 400; i++) {
         const v = ui.app.state ? ui.view() : null;
         if (v ? v.phase === phase && (!year || v.year === year) : ui.app.screen === phase) return;
-        // 候補は番号の小さい順に3人。押すたびに描き直されるので、毎回いまの札を探す（古い札を続けて押すと、選んだものが積み上がらない）
-        for (const k of [0, 1, 2]) document.querySelector(`#app [data-key="candidate-${k}"][aria-pressed="false"]`)?.click();
         document.querySelector('#app [data-primary]').click();
       }
       throw new Error(`${phase} に着かない`);
@@ -126,7 +125,7 @@ test('save resume', async ({ app, browser }) => {
 
   // 「タイトルへ」と「続きから」。どちらも書かない
   expect.soft(await browser.evaluate(() => {
-    const [members, title, go] = ['.member-row', '[data-key="title"]', '[data-primary]'].map((css) => [...document.querySelectorAll(`#app ${css}`)].at(-1));
+    const [members, title, go] = ['[data-roster="members"] > [data-person]', '[data-key="title"]', '[data-primary]'].map((css) => [...document.querySelectorAll(`#app ${css}`)].at(-1));
     const after = (x, y) => Boolean(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING);
     return [after(members, title), after(title, go)];
   })).toEqual([true, true]); // いまの部員のあと、主ボタンより上
@@ -155,6 +154,90 @@ test('save resume', async ({ app, browser }) => {
   r = await read(browser);
   expect.soft([r.ending, r.writes, r.session]).toEqual([road.ending, 3, 0]);
   expect.soft(r.kept).toEqual({ run: false, contracts: 1, prestige: r.after });
+  await noProblems(browser, net);
+});
+
+// T-639：練習の途中・結果のあとで閉じて開き直すと、その年の春から始まり（保存するのは春だけ）、同じ札で回せば、同じ結果の画面に着く。
+// 途中の state を、保存と同じ書き方（JSON）で書いて読み直しても、結果の画面は1文字も変わらない（last の新しい項目も、そのまま残る）
+test('save train reopen', async ({ app, browser }) => {
+  const net = await prepare(browser);
+  await open({ app, browser });
+  await takeRoad(browser);
+  await skipTo(browser, 'recruit', 1);
+  const { raw } = await read(browser);
+  const go = () => browser.locator('#app [data-primary]').tap();
+  // 春から n 回、おすすめのまま回す。2回目だけは、おすすめでない札で
+  const spins = async (n) => {
+    const looks = [];
+    await go();
+    for (let i = 1; i <= n; i++) {
+      if (i === 2) await browser.locator('#app .pick:nth-child(3) input').tap();
+      await go();
+      looks.push((await read(browser)).html);
+    }
+    return looks;
+  };
+  const want = await spins(3);
+  for (const n of [1, 2, 3]) {
+    expect.soft((await read(browser)).raw).toBe(raw); // 練習のあいだは書かない
+    await open({ app, browser });
+    await press(browser, 'resume');
+    expect.soft((await read(browser)).at).toBe('recruit 1年目');
+    const got = await spins(n);
+    expect.soft(got.map((x, i) => x === want[i])).toEqual(Array(n).fill(true));
+    const again = await browser.evaluate(() => {
+      const { ui } = globalThis.Dopa;
+      const { last } = ui.app.state.train;
+      const before = document.getElementById('app').innerHTML;
+      ui.app.state = JSON.parse(JSON.stringify(ui.app.state));
+      ui.showState();
+      return [last.sections.length, last.sec > 0, last.expected > 0, document.getElementById('app').innerHTML === before];
+    });
+    expect.soft([n, again]).toEqual([n, [8, true, true, true]]);
+  }
+  await noProblems(browser, net);
+});
+
+// T-639：前の版（段2の、選びを変える前）の保存から続けられる。保存は春のものだけなので、1〜4年目の春の保存を「続きから」で開き、勧誘・練習3回・次の局面まで、主ボタンだけで進む。
+// 練習の途中で版が替わったとき（last に、新しい項目がない）も、秒の段が見込みになるだけで、落ちずに続けられる
+test('save old version', async ({ app, browser }) => {
+  const net = await prepare(browser);
+  const { format, profile, runs } = JSON.parse(readFileSync(new URL('../helpers/save-stage2.json', import.meta.url), 'utf8'));
+  const go = () => browser.locator('#app [data-primary]').tap();
+  for (const year of [1, 2, 3, 4]) {
+    await open({ app, browser });
+    await browser.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify({ format, profile, run: runs.find((r) => r.year === year) })]);
+    await open({ app, browser });
+    expect.soft((await read(browser)).broken).toBe(false);
+    await press(browser, 'resume');
+    expect((await read(browser)).at).toBe(`recruit ${year}年目`);
+    await go();
+    for (const index of [1, 2, 3]) {
+      await go();
+      expect.soft(await browser.evaluate(() => /^見込み \d+秒→実際 \d+秒速くなった$/.test(document.querySelector('#app .train-outcome').textContent))).toBe(true);
+      const old = await browser.evaluate(() => {
+        const { ui } = globalThis.Dopa;
+        const own = ui.app.state;
+        ui.app.state = structuredClone(own);
+        for (const k of ['sections', 'sec', 'expected']) delete ui.app.state.train.last[k];
+        ui.showState();
+        const rows = [...new Set([...document.querySelectorAll('#app .strength-cell')].map((n) => n.getAttribute('data-row')))];
+        const out = [document.querySelector('#app .train-outcome').textContent, rows.includes('gain'), document.querySelectorAll('#app [data-person]').length, /undefined|null|NaN/.test(document.getElementById('app').textContent)];
+        document.querySelector('#app [data-primary]').click(); // 続けられる
+        const v = ui.view();
+        out.push(v.phase === 'train' ? `${v.train.last.index}回目` : v.phase);
+        ui.app.state = own;
+        ui.showState();
+        return out;
+      });
+      expect.soft([year, index, ...old.slice(1, 4)]).toEqual([year, index, false, 12, false]);
+      expect.soft(old[0]).toBe(`${index === 2 ? '夏合宿' : `${index}回目の練習`}の結果`);
+      expect.soft(index < 3 ? old[4] === `${index + 1}回目` : ['qualifier', 'entry'].includes(old[4])).toBe(true);
+    }
+    await go();
+    expect.soft((await read(browser)).screen).toMatch(/^(qualifier|entry)$/);
+    expect.soft(await browser.evaluate(() => window.__dopaProblems)).toEqual([]);
+  }
   await noProblems(browser, net);
 });
 
@@ -360,11 +443,11 @@ for (const u of UNUSABLE) {
       const spring = await read(browser);
       expect.soft([year, spring.unsaved, spring.saved]).toEqual([year, !u.saves, u.saves]);
       if (!u.saves) {
-        // 知らせは、候補より上
+        // 知らせは、案の札のすぐ下（札は、送らずに見える所に置く。T-639 の17）。「1人ずつ選ぶ」より上
         expect.soft(await browser.evaluate((t) => {
           const p = [...document.querySelectorAll('#app .notice')].find((n) => n.textContent === t);
-          return Boolean(p.compareDocumentPosition(document.querySelector('#app .candidate')) & Node.DOCUMENT_POSITION_FOLLOWING);
-        }, UNSAVED)).toBe(true);
+          return [p.previousElementSibling.matches('.picks'), p.nextElementSibling.getAttribute('data-key')];
+        }, UNSAVED)).toEqual([true, 'mode']);
       }
       // 「タイトルへ」で戻っても、続きは手元に残っている
       await press(browser, 'title');

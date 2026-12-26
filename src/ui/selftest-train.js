@@ -8,12 +8,18 @@
   function test(name, fn) {
     ui.registerSelfTest('練習：' + name, fn, { screen: 'train' });
   }
-  function news(ctx, kind) {
-    return kit.texts(ctx, '[data-news="' + kind + '"]');
-  }
-  function chosen(ctx) {
+  function policy(ctx) {
     var on = kit.all(ctx, 'input[type="radio"]:checked');
     return on.length === 1 ? on[0].value : on.length + '個';
+  }
+  function press(ctx, key) {
+    ctx.root.querySelector('input[value="' + key + '"]').click();
+  }
+  function figure(x) {
+    return x.rank + ' ' + x.value;
+  }
+  function family(name) {
+    return name.split(' ')[0];
   }
   // 契約の最初の練習（どの見本からでも同じ所）から始める
   function first(fn) {
@@ -23,12 +29,107 @@
       return fn(ctx);
     });
   }
-  // 主ボタンとリールの窓の上端・下端
+  // 主ボタン・リールの窓・表・問い・札（終わったあとは、その場所の枠）・一覧の、上端と下端
   function places(ctx) {
-    return [kit.primary(ctx)].concat(kit.all(ctx, '.window')).map(function (n) {
+    return [kit.primary(ctx)].concat(kit.all(ctx, '.window, .strength, .train-ask, .pick-list, .finished, .roster')).map(function (n) {
       var r = n.getBoundingClientRect();
-      return Math.round(r.top) + '-' + Math.round(r.bottom);
+      var top = Math.round(r.top) + '-';
+      return top + (n.classList.contains('finished') ? Math.round(r.bottom) - 20 : Math.round(r.bottom)); // 終わったあとの枠は、理由の行（20px）の所まで
     }).join();
+  }
+
+  // ---- view のとおりなら、画面に出るはずの文字 ----
+
+  // 出す札：order のある方針を、その順に
+  function cardsOf(v) {
+    return v.train.places.filter(function (p) { return p.order !== null; }).sort(function (a, b) { return a.order - b.order; });
+  }
+  function cardText(v, p) {
+    var reason = cardsOf(v)[0].reason;
+    return (p.order === 1 ? 'おすすめ' : '') + p.label + '約' + p.sec + '秒速い' + (reason.key === 'weak' ? reason.section.name + ' ' + p.sections[reason.section.no - 1] + '秒' : '');
+  }
+  function reasonText(v) {
+    var r = cardsOf(v)[0].reason;
+    return 'おすすめ' + { weak: '補強したい' + (r.section && r.section.name) + 'が速くなる', fast: 'いちばん速くなる' }[r.key];
+  }
+  // 札の場所（3回終わったあとは、走れる人の数）
+  function cardsProblem(ctx, v) {
+    var got = kit.texts(ctx, '.pick').join('／');
+    if (v.train.done) {
+      var out = v.members.filter(function (m) { return !m.canRun; });
+      var want = '走れる部員は' + (v.members.length - out.length) + '人' + (out.length ? '今年は走れない ' + out.map(function (m) { return family(m.name); }).join('・') : '') + (v.exempt ? 'シード権があるので、予選会はない' : '');
+      return !got && kit.texts(ctx, '.finished').join() === want ? '' : '終わったあとの枠が「' + kit.texts(ctx, '.finished').join() + '」（「' + want + '」のはず）' + got;
+    }
+    var list = cardsOf(v);
+    if (list.length > 3 || list.map(function (p) { return p.order; }).join() !== [1, 2, 3].slice(0, list.length).join()) return '札が ' + list.length + '枚';
+    if (got !== list.map(function (p) { return cardText(v, p); }).join('／')) return '札が違う: ' + got;
+    if (kit.all(ctx, '.pick').map(function (n) { return n.hasAttribute('data-best'); }).join() !== list.map(function (p) { return p.order === 1; }).join()) return 'おすすめが先頭の1枚でない';
+    return kit.texts(ctx, '.pick-reason').join() === reasonText(v) ? '' : '理由が「' + kit.texts(ctx, '.pick-reason').join() + '」';
+  }
+  // 戦力の表。key：秒の段に出ているはずの方針（null なら、直前の回の結果）
+  function tableProblem(ctx, v, key) {
+    var t = v.train;
+    var names = {};
+    v.members.forEach(function (m) { names[m.id] = family(m.name); });
+    var list = cardsOf(v);
+    var plan = key && t.places.filter(function (p) { return p.key === key; })[0];
+    var want = plan
+      ? t.sections.map(function (s, i) {
+        var most = list.every(function (p) { return p === plan || p.sections[i] < plan.sections[i]; });
+        return [figure(s.runner), names[s.runner.memberId], plan.sections[i] + '秒' + (plan.sections[i] && most ? '!' : '')];
+      })
+      : t.last.sections.map(function (r) { return [figure(r), names[r.memberId], r.sec + '秒' + (r.sec > 0 ? '!' : '')]; });
+    var rows = ['fit', 'runner', plan ? 'plan' : 'gain'];
+    var got = rows.map(function (row) {
+      return kit.all(ctx, '.strength-cell[data-row="' + row + '"]').map(function (n) { return n.textContent + (n.querySelector('[data-top], [data-up]') ? '!' : ''); });
+    });
+    for (var i = 0; i < 3; i++) {
+      var line = want.map(function (x) { return x[i]; }).join();
+      if (got[i].join() !== line) return '表の ' + rows[i] + ' の段が ' + got[i].join() + '（' + line + ' のはず）';
+    }
+    if (kit.texts(ctx, '.strength-label').join() !== '適性,走者,' + (plan ? '見込' : '結果')) return '段の名前が違う: ' + kit.texts(ctx, '.strength-label').join();
+    var weak = kit.all(ctx, '.strength-weak').map(function (n) { return n.getAttribute('data-weak'); }).join();
+    return weak === t.sections.filter(function (s) { return s.weak; }).map(function (s) { return s.no; }).join() ? '' : '補強したい区間の枠が違う: ' + weak;
+  }
+  function chanceText(v) {
+    return v.qualifyChance === null ? '' : '突破 ' + v.qualifyChance + '%';
+  }
+  function askProblem(ctx, v) {
+    var want = (v.train.done ? '今年の練習は終わり' : (v.train.last ? '次は' : '') + 'どこを伸ばす？') + chanceText(v);
+    return kit.texts(ctx, '.train-ask').join() === want ? '' : '問いが「' + kit.texts(ctx, '.train-ask').join() + '」（「' + want + '」のはず）';
+  }
+  // 一覧。running：演出のあいだ（押す前の view の、いまの適性。前の回の伸びも、出来事の札も残さない）
+  var EVENTS = [['injured', '故障'], ['reformed', '改心'], ['awakened', '覚醒'], ['recovered', '回復']];
+  function listProblem(ctx, v, running) {
+    var last = running ? null : v.train.last;
+    var at = last && last.sections ? last.sections : v.train.sections.map(function (s) { return Object.assign({ no: s.no }, s.runner); });
+    var want = v.members.map(function (m) {
+      var r = at.filter(function (x) { return x.memberId === m.id; })[0];
+      var event = last ? EVENTS.filter(function (e) { return last[e[0]].some(function (x) { return x.memberId === m.id; }); }).map(function (e) { return e[1]; })[0] : m.injured ? '故障' : null;
+      var gains = last ? last.members.filter(function (x) { return x.memberId === m.id; })[0].abilities : [];
+      var side = last && !m.canRun ? '今年は走れない' : !r ? '—' : r.before ? figure(r.before) + ' → ' + figure(r) + r.sec + (r.sec ? '秒速い' : '秒') : '適性' + figure(r);
+      return (event || (r ? r.no + '区' : '控え')) + m.name + m.grade + '年' + (m.pace || m.read).label + '総合' + figure({ rank: m.rank, value: m.total }) + kit.suitsText(m.sections) +
+        (m.titles.length ? m.titles[0].label + (m.titles.length > 1 ? '+' + (m.titles.length - 1) : '') : '—') + side +
+        m.abilities.map(function (a) { return figure(a) + gains.filter(function (g) { return g.key === a.key && g.gain; }).map(function (g) { return '+' + g.gain; }).join(''); }).join('');
+    });
+    var got = kit.texts(ctx, '[data-roster="train"] > [data-person]');
+    var bad = want.filter(function (t, i) { return got[i] !== t; });
+    return got.length === want.length && !bad.length ? ui.rosterProblems(ctx.root)[0] || '' : '一覧の行が「' + got.filter(function (t) { return want.indexOf(t) < 0; })[0] + '」（「' + bad[0] + '」のはず）';
+  }
+
+  // 使える高さが 510 以上なら（約束は 560。H-023 の 517 でも）、いちばん上から見たとき、台・表・問い・札・理由の全部が、帯と主ボタンのあいだにあるか
+  function firstLook(ctx) {
+    if (kit.room() < 510) return '';
+    globalThis.scrollTo(0, 0);
+    var top = ctx.root.querySelector('.hud').getBoundingClientRect().bottom;
+    var foot = ctx.root.querySelector('.foot').getBoundingClientRect().top;
+    var hidden = kit.all(ctx, '.machine, .strength, .train-ask, .pick, .pick-reason, .finished, .show').filter(function (n) {
+      var r = n.getBoundingClientRect();
+      return r.top < top || r.bottom > foot;
+    })[0];
+    if (hidden) return hidden.className + ' が ' + Math.round(hidden.getBoundingClientRect().bottom) + 'px まであり、送らないと見えない（見えるのは ' + Math.round(foot) + 'px まで）';
+    // 約束の高さ（560）からは、一覧の1人目も
+    return kit.room() < 560 || ctx.root.querySelector('.person').getBoundingClientRect().bottom <= foot ? '' : '一覧の1人目が、送らないと見えない';
   }
 
   // 役と数の字が窓に入り、どの役も数も、左右に4px 以上の余りを持つか。違えば理由、合っていれば ''
@@ -60,7 +161,7 @@
   // 開いたときの掛け声。当たり外れ（mood）だけで決まる
   var SHOUTS = { hit: '大当たり！', even: 'まずまず', miss: 'がっくり…' };
   // 素質の3枚の札が、step 番目の人まで開いているか。まだの札には、「？」と見立てのほか、何も（属性も）ない
-  function cardsProblem(ctx, opened, step) {
+  function openingProblem(ctx, opened, step) {
     var bad = opened.filter(function (m, i) {
       var card = kit.all(ctx, '.stage-list li')[i];
       var attrs = Array.prototype.map.call(card.attributes, function (a) { return a.name + (a.value ? '=' + a.value : ''); }).sort().join();
@@ -73,7 +174,7 @@
     return lucky === (first < 0 ? null : first === step ? 'new' : 'on') ? '' : '大当たりの光が ' + lucky;
   }
 
-  // 演出の途中では、平均・見込み・帯・知らせが、押す前のまま。平均の下の伸びだけは、前の回の数を残さない（「−」）
+  // 演出の途中では、帯・表・問い・札・一覧が、押す前のまま。リールの下の1行に、秒を出さない
   function beatProblem(ctx, cue) {
     var v = ui.view();
     var old = cue.before;
@@ -84,23 +185,25 @@
     var hits = last.reels.filter(function (r) { return r.tier === beat; });
     var people = last.awakened.length > 4 ? last.awakened.slice(0, 3) : last.awakened;
     var want = {
-      '.strip': last.index + '回目の練習' + (beat === 'reel' ? '' : 'の結果') + '平均の伸び（覚醒は別）｜チームの平均　総合 ' +
-        old.team.rank + ' ' + old.team.total + (old.qualifyChance === null ? '' : '突破の見込み ' + old.qualifyChance + '%'),
       '.reel': v.train.reels.map(function (r, i) { return r.label + (i < stopped ? last.reels[i].tierLabel + '+' + last.reels[i].gain.toFixed(1) : ''); }).join('｜'),
-      '.average': old.team.abilities.map(function (a) { return a.rank + ' ' + a.value + '−'; }).join('｜'),
+      '.train-outcome': (last.index + '回目の練習') + '中',
       '.stage-title': beat === 'reel' ? '' : beat === 'open' ? SHOUTS[last.opened[cue.step].mood] : beat === 'awake' ? (last.awakened.length > 1 ? last.awakened.length + '人が' : '') + '覚醒！' : { huge: '特大！', dopa: 'ドパ級！' }[beat],
       '.stage-list li': beat === 'reel' ? '' : beat === 'open'
         ? last.opened.map(function (m, i) { return m.name + (i <= cue.step ? m.pace.label : '？') + m.read.label; }).join('｜') : beat === 'awake'
         ? people.map(function (m) { return m.name + m.abilities.map(label).join('・') + '+' + m.gain; }).concat(people.length < last.awakened.length ? 'ほか' + (last.awakened.length - people.length) + '人' : []).join('｜')
         : hits.map(function (r) { return label(r.ability) + ' +' + r.gain.toFixed(1); }).join('｜'),
-      '.plan-next': old.train.index + '回目（全' + old.train.count + '回）の練習中',
-      '.finished': '',
     };
     for (var selector in want) {
       var got = kit.texts(ctx, selector).join('｜');
       if (got !== want[selector]) return beat + '：' + selector + ' が「' + got + '」（「' + want[selector] + '」のはず）';
     }
-    if (kit.all(ctx, '.delta.up').length) return beat + '：伸びの色が残っている';
+    var still = tableProblem(ctx, old, last.place) || askProblem(ctx, old) || cardsProblem(ctx, old) || listProblem(ctx, old, true);
+    if (still) return beat + '：' + still;
+    if (kit.all(ctx, '.person-gain, [data-up], .side-from').length) return beat + '：伸びの印が残っている';
+    // 見せ場は、札と一覧の場所に。下のものは、見えない
+    var hidden = kit.all(ctx, '.picks, .roster').map(function (n) { return getComputedStyle(n).visibility; }).join();
+    if (hidden !== (beat === 'reel' ? 'visible,visible' : 'hidden,hidden')) return beat + '：札と一覧が ' + hidden;
+    if (beat !== 'reel' && Math.abs(ctx.root.querySelector('.show').getBoundingClientRect().top - ctx.root.querySelector('.picks').getBoundingClientRect().top) > 1) return beat + '：見せ場が、札の場所にない';
     if (kit.all(ctx, '.spin').length !== 5 - stopped) return beat + '：回っている窓が ' + kit.all(ctx, '.spin').length + ' 本';
     // 光るのは、止まったばかりの1本か、当たった窓だけ。はずれの回には、何も付かない
     var lit = kit.all(ctx, '.reel').map(function (n) { return n.getAttribute('data-hit') || '-'; }).join();
@@ -109,19 +212,18 @@
       return (beat === 'huge' || beat === 'dopa') && (r.tier === 'huge' || r.tier === 'dopa') ? r.tier : '-';
     }).join();
     if (lit !== wantLit) return beat + '：当たりの印が ' + lit;
-    if (kit.all(ctx, '.news').length !== (beat === 'reel' ? 1 : 0)) return beat + '：前の知らせの出方が違う';
     if (ctx.root.getAttribute('data-beat') !== beat) return 'data-beat が ' + ctx.root.getAttribute('data-beat');
-    if (beat === 'open' && cardsProblem(ctx, last.opened, cue.step)) return cardsProblem(ctx, last.opened, cue.step);
+    if (beat === 'open' && openingProblem(ctx, last.opened, cue.step)) return openingProblem(ctx, last.opened, cue.step);
     // disabled の札は、押しても演出を飛ばせない
     var inputs = kit.all(ctx, 'input');
-    if (inputs.length !== 5 || inputs.some(function (n) { return n.disabled || n.getAttribute('aria-disabled') !== 'true'; })) return '行き先が選べるように見える';
-    if (chosen(ctx) !== last.place) return '回している行き先が違う';
+    if (inputs.length !== cardsOf(old).length || inputs.some(function (n) { return n.disabled || n.getAttribute('aria-disabled') !== 'true'; })) return '方針が選べるように見える';
+    if (policy(ctx) !== last.place) return '回している方針が違う';
     return kit.hudProblem(ctx, old) || kit.primaryProblem(ctx, ui.motion.skipLabel) || layoutProblem(ctx);
   }
 
   function layoutProblem(ctx) {
-    var bad = ui.fitProblems(ctx.root);
-    kit.all(ctx, '.machine, .news, .stage, .stage li, .plan').forEach(function (n) {
+    var bad = [];
+    kit.all(ctx, '.machine, .window, .strength, .train-ask, .pick-face, .finished, .stage, .stage li').forEach(function (n) {
       if (n.scrollHeight > n.clientHeight + 1) bad.push(n.className + ' の中身が縦にはみ出す');
     });
     // 見せ場の中身は、枠の内側に入っている（中央にそろえると、上へのはみ出しは scrollHeight に出ない）
@@ -132,7 +234,7 @@
         if (r.top < box.top || r.bottom > box.bottom || r.left < box.left + 4 || r.right > box.right - 4) bad.push('見せ場の「' + n.textContent + '」が枠に入らない');
       });
     });
-    return windowProblem(ctx) || bad[0] || kit.layoutProblem(ctx);
+    return windowProblem(ctx) || bad[0] || firstLook(ctx) || kit.layoutProblem(ctx);
   }
 
   test('上の帯が view のとおり', function (ctx) {
@@ -174,114 +276,150 @@
         return (cue.name === 'awake' && kit.all(ctx, '.stage-list li').length === 2) || '2人の覚醒を見せている所でない';
       case 'talent':
         return (cue.name === 'open' && cue.step === 2 && kit.all(ctx, '.stage-list [data-mood]').length === 3) || '3人目まで開いた所でない';
+      case 'list':
       case 'reform':
-        return news(ctx, 'reformed').length > 0 || '改心の知らせがない';
+        // 見せたい人が、使える場所の、主ボタンより上に見えている
+        var foot = ctx.root.querySelector('.foot').getBoundingClientRect().top;
+        var seen = kit.all(ctx, '.person').filter(function (n) { var r = n.getBoundingClientRect(); return r.top >= ui.usable().top - 1 && r.bottom <= foot; });
+        var tags = seen.map(function (n) { return n.querySelector('.person-tag').textContent; }).join();
+        if (!globalThis.scrollY) return '送っていない';
+        if (ctx.params.preset === 'reform') return tags.indexOf('改心') >= 0 || '改心した人が見えていない: ' + tags;
+        return kit.room() < 700 || (tags.indexOf('覚醒') >= 0 && tags.indexOf('故障') >= 0 && seen.some(function (n) { return n.querySelector('.person-honor small'); })) || '覚醒・故障・称号の多い人が見えていない: ' + tags;
       case 'result':
-        return true;
+        return kit.all(ctx, '[data-row="gain"]').length === 8 || '結果の秒が出ていない';
       case 'done':
         return kit.primaryProblem(ctx, '予選会へ') || true;
     }
     if (t.last || t.index !== 1) return '1回目を回す前でない';
-    if (chosen(ctx) !== 'home') return '選ばれている行き先: ' + chosen(ctx);
-    return news(ctx, 'rookie').length === 3 || '新しく入った部員が ' + news(ctx, 'rookie').length + ' 人';
+    if (ctx.params.preset === 'pick') return policy(ctx) === cardsOf(ui.view())[1].key || '2枚目の札が選ばれていない';
+    return policy(ctx) === cardsOf(ui.view())[0].key || '選ばれている方針: ' + policy(ctx);
   });
 
-  test('リール5本と平均が view のとおり（演出の途中は、その段までの値だけ）', function (ctx) {
+  test('台・表・問い・札・一覧が view のとおり（演出の途中は、その段までの値だけ）', function (ctx) {
     if (ui.app.cue) return beatProblem(ctx, ui.app.cue) || true;
-    return restProblem(ctx) || true;
+    return restProblem(ctx, ctx.params.preset === 'pick' ? policy(ctx) : undefined) || true;
   });
 
-  // 演出していない画面が view のとおりか。違えば理由、合っていれば ''
-  function restProblem(ctx) {
+  // 「弱い」は、どこにも出さない（D-053 の4）
+  test('「弱い」の字が、画面にも読み上げの文にもない', function (ctx) {
+    var hit = kit.spoken(ctx.root).match(/.{0,12}弱[い点].{0,12}/);
+    return !hit || '残っている: ' + hit[0];
+  });
+
+  // 演出していない画面が view のとおりか。違えば理由、合っていれば ''。
+  // key：秒の段に出ているはずの方針。省いたら、まだ札に触っていないとき（回したあとは結果、回す前はおすすめ）
+  function restProblem(ctx, key) {
     if (ctx.root.hasAttribute('data-beat') || ctx.root.hasAttribute('data-live') || ctx.root.hasAttribute('aria-busy')) return '演出の印が残っている';
-    if (kit.all(ctx, '.stage, .spin, .old, [data-hit], [aria-disabled]').length) return '演出の要素が残っている';
+    if (kit.all(ctx, '.show, .stage, .spin, [data-covered], [data-resting], [data-hit], [aria-disabled]').length) return '演出の要素が残っている';
     var v = ui.view();
     var last = v.train.last;
     var reels = v.train.reels.map(function (r, i) {
       return r.label + (last ? last.reels[i].tierLabel + '+' + last.reels[i].gain.toFixed(1) : '？');
     }).join('／');
     if (kit.texts(ctx, '.reel').join('／') !== reels) return 'リールが違う: ' + kit.texts(ctx, '.reel').join('／');
-    // 覚醒の分は、リールの下の数に入らず、下の平均の伸びにだけ入る。それを言葉で言う
-    var caption = kit.all(ctx, '.strip')[0].lastChild.textContent;
-    if (last && caption !== '平均の伸び（覚醒は別）') return 'リールの上の言葉が違う: ' + caption;
-    if (windowProblem(ctx)) return windowProblem(ctx);
-    var averages = v.team.abilities.map(function (a) { return a.rank + ' ' + a.value + (last ? '+' + a.delta : '−'); }).join('／');
-    if (kit.texts(ctx, '.average').join('／') !== averages) return '平均が違う: ' + kit.texts(ctx, '.average').join('／');
-    var strip = kit.texts(ctx, '.strip')[1];
-    var want = 'チームの平均　総合 ' + v.team.rank + ' ' + v.team.total + (v.qualifyChance === null ? '' : '突破の見込み ' + v.qualifyChance + '%');
-    return strip === want ? '' : '総合と見込みが違う: ' + strip;
+    var line = last ? '見込み ' + last.expected + '秒→実際 ' + last.sec + '秒速くなった' : (v.train.index + '回目の練習') + '（全' + v.train.count + '回）';
+    if (kit.texts(ctx, '.train-outcome').join() !== line) return 'リールの下が「' + kit.texts(ctx, '.train-outcome').join() + '」（「' + line + '」のはず）';
+    if (!v.train.done && policy(ctx) !== (key || cardsOf(v)[0].key)) return '選んでいる札が ' + policy(ctx);
+    return tableProblem(ctx, v, key || (last ? null : cardsOf(v)[0].key)) || askProblem(ctx, v) || cardsProblem(ctx, v) || listProblem(ctx, v) || windowProblem(ctx);
   }
 
-  test('行き先を選ぶと、説明が替わり、その行き先で回る。次の回は自校に戻り、払えない所は選べない', first(function (ctx) {
-    var list = ui.view().train.places;
-    if (list.length !== 5 || kit.all(ctx, 'input').length !== 5) return '札が5つでない';
-    var notes = {};
-    for (var i = 0; i < list.length; i++) {
-      ctx.root.querySelector('[data-key="place-' + list[i].key + '"]').click();
-      if (chosen(ctx) !== list[i].key) return list[i].key + ' が選ばれない';
-      var fit = ui.fitProblems(ctx.root).concat(ui.nowrapProblems(ctx.root));
-      if (fit.length) return list[i].key + '：' + fit[0];
-      notes[ctx.root.querySelector('.plan-note').textContent] = true;
-    }
-    if (Object.keys(notes).length !== 5) return '説明が同じ行き先がある: ' + Object.keys(notes).join('／');
-    // 営業 → 海外（部費が足りるようになる）→ 自校のまま
-    ctx.root.querySelector('[data-key="place-home"]').click();
-    var went = ['sales', list.filter(function (p) { return p.cost === 100; })[0].key, 'home'];
-    for (var n = 1; n <= 3; n++) {
+  test('主ボタン・表・札の全部が、送らずに見える。はみ出しもない', kit.restoring(function (ctx) {
+    var y = globalThis.scrollY;
+    var bad = layoutProblem(ctx);
+    globalThis.scrollTo(0, y);
+    return bad || true;
+  }));
+
+  test('札を押すと、表の秒の段と主ボタンの言葉が、その札のものに替わる（回す前も、あとも。おすすめをもう一度押しても）', first(function (ctx) {
+    for (var n = 0; n < 3; n++) {
       var v = ui.view();
-      var blocked = v.train.places.filter(function (p) { return p.blocked; }).map(function (p) { return p.key; }).join();
-      var off = kit.all(ctx, 'input:disabled').map(function (x) { return x.value; }).join();
-      if (off !== blocked) return n + '回目の前に、選べない札が ' + off + '（' + blocked + ' のはず）';
-      if (chosen(ctx) !== 'home') return n + '回目の前に選ばれているのが ' + chosen(ctx);
-      if (ctx.root.querySelector('.plan-next').textContent.indexOf('部費 ' + v.money.amount + '万円') !== 0) return n + '回目の前の部費が違う';
-      if (went[n - 1] !== 'home') ctx.root.querySelector('[data-key="place-' + went[n - 1] + '"]').click();
+      var list = cardsOf(v);
+      if (restProblem(ctx)) return n + '回のあと：' + restProblem(ctx);
+      if (kit.primaryProblem(ctx, list[0].label + 'を伸ばす')) return kit.primaryProblem(ctx, list[0].label + 'を伸ばす');
+      for (var i = 0; i <= list.length; i++) { // おすすめから順に押して、最後におすすめへ戻る
+        var p = list[i % list.length];
+        press(ctx, p.key);
+        var bad = restProblem(ctx, p.key) || kit.primaryProblem(ctx, p.label + 'を伸ばす') || layoutProblem(ctx);
+        if (bad) return n + '回のあと、' + p.label + '：' + bad;
+      }
       kit.primary(ctx).click();
-      var t = ui.view().train;
-      if (!t.last || t.last.index !== n || t.last.place !== went[n - 1]) return n + '回目に回した行き先が違う';
     }
     return true;
   }));
 
-  test('回しても、主ボタンとリールの場所は動かない。3回で行き先が消え、次へ進める', first(function (ctx) {
-    var at = places(ctx);
+  test('何も触らずに、1タップで1回進む。回す方針はおすすめ。替えたら、その札。送った位置は、回すと上に戻る', first(function (ctx) {
+    var used = [];
     for (var n = 1; n <= 3; n++) {
-      if (kit.primary(ctx).textContent !== 'スピン') return n + '回目の前の主ボタンが違う';
+      var list = cardsOf(ui.view());
+      var key = list[n === 2 ? list.length - 1 : 0].key;
+      if (n === 2) press(ctx, key);
+      globalThis.scrollTo(0, 300);
+      if (!globalThis.scrollY) return '送れない';
       kit.primary(ctx).click();
-      if (places(ctx) !== at) return n + '回目で動いた: ' + at + ' → ' + places(ctx);
+      var t = ui.view().train;
+      if (!t.last || t.last.index !== n || t.last.place !== key) return n + '回目の方針が ' + (t.last && t.last.place) + '（' + key + ' のはず）';
+      if (globalThis.scrollY) return '回しても、上に戻らない';
+      used.push(key);
     }
-    if (kit.all(ctx, 'input').length) return '3回終わっても行き先が出ている';
+    return { ok: true, detail: used.join() };
+  }));
+
+  test('回しても、主ボタン・リール・表・札・一覧の場所は動かない。3回で札が消え、次へ進める', first(function (ctx) {
+    function at() { // 終わったあとの札は、札3枚と同じ場所
+      return places(ctx).split(',');
+    }
+    var start = at().join();
+    for (var n = 1; n <= 3; n++) {
+      kit.primary(ctx).click();
+      if (at().join() !== start) return n + '回目で動いた: ' + start + ' → ' + at().join();
+    }
+    if (kit.all(ctx, 'input').length) return '3回終わっても札が出ている';
     kit.primary(ctx).click();
     return ui.view().phase === 'qualifier' || '次の局面: ' + ui.view().phase;
   }));
 
-  // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
-  test('新しく入った3人は、向く区間・見立て・総合。素質はまだ出ない', kit.restoring(function (ctx) {
-    ui.sample.find(kit.sampleOf('train', null));
+  // 一覧は送った所にあり、読まなくても選べる。伸びた数は、その回の能力の前と後の差（覚醒の +8 も入る）
+  test('結果の「+」が、覚醒も入れて、その回に伸びた数と同じ。伸びなかった所は、値だけ', kit.restoring(function (ctx) {
+    ui.sample.find(AWAKE);
+    var before = ui.view().members;
+    ui.step(Dopa.sim.choose(ui.app.state, AI));
     ui.show('train');
-    var rookies = ui.view().members.filter(function (m) { return m.isNew; });
-    var want = rookies.map(function (m) { return m.name + kit.suitsText(m.sections) + m.read.label + m.rank + ' ' + m.total; }).join('／');
-    var got = news(ctx, 'rookie').join('／');
-    if (got !== want) return '違う: ' + got;
-    return rookies.every(function (m) { return m.pace === null; }) || '回す前なのに素質が開いている';
+    var last = ui.view().train.last;
+    if (!last.awakened.length) return '覚醒した人がいない';
+    var bad = before.filter(function (m) {
+      var row = ctx.root.querySelector('[data-person="' + m.id + '"]');
+      var now = ui.view().members.filter(function (x) { return x.id === m.id; })[0];
+      return m.abilities.some(function (a, i) {
+        var gain = now.abilities[i].value - a.value;
+        return row.querySelector('[data-field="' + a.key + '"]').textContent !== figure(now.abilities[i]) + (gain ? '+' + gain : '');
+      });
+    });
+    if (bad.length) return bad[0].name + ' の伸びが違う';
+    var hero = last.awakened[0];
+    var gains = last.members.filter(function (m) { return m.memberId === hero.memberId; })[0].abilities.filter(function (a) { return hero.abilities.indexOf(a.key) >= 0 && a.value < 100; });
+    if (gains.some(function (a) { return a.gain < hero.gain; })) return '覚醒の +' + hero.gain + ' が入っていない';
+    return restProblem(ctx) || true;
   }));
 
-  test('新しく入った部員の、名前と向く区間と見立てがいちばん長くても崩れない', kit.restoring(function (ctx) {
+  test('前の版の保存（結果の秒がない）でも、崩れずに、次の札を選べる', kit.restoring(function (ctx) {
     var original = ui.view;
-    var v = JSON.parse(JSON.stringify(original()));
-    if (!ui.longName.on()) v = ui.longName.apply(v);
-    v.train.last = null;
-    v.members.forEach(function (m, i) { Object.assign(m, { isNew: i < 3, total: 100, rank: 'S', sections: kit.longSuits, pace: null, read: kit.longRead }); });
+    ui.sample.find(MISS);
+    ui.step(Dopa.sim.choose(ui.app.state, AI));
     try {
-      ui.view = function () { return v; };
+      ui.view = function () {
+        var v = JSON.parse(JSON.stringify(original()));
+        if (v.train.last) Object.assign(v.train.last, { sections: null, sec: null, expected: null });
+        return v;
+      };
       ui.show('train');
-      if (news(ctx, 'rookie').length !== 3) return '新しく入った部員が ' + news(ctx, 'rookie').length + ' 人';
-      return ui.fitProblems(ctx.root)[0] || kit.layoutProblem(ctx) || true;
+      var v = ui.view();
+      return tableProblem(ctx, v, cardsOf(v)[0].key) || cardsProblem(ctx, v) || listProblem(ctx, v) || layoutProblem(ctx) || true;
     } finally {
       ui.view = original;
     }
   }));
 
-  // m の素質が開いた知らせ：i と n をずらすと、見立てと、素質と、当たり外れの組が変わる（ありえない組も。mood だけで見え方が決まるのを見る）
+  // m の素質が開いた結果：i と n をずらすと、見立てと、素質と、当たり外れの組が変わる（ありえない組も。mood だけで見え方が決まるのを見る）
   function openedAs(m, i, n) {
     var read = i ? kit.reads[(i + n) % kit.reads.length] : kit.longRead;
     var paces = Dopa.config.member.paces;
@@ -291,68 +429,60 @@
     };
   }
 
-  // ふつうのシードではまず出ない、文字のいちばん多い状態を、view の写しで作って描く（state には触らない）
-  test('知らせが入りきらなくても崩れず、「今年は走れない」は全員出る。免除の年は見込みを出さない', kit.restoring(function (ctx) {
+  // ふつうのシードではまず出ない、文字と数のいちばん多い状態を、view の写しで作って描く（state には触らない）
+  test('名前・数・称号・出来事がいちばん多くても、崩れず、札の全部が送らずに見える。「今年は走れない」は全員出る', kit.restoring(function (ctx) {
     var original = ui.view;
     var base = original();
-    var people = base.members;
-    // 3回終わった見本には行き先がないので、回す前のものを借りる
-    ui.sample.phase('train', ui.previewSeed());
-    var open = original().train.places;
-    function one(i, more) {
-      return Object.assign({ memberId: people[i].id, name: people[i].name }, more);
+    if (!ui.longName.on()) base = ui.longName.apply(base);
+    var full = { rank: 'S', value: 100 };
+    var paces = Dopa.config.member.paces;
+    function some(list, more) {
+      return list.map(function (m) { return Object.assign({ memberId: m.id, name: m.name }, more); });
     }
-    function some(n, from, more) {
-      return Array.from({ length: n }, function (_, i) { return one(from + i, more); });
-    }
-    var reel = { tier: 'dopa', tierLabel: 'ドパ級', base: 16, gain: 38.4 };
-    var none = { tier: 'none', tierLabel: '伸びなし', base: 0, gain: 0 };
-    // [走れない, 覚醒, 故障, 回復, 素質, 改心] の人数と、知らせの行に出るはずの [走れない, 覚醒, 故障, 回復, 素質, 改心, 「ほか○件」]
-    // 改心した人は、覚醒した人の先頭から。「ほか○件」は、隠れた知らせの数（人の数ではない）
-    var cases = [
-      { n: [0, 0, 0, 0, 3, 0], want: '0,0,0,0,3,0,', done: false },
-      { n: [0, 1, 0, 0, 3, 1], want: '0,1,0,0,3,1,', done: false },
-      { n: [0, 1, 1, 0, 3, 1], want: '0,0,0,0,3,1,ほか2件', done: false },
-      { n: [0, 3, 2, 1, 3, 1], want: '0,0,0,0,3,1,ほか6件', done: false },
-      { n: [0, 3, 0, 0, 3, 3], want: '0,0,0,0,3,1,ほか5件', done: false },
-      { n: [0, 2, 0, 0, 3, 0], want: '0,2,0,0,3,0,', done: false },
-      { n: [0, 3, 0, 0, 0, 3], want: '0,1,0,0,0,3,ほか2件', done: false },
-      { n: [4, 3, 0, 1, 0, 0], want: '4,0,0,0,0,0,ほか4件', done: true },
-      { n: [4, 1, 0, 0, 0, 0], want: '4,1,0,0,0,0,', done: true },
-      { n: [0, 2, 2, 1, 0, 0], want: '0,2,2,1,0,0,', done: false },
-      { n: [0, 3, 3, 2, 0, 0], want: '0,3,1,0,0,0,ほか4件', done: false },
-      { n: [0, 0, 0, 0, 0, 0], want: '0,0,0,0,0,0,', done: false },
-    ];
     try {
-      for (var i = 0; i < cases.length; i++) {
-        var c = cases[i];
+      for (var n = 0; n < 8; n++) {
         var v = JSON.parse(JSON.stringify(base));
-        v.exempt = c.done;
-        v.qualifyChance = c.done ? null : 99;
-        v.team.abilities.forEach(function (a) { Object.assign(a, { value: 100, rank: 'S', delta: 38 }); });
-        Object.assign(v.train, { done: c.done, index: c.done ? 3 : 2, places: c.done ? [] : open });
-        v.train.last = {
-          index: 3, place: 'home', sponsor: null,
-          reels: v.train.reels.map(function (r, k) { return Object.assign({ ability: r.key }, k % 2 ? reel : none); }),
-          injured: some(c.n[0], 0, { outForRace: true }).concat(some(c.n[2], 4, { outForRace: false })),
-          awakened: some(c.n[1], 6, { abilities: ['speed', 'stamina'], gain: 8 }),
-          recovered: some(c.n[3], 9, {}),
-          opened: people.slice(0, c.n[4]).map(function (m, i) { return openedAs(m, i, 0); }),
-          reformed: some(c.n[5], 6, { pace: Dopa.member.viewPace('normal') }),
+        var t = v.train;
+        var people = v.members;
+        var done = n % 4 === 3;
+        var weak = [3, 6].map(function (i) { return { no: i + 1, name: (i + 1) + '区', short: '' }; });
+        Object.assign(v, { exempt: n % 2 === 1, qualifyChance: n % 2 ? null : 99, failStreak: 1, year: 2 });
+        people.forEach(function (m, i) {
+          Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits, canRun: !(done && i < 4), injured: false, isNew: false });
+          if (n === 1 && i % 2) Object.assign(m, { pace: null, read: kit.longRead });
+          else Object.assign(m, { pace: Dopa.member.viewPace(paces[(i + n) % paces.length].key), read: null });
+          m.titles = i % 3 === 2 ? [] : kit.longTitles.slice(i % 3 ? -1 : 0);
+          m.abilities.forEach(function (a) { Object.assign(a, full); });
+        });
+        t.sections.forEach(function (s, i) { s.weak = i === 3 || i === 6; s.runner = Object.assign({ memberId: people[i].id }, full); });
+        t.places.forEach(function (p, i) {
+          Object.assign(p, done ? { sec: null, sections: null, order: null, best: false, reason: null } : {
+            sec: 288, sections: [100, 100, 100, 100, 100, 100, 100, 100].map(function (x, k) { return k % 4 === i ? 188 : x; }), order: i < 3 ? i + 1 : null, best: i === 0,
+            reason: i ? null : n % 3 === 2 ? { key: 'fast', section: null } : { key: 'weak', section: weak[0] },
+          });
+        });
+        Object.assign(t, { done: done, index: done ? 3 : 2 });
+        t.last = {
+          index: 1, place: 'altitude', expected: 288, sec: n % 2 ? 388 : 0,
+          reels: t.reels.map(function (r, k) { return Object.assign({ ability: r.key }, k % 2 ? { tier: 'dopa', tierLabel: 'ドパ級', base: 16, gain: 38.4 } : { tier: 'none', tierLabel: '伸びなし', base: 0, gain: 0 }); }),
+          sections: t.sections.map(function (s, i) { return Object.assign({ no: s.no, memberId: people[i].id, before: i % 2 ? { rank: 'A', value: 79 } : full, sec: i % 2 ? 188 : 0 }, full); }),
+          members: people.map(function (m) { return { memberId: m.id, abilities: m.abilities.map(function (a) { return Object.assign({ key: a.key, before: 66, gain: 34 }, full); }) }; }),
+          injured: some(people.slice(0, 4), { outForRace: done }), reformed: some(people.slice(2, 6), { pace: Dopa.member.viewPace('normal') }),
+          awakened: some(people.slice(3, 9), { abilities: ['speed', 'stamina'], gain: 8 }), recovered: some(people.slice(8, 11), {}),
+          opened: people.slice(9).map(function (m, i) { return openedAs(m, i, n); }),
         };
+        if (n === 0) t.last = null;
         ui.view = function () { return v; };
         ui.show('train');
-        var got = ['out', 'awakened', 'injured', 'recovered', 'opened', 'reformed'].map(function (k) { return news(ctx, k).length; }).concat(news(ctx, 'more').join()).join();
-        if (got !== c.want) return (i + 1) + '：知らせが ' + got + '（' + c.want + ' のはず）';
-        if (kit.texts(ctx, '.news .quiet:not([data-news])').join() !== (c.n[0] + c.n[1] + c.n[2] + c.n[3] ? '' : '覚醒も故障もなかった')) return (i + 1) + '：静かな回の言葉の出方が違う';
-        if (c.done !== (ctx.root.textContent.indexOf('突破の見込み') < 0)) return (i + 1) + '：突破の見込みの出方が違う';
-        var problem = kit.primaryProblem(ctx, c.done ? '区間エントリーへ' : 'スピン') || kit.hudProblem(ctx);
-        problem = problem || windowProblem(ctx);
-        if (problem) return (i + 1) + '：' + problem;
-        var bad = ui.fitProblems(ctx.root).concat(ui.nowrapProblems(ctx.root), ui.nameFitProblems(ctx.root));
-        kit.all(ctx, '*').forEach(function (n) { if (n.clientWidth && n.scrollWidth > n.clientWidth + 1) bad.push(n.className + ' の中身がはみ出す'); });
-        if (ctx.root.querySelector('.news').scrollHeight > ctx.root.querySelector('.news').clientHeight) bad.push('知らせが場所に入らない');
-        if (bad.length) return (i + 1) + '：' + bad[0];
+        var problem = kit.primaryProblem(ctx, done ? (v.exempt ? '区間エントリーへ' : '予選会へ') : cardsOf(v)[0].label + 'を伸ばす') || kit.hudProblem(ctx) ||
+          (t.last ? restProblem(ctx) : tableProblem(ctx, v, cardsOf(v)[0].key)) || layoutProblem(ctx);
+        // 重なったら、故障 → 改心 → 覚醒 → 回復の順で1つ
+        var tags = kit.texts(ctx, '.person-tag').join();
+        if (!problem && t.last && tags !== '故障,故障,故障,故障,改心,改心,覚醒,覚醒,覚醒,回復,回復,控え') problem = '左の札が ' + tags;
+        if (problem) return (n + 1) + '：' + problem;
+        if (done) continue;
+        press(ctx, cardsOf(v)[1].key);
+        if (layoutProblem(ctx)) return (n + 1) + 'の、別の札：' + layoutProblem(ctx);
       }
       return true;
     } finally {
@@ -362,12 +492,12 @@
 
   // ---- 演出（motion.js）。人の押しは作れないので、始める所からあとを確かめる。押したときの効き方は e2e が見る ----
 
-  var AI = { recruit: 'total', place: 'random', lineup: 'fit', call: 'none' };
+  var AI = { recruit: 'total', place: 'advised', lineup: 'fit', call: 'none' };
   var STEPS = { reel: 7, open: 3 };
   function ready(v) {
     return v.phase === 'train' && !v.train.done;
   }
-  function second(v) {
+  function camping(v) {
     return ready(v) && v.train.index === 2;
   }
   function count(last, tier) {
@@ -379,12 +509,12 @@
   }
   // ふつうに遊んで出る回：通るはずの段と、控えのシード（書き方は samples.js）
   function real(what, beats, seed, want) {
-    return { what: what, beats: beats, seed: seed, press: true, until: ready, want: function (v) { return beatsOf(v.train.last) === beats && (!want || want(v.train)); } };
+    return { what: what, beats: beats, seed: seed, press: true, ai: { place: 'advised' }, until: ready, want: function (v) { return beatsOf(v.train.last) === beats && (!want || want(v.train)); } };
   }
   // めったに出ない回（1000契約に1回ほど）：どのシードにもある回の、結果の view の写しだけを書き換える（state には触らない）
   function rare(what, beats, until, tiers, awakened) {
     return {
-      what: what, beats: beats, seed: 1, until: until,
+      what: what, beats: beats, seed: 1, ai: { place: 'advised' }, until: until,
       rewrite: function (v) {
         var last = v.train.last;
         last.reels.forEach(function (r, i) {
@@ -401,17 +531,18 @@
   var HUGE = real('特大', 'reel,huge', 2);
   var DOPA = real('ドパ級', 'reel,dopa', 3);
   var BOTH = real('ドパ級と特大と覚醒', 'reel,dopa,awake', 125, function (t) { return count(t.last, 'huge') > 0; });
+  var AWAKE = real('覚醒だけ', 'reel,awake', 28);
   var OPEN = real('素質が開くだけ', 'reel,open', 1);
   var OPEN_ALL = real('1回目に、ドパ級と素質と覚醒', 'reel,dopa,open,awake', 18);
   var SPINS = [
     MISS, HUGE, DOPA, BOTH, LAST_DOPA, OPEN, OPEN_ALL,
     real('1回目に特大', 'reel,huge,open', 2),
     // 見立てが違う3人（賭けの大きい順に選んだ春）
-    Object.assign(real('1回目に、大当たりとはずれ', 'reel,open', 1, function (t) { return t.last.opened.some(function (m) { return m.mood === 'hit'; }) && t.last.opened.some(function (m) { return m.mood === 'miss'; }); }), { ai: { recruit: 'gamble' } }),
-    real('覚醒だけ', 'reel,awake', 28),
+    Object.assign(real('1回目に、大当たりとはずれ', 'reel,open', 1, function (t) { return t.last.opened.some(function (m) { return m.mood === 'hit'; }) && t.last.opened.some(function (m) { return m.mood === 'miss'; }); }), { ai: { recruit: 'gamble', place: 'advised' } }),
+    AWAKE,
     rare('特大3本と覚醒', 'reel,huge,open,awake', ready, ['huge', 'none', 'huge', 'small', 'huge'], 1),
     rare('ドパ級2本と覚醒', 'reel,dopa,open,awake', ready, ['none', 'dopa', 'mid', 'dopa', 'none'], 1),
-    rare('2回目にドパ級と、3人の覚醒', 'reel,dopa,awake', second, ['small', 'mid', 'none', 'big', 'dopa'], 3),
+    rare('夏合宿でドパ級と、3人の覚醒', 'reel,dopa,awake', camping, ['small', 'mid', 'none', 'big', 'dopa'], 3),
     rare('5人の覚醒', 'reel,open,awake', ready, ['none', 'small', 'mid', 'big', 'none'], 5),
   ];
   // s の回を回す前まで進めて fn を呼ぶ。rare の回は、回したあとの view（state が替わったあと）を書き換えて見せる
@@ -436,23 +567,19 @@
     return (ms.reel <= 1000 && ms.reel + ms.huge <= 1500 && ms.open <= 1200 && ms.reel + Math.max(ms.huge, ms.dopa) + ms.awake <= 2400) || '長すぎる: ' + JSON.stringify(ms);
   });
 
-  test('演出：どの段も、その段までの値だけで描かれ、主ボタンとリールと行き先が動かない', kit.restoring(function (ctx) {
+  test('演出：どの段も、その段までの値だけで描かれ、主ボタン・リール・表・札・一覧が動かない', kit.restoring(function (ctx) {
     function look(s) {
       ui.show('train');
       var at = places(ctx);
-      var tabs = kit.all(ctx, 'input').map(function (n) { return n.getBoundingClientRect().top; }).join();
-      var old = kit.texts(ctx, '.news').join();
       var beats = '';
       var bad = kit.eachBeat('train', AI, STEPS, function (cue) {
         beats = cue.beats.join();
-        if (cue.name === 'reel' && kit.texts(ctx, '.news').join() !== old) return '前の知らせが変わった';
-        if (kit.all(ctx, 'input').map(function (n) { return n.getBoundingClientRect().top; }).join() !== tabs) return cue.name + 'で行き先が動いた';
         return beatProblem(ctx, cue) || (places(ctx) === at ? '' : cue.name + 'で動いた: ' + at + ' → ' + places(ctx));
       });
       if (bad) return bad;
       if (beats !== s.beats) return '段が ' + beats + '（' + s.beats + ' のはず）';
       ui.show('train');
-      return restProblem(ctx) || places(ctx) !== at ? '最後の見た目：' + (restProblem(ctx) || '動いた') : '';
+      return restProblem(ctx) || places(ctx) !== at ? '最後の見た目：' + (restProblem(ctx) || '動いた: ' + at + ' → ' + places(ctx)) : '';
     }
     for (var i = 0; i < SPINS.length; i++) {
       var why = trying(SPINS[i], look.bind(null, SPINS[i]));
@@ -474,6 +601,12 @@
       }
       last.reformed = [{ memberId: v.members[3].id, name: v.members[3].name, pace: { key: 'x', label: '別の素質', note: '別の説明' } }];
       if (cue.name !== 'awake') last.awakened = last.awakened.length ? [] : [{ memberId: v.members[0].id, name: v.members[0].name, abilities: ['speed', 'nerve'], gain: 9 }];
+      // 速くなった秒と、伸びた能力
+      Object.assign(last, { sec: 77, expected: 66 });
+      last.sections.forEach(function (r) { Object.assign(r, { value: 1, rank: 'X', sec: 55 }); });
+      last.members.forEach(function (m) { m.abilities.forEach(function (a) { Object.assign(a, { value: 1, rank: 'X', gain: 44 }); }); });
+      v.train.sections.forEach(function (s) { Object.assign(s, { weak: !s.weak, gain: 1 }); s.runner = { memberId: v.members[0].id, value: 1, rank: 'X' }; });
+      v.train.places.forEach(function (p) { Object.assign(p, { label: '別の方針', sec: 33, sections: [1, 1, 1, 1, 1, 1, 1, 1], order: null, reason: null }); });
       last.injured = [{ memberId: v.members[1].id, name: v.members[1].name, outForRace: true }];
       last.recovered = [{ memberId: v.members[2].id, name: v.members[2].name }];
       v.members.forEach(function (m) { Object.assign(m, { total: 1, rank: 'X', canRun: false, isNew: !m.isNew, read: null, pace: { key: 'x', label: '別の素質', note: '別の説明' } }); });
@@ -513,7 +646,7 @@
     }, Promise.resolve(true));
   }));
 
-  test('演出：途中の click() は、終わらせてからボタンと行き先に効く', kit.withMs('train', 60, function (ctx) {
+  test('演出：途中の click() は、終わらせてからボタンと札に効く', kit.withMs('train', 60, function (ctx) {
     function start(s) {
       ui.sample.find(s);
       var before = ui.view();
@@ -524,9 +657,9 @@
     kit.primary(ctx).click();
     if (ui.app.cue || ui.view().train.last.index !== index + 1 || restProblem(ctx)) return Promise.resolve('主ボタンの click() が次の回に効かない ' + restProblem(ctx));
     start(MISS);
-    var other = ui.view().train.places.filter(function (p) { return !p.blocked && p.key !== chosen(ctx); })[0].key;
+    var other = kit.all(ctx, 'input:not(:checked)')[0].value;
     ctx.root.querySelector('input[value="' + other + '"]').click();
-    if (ui.app.cue || ui.view().train.last.index !== index || chosen(ctx) !== other || restProblem(ctx)) return Promise.resolve('行き先の click() が効かない ' + restProblem(ctx));
+    if (ui.app.cue || ui.view().train.last.index !== index || policy(ctx) !== other || restProblem(ctx, other)) return Promise.resolve('札の click() が効かない ' + restProblem(ctx, other));
     start(LAST_DOPA);
     kit.all(ctx, 'input')[0].click();
     if (ui.app.cue || !ui.view().train.done || restProblem(ctx)) return Promise.resolve('3回目の途中の click() で崩れる ' + restProblem(ctx));
@@ -545,13 +678,10 @@
       ui.show('train');
       kit.primary(ctx).click();
       if (ui.view().train.last.index !== n) return n + '回目が1タップで回らない';
-      var got = kit.all(ctx, '[data-news="opened"]').map(function (x) { return x.querySelector('.news-name').textContent; }).join();
-      if (got !== (n === 1 ? rookies : '')) return n + '回目の知らせの素質が: ' + got;
-      if (n > 1) continue;
-      var want = ui.view().train.last.opened.map(function (m) { return '素質' + m.name + m.read.label + ' → ' + m.pace.label; }).join('／');
-      if (news(ctx, 'opened').join('／') !== want) return '知らせが違う: ' + news(ctx, 'opened').join('／');
-      var moods = kit.all(ctx, '.news .talent').map(function (x) { return x.getAttribute('data-mood'); }).join();
-      if (moods !== ui.view().train.last.opened.map(function (m) { return m.mood; }).join()) return '知らせの印が違う: ' + moods;
+      // 一覧の素質の札が、開いた素質になり、当たり外れの色が付くのは、その回だけ
+      var got = kit.all(ctx, '.person-talent[data-mood]').map(function (x) { return x.closest('.person').querySelector('[data-name]').textContent + x.textContent + x.getAttribute('data-mood'); }).join();
+      var want = ui.view().train.last.opened.map(function (m) { return m.name + m.pace.label + m.mood; }).join();
+      if (got !== want || (n === 1) !== (ui.view().train.last.opened.map(function (m) { return m.name; }).join() === rookies)) return n + '回目の、開いた素質の色が: ' + got;
     }
     return true;
   }));
@@ -575,9 +705,9 @@
     }
   }));
 
-  test('?name=long のとき、知らせと見せ場の部員の名前が、どれもいちばん長い見本', function (ctx) {
+  test('?name=long のとき、一覧と見せ場の部員の名前が、どれもいちばん長い見本', function (ctx) {
     if (!ui.longName.on()) return { ok: true, detail: '付いていない' };
-    var short = kit.texts(ctx, '.news [data-name], .stage [data-name]').filter(function (t) { return t.length !== 7; });
+    var short = kit.texts(ctx, '.roster [data-name], .stage [data-name]').filter(function (t) { return t.length !== 7; }).concat(kit.texts(ctx, '.strength [data-name]').filter(function (t) { return t.length !== 3; }));
     return !short.length || '短い名前: ' + short.join();
   });
 

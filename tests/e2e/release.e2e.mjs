@@ -62,9 +62,8 @@ async function takeRoad(browser) {
   return road;
 }
 
-// 主ボタンを1回押す（勧誘では、先に候補を上から3人）→ 押したあとの様子
+// 主ボタンを1回押す（勧誘も練習も、おすすめのまま）→ 押したあとの様子
 async function step(browser) {
-  if ((await read(browser)).screen === 'recruit') for (const k of [0, 1, 2]) await browser.locator(`#app [data-key="candidate-${k}"]`).tap();
   await pause(GAP);
   await browser.locator('#app [data-primary]').tap(); // 主ボタンが2つあれば、ここで落ちる
   return read(browser);

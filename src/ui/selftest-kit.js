@@ -38,6 +38,11 @@
     return kit.all(ctx, selector).map(function (n) { return n.textContent; });
   };
 
+  // 画面の文字と、読み上げの文（aria-label）を、全部つなげたもの
+  kit.spoken = function (root) {
+    return root.textContent + Array.prototype.map.call(root.querySelectorAll('[aria-label]'), function (n) { return '｜' + n.getAttribute('aria-label'); }).join('');
+  };
+
   // 使える高さ：画面の高さから、端末の使えない場所（上の --inset-top・下の --inset-bottom）を引いたもの
   kit.room = function () {
     var s = ui.usable();

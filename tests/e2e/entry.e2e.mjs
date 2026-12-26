@@ -33,7 +33,6 @@ async function enter({ app, screen, browser }, risky = null) {
   for (let i = 0; i < 40; i++) {
     const at = await browser.evaluate(() => document.getElementById('app').getAttribute('data-screen'));
     if (at === 'entry') break;
-    if (at === 'recruit') for (const n of [0, 1, 2]) await browser.locator('#app button[aria-pressed]').nth(n).tap();
     await browser.locator(PRIMARY).tap();
   }
   const data = await browser.evaluate(() => {

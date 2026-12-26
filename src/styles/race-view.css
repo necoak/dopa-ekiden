@@ -228,9 +228,16 @@
 .effect { padding: 0 5px; border-radius: 4px; background: #3f5475; font-weight: 800; line-height: 15px; }
 .effect.good { background: #0d7a3f; }
 .effect.bad { background: #c0291f; }
+/* 使った札がレア以上なら、前に小さな印：レアは紫の菱形、激レアは金の星、ドパ級は大きな金の星に桃色の縁 */
+.effect[data-rare]:not([data-rare="normal"])::before { content: ""; display: inline-block; width: 12px; height: 12px; margin: 0 4px -1px 0; background: #ffe27a; clip-path: polygon(50% 0, 62% 35%, 100% 38%, 70% 60%, 81% 98%, 50% 76%, 19% 98%, 30% 60%, 0 38%, 38% 35%); }
+.effect[data-rare="rare"]::before { width: 10px; background: #d9c8ff; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.effect[data-rare="dopa"]::before { width: 15px; height: 15px; margin-bottom: -2px; background: linear-gradient(100deg, #ff9ed2, #ffe27a 45%, #9ff0ff); }
 /* 声をかけた区間で足を止めたとき：往路の順位と並ぶ朝と、幅の狭いスマホでは、秒だけにする（呼び名は、足を止めた段で大きく出ている） */
 .outward .report-line:has(.report-slip + .report-time) .report-label { display: none; }
 @media (max-width: 389px) { .report-line:has(.report-slip + .report-time) .report-label { display: none; } }
+@media (max-width: 429px) {
+  @container stage (min-height: 700px) { .report-line:has(.report-slip + .report-time) .report-label { display: none; } } /* 帯の字が大きいとき */
+}
 
 /* 幅の狭いスマホの、2日目の朝：往路の札のぶん、詰める。ほかの校の数もあるときは、呼び名の代わりに黄色い札の秒だけにする（呼び名は、足を止めた段で大きく出ている） */
 @media (max-width: 359px) {

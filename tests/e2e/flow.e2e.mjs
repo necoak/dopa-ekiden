@@ -1,6 +1,6 @@
 // 【動き】の完了条件のテスト：タイトルから主ボタンを押し続けると、1契約が最後まで進んでタイトルに戻る
 // （M2 の「全タスクに共通」の2・7、T-205 の7・9、T-301 の2・3。持ち主：e2e）
-// - 押すのは、いつも「いまの画面の主ボタン」（data-primary）。勧誘の画面でだけ、先に候補を3人押す
+// - 押すのは、いつも「いまの画面の主ボタン」（data-primary）だけ。勧誘も練習も、おすすめがはじめから選ばれている（T-639 の9・16）
 // - 局面と同じ名前の画面が出るはず（docs/api.md 4節）。通った並びは、エンジンの局面で確かめる
 // - 保存は、押すたびに書いた回数を数える。書いてよいのは、勧誘（契約の始まりと翌年の春）と契約の判定に着いたときの1回だけ。閉じて開き直す道は save.e2e.mjs が見る
 // - 見たい道（通る局面と終わり方）は、シードを直書きせず、エンジンで調べて選ぶ（support.mjs の readRoads）
@@ -11,6 +11,8 @@ import { PAGE, guard, noTapGuard, readRoads, useSeed, waitReady, watchStorage } 
 const KEY = 'dopaekiden.v1'; // 使ってよい保存のキー。config の値が変わったら、ここで気づけるように書いておく
 const MAX_PRESSES = 400; // この回数までに終わる約束（docs/backlog.md の T-006 の5）
 const PHASES = ['recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'contract']; // 7つの局面
+// 1つの局面で、主ボタンを押す数（T-639 の9・16。春の勧誘から12月の区間エントリーまで、選ばずに進める）
+const TAPS = { recruit: 1, train: 4, qualifier: 2, entry: 1, race: 9, result: 1, contract: 1 };
 const START = { normal: '通常ではじめる', easy: '接待ではじめる' };
 
 const pairs = (list) => list.slice(1).map((to, i) => [list[i], to]);
@@ -69,15 +71,6 @@ const readNow = (browser) => browser.evaluate((key) => {
   };
 }, KEY);
 
-// 勧誘の画面で、候補を上から、選ぶ人数だけ押す（名前の入った、最初の押せるもの）
-async function pickCandidates(browser) {
-  const names = await browser.evaluate(() => {
-    const { ui, config } = globalThis.Dopa;
-    return ui.view().recruit.candidates.slice(0, config.recruit.pick).map((c) => c.name);
-  });
-  for (const name of names) await browser.locator('#app button, #app label').filter({ hasText: name }).first().tap();
-}
-
 // 引数なしで開く。?seed などを付けると画面が保存を止めるので、書く時を確かめたことにならない
 async function openTitle({ app, browser }) {
   const net = await guard(browser);
@@ -107,6 +100,7 @@ async function playContract({ screen, browser }, m) {
   const { contracts } = before; // この契約の前に終えた数
   let presses = 0;
   let ending = null;
+  const years = []; // 年ごとの、局面ごとの押した数
   const arrive = async () => {
     const now = await readNow(browser);
     if (path.at(-1) !== now.at) path.push(now.at);
@@ -140,13 +134,19 @@ async function playContract({ screen, browser }, m) {
 
   let first = null;
   while (now.at !== 'title' && presses < MAX_PRESSES) {
-    if (now.screen === 'recruit') await pickCandidates(browser);
+    if (now.year) {
+      const count = (years[now.year - 1] ??= {});
+      count[now.at] = (count[now.at] ?? 0) + 1;
+    }
     await browser.locator('#app [data-primary]').tap(); // 主ボタンが2つあれば、ここで落ちる
     presses += 1;
     now = await arrive();
     first ??= now;
   }
   console.log(`${m.name}: シード${road.seed}、主ボタン${presses}回、終わり方 ${ending}。局面 ${path.join(' → ')}`);
+  const upTo = (count, list) => list.reduce((n, at) => n + (count[at] ?? 0), 0);
+  console.log(`${m.name}: ${years.map((c, i) => `${i + 1}年目 春〜12月 ${upTo(c, ['recruit', 'train', 'qualifier', 'entry'])}タップ${c.qualifier ? '' : '（予選会なし）'}・正月と結果 ${upTo(c, ['race', 'result'])}タップ`).join('、')}`);
+  for (const [i, count] of years.entries()) expect.soft([i + 1, count]).toEqual([i + 1, Object.fromEntries(Object.keys(count).map((at) => [at, TAPS[at]]))]);
   expect.soft([first.at, first.year, first.mode, first.school]).toEqual(['recruit', 1, m.key, chosen]); // 見えていた名前と色で、1年目から始まる
   expect.soft(now.at).toBe('title'); // 400回以内にタイトルへ戻る
   expect.soft(wrong).toEqual([]);

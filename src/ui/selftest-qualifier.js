@@ -73,7 +73,7 @@
     ['突破', 3, 'entry'],
     ['落選', 2, 'recruit'],
     ['解任', 19, 'contract'],
-    ['4年目の落選', 35, 'contract', { recruit: 'random' }],
+    ['4年目の落選', 91, 'contract', { recruit: 'random' }],
   ].map(function (x) {
     return {
       what: '予選会で' + x[0], kind: x[0], next: x[2], seed: x[1], ai: x[3], press: true,

@@ -17,6 +17,7 @@
 //   data-name           : 選手の名前。"clip" は末尾を「…」で省いてよい小さな枠
 //   data-allow-overflow : この要素とその子孫は「はみ出し」の検査から外す（意図した飾りなど）
 //   data-allow-scroll   : #app の中にこの属性があれば「縦に1画面に収まる」の検査を外す（名鑑など、縦に長い画面）
+//   data-roster / data-field : 選手の一覧と、1人ぶん（[data-person]）の項目。全員が同じ形かを見る
 //   .scroll             : 中だけが縦に動く箱。箱の中の要素は「縦に1画面に収まる」で比べない（箱そのものは比べる）
 //   ui.screenBusy       : 画面が分けて計算している途中なら、終わると解決する Promise を置く。自己テストはそれを待ってから測る
 //   ui.screenSettle     : 短い間だけ見た目が変わっている途中なら、落ち着くと解決する Promise を置く。
@@ -132,10 +133,11 @@
     var nodes = root.querySelectorAll('*');
     for (var i = 0; i < nodes.length; i++) {
       var node = nodes[i];
-      if (node.parentElement && node.parentElement.closest('.scroll')) continue;
-      if (node.closest('[data-allow-overflow]') || !isVisible(node)) continue;
       var r = node.getBoundingClientRect();
-      if (r.bottom > bottom || r.top < top) {
+      // 枠の中のもの（ほとんど全部）は、ここで終わり。見えているか・送ってよい所かは、はみ出したものだけで調べる（全部で調べると遅い）
+      if (r.bottom <= bottom && r.top >= top) continue;
+      if (node.parentElement && node.parentElement.closest('.scroll')) continue;
+      if (!node.closest('[data-allow-overflow]') && isVisible(node)) {
         bad.push(describe(node) + ' 縦位置 ' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '（枠 ' + Math.round(top) + '〜' + Math.round(bottom) + '）');
       }
     }
@@ -354,6 +356,42 @@
       if (size + 0.01 < min) bad.push(describe(node) + ' ' + size + 'px');
     }
     return listResult(bad, count + '個、最小 ' + min + 'px');
+  });
+
+  // 選手の一覧（[data-roster]。1人ぶんは、そのすぐ下の [data-person]、項目は [data-field]）：同じ名前の一覧の全員が、
+  // 同じ項目を同じ順に、同じ場所に（左の差 ROSTER_PX 以内）、同じ高さで持つ（企画書10節「選手の一覧の決まり」）
+  var ROSTER_PX = 0.5;
+  ui.rosterProblems = function (root) {
+    var bad = [];
+    var rosters = {};
+    Array.prototype.forEach.call(root.querySelectorAll('[data-roster]'), function (box) {
+      var name = box.getAttribute('data-roster');
+      rosters[name] = (rosters[name] || []).concat(Array.prototype.filter.call(box.children, function (n) { return n.hasAttribute('data-person'); }));
+    });
+    Object.keys(rosters).forEach(function (name) {
+      var shapes = rosters[name].map(function (person) {
+        var r = person.getBoundingClientRect();
+        var fields = Array.prototype.slice.call(person.querySelectorAll('[data-field]'));
+        return {
+          who: describe(person), height: r.height,
+          keys: fields.map(function (f) { return f.getAttribute('data-field'); }),
+          lefts: fields.map(function (f) { return f.getBoundingClientRect().left - r.left; }),
+        };
+      });
+      if (!shapes.length || !shapes[0].keys.length) { bad.push(name + ' に、1人も、項目もない'); return; }
+      shapes.slice(1).forEach(function (x) {
+        var first = shapes[0];
+        var moved = x.lefts.filter(function (l, i) { return Math.abs(l - first.lefts[i]) > ROSTER_PX; });
+        if (x.keys.join() !== first.keys.join()) bad.push(name + '：' + x.who + ' の項目が違う（' + x.keys.join() + ' ／ ' + first.keys.join() + '）');
+        else if (moved.length) bad.push(name + '：' + x.who + ' の ' + x.keys[x.lefts.indexOf(moved[0])] + ' の左の位置がずれている');
+        else if (Math.abs(x.height - first.height) > ROSTER_PX) bad.push(name + '：' + x.who + ' の高さが違う（' + x.height + ' と ' + first.height + '）');
+      });
+    });
+    return bad;
+  };
+
+  ui.registerSelfTest('選手の一覧は、全員が同じ項目・同じ場所・同じ高さ', function (ctx) {
+    return listResult(ui.rosterProblems(ctx.root), ctx.root.querySelectorAll('[data-person]').length + '人');
   });
 
   // ---- 実行 ----

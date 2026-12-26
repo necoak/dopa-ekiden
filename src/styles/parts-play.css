@@ -92,19 +92,6 @@
 .rank { display: inline-block; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rank strong { color: var(--accent); }
 
-/* ---- 5つの能力 ---- */
-.abilities {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr); /* 幅320 でも「スタミナ」が1行で入るよう、すき間なし */
-}
-.ability {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  font-size: var(--fs-label);
-}
-.ability .rank { font-size: var(--fs-body); }
-
 /* ---- 素質の印：開いた素質は、どれも同じ見た目（良し悪しは言わない）。
    まだ開いていない部員の見立ては、賭けの大きさの見た目（勧誘の札の券と同じ。[data-stake]） ---- */
 .talent {
@@ -133,59 +120,6 @@
   line-height: 20px;
 }
 .honors { display: flex; flex-wrap: wrap; gap: 4px; }
-
-/* ---- 部員の一覧 ----
-   札（.card）の余白へ少し広げて置く（幅320 で、開いた能力の名前がくっつかないように） */
-.members { margin: 0 -8px; }
-.member-cols,
-.screen .member-row {
-  display: grid;
-  grid-template-columns: 28px 1fr 62px 44px 12px; /* 素質は4文字まで（幅320 で、7文字の名前と並んで1行に入る幅） */
-  align-items: center;
-  gap: 5px;
-  width: 100%;
-  padding: 0 8px;
-  text-align: left;
-}
-.member-cols {
-  color: var(--ink-weak);
-  font-size: var(--fs-label);
-}
-.member { border-top: 1px solid var(--line); }
-.screen .member-row {
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font-size: var(--fs-label);
-}
-.member-who span { display: block; }
-.member-name { font-size: var(--fs-body); font-weight: 700; line-height: 21px; }
-.member-who.titled { padding: 4px 0 6px; }
-.member-who .honor { display: table; } /* 向く区間の下に1行。幅は文字のぶんだけ */
-.member-suits { color: var(--accent-deep); font-weight: 700; line-height: 18px; }
-.member-row .talent { text-align: center; }
-.member-row .rank { font-size: var(--fs-body); }
-/* 開け閉めの印 */
-.member-row::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border: solid var(--line-strong);
-  border-width: 0 2px 2px 0;
-  transform: translateY(-3px) rotate(45deg);
-}
-.member-row[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
-.screen .member-row:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 0;
-}
-.member .honors { padding: 0 8px 6px 41px; } /* 残りの称号。左端を名前の列にそろえる */
-.member .abilities {
-  margin-bottom: var(--gap-s);
-  padding: 6px 0;
-  border-radius: 8px;
-  background: var(--canvas);
-}
 
 /* ---- リールの台：青い台に、白い窓。練習（5本）と本番（1本）で使う。役の色は、練習と本番の役の key で付ける ---- */
 .machine {
@@ -301,7 +235,7 @@
 .picks { display: flex; flex-direction: column; gap: 3px; min-height: 0; }
 .pick-list { flex: 1; display: grid; gap: 6px; min-height: 0; }
 .picks.across .pick-list { grid-auto-flow: column; grid-auto-columns: 1fr; }
-.pick { position: relative; display: block; min-width: 0; min-height: var(--tap-min); }
+.pick { position: relative; display: block; color: var(--ink); min-width: 0; min-height: var(--tap-min); }
 /* ラジオボタンは札いっぱいに広げて、見えなくする（押す場所と、読み上げと、キーボードの操作は残る） */
 .pick input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; touch-action: manipulation; cursor: pointer; }
 .pick-face {
@@ -371,3 +305,93 @@
 .picks.down .pick-head .pick-best { padding: 0 6px; line-height: 24px; }
 .picks.down .pick-name { justify-content: flex-start; padding-left: 24px; line-height: 24px; }
 .picks.down .pick-figure { justify-content: flex-start; gap: 6px; padding: 0 8px; }
+
+/* ---- 引いた札（本番の声の札）。レア度は、帯の字・縁の太さと光り方・地の色の3つで分かる（色だけに頼らない）。
+   ふつう：白い札／レア：紫の帯と、光る縁／激レア：金の札と、太い金の縁／ドパ級：虹の縁と、いちばん大きい光 ---- */
+.pick-top { display: flex; }
+.pick-top > * { flex: 1 0 auto; padding: 0 3px; }
+.pick-rare { background: #6b35d9; color: #ffffff; font-size: var(--fs-min); font-weight: 800; line-height: 14px; }
+@media (max-width: 359px) {
+  .pick-top > * { padding: 0; letter-spacing: -.5px; }
+  .pick-reason:has(.pick-hint) { gap: 2px; font-size: var(--fs-min); }
+}
+.pick[data-rare="rare"] .pick-face { border-color: #6b35d9; background: linear-gradient(#e6dbff, #ffffff 70%); box-shadow: 0 0 5px 1px #a98bf2; }
+.pick[data-rare="super"] .pick-face { border: 2px solid #c47b00; background: linear-gradient(125deg, #ffd35a, #fff3c4 38%, #ffdf80 62%, #fff8dc 80%, #ffcb45); box-shadow: 0 0 8px 3px #ffbf2e; }
+.pick[data-rare="super"] .pick-rare { background: #5a2d00; color: #ffe27a; }
+.pick[data-rare="dopa"] .pick-face { border: 0; padding: 3px; background: #ffd34d; box-shadow: 0 0 0 1.5px #2a1452, 0 0 12px 5px #ff7ac0; }
+.pick[data-rare="dopa"] .pick-face > * { position: relative; z-index: 1; }
+/* 虹の縁：虹を敷いて、その上に、縁を残して明るい板 */
+.pick[data-rare="dopa"] .pick-face::before { content: ""; position: absolute; inset: 0; background: conic-gradient(#ff3b6b, #ff9d1c, #ffe83b, #2bd96b, #17c4ff, #7a4bff, #ff3bd0, #ff3b6b); }
+.pick[data-rare="dopa"] .pick-face::after { content: ""; position: absolute; inset: 4px; border-radius: 6px; background: linear-gradient(125deg, #fff2b8, #ffe3f4 35%, #e6e4ff 65%, #d5f8ff); }
+.pick[data-rare="dopa"] .pick-top { margin: 1px 1px 0; }
+.pick[data-rare="dopa"] .pick-rare { background: #2a1452; color: #ffe27a; }
+.pick[data-rare="rare"] input:checked + .pick-face { border-color: #4a1fa8; box-shadow: inset 0 0 0 2px #4a1fa8, 0 0 6px 2px #a98bf2; }
+.pick[data-rare="rare"] input:checked + .pick-face .pick-name { background: #4a1fa8; }
+.pick[data-rare="super"] input:checked + .pick-face { border-color: #8a4b00; box-shadow: inset 0 0 0 1.5px #8a4b00, 0 0 10px 4px #ffb300; }
+.pick[data-rare="super"] input:checked + .pick-face .pick-name { background: linear-gradient(#a35a00, #7a3f00); }
+.pick[data-rare="dopa"] input:checked + .pick-face { box-shadow: 0 0 0 2.5px #2a1452, 0 0 14px 6px #ff7ac0; }
+.pick[data-rare="dopa"] input:checked + .pick-face .pick-name { margin: 0 1px; background: linear-gradient(100deg, #b3125f, #7a22c9 45%, #1f4fd1); }
+.pick-hint { color: var(--accent-deep); font-weight: 800; }
+.pick-reason:empty { height: 17px; }
+
+/* 札の裏：どれも同じ。紺の地に、襷と同じ向きの帯と、メガホン */
+.pick-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  border: 2px solid #ffffff;
+  border-radius: 9px;
+  background: linear-gradient(115deg, transparent 38%, #ffd34d 38% 42%, #3f6fd0 42% 58%, #ffd34d 58% 62%, transparent 62%), linear-gradient(#2a56b0, #0b2350);
+  box-shadow: 0 0 0 1px #0b2350, 0 2px 4px rgba(11, 35, 80, .45);
+}
+.pick-back svg { width: 40px; height: 32px; fill: #ffffff; stroke: #0b2350; stroke-width: 1.5; stroke-linejoin: round; }
+.pick-back .pick-back-voice { fill: none; stroke: #ffffff; stroke-width: 3.5; stroke-linecap: round; }
+
+/* めくれる動き（deal の段だけ）。--since：めくれ始めてからの時間（描き直しても続きから）。レアほど、大きくはじけて、光が長く残る */
+[data-live][data-beat="deal"] .pick[data-open] { z-index: 1; }
+[data-live][data-beat="deal"] .pick[data-open] .pick-face { animation: card-turn 110ms var(--since) ease-out both; }
+[data-live][data-beat="deal"] .pick[data-open][data-rare="rare"] .pick-face { animation: card-turn-rare 170ms var(--since) ease-out both; }
+[data-live][data-beat="deal"] .pick[data-open][data-rare="super"] .pick-face { animation: card-turn-super 230ms var(--since) ease-out both; }
+[data-live][data-beat="deal"] .pick[data-open][data-rare="dopa"] .pick-face { animation: card-turn-dopa 240ms var(--since) ease-out both; }
+[data-live] .picks[data-fresh] .pick-back { animation: card-deal-in 110ms ease-out both; }
+[data-live][data-beat="deal"] .pick[data-open][data-rare]:not([data-rare="normal"])::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+  z-index: 2;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 6deg, rgba(255, 255, 255, .95) 0 7deg, transparent 7deg 24deg);
+  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent);
+  mask-image: radial-gradient(closest-side, #000 30%, transparent);
+  pointer-events: none;
+  animation: card-burst 230ms var(--since) ease-out both;
+}
+[data-live][data-beat="deal"] .pick[data-open][data-rare="super"]::after { inset: -34px -16px; -webkit-mask-image: radial-gradient(closest-side, #000 60%, transparent); mask-image: radial-gradient(closest-side, #000 60%, transparent); background-image: repeating-conic-gradient(from 6deg, #fff6c0 0 9deg, #ffc21a 9deg 12deg, transparent 12deg 24deg); }
+[data-live][data-beat="deal"] .pick[data-open][data-rare="dopa"]::after { inset: -46px -16px; -webkit-mask-image: radial-gradient(closest-side, #000 60%, transparent); mask-image: radial-gradient(closest-side, #000 60%, transparent); background-image: repeating-conic-gradient(from 6deg, #ffffff 0 8deg, #ffd34d 8deg 13deg, #ff5fae 13deg 16deg, transparent 16deg 24deg); }
+@keyframes card-turn { from { transform: perspective(300px) rotateY(-90deg); } 75% { transform: perspective(300px) rotateY(12deg) scale(1.04); } to { transform: none; } }
+@keyframes card-turn-rare { from { transform: perspective(300px) rotateY(-90deg); } 55% { transform: perspective(300px) rotateY(10deg) scale(1.09); } to { transform: none; } }
+@keyframes card-turn-super { from { transform: perspective(300px) rotateY(-90deg); } 45% { transform: perspective(300px) rotateY(0) scale(1.2); } to { transform: none; } }
+@keyframes card-turn-dopa { from { transform: perspective(300px) rotateY(-90deg); } 45% { transform: perspective(300px) rotateY(0) scale(1.32); } 70% { transform: scale(1.28) rotate(-2deg); } to { transform: none; } }
+@keyframes card-burst { from { opacity: 0; transform: scale(.4); } 25% { opacity: 1; } to { opacity: 0; transform: scale(1.25) rotate(14deg); } }
+@keyframes card-deal-in { from { transform: perspective(300px) rotateY(80deg); } to { transform: none; } }
+
+/* 出たあとも、レア以上は光り続ける（人が押したあとの #app[data-running] だけ。止めた見本と、動きを減らす設定では動かない） */
+@media (prefers-reduced-motion: no-preference) {
+[data-running] .pick[data-rare="rare"] .pick-head::after,
+[data-running] .pick[data-rare="super"] .pick-head::after {
+  content: "";
+  position: absolute;
+  top: -20px;
+  bottom: -20px;
+  left: 0;
+  width: 100%;
+  background: linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, .55) 48% 52%, transparent 62%);
+  pointer-events: none;
+  animation: card-gleam 2.6s var(--clock) linear infinite;
+}
+[data-running] .pick[data-rare="super"] .pick-head::after { animation-duration: 1.7s; }
+[data-running] .pick[data-rare="dopa"] .pick-face::before { inset: 50% auto auto 50%; width: 190px; height: 190px; margin: -95px; animation: card-rainbow 2.4s var(--clock) linear infinite; }
+}
+@keyframes card-gleam { from { transform: translateX(-100%); } 60%, to { transform: translateX(100%); } }
+@keyframes card-rainbow { to { transform: rotate(1turn); } }

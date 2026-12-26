@@ -106,10 +106,10 @@
     return !r.regret ? 'none' : r.regret.kind + '-' + (r.regret.reach || (r.regret.rank === r.rank ? 'same' : 'up'));
   }
   var PATHS = [
-    ['swap-seed', 'recruit', 20, { lineup: 'auto' }],
+    ['swap-seed', 'recruit', 4, { lineup: 'auto' }],
     ['none', 'recruit', 11, {}],
-    ['bench-seed', 'contract', 31, { call: 'push' }],
-    ['bench-same', 'contract', 5, {}],
+    ['bench-seed', 'contract', 2, { call: 'random' }],
+    ['bench-same', 'contract', 2, {}],
   ].map(function (x) {
     return {
       what: '悔いが ' + x[0] + ' で、次が ' + x[1], kind: x[0], next: x[1], seed: x[2], ai: x[3], press: true,
@@ -138,7 +138,7 @@
   // 【動き】区間賞のある大会のあと、翌年の春の一覧で、称号（全部）と本番力が合う
   var PRIZED = [
     {
-      what: '最後の年でなく、区間賞が2人以上で、来年から本番力が増える部員がいる', seed: 2, until: function (v) { return v.phase === 'result'; },
+      what: '最後の年でなく、区間賞が2人以上で、来年から本番力が増える部員がいる', seed: 22, until: function (v) { return v.phase === 'result'; },
       want: function (v) { return !v.result.isLastYear && v.result.honors.length >= 2 && v.result.honors.some(function (h) { return h.nerveGain; }); },
     },
     { what: '区間賞がない大会', seed: 1, until: function (v) { return v.phase === 'result'; }, want: function (v) { return !v.result.isLastYear && !v.result.honors.length; } },
@@ -159,15 +159,17 @@
       var left = 0;
       for (var n = 0; n < shown.length; n++) {
         var h = before.result.honors[n];
-        var at = ui.view().members.findIndex(function (m) { return m.id === h.memberId; });
-        if (at < 0) continue; // 卒業した
+        var member = ui.view().members.filter(function (m) { return m.id === h.memberId; })[0];
+        if (!member) continue; // 卒業した
         left += 1;
-        kit.all(ctx, '.member-row')[at].click();
-        var row = kit.all(ctx, '.member')[at];
-        var got = Array.prototype.map.call(row.querySelectorAll('.honor'), function (x) { return x.textContent; });
-        if (shown[n].some(function (t) { return got.indexOf(t) < 0; })) return h.name + 'の称号が、結果 ' + shown[n].join() + ' → 一覧 ' + got.join();
+        // 一覧の行には、先頭の称号と、残りの数だけが出る
+        var names = member.titles.map(function (t) { return t.label; });
+        if (shown[n].some(function (t) { return names.indexOf(t) < 0; })) return h.name + 'の称号が、結果 ' + shown[n].join() + ' → 翌年 ' + names.join();
+        var row = ctx.root.querySelector('[data-person="' + h.memberId + '"]');
+        function text(field) { return row.querySelector('[data-field="' + field + '"]').textContent; }
+        if (text('honor') !== names[0] + (names.length > 1 ? '+' + (names.length - 1) : '')) return h.name + 'の一覧の称号が ' + text('honor');
         var nerve = nerveOf(before.members.filter(function (m) { return m.id === h.memberId; })[0]) + h.nerveGain;
-        if (row.querySelector('.ability:last-child .rank').textContent.split(' ')[1] !== String(Math.min(100, nerve))) return h.name + 'の本番力が ' + row.querySelector('.ability:last-child').textContent + '（' + nerve + ' のはず）';
+        if (text('nerve').split(' ')[1] !== String(Math.min(100, nerve))) return h.name + 'の本番力が ' + text('nerve') + '（' + nerve + ' のはず）';
       }
       if (!left) return '来年も残る部員がいない';
     }

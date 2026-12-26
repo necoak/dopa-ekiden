@@ -49,17 +49,59 @@
       ui.app.cue = cue;
     }
   }));
+
+  // まっさらな状態から始める（おすすめの案が選ばれた所）
+  function fresh(fn) {
+    return kit.restoring(function (ctx) {
+      ui.show('recruit');
+      return fn(ctx);
+    });
+  }
+  function click(ctx, key) {
+    ctx.root.querySelector('[data-key="' + key + '"]').click();
+  }
+  function isSingle(ctx) {
+    return !!ctx.root.querySelector('.candidates');
+  }
+  // 「1人ずつ選ぶ」を開いてから試す
+  function single(fn) {
+    return fresh(function (ctx) {
+      click(ctx, 'mode');
+      return fn(ctx);
+    });
+  }
   function cards(ctx) {
     return kit.all(ctx, '.candidate');
   }
   function picked(ctx) {
     return cards(ctx).map(function (b, i) { return b.getAttribute('aria-pressed') === 'true' ? i : -1; }).filter(function (i) { return i >= 0; }).join();
   }
-  // まっさらな状態から始める
-  function fresh(fn) {
+  function sorted(list) {
+    return list.slice().sort(function (a, b) { return a - b; }).join();
+  }
+  function chosen(ctx) { // 選んでいる案の key
+    var on = kit.all(ctx, '.pick input').filter(function (n) { return n.checked; });
+    if (on.length !== 1) throw new Error('選んでいる札が ' + on.length + ' 枚');
+    return on[0].value;
+  }
+  function planOf(v, key) {
+    return v.recruit.plans.filter(function (p) { return p.key === key; })[0];
+  }
+  function family(name) {
+    return name.split(' ')[0];
+  }
+  function figure(x) {
+    return x.rank + ' ' + x.value;
+  }
+  // ui.view を差し替えて試す
+  function withView(fn) {
     return kit.restoring(function (ctx) {
-      ui.show('recruit');
-      return fn(ctx);
+      var original = ui.view;
+      try {
+        return fn(ctx, original);
+      } finally {
+        ui.view = original;
+      }
     });
   }
 
@@ -67,40 +109,267 @@
     return kit.hudProblem(ctx) || true;
   });
 
+  // 「弱い」は、表の数と食い違って見えることがある（4区 C59 に付いて、1区 D46 に付かない）ので、どこにも出さない（D-053 の4）。
+  // 素質の説明（view の note）だけは別
+  test('「弱い」の字が、画面にも読み上げの文にもない。表の印の見本と意味が出ている', function (ctx) {
+    var shown = ctx.root.cloneNode(true);
+    Array.prototype.forEach.call(shown.querySelectorAll('.talent-notes'), function (n) { n.remove(); });
+    var hit = kit.spoken(shown).match(/.{0,12}弱[い点].{0,12}/);
+    if (hit) return '残っている: ' + hit[0];
+    var legend = ctx.root.querySelector('.legend');
+    if (legend.textContent !== '＝補強がいちばん効く区間') return '意味が「' + legend.textContent + '」';
+    function look(n) { var c = getComputedStyle(n); return c.backgroundColor + c.borderTopColor; }
+    var frame = ctx.root.querySelector('.strength-weak');
+    return !frame || look(legend.firstChild) === look(frame) || '見本の色が、表の印と違う';
+  });
+
   test('見本の条件', function (ctx) {
     var v = ui.view();
-    var n = picked(ctx).split(',').filter(Boolean).length;
-    var opened = kit.all(ctx, '.member .abilities').length;
+    var best = v.recruit.plans[0];
     if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
-    if (ctx.params.preset === 'picked') return n === v.recruit.pick || n + '人しか選んでいない';
-    if (n !== 0) return n + '人を選んでいる';
-    if (ctx.params.preset === 'warned') {
-      return ctx.root.textContent.indexOf('次に予選会で落ちたら解任') >= 0 || '解任の知らせがない';
-    }
     if (ctx.params.preset === 'members') {
-      if (opened !== 1) return '能力を開いた部員が ' + opened + ' 人';
-      var end = globalThis.scrollY + globalThis.innerHeight;
-      return end >= document.documentElement.scrollHeight - 1 || '下まで送っていない: ' + end;
+      var top = ctx.root.querySelector('.mates').getBoundingClientRect().top - ui.usable().top;
+      return (top >= -1 && top < 12) || '部員の一覧が、使える場所の上端から ' + top + 'px';
     }
-    if (ctx.params.preset === 'marks') {
-      var top = Math.max(0, ctx.root.querySelector('.hud').getBoundingClientRect().bottom);
-      var foot = ctx.root.querySelector('.foot').getBoundingClientRect().top;
-      var whole = cards(ctx).filter(function (c) {
-        var r = c.getBoundingClientRect();
-        return c.querySelector('.plate[data-mark]') && r.top >= top && r.bottom <= foot;
-      });
-      if (!whole.length) return '印のある札が、見えている範囲に1枚も全部入っていない';
+    if (globalThis.scrollY) return '送ってある: ' + globalThis.scrollY;
+    if (ctx.params.preset === 'pick') return picked(ctx) === sorted(best.picks) || 'はじめから入っているのが ' + picked(ctx);
+    if (isSingle(ctx)) return '1人ずつ選ぶ所が開いている';
+    return chosen(ctx) === (ctx.params.preset === 'gamble' ? 'gamble' : best.key) || '選んでいる案が ' + chosen(ctx);
+  });
+
+  // ---- 3人組の案 ----
+
+  function headline(v, plan) {
+    var last = v.year === v.years;
+    return {
+      fill: function () { return '補強したい' + plan.reason.section.name + 'に向く子を入れる'; },
+      fillNext: function () { return v.recruit.weak[0].name + 'に向く子がいない。次に補強したい' + plan.reason.section.name + 'に向く子を入れる'; },
+      now: function () { return last && !plan.next.length ? '総合の高い3人。この正月は控え' : '総合の高い3人'; },
+      gamble: function () { return '大化けに賭ける'; },
+    }[plan.reason.key]();
+  }
+  function cardText(v, plan) {
+    var c = v.recruit.candidates;
+    var grade = v.years - v.year + 1;
+    var spread = plan.spread;
+    return (plan.best ? 'おすすめ' : '') + headline(v, plan) +
+      plan.picks.map(function (i) { return family(c[i].name) + kit.suitsText(c[i].sections); }).join('') +
+      (grade > 1 ? '来年' : '正月') + (plan.next.length ? '約' + plan.next.map(function (n) { return n.no + '区' + figure(n); }).join('') : '3人とも控えの見込み') +
+      (grade > 1 ? grade + '年生で' : '総合') + (spread
+      ? figure(spread.hit) + ' か ' + figure(spread.miss) + (spread.percent === 50 ? '（半々）' : '（当たり' + spread.percent + '%）') + family(c[spread.index].name)
+      : '約' + figure(plan.grown));
+  }
+  test('案の札は3枚まで。おすすめは1つで先頭、はじめから選ばれている。中身は view のとおり', fresh(function (ctx) {
+    var v = ui.view();
+    var got = kit.texts(ctx, '.pick');
+    if (got.length < 2 || got.length > 3) return got.length + '枚';
+    var want = v.recruit.plans.map(function (p) { return cardText(v, p); });
+    if (got.join('／') !== want.join('／')) return '違う: ' + got.join('／');
+    if (kit.all(ctx, '.pick').map(function (n) { return n.hasAttribute('data-best'); }).join() !== ['true', 'false', 'false'].slice(0, got.length).join()) return 'おすすめが先頭の1枚でない';
+    return chosen(ctx) === v.recruit.plans[0].key || 'おすすめが選ばれていない';
+  }));
+
+  // 「いま」の段と、下の段（key）
+  function tableProblem(ctx, v, key, label, cells, whole) {
+    var list = v.recruit.sections;
+    if (kit.texts(ctx, '.strength-no').join() !== list.map(function (s) { return s.name; }).join()) return '区間の列が違う';
+    var weak = kit.all(ctx, '.strength-weak').map(function (n) { return n.getAttribute('data-weak'); }).join();
+    if (weak !== list.filter(function (s) { return s.weak; }).map(function (s) { return s.no; }).join()) return '補強したい区間の枠が違う: ' + weak;
+    if (kit.texts(ctx, '.strength-label').slice(0, 2).join() !== 'いま,' + label) return '段の名前が違う';
+    function row(name) { return kit.all(ctx, '.strength-cell[data-row="' + name + '"]').map(function (n) { return n.getAttribute('data-section') + ':' + (n.querySelectorAll('i').length || n.textContent); }).join(); }
+    if (row('now') !== list.map(function (s) { return s.no + ':' + figure(s.runner); }).join()) return '「いま」が違う: ' + row('now');
+    if (row(key) !== cells) return '「' + label + '」が違う: ' + row(key);
+    return kit.texts(ctx, '.strength-whole').join() === (whole || '') ? '' : '1文が違う';
+  }
+  function nextProblem(ctx, v, plan) {
+    var cells = plan.next.slice().sort(function (a, b) { return a.no - b.no; }).map(function (n) { return n.no + ':' + figure(n); }).join();
+    return tableProblem(ctx, v, 'next', (v.year === v.years ? '正月' : '来年') + ' 約', cells, plan.next.length ? '' : '3人とも控え');
+  }
+  test('戦力の表は view のとおりで、札より上。札を替えると、来年の段がその案のものに替わる', fresh(function (ctx) {
+    var v = ui.view();
+    var list = v.recruit.plans;
+    for (var i = list.length; i >= 0; i--) { // 最後におすすめへ戻る
+      var plan = list[i % list.length];
+      click(ctx, 'plan-' + plan.key);
+      if (chosen(ctx) !== plan.key) return plan.key + ' が選ばれない';
+      if (nextProblem(ctx, v, plan)) return plan.key + '：' + nextProblem(ctx, v, plan);
+      if (kit.primaryProblem(ctx, 'この3人を取る')) return kit.primaryProblem(ctx, 'この3人を取る');
     }
-    return opened === 0 || '能力が開いている';
+    return ctx.root.querySelector('.strength').getBoundingClientRect().bottom <= ctx.root.querySelector('.pick').getBoundingClientRect().top || '表が札より上にない';
+  }));
+
+  // 使える高さが 560 以上の画面で、いちばん上から見たとき、問い・表・札の全部が、帯と主ボタンのあいだにあるか
+  function firstLook(ctx) {
+    if (kit.room() < 560) return '';
+    globalThis.scrollTo(0, 0);
+    var top = ctx.root.querySelector('.hud').getBoundingClientRect().bottom;
+    var foot = ctx.root.querySelector('.foot').getBoundingClientRect().top;
+    if (foot < kit.primary(ctx).getBoundingClientRect().top - 40) return '主ボタンの上に、ほかの物がある';
+    var hidden = kit.all(ctx, '.question, .strength, .pick').filter(function (n) {
+      var r = n.getBoundingClientRect();
+      return r.top < top || r.bottom > foot;
+    });
+    return hidden.length ? hidden[0].className + ' が ' + Math.round(hidden[0].getBoundingClientRect().bottom) + 'px まであり、送らないと見えない（見えるのは ' + Math.round(foot) + 'px まで）' : '';
+  }
+  test('主ボタンと札の全部が、送らずに見える', fresh(function (ctx) {
+    return firstLook(ctx) || true;
+  }));
+
+  function joined() {
+    return ui.view().members.filter(function (m) { return m.isNew; }).map(function (m) { return m.id; }).sort().join();
+  }
+  test('何も触らずに主ボタンで、おすすめの3人が入って練習の画面になる', fresh(function (ctx) {
+    var v = ui.view();
+    var want = v.recruit.plans[0].picks.map(function (i) { return v.recruit.candidates[i].id; }).sort().join();
+    kit.primary(ctx).click();
+    if (joined() !== want) return '入部した部員が違う: ' + joined();
+    return ui.app.screen === 'train' || '画面が ' + ui.app.screen;
+  }));
+
+  test('別の案を選ぶ → 1人ずつ選ぶ（その3人が入っている）→ 1人替える → 進む。もどると、選んでいた案のまま', fresh(function (ctx) {
+    var v = ui.view();
+    var plan = v.recruit.plans[1];
+    click(ctx, 'plan-' + plan.key);
+    click(ctx, 'mode');
+    if (globalThis.scrollY) return '上から見せていない';
+    if (picked(ctx) !== sorted(plan.picks)) return 'はじめから入っているのが ' + picked(ctx);
+    if (ctx.root.querySelector('.pick')) return '案の札が残っている';
+    click(ctx, 'mode');
+    if (isSingle(ctx) || chosen(ctx) !== plan.key) return 'もどると、選んでいた案でない';
+    click(ctx, 'mode');
+    var out = plan.picks[0];
+    var into = v.recruit.candidates.map(function (c) { return c.index; }).filter(function (i) { return plan.picks.indexOf(i) < 0; })[0];
+    cards(ctx)[out].click();
+    if (!kit.primary(ctx).disabled || kit.primaryProblem(ctx, 'あと1人選ぶ')) return '2人なのに進める';
+    cards(ctx)[into].click();
+    if (kit.primaryProblem(ctx, 'この3人を取る')) return kit.primaryProblem(ctx, 'この3人を取る');
+    kit.primary(ctx).click();
+    var want = plan.picks.slice(1).concat(into).map(function (i) { return v.recruit.candidates[i].id; }).sort().join();
+    return joined() === want || '入部した部員が違う: ' + joined();
+  }));
+
+  // ---- 1人ずつ選ぶ ----
+
+  // 札の中の文字がちょうどこれだけ＝候補の5つの能力も、素質も、どれがよいかの判定も出していない
+  test('1人ずつ選ぶ札は、名前・総合・8マス（補強したい区間と重なる所は「補強」）・見立て・賭け・素質の％だけ。view の順のまま', single(function (ctx) {
+    var list = ui.view().recruit.candidates;
+    var want = list.map(function (c) {
+      var marks = c.marks.map(function (s) { return s.no; });
+      return c.name + '総合' + figure({ rank: c.rank, value: c.total }) + '向く' +
+        c.sections.map(function (s) { return marks.indexOf(s.no) >= 0 ? '補強' : s.name; }).join('') +
+        c.read.label + '賭け' + c.read.stake.label + c.read.odds.map(function (o) { return o.label + o.percent + '%'; }).join('');
+    }).join('／');
+    var got = kit.texts(ctx, '.candidate').join('／');
+    if (got !== want) return '違う: ' + got;
+    var keys = cards(ctx).map(function (b) { return b.getAttribute('data-key'); }).join();
+    if (keys !== list.map(function (c, i) { return 'candidate-' + i; }).join()) return '順が違う: ' + keys;
+    return !ui.rosterProblems(ctx.root).length || ui.rosterProblems(ctx.root)[0];
+  }));
+
+  test('8マスは、上の表の8列と、左右 1px 以内でそろい、向く区間の所にある', single(function (ctx) {
+    var columns = kit.all(ctx, '.strength-no').map(function (n) { return n.getBoundingClientRect(); });
+    var list = ui.view().recruit.candidates;
+    for (var i = 0; i < list.length; i++) {
+      var cells = Array.prototype.slice.call(cards(ctx)[i].querySelectorAll('.suit-cell'));
+      for (var n = 0; n < columns.length; n++) {
+        var r = cells[n].getBoundingClientRect();
+        var middle = (r.left + r.right - columns[n].left - columns[n].right) / 2;
+        if (Math.abs(middle) > 1 || Math.abs(r.width - columns[n].width) > 4) return list[i].name + ' の ' + (n + 1) + ' マス目が ' + middle.toFixed(1) + 'px ずれている';
+      }
+      var on = cells.map(function (c, k) { return c.textContent ? k + 1 : 0; }).filter(Boolean).join();
+      if (on !== list[i].sections.map(function (s) { return s.no; }).join()) return list[i].name + ' のマスが ' + on;
+    }
+    return true;
+  }));
+
+  test('押すと外れ、もう一度で選び、そろったら4人目は入らない。表の印は、選んでいる子が向く区間の数', single(function (ctx) {
+    var v = ui.view();
+    var first = v.recruit.plans[0].picks;
+    var others = v.recruit.candidates.map(function (c) { return c.index; }).filter(function (i) { return first.indexOf(i) < 0; });
+    function marksProblem(picks) {
+      var cells = v.recruit.sections.map(function (s) {
+        return [s.no, picks.filter(function (i) { return v.recruit.candidates[i].sections.some(function (x) { return x.no === s.no; }); }).length];
+      }).filter(function (x) { return x[1]; }).map(function (x) { return x.join(':'); }).join();
+      return tableProblem(ctx, v, 'suit', '取る子', cells, '');
+    }
+    var steps = [
+      [others[0], first, 'この3人を取る'], [first[0], first.slice(1), 'あと1人選ぶ'], [first[1], first.slice(2), 'あと2人選ぶ'],
+      [first[2], [], 'あと3人選ぶ'], [others[0], [others[0]], 'あと2人選ぶ'],
+    ];
+    for (var i = 0; i < steps.length; i++) {
+      cards(ctx)[steps[i][0]].click();
+      if (picked(ctx) !== sorted(steps[i][1])) return (i + 1) + '回目に ' + picked(ctx);
+      if (kit.primaryProblem(ctx, steps[i][2])) return kit.primaryProblem(ctx, steps[i][2]);
+      if (marksProblem(steps[i][1])) return (i + 1) + '回目に ' + marksProblem(steps[i][1]);
+    }
+    return true;
+  }));
+
+  test('素質の説明は、1人ずつ選ぶ所だけに、候補にありうる素質を1行ずつ、view の文のまま', fresh(function (ctx) {
+    if (ctx.root.querySelector('.talent-notes')) return '案の所に、素質の説明がある';
+    click(ctx, 'mode');
+    var want = [];
+    ui.view().recruit.candidates.forEach(function (c) {
+      c.read.odds.forEach(function (o) { if (want.indexOf(o.label + o.note) < 0) want.push(o.label + o.note); });
+    });
+    var got = kit.texts(ctx, '.talent-notes li');
+    return got.slice().sort().join('／') === want.sort().join('／') || '違う: ' + got.join('／');
+  }));
+
+  // 見せていない5つの能力（合計は同じ）と本当の素質だけを替えた state でも、文字も属性も1つも変わらない
+  test('候補の能力と本当の素質が、どこにも（属性にも）出ない', kit.restoring(function (ctx) {
+    var state = ui.app.state;
+    var looks = [null, 'genius', 'lazy'].map(function (pace) {
+      var other = JSON.parse(JSON.stringify(state));
+      if (pace) {
+        other.candidates.forEach(function (c) {
+          var keys = Object.keys(c.abilities);
+          var values = keys.map(function (k) { return c.abilities[k]; });
+          keys.forEach(function (k, i) { c.abilities[k] = values[(i + 2) % keys.length]; });
+          c.pace = pace;
+        });
+      }
+      ui.app.state = other;
+      ui.show('recruit');
+      var plan = ctx.root.cloneNode(true);
+      click(ctx, 'mode');
+      return [plan, ctx.root.cloneNode(true)];
+    });
+    return looks.every(function (x) { return x[0].isEqualNode(looks[0][0]) && x[1].isEqualNode(looks[0][1]); }) || '替えると、画面のどこかが変わる';
+  }));
+
+  // ---- 送ると見えるもの ----
+
+  test('区間ごとの速い3人と、補強すると速くなる秒が view のとおり', function (ctx) {
+    var v = ui.view();
+    var names = {};
+    v.members.forEach(function (m) { names[m.id] = family(m.name); });
+    var want = v.recruit.sections.map(function (s) {
+      return s.name + s.ranking.slice(0, 3).map(function (r) { return names[r.memberId] + figure(r); }).join('') + (s.gain ? s.gain + '秒' : '—') + s.weak;
+    }).join('／');
+    var got = kit.all(ctx, '.fits-row[data-section]').map(function (n) { return n.textContent + n.hasAttribute('data-weak'); }).join('／');
+    return got === want || '違う: ' + got;
+  });
+
+  test('いまの部員は、全員が共通の行で、押さなくても5つの能力まで見える。左の札と適性は、上の表のとおり', function (ctx) {
+    var v = ui.view();
+    var want = v.members.map(function (m) {
+      var s = v.recruit.sections.filter(function (x) { return x.runner.memberId === m.id; })[0];
+      return (s ? s.name : '控え') + m.name + m.grade + '年' + (m.pace || m.read).label + '総合' + figure({ rank: m.rank, value: m.total }) + kit.suitsText(m.sections) +
+        (m.titles.length ? m.titles[0].label + (m.titles.length > 1 ? '+' + (m.titles.length - 1) : '') : '—') + (s ? '適性' + figure(s.runner) : '—') + m.abilities.map(figure).join('');
+    }).join('／');
+    var got = kit.texts(ctx, '[data-roster="members"] > [data-person]').join('／');
+    if (got !== want) return '違う: ' + got;
+    var first = kit.all(ctx, '.mates')[0].getBoundingClientRect().top;
+    return first > ctx.root.querySelector(isSingle(ctx) ? '.candidates' : '.picks').getBoundingClientRect().bottom || '札より上にある';
   });
 
   var UNSAVED = 'この端末では保存できません。遊べますが、閉じると消えます';
-
-  test('保存できなかった知らせは、書けなかったときだけ、候補より上に出る', function (ctx) {
+  test('保存できなかった知らせは、書けなかったときだけ、札のすぐ下に出る', function (ctx) {
     var got = kit.texts(ctx, '.notice').join('｜');
     if (got !== (ctx.params.preset === 'unsaved' ? UNSAVED : '')) return '知らせが「' + got + '」';
     var notice = ctx.root.querySelector('.notice');
-    return !notice || notice.getBoundingClientRect().bottom <= cards(ctx)[0].getBoundingClientRect().top || '候補より上にない';
+    return !notice || notice.previousElementSibling.classList.contains('picks') || '札のすぐ下にない';
   });
 
   test('下の「タイトルへ」：書けたときだけ保存の一言が付く。押すとタイトルに戻り、「続きから」で同じ勧誘に戻れる', kit.restoring(function (ctx) {
@@ -116,7 +385,7 @@
         var note = kit.texts(ctx, '#note-title').join();
         if (button.textContent !== 'タイトルへ' || note !== (ok ? 'この年の春まで保存しました。途中で閉じても、ここから続けられます' : '')) return button.textContent + '：' + note;
         if (kit.texts(ctx, '.notice').join() !== (ok ? '' : UNSAVED)) return '保存できない知らせが違う';
-        if (button.getBoundingClientRect().top < ctx.root.querySelector('.members').getBoundingClientRect().bottom) return 'いまの部員より上にある';
+        if (button.getBoundingClientRect().top < ctx.root.querySelector('.mates').getBoundingClientRect().bottom) return 'いまの部員より上にある';
         button.click();
         if (ui.app.screen !== 'title') return 'タイトルに戻らない';
         kit.primary(ctx).click();
@@ -128,225 +397,80 @@
     }
   }));
 
-  test('主ボタンの文言と、押せるかどうか', function (ctx) {
-    var v = ui.view();
-    var left = v.recruit.pick - picked(ctx).split(',').filter(Boolean).length;
-    var problem = kit.primaryProblem(ctx, left ? 'あと' + left + '人選ぶ' : 'この' + v.recruit.pick + '人を迎える');
-    return problem || kit.primary(ctx).disabled === left > 0 || '押せるかどうかが違う';
-  });
+  // ---- まず出ない、いちばん長い文字（view の写しで描く。state には触らない） ----
 
-  function ticketText(read) {
-    return '賭け' + read.stake.label + read.label + read.odds.map(function (o) { return o.label + o.percent + '%'; }).join('');
-  }
-  // 札の中の文字がちょうどこれだけ＝候補の5つの能力も、素質も、どれがよいかの判定も出していない
-  test('候補の札は、名前・総合・向く区間（補強の印）・見立てだけ。view の順のまま', function (ctx) {
-    var list = ui.view().recruit.candidates;
-    var want = list.map(function (c) {
-      var marks = c.marks.map(function (s) { return s.no; });
-      return c.name + '総合 ' + c.rank + ' ' + c.total + '向く区間' +
-        c.sections.map(function (s) { return s.name + (marks.indexOf(s.no) >= 0 ? 'の補強' : '') + s.short; }).join('') + ticketText(c.read);
-    }).join('／');
-    var got = kit.texts(ctx, '.candidate').join('／');
-    if (got !== want) return '違う: ' + got;
-    var keys = cards(ctx).map(function (b) { return b.getAttribute('data-key'); }).join();
-    return keys === list.map(function (c, i) { return 'candidate-' + i; }).join() || '順が違う: ' + keys;
-  });
-
-  // 同じ見立ての候補の券は、素質が何でも1文字も違わない（属性も）
-  test('見立てが同じなら、券の中身は属性まで同じ', function (ctx) {
-    var by = {};
-    return ui.view().recruit.candidates.every(function (c, i) {
-      var ticket = cards(ctx)[i].querySelector('.ticket');
-      if (!by[c.read.key]) by[c.read.key] = ticket;
-      return by[c.read.key].isEqualNode(ticket);
-    }) || '券が違う';
-  });
-
-  function size(node) {
-    return parseFloat(getComputedStyle(node).fontSize);
-  }
-  test('字の大きさは、向く区間がいちばん大きく、賭けが大きいほど券の高さ・輪・字が大きい', kit.restoring(function (ctx) {
-    var original = ui.view;
-    var v = JSON.parse(JSON.stringify(original()));
-    v.recruit.candidates.forEach(function (c, i) { c.read = kit.reads[i % kit.reads.length]; });
-    try {
-      ui.view = function () { return v; };
-      ui.show('recruit');
-      var by = {};
-      for (var i = 0; i < cards(ctx).length; i++) {
-        var card = cards(ctx)[i];
-        var section = size(card.querySelector('.plate strong'));
-        var others = kit.all(ctx, '.candidate')[i].querySelectorAll('.ticket *, .candidate-top *, .plate-short');
-        for (var n = 0; n < others.length; n++) if (size(others[n]) >= section) return '「' + others[n].textContent + '」が向く区間より小さくない';
-        by[v.recruit.candidates[i].read.stake.level] = ['.ticket', '.wheel'].map(function (q) { return card.querySelector(q).getBoundingClientRect().height; }).concat(size(card.querySelector('.wheel-hub')));
-      }
-      var bad = [2, 3].filter(function (level) { return by[level].some(function (x, k) { return x <= by[level - 1][k]; }); });
-      return !bad.length || '賭けの大きさ ' + bad[0] + ' が、1つ小さいものより大きくない: ' + JSON.stringify(by);
-    } finally {
-      ui.view = original;
-    }
-  }));
-
-  test('輪の塗り分けは、％のまま', function (ctx) {
-    var list = ui.view().recruit.candidates;
-    var bad = kit.all(ctx, '.wheel').filter(function (w, i) {
-      var from = 0;
-      return list[i].read.odds.some(function (o) {
-        var arc = from + '% ' + (from + o.percent) + '%';
-        from += o.percent;
-        return w.getAttribute('style').indexOf(arc) < 0;
-      }) || from !== 100;
+  var full = { rank: 'S', value: 100 };
+  function longView(base, n) {
+    var v = JSON.parse(JSON.stringify(base));
+    var suits = Dopa.config.member.types.map(function (t) { return Dopa.member.viewSuits(t.key); });
+    var paces = Dopa.config.member.paces;
+    v.year = n % v.years + 1;
+    v.recruit.sections.forEach(function (s, i) {
+      s.weak = (i + n) % 4 === 0;
+      s.gain = 100;
+      Object.assign(s.runner, full);
+      s.ranking.forEach(function (r) { Object.assign(r, full); });
     });
-    return !bad.length || '違う: ' + bad[0].getAttribute('style');
-  });
-
-  test('素質の説明は、候補にありうる素質を1行ずつ、view の文のまま。候補の札より下に1か所だけ', function (ctx) {
-    var want = [];
-    ui.view().recruit.candidates.forEach(function (c) {
-      c.read.odds.forEach(function (o) { if (want.indexOf(o.label + o.note) < 0) want.push(o.label + o.note); });
+    var weak = v.recruit.sections.filter(function (s) { return s.weak; });
+    v.recruit.weak = weak;
+    v.recruit.candidates.forEach(function (c, i) {
+      var list = suits[(i + n) % suits.length];
+      Object.assign(c, { total: 100, rank: 'S', sections: list, read: (i + n) % 2 ? kit.longRead : kit.reads[(i + n) % kit.reads.length], marks: list.filter(function (s) { return weak.some(function (w) { return w.no === s.no; }); }) });
     });
-    var got = kit.texts(ctx, '.talent-notes li');
-    if (got.slice().sort().join('／') !== want.sort().join('／')) return '違う: ' + got.join('／');
-    return ctx.root.querySelector('.talent-notes').getBoundingClientRect().top > cards(ctx).pop().getBoundingClientRect().bottom || '候補の札より下にない';
-  });
-
-  // 弱点があるのに、印の付いた候補が1人もいない春だけ、そのことを添える
-  function weakText(list, candidates) {
-    if (!list.length) return '';
-    return 'いまの弱点：' + list.map(function (s) { return s.name + '（' + s.short + '）'; }).join('・') +
-      (candidates.some(function (c) { return c.marks.length; }) ? '' : '今年は、弱点に合う候補がいない');
+    var next = v.year === v.years && n % 2 ? [] : [2, 5, 8].map(function (no) { return Object.assign({ no: no, id: '' }, full); });
+    v.recruit.plans = [['fillNext', null], ['now', null], ['gamble', { index: 0, hit: full, miss: full, percent: 45 }]].map(function (x, i) {
+      return { key: ['fill', 'now', 'gamble'][i], picks: [i, i + 1, i + 2], best: i === 0, reason: { key: x[0], section: i ? null : weak[1] }, next: next, grown: full, spread: x[1] };
+    });
+    v.members.forEach(function (m, i) {
+      Object.assign(m, { total: 100, rank: 'S', sections: suits[(i + n) % suits.length] });
+      if (i % 2) Object.assign(m, { pace: null, read: kit.reads[(i + n) % kit.reads.length] });
+      else Object.assign(m, { pace: Dopa.member.viewPace(paces[(i + n) % paces.length].key), read: null });
+      m.titles = i % 3 === 2 ? [] : kit.longTitles.slice(i % 3 ? -1 : 0); // なし、全部、いちばん長い名前（6文字）
+      m.abilities.forEach(function (a) { Object.assign(a, full); });
+    });
+    return v;
   }
-  test('いまの弱点は view のとおり、候補より上。1つもなければ、行も空きも出ない。印の板は弱点と同じ色', kit.restoring(function (ctx) {
-    var original = ui.view;
-    var v = original();
-    var got = kit.texts(ctx, '.weak').join('｜');
-    if (got !== weakText(v.recruit.weak, v.recruit.candidates)) return '違う: ' + got;
-    var copy = JSON.parse(JSON.stringify(v));
-    ui.view = function () { return copy; };
-    try {
-      var refs = Dopa.config.race.sections.map(Dopa.member.viewSection);
-      // 弱点なし、1つ、2つ（どちらも、合う候補が1人いる）、2つで合う候補がいない
-      var gaps = [[[], 0], [[refs[3]], 1], [[refs[3], refs[6]], 1], [[refs[3], refs[6]], 0]].map(function (x) {
-        var list = x[0];
-        copy.recruit.weak = list;
-        copy.recruit.candidates.forEach(function (c, i) { Object.assign(c, i < x[1] ? { sections: [refs[3]], marks: [refs[3]] } : { sections: [refs[0]], marks: [] }); });
-        ui.show('recruit');
-        if (kit.texts(ctx, '.weak').join('｜') !== weakText(list, copy.recruit.candidates)) throw new Error('違う: ' + kit.texts(ctx, '.weak').join('｜'));
-        var row = ctx.root.querySelector('.weak');
-        kit.all(ctx, '.plate[data-mark]').forEach(function (p) {
-          if (getComputedStyle(p).backgroundColor !== getComputedStyle(row.querySelector('strong')).color) throw new Error('印の板の色が弱点の行と違う');
-        });
-        return cards(ctx)[0].getBoundingClientRect().top - ctx.root.querySelector('.lead h2').getBoundingClientRect().bottom;
-      });
-      var gap = parseFloat(getComputedStyle(ctx.root.querySelector('.body')).rowGap);
-      if (Math.abs(gaps[0] - gap) > 0.5) return 'ないのに空きがある: ' + gaps.join();
-      return (gaps[1] > gaps[0] && gaps[2] >= gaps[1] && gaps[3] > gaps[2]) || '弱点の行が候補より上にない: ' + gaps.join();
-    } finally {
-      ui.view = original;
-    }
-  }));
-
-  test('押すと選び、もう一度で外れ、そろったら4人目は入らない', fresh(function (ctx) {
-    var max = ui.view().recruit.pick;
-    var seen = [];
-    [5, 0, 5, 1, 2, 3].forEach(function (i) { // 5を選んで外し、0・1・2を選び、3は入らない
-      cards(ctx)[i].click();
-      seen.push(picked(ctx) + ' ' + kit.primary(ctx).textContent);
-    });
-    var want = ['5 あと2人選ぶ', '0,5 あと1人選ぶ', '0 あと2人選ぶ', '0,1 あと1人選ぶ', '0,1,2 この3人を迎える', '0,1,2 この3人を迎える'];
-    return max !== 3 || seen.join('／') === want.join('／') || seen.join('／');
-  }));
-
-  test('迎えると、選んだ3人が入部して練習の画面になる', fresh(function (ctx) {
-    var names = ui.view().recruit.candidates.map(function (c) { return c.id; });
-    [4, 1, 3].forEach(function (i) { cards(ctx)[i].click(); });
-    kit.primary(ctx).click();
-    var joined = ui.view().members.filter(function (m) { return m.isNew; }).map(function (m) { return m.id; }).sort().join();
-    if (joined !== [names[1], names[3], names[4]].sort().join()) return '入部した部員が違う: ' + joined;
-    return ui.app.screen === 'train' || '画面が ' + ui.app.screen;
-  }));
-
-  test('いまの部員は、学年・名前・向く区間・称号（あれば1つ）・素質・総合だけ。押すと残りの称号と5つの能力が開き、もう一度で閉じる', fresh(function (ctx) {
-    var members = ui.view().members;
-    var rows = kit.texts(ctx, '.member');
-    var want = members.map(function (m) { return m.grade + '年' + m.name + kit.suitsText(m.sections) + kit.titlesText(m.titles.slice(0, 1)) + (m.pace || m.read).label + m.rank + ' ' + m.total; });
-    if (rows.join('／') !== want.join('／')) return '一覧が違う: ' + rows.join('／');
-    kit.all(ctx, '.member-row')[2].click();
-    kit.all(ctx, '.member-row')[0].click();
-    var opened = kit.texts(ctx, '.member .abilities').join('／');
-    var abilities = [members[0], members[2]].map(function (m) { return m.abilities.map(function (a) { return a.label + a.rank + ' ' + a.value; }).join(''); }).join('／');
-    if (opened !== abilities) return '開いた能力が違う: ' + opened;
-    var titles = [0, 2].map(function (i) { return kit.all(ctx, '.member')[i].querySelectorAll('.honor'); }).map(function (list) { return Array.prototype.map.call(list, function (n) { return n.textContent; }).join(''); });
-    if (titles.join('／') !== [members[0], members[2]].map(function (m) { return kit.titlesText(m.titles); }).join('／')) return '開いた称号が違う: ' + titles.join('／');
-    kit.all(ctx, '.member-row')[2].click();
-    kit.all(ctx, '.member-row')[0].click();
-    return kit.texts(ctx, '.member').join('／') === want.join('／') || '閉じない';
-  }));
-
-  // 称号のない部員の行は、称号のある部員がいてもいなくても、同じ高さ
-  test('称号のない部員の行に、空きが出ない', kit.restoring(function (ctx) {
-    var original = ui.view;
-    var v = JSON.parse(JSON.stringify(original()));
-    ui.view = function () { return v; };
-    try {
-      var heights = [[], kit.longTitles].map(function (titles) {
-        v.members.forEach(function (m, i) { m.titles = i ? [] : titles; });
-        ui.show('recruit');
-        return kit.all(ctx, '.member-row').map(function (n) { return n.getBoundingClientRect().height; });
-      });
-      if (heights[1][0] <= heights[0][0]) return '称号の行が出ていない';
-      if (heights[0].some(function (h) { return Math.abs(h - heights[0][0]) > 0.5; })) return '称号がないのに、高さが違う: ' + heights[0].join();
-      return heights[0].slice(1).join() === heights[1].slice(1).join() || '高さが変わる: ' + heights[1].join();
-    } finally {
-      ui.view = original;
-    }
-  }));
-
-  // まず出ない、いちばん長い文字を、view の写しで描く（state には触らない）
-  test('名前・向く区間・見立て・弱点・印がいちばん長くても、候補の札と一覧が崩れない', kit.restoring(function (ctx) {
-    var original = ui.view;
+  test('名前・数・理由・称号がいちばん長くても、崩れず、札の全部が送らずに見える', withView(function (ctx, original) {
     var base = JSON.parse(JSON.stringify(original()));
     if (!ui.longName.on()) base = ui.longName.apply(base);
-    var suits = Dopa.config.member.types.map(function (t) { return Dopa.member.viewSuits(t.key); });
-    var refs = Dopa.config.race.sections.map(Dopa.member.viewSection);
-    var open = {};
-    base.members.forEach(function (m, i) {
-      Object.assign(m, { total: 100, rank: 'S', sections: suits[i % suits.length] });
-      // 一覧の素質の列には、開いた素質も、見立ても入る
-      if (i % 2) Object.assign(m, { pace: null, read: kit.reads[i % kit.reads.length] });
-      else Object.assign(m, { pace: Dopa.member.viewPace(Dopa.config.member.paces[i % Dopa.config.member.paces.length].key), read: null });
-      m.titles = i % 3 === 2 ? [] : kit.longTitles.slice(i % 3 ? 5 + i % 3 : 0); // なし、全部、6文字のもの
-      open[m.id] = i < 2;
-    });
-    // どの2つの区間が弱点でも、どの型と見立ての組み合わせでも（回ごとにずらして、全部の組を通す）
-    var weaks = [];
-    refs.forEach(function (a, i) { refs.slice(i + 1).forEach(function (b) { weaks.push([a, b]); }); });
-    try {
-      for (var n = 0; n < weaks.length; n++) {
-        var v = JSON.parse(JSON.stringify(base));
-        v.recruit.weak = weaks[n];
-        v.recruit.candidates.forEach(function (c, i) {
-          var list = i ? suits[(i + n) % suits.length] : kit.longSuits;
-          Object.assign(c, {
-            total: 100, rank: 'S', sections: list, read: i ? kit.reads[(i + Math.floor(n / suits.length)) % kit.reads.length] : kit.longRead,
-            marks: weaks[n].filter(function (w) { return list.some(function (s) { return s.no === w.no; }); }),
-          });
-        });
-        ui.view = function () { return v; };
-        ui.show('recruit', { open: open });
-        if (kit.layoutProblem(ctx)) return weakText(weaks[n], v.recruit.candidates) + '：' + kit.layoutProblem(ctx);
-        v.recruit.candidates.forEach(function (c) { c.marks = []; }); // 弱点に合う候補がいない春の1文が付いたとき
-        ui.redraw();
-        if (kit.layoutProblem(ctx)) return weakText(weaks[n], v.recruit.candidates) + '：' + kit.layoutProblem(ctx);
-      }
-      var lefts = kit.all(ctx, '.member-cols, .member-row').map(function (r) { return Math.round(r.children[2].getBoundingClientRect().left); });
-      return lefts.every(function (x) { return x === lefts[0]; }) || '素質の列がそろわない: ' + lefts.join();
-    } finally {
-      ui.view = original;
+    for (var n = 0; n < 8; n++) {
+      var v = longView(base, n);
+      ui.view = function () { return v; };
+      ui.show('recruit');
+      var bad = kit.layoutProblem(ctx) || ui.rosterProblems(ctx.root)[0] || firstLook(ctx);
+      if (bad) return v.year + '年目：' + bad;
+      click(ctx, 'mode');
+      bad = kit.layoutProblem(ctx) || ui.rosterProblems(ctx.root)[0];
+      if (bad) return '1人ずつ：' + bad;
     }
+    return true;
   }));
 
-  test('いちばん下まで送ると、部員の一覧と「タイトルへ」が主ボタンに隠れない', kit.restoring(function (ctx) {
+  // 共通の選手の行を、練習と区間エントリーで使うときの形（伸びた数、覚醒・故障の札、2段目の秒、色の板、押せる行）でも崩れない
+  test('共通の選手の行は、伸びた数・故障の札・色の板・押せる行が付いても、崩れず、項目の場所が動かない', withView(function (ctx, original) {
+    var base = longView(ui.longName.on() ? original() : ui.longName.apply(original()), 0);
+    ui.view = function () { return base; };
+    ui.show('recruit');
+    var tags = [{ text: '4区', tone: 'section' }, { text: '覚醒', tone: 'good' }, { text: '故障', tone: 'bad' }, { text: '補欠', tone: 'rest' }];
+    [false, true].forEach(function (press) {
+      var box = ctx.root.querySelector('.roster');
+      box.parentNode.replaceChild(ui.parts.roster({
+        name: 'members',
+        rows: base.members.map(function (m, i) {
+          return {
+            member: m, tag: tags[i % 4], side: i % 3 ? [ui.parts.rank('C', 52), ' 22秒'] : null, marks: i % 2 ? ['speed', 'nerve'] : [],
+            gains: i % 3 ? { speed: 16, stamina: 16, mountain: 16, rough: 16, nerve: 16 } : {}, onclick: press ? function () {} : null, key: 'x' + i,
+          };
+        }),
+      }), box);
+      var bad = kit.layoutProblem(ctx) || ui.rosterProblems(ctx.root)[0] || (press && kit.all(ctx, 'button.person').length !== base.members.length ? '押せない' : '');
+      if (bad) throw new Error(bad);
+      if (kit.all(ctx, '.person-gain').length !== base.members.filter(function (_, i) { return i % 3; }).length * 5) throw new Error('伸びた数が出ていない');
+    });
+    return true;
+  }));
+
+  test('いちばん下まで送ると、「タイトルへ」が主ボタンに隠れない', kit.restoring(function (ctx) {
     globalThis.scrollTo(0, document.documentElement.scrollHeight);
     var end = ctx.root.querySelector('.body').lastChild.getBoundingClientRect().bottom;
     var foot = ctx.root.querySelector('.foot').getBoundingClientRect();
