@@ -20,6 +20,9 @@
 /* ---- src/styles/parts-people.css ---- */
 :root{--weak:#b33c00;--weak-bg:#ffe6d6}.eight{--strength-label:42px;--strength-pad:4px;display:grid;grid-template-columns:var(--strength-label) repeat(8,minmax(0,1fr))}.strength{position:relative;align-items:center;padding:0 var(--strength-pad);border:1px solid var(--line);border-radius:9px;background:var(--card);text-align:center}.strength-weak{align-self:stretch;margin:0 1px;border:2px solid var(--weak);border-radius:6px;background:var(--weak-bg)}.strength-no{color:var(--ink-weak);font-size:var(--fs-min);font-weight:700;line-height:19px}.strength-no[data-weak]{color:var(--weak);font-size:var(--fs-label);font-weight:800}.strength-label{color:var(--ink-weak);font-size:var(--fs-min);line-height:20px;text-align:left;white-space:nowrap;word-spacing:-1px}.strength-cell{min-width:0;font-size:var(--fs-label);line-height:20px}.strength .rank{font-size:14px;letter-spacing:-.3px;word-spacing:-2px}.strength-cell[data-long] .rank{font-size:var(--fs-min);letter-spacing:-.6px;word-spacing:-3px}.strength-whole{white-space:nowrap;font-size:var(--fs-min);line-height:20px}.roster{--tag:33px;--name:98px;--grade:26px;--talent:58px;--suits:60px;--honor:102px;--name-size:14px;--person:68px;display:flex;flex-direction:column;gap:4px}.roster-cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:-3px;padding:0 8px;color:var(--ink-weak);font-size:var(--fs-min);line-height:16px}.person,.screen button.person{display:grid;grid-template:22px 18px 20px / var(--tag) minmax(0,1fr);align-content:center;align-items:center;column-gap:5px;width:100%;height:var(--person);padding:0 7px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font-size:var(--fs-min);text-align:left}.screen button.person:focus-visible{outline:3px solid var(--ink);outline-offset:1px}.person [data-field]{white-space:nowrap}.person-tag{grid-row:1 / 3;height:36px;border-radius:7px;font-size:var(--fs-body);font-weight:800;line-height:36px;text-align:center}.person-tag[data-tone="section"]{background:var(--accent-deep);color:var(--on-accent)}.person-tag[data-tone="rest"]{background:#e4eaf2;color:var(--ink-weak);font-size:var(--fs-label);font-weight:600}.person-tag[data-tone="good"]{background:#ffd34d;color:#10233f;font-size:14px}.person-tag[data-tone="bad"]{background:var(--danger);color:#ffffff;font-size:14px}.person-top{display:grid;grid-template-columns:var(--name) var(--grade) var(--talent) minmax(0,1fr);column-gap:2px;align-items:center;line-height:22px}.person-low{display:grid;grid-template-columns:var(--suits) var(--honor) minmax(0,1fr);align-items:center;line-height:18px}.person-name{font-size:var(--name-size);font-weight:700}.person-name [data-name]{display:block}.person-talent .talent{display:block;font-size:var(--fs-min);line-height:18px;text-align:center}.person-total,.person-side{text-align:right}.person-total small,.person-side small{margin-right:3px;color:var(--ink-weak);font-size:var(--fs-min)}.person-total .rank{font-size:var(--fs-body);font-weight:600}.person-suits{color:var(--accent-deep);font-weight:700}.person-honor{color:var(--ink-weak)}.person-honor .honor{padding:0 7px;font-size:var(--fs-min);line-height:16px}.person-honor small{margin-left:1px;font-size:var(--fs-min)}.person-abilities{grid-column:1 / 3;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));line-height:20px}.person-ability{border-radius:5px}.person .rank{word-spacing:-1px}.person-side .rank,.person-ability .rank{font-size:14px}.person-ability[data-mark]{background:#ffe9a8;box-shadow:inset 0 0 0 1px var(--warn-line)}.person-gain{margin-left:2px;color:#0a6b35;font-weight:800}@media (min-width:390px){.roster{--tag:35px;--name:105px;--talent:60px;--suits:62px;--name-size:15px;--person:70px}}@media (max-width:389px){.person-ability[data-long] .rank{font-size:var(--fs-label);word-spacing:-2px}}@media (max-width:359px){.eight{--strength-label:38px;--strength-pad:1px}.strength .rank{font-size:var(--fs-label);letter-spacing:-.5px}.strength-label{letter-spacing:-.5px}.roster{--name:91px;--grade:24px;--talent:54px;--suits:58px;--honor:100px;--name-size:13px}.person-total small{margin-right:1px}.person-ability{letter-spacing:-.4px}.person-gain{margin-left:1px}.person-ability[data-long]{letter-spacing:-.8px}.person-ability[data-long] .rank{font-size:var(--fs-min);word-spacing:-3px}.person-total .rank,.person-side .rank,.person-ability .rank{font-size:var(--fs-label)}}
 
+/* ---- src/styles/face.css ---- */
+.face-pic{--face-line:#43302c;--face-skin:#ffdcbd;display:inline-block;flex:none;width:var(--face);height:var(--face);border-radius:24%;background:#cfe3f8;overflow:hidden}.face-pic svg{display:block;width:100%;height:100%}.face-pic[data-color="black"]{--hair:#35323f}.face-pic[data-color="cocoa"]{--hair:#7d5138}.face-pic[data-color="copper"]{--hair:#cf6a2e}.face-pic[data-color="gold"]{--hair:#f4c64c}.face-pic[data-color="moss"]{--hair:#6fa78a}.face-pic[data-color="navy"]{--hair:#3f66b5}.face-pic .skin,.face-pic .neck{fill:var(--face-skin);stroke:var(--face-line);stroke-width:1.3}.face-pic .neck{fill:#f0bd99}.face-pic .cheek{fill:none;stroke:#ffab93;stroke-width:4;stroke-linecap:round;opacity:.75}.face-pic .hair,.face-pic .cut{fill:var(--hair);stroke:var(--face-line);stroke-width:1.3;stroke-linejoin:round}.face-pic .cut{fill:color-mix(in srgb,var(--hair) 72%,var(--face-skin));stroke-width:.8}.face-pic .shine{fill:none;stroke:#ffffff;stroke-width:1.6;stroke-linecap:round;opacity:.45}.face-pic .ink{fill:var(--face-line)}.face-pic .white{fill:#ffffff}.face-pic .glint{fill:none;stroke:#ffffff;stroke-width:2.5;stroke-linecap:round}.face-pic .line,.face-pic .brow,.face-pic .bold,.face-pic .freckle{fill:none;stroke:var(--face-line);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.face-pic .bold{stroke-width:3}.face-pic .tongue{fill:#d9524a;stroke:var(--face-line);stroke-width:1.3;stroke-linejoin:round}.face-pic .glass{fill:#ffffff;fill-opacity:.15;stroke:#2b4a86;stroke-width:1.7;stroke-linejoin:round}.face-pic .freckle{stroke:#c9764a}.face-pic .drop{fill:#7cc8f5;stroke:#2f7fb8;stroke-width:1}.face-pic .tape{fill:#f7e3a1;stroke:#b98a3a;stroke-width:.9}.face-pic .band{fill:#ffffff;stroke:var(--face-line);stroke-width:1.2}.face-pic .shirt{fill:#ffffff;stroke:var(--face-line);stroke-width:1.3}.face-pic .cross{fill:var(--sash);stroke:var(--face-line);stroke-width:1}.face-pic[data-small] .line,.face-pic[data-small] .brow{stroke-width:2.4}.face-pic[data-small] .bold{stroke-width:3.6}.screen.sheet-back{position:fixed;inset:0 auto 0 50%;z-index:5;width:100%;max-width:var(--app-max);min-height:0;justify-content:flex-end;background:rgba(9,25,54,.55);transform:translateX(-50%);cursor:pointer}.sheet{margin-top:36px;display:flex;flex-direction:column;min-height:0;border-radius:18px 18px 0 0;background:var(--card);cursor:auto}.sheet-body{flex:0 1 auto;min-height:0;padding:var(--gap) var(--gap-l) 4px;overflow-y:auto;overscroll-behavior:contain}.sheet .foot{position:static;padding-top:6px;border-radius:0;background:none}.sheet-top{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:14px}.sheet-name{font-size:21px;font-weight:800;line-height:28px}.sheet-line{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:var(--fs-label);line-height:22px}.sheet-line .rank{font-size:var(--fs-body);font-weight:700}.sheet-phrase{position:relative;width:fit-content;max-width:100%;margin-top:8px;padding:5px 12px;border-radius:14px;background:var(--canvas);font-size:var(--fs-body);font-weight:700;line-height:20px}.sheet-phrase::before{content:"";position:absolute;top:9px;left:-7px;border:solid transparent;border-width:5px 8px 5px 0;border-right-color:var(--canvas)}.sheet-abilities{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:10px;padding:4px 0;border-block:1px solid var(--line);text-align:center}.sheet-abilities span{display:block;font-size:var(--fs-min);line-height:18px}.sheet-abilities .rank{font-size:16px;font-weight:700;line-height:22px}.sheet-facts{display:grid;grid-template-columns:56px minmax(0,1fr);gap:6px 8px;margin:10px 0 0;font-size:14px;line-height:21px}.sheet-facts dt{align-self:start;color:var(--ink-weak);font-size:var(--fs-label)}.sheet-facts dd{margin:0}.sheet-facts p + p{margin-top:4px}.sheet-facts .honors{padding-top:1px}.sheet-facts small{display:inline-block;color:var(--ink-weak);font-size:var(--fs-label)}
+
 /* ---- src/styles/screen-title.css ---- */
 .title-head{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px var(--gap-l) 44px;background:linear-gradient(118deg,transparent 38%,rgba(255,255,255,0.1) 38%,rgba(255,255,255,0.1) 60%,transparent 60%) var(--accent);color:var(--on-accent);clip-path:polygon(0 0,100% 0,100% calc(100% - 28px),0 100%)}.title-head h1{font-size:64px;font-weight:800;line-height:1.2;letter-spacing:0.04em;margin-right:-0.04em}.title-head .sub{margin-top:4px;font-size:var(--fs-lead);font-weight:700}.title-head .ver{margin-top:var(--gap);font-size:var(--fs-label)}.title .body{flex:none;padding-bottom:4px}.series{color:var(--ink-weak);font-size:var(--fs-label);text-align:center;overflow-wrap:anywhere}.series .host{white-space:nowrap}.series a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);min-width:var(--tap-min);padding:0 var(--gap-s);color:var(--accent-deep);white-space:nowrap}.career{display:flex;align-items:center;justify-content:space-between;gap:var(--gap-s)}.prestige{display:flex;flex-direction:column;color:var(--ink-weak);font-size:var(--fs-label);line-height:20px}.prestige strong{color:var(--accent-deep);font-size:var(--fs-head);line-height:26px}.career .btn{width:auto;min-height:var(--tap-min);padding:0 10px;border-width:1px;box-shadow:none;font-size:var(--fs-label);white-space:nowrap}.starts{display:grid;grid-template-columns:minmax(158px,1fr) minmax(0,1fr);align-items:end;gap:6px}.starts .btn{height:52px;padding:0 4px;line-height:1.35}.starts .note{line-height:1.4}.has-run .run-school{display:flex;align-items:center;justify-content:center;gap:var(--gap);color:var(--ink);font-size:var(--fs-body);font-weight:700}@media (max-height:700px){.title.has-run .body{gap:6px}.has-run .title-head{padding:10px var(--gap-l) 32px}.has-run .title-head h1{font-size:40px}.has-run .title-head .sub{margin-top:0;font-size:var(--fs-body)}.has-run .title-head .ver{margin-top:0}}@media (max-height:600px){.has-career .title-head{padding:16px var(--gap-l) 34px}.has-career .title-head h1{font-size:52px}.has-run.has-career .title-head{padding:8px var(--gap-l) 22px}.has-run.has-career .title-head h1{font-size:40px;line-height:1.1}.has-run.has-career .title-head .sub,.has-run.has-career .title-head .ver{line-height:1.3}.has-run.has-career .notice{padding-top:5px;padding-bottom:5px}}
 
@@ -432,6 +435,20 @@ sec: [150, 360],
 kinds: [
 { key: 'fall', label: '転倒', from: 150 },
 { key: 'stuck', label: '立ち往生', from: 270 },
+],
+},
+
+
+
+
+likes: {
+sec: 45,
+litPercent: 30,
+kinds: [
+{ key: 'rain', label: '雨に強い', mark: '雨', share: 0.2 },
+{ key: 'snow', label: '雪に強い', mark: '雪', share: 0.2 },
+{ key: 'hot', label: '暑さに強い', mark: '暑', share: 0.2 },
+{ key: 'cold', label: '寒さに強い', mark: '寒', share: 0.2 },
 ],
 },
 swapsPerDay: 1,
@@ -990,6 +1007,192 @@ Dopa.names = names;
 //# sourceURL=src/engine/names.js
 </script>
 <script>
+/* ---- src/engine/profiles.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const profiles = {};
+
+
+profiles.parts = {
+hair: ['short', 'buzz', 'spiky', 'mash', 'center', 'side', 'curly', 'knot', 'tail', 'messy', 'swept', 'mohawk'],
+color: ['black', 'cocoa', 'copper', 'gold', 'moss', 'navy'],
+brow: ['flat', 'arch', 'keen', 'soft', 'thick'],
+eye: ['round', 'bright', 'keen', 'sleepy', 'happy', 'droop'],
+mouth: ['smile', 'open', 'flat', 'smirk', 'cat', 'fang'],
+extra: ['none', 'square', 'circle', 'mole', 'freckles', 'sweat', 'plaster', 'band', 'nose'],
+};
+
+
+profiles.hobbies = {
+story: [
+'アニメ。最終回のあとは3日しんみりする',
+'美少女アニメ。作画の話なら3時間いける',
+'深夜アニメの実況。朝練の前の日は録画で',
+'ラノベ。合宿の荷物の半分は本',
+'異世界もの。転生しても走ると決めている',
+'マンガ。部室の本棚の3分の2は自分の',
+'特撮。変身ポーズの練習もまじめにやる',
+'声優ラジオ。ジョグのお供は毎回これ',
+'アニソン。最後の1キロは頭の中でサビ',
+'アニメの聖地めぐり。気づけば30キロ走っている',
+],
+otaku: [
+'推し活。くつひもは推しの色',
+'フィギュア集め。ほこりは毎週はらう',
+'同人誌集め。即売会の行列も準備運動',
+'イラスト。部員全員の似顔絵がたまっていく',
+'衣装づくり。ほつれた襷も縫ってくれる',
+'歌声ソフトで曲づくり。勝手に応援歌を3曲書いた',
+'配信を見る。ストレッチの1時間がちょうどいい',
+'ご当地キャラ。会ったら必ず握手する',
+'カプセルトイ。同じのが4つ並んでいる',
+],
+game: [
+'ゲーム。1日1時間の約束は守っている',
+'音ゲー。歩幅まで曲に合わせてしまう',
+'レトロゲーム。説明書から読む派',
+'RPG。最初の村から、なかなか出ない',
+'ボードゲーム。合宿の夜の主催者',
+'将棋。負けるとすぐ「もう一局」',
+'立体パズル。バスが着くまでに全部の面がそろう',
+'クイズ。寝言で早押しをしたことがある',
+],
+food: [
+'ラーメンめぐり。行きも帰りも走って行く',
+'料理。当番の日は、みんなの帰りが早い',
+'コーヒー。豆をひく音で人が集まる',
+'パン屋めぐり。ジョグの道はパン屋で決める',
+'お菓子作り。計るのは、いつも1グラム単位',
+],
+relax: [
+'サウナ。水風呂の入り方にうるさい',
+'銭湯めぐり。壁の絵を語らせると長い',
+'昼寝。どこでも3秒で寝られる',
+'筋トレ。腕の太さは駅伝に関係ないと知っている',
+'カラオケ。採点より気持ち',
+'ダンス。ゴールの決めポーズを考えている',
+],
+out: [
+'釣り。待つのは少しも苦にならない',
+'キャンプ。火おこしの役はゆずらない',
+'自転車。走らない日も脚を回している',
+'天体観測。合宿の夜は望遠鏡をかつぐ',
+'写真。朝のジョグはカメラつき',
+'城めぐり。石垣を見ると坂を思い出す',
+],
+ride: [
+'鉄道。時刻表を読むだけで旅ができる',
+'路線バス。終点まで乗って、走って帰る',
+'地図を読む。等高線を見ると脚がうずく',
+],
+nature: [
+'猫。近所の猫の名前を全部言える',
+'植物。サボテンに名前をつけた',
+'メダカ。合宿の前は世話係を探し回る',
+'野鳥。ジョグの途中で急に止まる',
+'石拾い。ポケットがいつも重い',
+],
+make: [
+'プラモ。ランナーと聞くと、部品の枠を思う',
+'古着。1枚ずつ、買った日の話がある',
+'ギター。弾ける曲は、まだ2つ',
+'文房具。練習日誌のペンが8色ある',
+'書道。「駅」の字だけ、妙にうまい',
+'落語。走りながら一席おぼえる',
+'手品。襷を消して怒られたことがある',
+'俳句。タイムより先に季語を考える',
+],
+jog: [
+'しりとりをしながらのジョグ。「る」で攻めてくる',
+'神社めぐりのジョグ。お守りが増えすぎた',
+'単語帳をめくりながらの散歩。結局10キロ歩く',
+],
+};
+
+profiles.foods = [
+'2日目のカレー', '卵かけごはん', '梅のおにぎり', 'からあげ', 'みそラーメン', '肉じゃが',
+'冷やし中華', '豚汁', 'チーズ入りハンバーグ', '焼きそばパン', 'メロンパン', 'バナナ',
+'かためのプリン', 'いちご大福', '焼き餃子', 'さばの塩焼き', '親子丼', 'オムライス',
+'きつねうどん', '明太子ごはん', '冷ややっこ', '納豆巻き', 'ポテトサラダ', '冬のみかん',
+'焼きいも', '半熟卵のチャーハン', 'クリームシチュー', 'たこ焼き', 'バニラアイス', '鉄板のナポリタン',
+];
+
+profiles.phrases = [
+'あと1本、いけます', 'とりあえず走ろう', 'それ、1キロ何分？', 'おなかすいた', '靴ひも、よし',
+'大丈夫、たぶん', 'まあ、なんとかなる', '寝て起きたら考えます', 'ちょっとそこまで10キロ', '5分前には着いてます',
+'いただきますが先', '負けず嫌いなんで', '語ると長いですよ', 'ここだけの話ですけど', '水、飲みました？',
+'ストレッチは裏切らない', '理屈はあとで', 'それもまた駅伝', '言ってみただけです', 'じゃんけんなら負けません',
+'お先にどうぞ', 'ひとまず深呼吸', '完全に理解した', '語彙がなくなりました', 'むしろ、ありですね',
+'そこ、段差あります', 'ジャージが正装です', '本気は朝ごはんのあと', 'ふつうにうれしいです', 'えっ、もう集合？',
+];
+
+const hobbyList = Object.entries(profiles.hobbies).flatMap(([group, texts]) => texts.map((text) => ({ group, text })));
+
+
+
+let last = { seed: null };
+function decksOf(seed) {
+if (last.seed === seed) return last;
+const { hair, color } = profiles.parts;
+const looks = Dopa.rng.stream(seed, 'face');
+const words = Dopa.rng.stream(seed, 'profile');
+last = {
+seed,
+hairs: looks.shuffle(hair),
+colors: looks.shuffle(color),
+turns: looks.shuffle(color.map((_, i) => i)),
+hobbies: words.shuffle(hobbyList),
+foods: words.shuffle(profiles.foods),
+phrases: words.shuffle(profiles.phrases),
+};
+return last;
+}
+const at = (list, i) => list[i % list.length];
+
+
+
+profiles.face = function (seed, id) {
+const { hairs, colors, turns } = decksOf(seed);
+const { brow, eye, mouth, extra } = profiles.parts;
+const i = Dopa.member.serialOf(id) - 1;
+const rng = Dopa.rng.stream(seed, 'face', id);
+return {
+hair: at(hairs, i),
+color: at(colors, (i % hairs.length) + at(turns, Math.floor(i / hairs.length))),
+brow: rng.pick(brow),
+eye: rng.pick(eye),
+mouth: rng.pick(mouth),
+extra: rng.pick(extra),
+};
+};
+
+
+profiles.of = function (seed, id) {
+const decks = decksOf(seed);
+const i = Dopa.member.serialOf(id) - 1;
+const first = at(decks.hobbies, i);
+const second = Dopa.rng.stream(seed, 'profile', id).pick(hobbyList.filter((h) => h.group !== first.group));
+return { hobbies: [first.text, second.text], food: at(decks.foods, i), phrase: at(decks.phrases, i) };
+};
+
+Dopa.profiles = profiles;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/profiles.js
+</script>
+<script>
 /* ---- src/engine/member.js ---- */
 'use strict';
 
@@ -1074,6 +1277,8 @@ function idOf(serial) {
 return 'm' + String(serial).padStart(ID_DIGITS, '0');
 }
 
+member.serialOf = (id) => Number(id.slice(1));
+
 
 const sumsToOne = (values) => Math.abs(values.reduce((a, b) => a + b, 0) - 1) < 1e-9;
 const percentOf = (pace) => Math.round(pace.prob * 100);
@@ -1145,6 +1350,14 @@ return person.grade === 1 && done === 0;
 
 member.paceOf = function (person) {
 return Dopa.util.find(Dopa.config.member.paces, person.pace);
+};
+
+
+
+member.likeOf = function (seed, id) {
+let left = Dopa.rng.stream(seed, 'like', id).next();
+const got = Dopa.config.race.likes.kinds.find((kind) => (left -= kind.share) < 0);
+return got ? got.key : null;
 };
 
 
@@ -1224,6 +1437,13 @@ return member.suitSections(Dopa.util.find(Dopa.config.member.types, key)).map(me
 member.viewPace = function (key) {
 const { label, note } = Dopa.util.find(Dopa.config.member.paces, key);
 return { key, label, note };
+};
+
+
+member.viewLike = function (like) {
+if (like === null) return null;
+const { key, label, mark } = Dopa.util.find(Dopa.config.race.likes.kinds, like);
+return { key, label, mark };
 };
 
 
@@ -1490,6 +1710,7 @@ Dopa.train = train;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -1589,6 +1810,9 @@ return { key, label, sec };
 
 
 
+const likeSec = (like, weather) => (like === weather ? Dopa.config.race.likes.sec : 0);
+
+
 race.sectionTime = function (section, fit, addSec) {
 return Math.round(section.baseSec - section.secPerPoint * (fit - Dopa.config.race.baseFit) + addSec);
 };
@@ -1601,17 +1825,18 @@ return mix ? fit * (1 - mix.weight) + abilities[mix.ability] * mix.weight : fit;
 
 
 
+
 race.outcome = function (section, runner, callKey, weather) {
 const fit = race.fitUnder(section, runner.fit, runner.abilities, weather);
 const tier = Dopa.slot.raceTier(runner.form, runner.abilities.nerve, callKey, race.effectOn(section, weather).tierTimes, weather);
 const slips = race.canSlip(section, weather) && runner.slip[0] < race.slipChance(runner.abilities.rough, callKey);
 const accident = slips ? viewAccident(slipSec(runner.slip[1])) : null;
-return { tier, accident, time: race.sectionTime(section, fit, tier.sec + (accident ? accident.sec : 0)) };
+return { tier, accident, time: race.sectionTime(section, fit, tier.sec + (accident ? accident.sec : 0) - likeSec(runner.like, weather)) };
 };
 
 
-race.perform = function (section, person, form, callKey, weather = fine(), slip = null) {
-return race.outcome(section, { fit: Dopa.member.fit(person, section), abilities: person.abilities, form, slip }, callKey, weather);
+race.perform = function (section, person, form, callKey, weather = fine(), slip = null, like = null) {
+return race.outcome(section, { fit: Dopa.member.fit(person, section), abilities: person.abilities, form, slip, like }, callKey, weather);
 };
 
 
@@ -1708,6 +1933,7 @@ swaps: [],
 weather: { ...weather },
 forms: race.drawForms(seed, year, members),
 slips: race.drawSlips(seed, year, members),
+likes: Object.fromEntries(members.map((m) => [m.id, Dopa.member.likeOf(seed, m.id)])),
 rivals: race.drawRivals(seed, year, weather).map(({ name, times, accidents }) => ({ name, times, accidents })),
 records: race.firstRecords().map((first, i) => (records && records[i] ? records[i] : first)),
 };
@@ -1806,7 +2032,7 @@ return { day: { ...day, lineup, swaps: [...day.swaps, swap] }, events: [{ type: 
 
 
 
-function expectedParts(section, person, weather) {
+function expectedParts(section, person, weather, like) {
 const { mix } = race.effectOn(section, weather);
 const fit = Dopa.member.fit(person, section);
 const own = fit * (1 - (mix ? mix.weight : 0));
@@ -1816,6 +2042,7 @@ fit: -section.secPerPoint * own,
 weather: -section.secPerPoint * (race.fitUnder(section, fit, person.abilities, weather) - own),
 tier: tiers,
 slip,
+like: -likeSec(like, weather),
 };
 }
 
@@ -1828,7 +2055,7 @@ if (!options) return null;
 let best = null;
 for (const section of sectionsOf().filter((s) => options.sections.includes(s.no))) {
 const out = day.lineup[sectionsOf().indexOf(section)];
-const partsOf = (id) => expectedParts(section, byId(members, id), day.weather[options.leg]);
+const partsOf = (id) => expectedParts(section, byId(members, id), day.weather[options.leg], day.likes[id]);
 const now = partsOf(out);
 for (const id of options.bench) {
 const next = partsOf(id);
@@ -1925,11 +2152,12 @@ secPerPoint: s.secPerPoint,
 };
 
 
-function viewFit(section, fit, slip) {
+
+function viewFit(section, fit, slip, faster = 0) {
 return {
 value: Dopa.util.show(fit),
 rank: Dopa.util.rankOf(fit),
-sec: race.sectionTime(section, fit, 0) - section.baseSec,
+sec: race.sectionTime(section, fit, -faster) - section.baseSec,
 slip: slip === null ? null : percentOf(slip),
 };
 }
@@ -2069,7 +2297,14 @@ ranking: ranked[i].map(viewRunner),
 
 function performIn(day, person, i, callKey = day.calls[i]) {
 const section = sectionsOf()[i];
-return race.perform(section, person, day.forms[person.id], callKey, day.weather[section.leg], day.slips[person.id]);
+return race.perform(section, person, day.forms[person.id], callKey, day.weather[section.leg], day.slips[person.id], day.likes[person.id]);
+}
+
+
+function viewLikeRun(day, id, weather) {
+if (day.likes[id] !== weather) return null;
+const { key, label } = Dopa.member.viewLike(weather);
+return { key, label, sec: likeSec(weather, weather) };
 }
 
 
@@ -2101,6 +2336,7 @@ rankAfter: place.rank,
 gapAfter: place.gap,
 weather: day.weather[section.leg],
 accident,
+like: viewLikeRun(day, person.id, day.weather[section.leg]),
 };
 });
 };
@@ -2141,7 +2377,7 @@ const fits = {};
 for (const { id, abilities } of [...options.bench, ...runners].map((id) => byId(members, id))) {
 fits[id] = sections.map((s) => ({
 section: s.no,
-...viewFit(s, race.fitUnder(s, Dopa.member.fit({ abilities }, s), abilities, weather), race.canSlip(s, weather) ? race.slipChance(abilities.rough, null) : null),
+...viewFit(s, race.fitUnder(s, Dopa.member.fit({ abilities }, s), abilities, weather), race.canSlip(s, weather) ? race.slipChance(abilities.rough, null) : null, likeSec(day.likes[id], weather)),
 }));
 }
 return { ...options, fits };
@@ -2149,13 +2385,14 @@ return { ...options, fits };
 
 
 
-const SWAP_REASONS = { slip: 'slip', weather: 'weather', fit: 'fast', tier: 'fast' };
+const SWAP_REASONS = { slip: 'slip', weather: 'weather', like: 'like', fit: 'fast', tier: 'fast' };
 
 
 function viewAdvice(day, members) {
 const advice = race.swapAdvice(day, members);
 if (!advice) return null;
 const section = sectionsOf().find((s) => s.no === advice.section);
+const weather = day.weather[section.leg];
 const [out, sub] = [advice.out, advice.in].map((id) => byId(members, id));
 const slipOf = (person) => percentOf(race.slipChance(person.abilities.rough, null));
 const top = Object.keys(advice.parts).reduce((a, b) => (advice.parts[b] > advice.parts[a] ? b : a));
@@ -2164,7 +2401,8 @@ section: section.no,
 out: { id: out.id, name: out.name },
 in: { id: sub.id, name: sub.name },
 sec: Math.round(advice.sec),
-slip: race.canSlip(section, day.weather[section.leg]) ? { out: slipOf(out), in: slipOf(sub) } : null,
+slip: race.canSlip(section, weather) ? { out: slipOf(out), in: slipOf(sub) } : null,
+like: day.likes[sub.id] === weather ? Dopa.member.viewLike(weather) : null,
 reason: { key: SWAP_REASONS[top], section: Dopa.member.viewSection(section) },
 };
 }
@@ -2323,13 +2561,13 @@ return oddsOf(section, weather, { nerve, rough: rough.base + rough.pull * (stren
 
 
 
-function seedChance(section, mine, rivals) {
+function seedChance(section, mine, rivals, faster) {
 const { seedRank } = Dopa.config.race;
 return sum(mine.tiers.filter((own) => own.prob > 0).map((own) => {
 let counts = [1];
 for (const { lead, odds } of rivals) {
-const faster = 1 - diffAtMost(0, section, lead, { tiers: [{ tier: own.tier, prob: 1 }], slip: mine.slip }, odds);
-const next = [...counts, 0].map((p, n) => p * (1 - faster) + (n > 0 ? counts[n - 1] * faster : 0));
+const ahead = 1 - diffAtMost(faster, section, lead, { tiers: [{ tier: own.tier, prob: 1 }], slip: mine.slip }, odds);
+const next = [...counts, 0].map((p, n) => p * (1 - ahead) + (n > 0 ? counts[n - 1] * ahead : 0));
 counts = next.slice(0, seedRank);
 }
 return own.prob * sum(counts);
@@ -2355,15 +2593,16 @@ function viewChoices(day, members, strengths, i, ahead, behind) {
 const section = sectionsOf()[i];
 const weather = day.weather[section.leg];
 const { abilities } = byId(members, day.lineup[i]);
+const faster = likeSec(day.likes[day.lineup[i]], weather);
 const slips = race.canSlip(section, weather);
 const against = (value) => ({ lead: strengths.mine - value, odds: rivalOdds(section, weather, value) });
 const [front, back] = [ahead, behind].map((near) => near && { gapSec: near.gapSec, ...against(strengths.rivals[day.rivals.findIndex((r) => r.name === near.name)]) });
 const all = i === 0 ? strengths.rivals.map(against) : null;
 const outlook = (mine) => ({
 
-pass: front && percentOf(diffAtMost(-front.gapSec, section, front.lead, mine, front.odds)),
-passed: back && percentOf(1 - diffAtMost(back.gapSec, section, back.lead, mine, back.odds)),
-top8: all && percentOf(seedChance(section, mine, all)),
+pass: front && percentOf(diffAtMost(faster - front.gapSec, section, front.lead, mine, front.odds)),
+passed: back && percentOf(1 - diffAtMost(faster + back.gapSec, section, back.lead, mine, back.odds)),
+top8: all && percentOf(seedChance(section, mine, all, faster)),
 slip: slips ? percentOf(mine.slip) : null,
 });
 const plain = outlook(oddsOf(section, weather, abilities, null));
@@ -2790,111 +3029,124 @@ return { ...now, abilities: Dopa.member.perAbility((key) => now.abilities[key] +
 
 
 
+const sectionsOf = () => Dopa.config.race.sections;
+const byId = (list, id) => list.find((p) => p.id === id);
+const fitsOf = (person) => sectionsOf().map((s) => shown(Dopa.member.fit(person, s)));
+
+
 const yearsLeft = (year) => Dopa.config.contract.years - year + 1;
+const isLastSpring = (year) => yearsLeft(year) === 1;
 
-
-advice.growthLeft = (year, person) => Dopa.config.sim.growthPerYear * yearsLeft(year) * advice.paceTimes(person);
-
-advice.estimate = (year) => (c) => c.total + advice.growthLeft(year, c);
-
-
-advice.ranked = function (candidates, ...scores) {
-const compare = (a, b) => scores.reduce((diff, score) => diff || score(b) - score(a), 0) || a.index - b.index;
-return candidates.slice().sort(compare);
-};
-
-const suits = (c, no) => c.sections.some((s) => s.no === no);
-
-
-advice.pickers = {
-
-now: ({ pick, candidates }) => advice.ranked(candidates, (c) => c.total).slice(0, pick),
-
-gamble: ({ pick, candidates }, year) => advice.ranked(candidates, (c) => c.read.stake.level, advice.estimate(year)).slice(0, pick),
-
-
-fill({ pick, candidates }, year, nos, has = suits) {
-const order = advice.ranked(candidates, advice.estimate(year));
-const chosen = [];
-for (const no of nos) {
-const found = chosen.length < pick && !chosen.some((c) => has(c, no)) && order.find((c) => has(c, no));
-if (found) chosen.push(found);
-}
-return [...chosen, ...order.filter((c) => !chosen.includes(c))].slice(0, pick);
-},
-};
+const leaves = (m) => m.grade === Dopa.config.member.grades;
 
 
 
-
-function planFill(recruit, year, sections) {
-const weakNos = recruit.weak.map((s) => s.no);
-const others = sections.filter((s) => !weakNos.includes(s.no)).sort((a, b) => b.gain - a.gain || a.no - b.no).map((s) => s.no);
-const target = [...weakNos, ...others].find((no) => recruit.candidates.some((c) => suits(c, no)));
-const picked = advice.pickers.fill(recruit, year, weakNos.includes(target) ? weakNos : [target]);
-const isFirst = weakNos.length === 0 || target === weakNos[0];
-return { picked, reason: { key: isFirst ? 'fill' : 'fillNext', section: Dopa.member.viewSection(Dopa.config.race.sections[target - 1]) } };
-}
-
-
-function viewSpread(candidate, rounds) {
-const person = advice.fromCandidate(candidate);
-const mean = (odds) => {
-const share = odds.reduce((sum, o) => sum + o.percent, 0);
-return shown(odds.reduce((sum, o) => sum + o.percent * Dopa.member.total(advice.grow({ ...person, paceTimes: timesOf(o.key) }, rounds)), 0) / share);
-};
-const hits = candidate.read.odds.filter((o) => moodOf(o.key) === 'hit');
-const misses = candidate.read.odds.filter((o) => moodOf(o.key) !== 'hit');
-if (!hits.length || !misses.length) return null;
-return { index: candidate.index, hit: mean(hits), miss: mean(misses), percent: hits.reduce((sum, o) => sum + o.percent, 0) };
-}
-
-
-
-
-advice.recruitPlans = function ({ recruit, sections, members, year, rounds }) {
-const isLastYear = yearsLeft(year) === 1;
+function peopleOf({ members, candidates, year, rounds }) {
 const repeat = (years) => Array.from({ length: years }, () => rounds).flat();
-
-const wanted = {
-fill: planFill(recruit, year, sections),
-now: { picked: advice.pickers.now(recruit), reason: { key: 'now', section: null } },
-gamble: { picked: advice.pickers.gamble(recruit, year), reason: { key: 'gamble', section: null } },
-};
-const best = isLastYear ? 'now' : 'fill';
-const setOf = (key) => wanted[key].picked.map((c) => c.index).sort((a, b) => a - b).join();
-const keys = [best, ...Object.keys(wanted).filter((key) => key !== best)];
-const plans = keys.filter((key, i) => !keys.slice(0, i).some((other) => setOf(other) === setOf(key)));
-
-
-const toNext = repeat(isLastYear ? 1 : 2);
-const stays = members.filter((m) => isLastYear || m.grade < Dopa.config.member.grades).map((m) => advice.grow(advice.fromMember(m, 0), toNext));
-const toEnd = repeat(yearsLeft(year));
-const people = new Map(recruit.candidates.map((c) => {
-const person = advice.fromCandidate(c);
-return [c.index, { next: advice.grow(person, toNext), total: Dopa.member.total(advice.grow(person, toEnd)) }];
-}));
-
-return plans.map((key) => {
-const { picked, reason } = wanted[key];
-const joined = picked.map((c) => people.get(c.index).next);
-const team = [...stays, ...joined];
-const next = Dopa.race.fastestRunners(team)
-.map((id, i) => ({ section: Dopa.config.race.sections[i], person: joined.find((p) => p.id === id) }))
-.filter(({ person }) => person)
-.map(({ section, person }) => ({ no: section.no, id: person.id, ...shown(Dopa.member.fit(person, section)) }));
-const isTarget = (n) => (reason.section && reason.section.no === n.no ? 0 : 1);
-return {
-key,
-picks: picked.map((c) => c.index),
-best: key === best,
-reason,
-next: next.sort((a, b) => isTarget(a) - isTarget(b)),
-grown: shown(Dopa.util.average(picked.map((c) => people.get(c.index).total))),
-spread: key === 'gamble' ? viewSpread(picked[0], toEnd) : null,
-};
+const toNext = isLastSpring(year) ? 1 : 2;
+const stays = members.filter((m) => isLastSpring(year) || !leaves(m)).map((m) => advice.grow(advice.fromMember(m, 0), repeat(toNext)));
+const comers = candidates.map((c) => {
+const now = advice.fromCandidate(c);
+const next = advice.grow(now, repeat(toNext));
+return { index: c.index, now, next, end: advice.grow(next, repeat(yearsLeft(year) - toNext)) };
 });
+return { stays, comers };
+}
+
+
+function viewSpread(person, { odds }, rounds) {
+const mean = (list) => {
+const share = list.reduce((sum, o) => sum + o.percent, 0);
+return shown(list.reduce((sum, o) => sum + o.percent * Dopa.member.total(advice.grow({ ...person, paceTimes: timesOf(o.key) }, rounds)), 0) / share);
 };
+const hits = odds.filter((o) => moodOf(o.key) === 'hit');
+const misses = odds.filter((o) => moodOf(o.key) !== 'hit');
+if (!hits.length || !misses.length) return null;
+return { hit: mean(hits), miss: mean(misses), percent: hits.reduce((sum, o) => sum + o.percent, 0) };
+}
+
+
+advice.recruitGrid = function (spring, strength) {
+const { members, candidates, year, rounds } = spring;
+const { stays, comers } = peopleOf(spring);
+const toEnd = Array.from({ length: yearsLeft(year) }, () => rounds).flat();
+const sectionOf = new Map(strength.map((s) => [s.runner.memberId, s.no]));
+return {
+isLastYear: isLastSpring(year),
+now: strength.map(({ no, runner }) => ({ no, ...runner, leaves: leaves(byId(members, runner.memberId)) })),
+members: members.map((m) => {
+const grown = byId(stays, m.id);
+return { memberId: m.id, grade: m.grade, leaves: leaves(m), at: sectionOf.get(m.id) || null, now: fitsOf(m), next: grown ? fitsOf(grown) : null };
+}),
+candidates: comers.map(({ index, now, next, end }, i) => ({
+index,
+next: fitsOf(next),
+grown: shown(Dopa.member.total(end)),
+spread: viewSpread(now, candidates[i].read, toEnd),
+})),
+};
+};
+
+
+function lineUp(team) {
+const missing = Math.max(0, sectionsOf().length - team.length);
+const nobody = Array.from({ length: missing }, (_, i) => ({ id: 'nobody' + i, abilities: Dopa.member.perAbility(() => 0) }));
+return Dopa.race.fastestRunners([...team, ...nobody]).map((id) => byId(team, id) || null);
+}
+
+
+advice.recruitBoard = function (spring, picks) {
+const { stays, comers } = peopleOf(spring);
+const isPicked = (c) => picks.includes(c.index);
+const team = [...stays, ...comers.filter(isPicked).map((c) => c.next)];
+const next = viewNext(spring, stays, team);
+const left = picks.length < Dopa.config.recruit.pick ? comers.filter((c) => !isPicked(c)) : [];
+return { next, suggest: left.length ? suggestOne(spring, stays, team, next, left) : null };
+};
+
+
+function viewNext({ members, year }, stays, team) {
+const today = Dopa.race.fastestRunners(members).map((id) => byId(members, id));
+return lineUp(team).map((person, i) => {
+const section = sectionsOf()[i];
+if (!person) return { no: section.no, id: null, isNew: false, value: null, rank: null, down: false };
+const cell = shown(Dopa.member.fit(person, section));
+const isGone = !isLastSpring(year) && leaves(today[i]);
+return { no: section.no, id: person.id, isNew: !byId(stays, person.id), ...cell, down: isGone && cell.value < shown(Dopa.member.fit(today[i], section)).value };
+});
+}
+
+
+
+function suggestOne(spring, stays, team, next, left) {
+const { addCosts, emptyBest, round } = Dopa.util;
+const costsOf = (person) => sectionsOf().map((s) => -s.secPerPoint * Dopa.member.fit(person, s));
+const settled = team.reduce((best, p) => addCosts(best, costsOf(p)), emptyBest(sectionsOf().length));
+
+const before = Math.min(...settled);
+const gainOf = (c) => round(before - Math.min(...addCosts(settled, costsOf(c.next))), 6);
+const rows = left.map((c) => ({ c, end: Dopa.member.total(c.end), gain: gainOf(c) })).sort((a, b) => b.gain - a.gain || b.end - a.end || a.c.index - b.c.index);
+
+const [best] = rows;
+const sec = Math.round(best.gain);
+const reason = sec > 0 && reasonFor(next, viewNext(spring, stays, [...team, best.c.next]), best.c.next.id);
+if (reason) return { index: best.c.index, reason, sec };
+const bench = rows.filter(({ c }) => !lineUp([...team, c.next]).some((p) => p && p.id === c.next.id));
+const { c } = (bench.length ? bench : rows).reduce((a, b) => (b.end > a.end || (b.end === a.end && b.c.index < a.c.index) ? b : a));
+return { index: c.index, reason: { key: isLastSpring(spring.year) ? 'bench' : 'grow', section: null }, sec: 0 };
+}
+
+
+
+
+function reasonFor(before, after, id) {
+const better = after
+.map((cell, i) => ({ i, isOwn: cell.id === id, isFilled: before[i].id === null && cell.id !== null, sec: sectionsOf()[i].secPerPoint * (cell.value - before[i].value) }))
+.filter((x) => x.isFilled || (before[x.i].id !== null && x.sec > 0));
+if (!better.length) return null;
+const { i, isFilled } = better.reduce((a, b) => ((b.isOwn - a.isOwn || (!a.isOwn && (b.isFilled - a.isFilled || b.sec - a.sec))) > 0 ? b : a));
+return { key: isFilled ? 'empty' : before[i].down ? 'leave' : 'faster', section: Dopa.member.viewSection(sectionsOf()[i]) };
+}
 
 
 
@@ -2951,6 +3203,7 @@ Dopa.advice = advice;
 <script>
 /* ---- src/engine/season.js ---- */
 'use strict';
+
 
 
 
@@ -3045,6 +3298,7 @@ sponsors: config.money.sponsor.start,
 train: null,
 qualifier: null,
 lastLineup: null,
+lastRanks: null,
 sky: null,
 day: null,
 history: [],
@@ -3169,6 +3423,7 @@ const budget = nextBudget(state, row);
 const graduates = state.members.filter(isLastGrade);
 state.history = [...state.history, row];
 state.lastLineup = state.day ? state.day.lineup : null;
+state.lastRanks = state.day ? Dopa.race.viewRuns(state.day, state.members).map((r) => r.sectionRank) : null;
 state.alumni = [...state.alumni, ...graduates.filter((m) => m.prizes.length > 0).map((m) => toAlumnus(state, m))];
 events.push({ type: 'graduated', members: graduates.map((m) => ({ id: m.id, name: m.name, prizes: m.prizes.length })) });
 
@@ -3268,7 +3523,7 @@ const joined = state.candidates.filter((c) => action.picks.includes(c.index));
 const weak = viewWeak(state);
 events.push({
 type: 'joined',
-members: joined.map((c) => viewRecruit(c, weak)),
+members: joined.map((c) => viewRecruit(state, c, weak)),
 });
 state.members = [...state.members, ...joined.map(Dopa.member.join)];
 state.candidates = null;
@@ -3490,18 +3745,32 @@ const viewWeak = (state) => Dopa.race.weakSections(state.members).map(Dopa.membe
 
 
 
-function viewRecruit(m, weak) {
+function viewRecruit(state, m, weak) {
 const total = Dopa.member.total(m);
 const sections = Dopa.member.viewSuits(m.type);
 return {
 id: m.id,
 name: m.name,
+face: Dopa.profiles.face(state.seed, m.id),
 sections,
 marks: copy(weak.filter((w) => sections.some((s) => s.no === w.no))),
 read: Dopa.member.viewRead(m.read),
 total: Dopa.util.show(total),
 rank: Dopa.util.rankOf(total),
+like: viewLike(state, m),
 };
+}
+
+
+const viewLike = (state, m) => Dopa.member.viewLike(Dopa.member.likeOf(state.seed, m.id));
+
+
+
+function viewLastRun(state, m) {
+if (!state.lastLineup || m.grade === 1) return null;
+const at = state.lastLineup.indexOf(m.id);
+if (at < 0) return { ran: false };
+return { ran: true, section: Dopa.member.viewSection(Dopa.config.race.sections[at]), rank: state.lastRanks ? state.lastRanks[at] : null };
 }
 
 function viewMember(state, m) {
@@ -3510,6 +3779,7 @@ const closed = Dopa.member.isPaceHidden(m, state.train.done);
 return {
 id: m.id,
 name: m.name,
+face: Dopa.profiles.face(state.seed, m.id),
 grade: m.grade,
 sections: Dopa.member.viewSuits(m.type),
 pace: closed ? null : Dopa.member.viewPace(m.pace),
@@ -3522,6 +3792,8 @@ injured: Dopa.member.isInjured(m),
 canRun: !isTrained(state) || Dopa.member.canRun(m),
 prizes: m.prizes.length,
 titles: Dopa.member.titles(m.prizes),
+like: viewLike(state, m),
+last: viewLastRun(state, m),
 };
 }
 
@@ -3593,6 +3865,12 @@ put(shown, 'chance', () => (blocked ? null : viewChance(state, place)), lazy);
 return shown;
 }
 
+
+function isLit(state, m, forecast) {
+const like = Dopa.member.likeOf(state.seed, m.id);
+return Object.values(forecast).some(({ odds }) => odds.some((o) => o.key === like && o.percent >= Dopa.config.race.likes.litPercent));
+}
+
 function viewSeason(state) {
 const { seasons } = Dopa.config.train;
 switch (state.phase) {
@@ -3616,10 +3894,10 @@ const weak = viewWeak(state);
 const shown = {
 pick: Dopa.config.recruit.pick,
 weak,
-candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak) })),
+candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(state, c, weak) })),
 };
 put(shown, 'sections', () => Dopa.race.viewStrength(state.members), lazy);
-put(shown, 'plans', () => Dopa.advice.recruitPlans({ recruit: shown, sections: shown.sections, members: state.members, year: state.year, rounds: yearRounds(state) }), lazy);
+put(shown, 'grid', () => Dopa.advice.recruitGrid(springOf(state), shown.sections), lazy);
 return shown;
 },
 
@@ -3660,6 +3938,7 @@ forecast,
 fits: Dopa.race.viewFits(state.members, forecast),
 auto: Dopa.race.autoLineup(state.members),
 unavailable: state.members.filter((m) => !Dopa.member.canRun(m)).map((m) => m.id),
+lit: state.members.filter((m) => Dopa.member.canRun(m) && isLit(state, m, forecast)).map((m) => m.id),
 };
 put(shown, 'best', () => Dopa.race.fastestRunners(state.members.filter(Dopa.member.canRun)), lazy);
 return shown;
@@ -3704,6 +3983,25 @@ alumni: state.alumni.map(Dopa.member.viewAlumnus),
 };
 
 
+const springOf = (state) => ({
+members: state.members,
+candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(state, c, []) })),
+year: state.year,
+rounds: yearRounds(state),
+});
+
+
+
+season.recruitBoard = function (state, picks) {
+if (state.phase !== 'recruit') throw new Error('勧誘の局面ではない：' + state.phase);
+const isKnown = (i) => state.candidates.some((c) => c.index === i);
+if (!Array.isArray(picks) || picks.length > Dopa.config.recruit.pick || !isSet(picks, picks.length) || !picks.every(isKnown)) {
+throw new Error('おかしな候補の番号：' + JSON.stringify(picks));
+}
+return Dopa.advice.recruitBoard(springOf(state), picks);
+};
+
+
 function bestRankOf(state) {
 const ranks = state.history.filter((y) => y.ran).map((y) => y.rank);
 return ranks.length ? Math.min(...ranks) : null;
@@ -3737,6 +4035,12 @@ put(view, 'qualifyChance', () => (view.train && !view.train.done ? view.train.pl
 return view;
 };
 
+
+season.profile = function (state, id) {
+const known = [...state.members, ...(state.candidates || [])].some((m) => m.id === id);
+return known ? Dopa.profiles.of(state.seed, id) : null;
+};
+
 Dopa.season = season;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/season.js
@@ -3750,9 +4054,9 @@ Dopa.season = season;
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
-const { create, apply, view, actions, suggestSchool } = Dopa.season;
+const { create, apply, view, actions, suggestSchool, recruitBoard, profile } = Dopa.season;
 
-Dopa.engine = { create, apply, view, actions, suggestSchool };
+Dopa.engine = { create, apply, view, actions, suggestSchool, recruitBoard, profile };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/engine.js
 </script>
@@ -3869,6 +4173,7 @@ sponsors: whole(money.sponsor.range[0], money.sponsor.range[1]),
 train: shape({ done: same(0), sold: same(false), last: same(null), teamDelta: perAbility(Number.isInteger) }),
 qualifier: same(null),
 lastLineup: orNull(listOf(text, race.sections.length)),
+lastRanks: orNull(listOf(form.teamRank, race.sections.length)),
 day: same(null),
 history: listOf(year),
 alumni: listOf(form.alumnus),
@@ -3877,7 +4182,7 @@ ending: same(null),
 if (!ok) return false;
 
 
-const { history, members, candidates, lastLineup } = run;
+const { history, members, candidates, lastLineup, lastRanks } = run;
 const last = history[history.length - 1];
 const ranYears = history.map((y) => y.ran);
 return (
@@ -3889,7 +4194,8 @@ members.every((m, i) => m.grade === member.grades - Math.floor(i / member.perGra
 candidates.every((c, i) => c.index === i) &&
 unique([...members, ...candidates].map((m) => m.id)) &&
 (lastLineup === null) === !(last && last.ran) &&
-(lastLineup === null || isLastLineup(lastLineup, members, candidates))
+(lastLineup === null || isLastLineup(lastLineup, members, candidates)) &&
+(lastRanks === null || (lastLineup !== null && lastRanks.filter((r) => r === 1).length === last.prizes))
 );
 }
 
@@ -3908,10 +4214,11 @@ return isObject(raw) && raw.v === OLD_RUN && isObject(raw.train) ? upgraded(raw)
 
 
 
+
 const OLD_RUN = 4;
 function upgraded(raw) {
 const { policy, ...train } = raw.train;
-const run = { ...raw, v: Dopa.season.FORMAT, money: 0, sponsors: Dopa.config.money.sponsor.start, train: { ...train, sold: false } };
+const run = { ...raw, v: Dopa.season.FORMAT, money: 0, sponsors: Dopa.config.money.sponsor.start, lastRanks: null, train: { ...train, sold: false } };
 if (!isRun(run)) return null;
 const budget = run.history.reduce((before, row) => Dopa.money.budget(before.sponsors.after, row), Dopa.money.budget(run.sponsors, null));
 return { ...run, money: budget.income, sponsors: budget.sponsors.after };
@@ -4154,25 +4461,37 @@ return weathers.map(({ key }) => ({ key, share: shareOf(key) }));
 
 
 
-const topPicks = (view, ...scores) => Dopa.advice.ranked(view.recruit.candidates, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
-const estimate = (view) => Dopa.advice.estimate(view.year);
-const indexes = (picked) => picked.map((c) => c.index);
+const growthLeft = (view, person) => Dopa.config.sim.growthPerYear * (Dopa.config.contract.years - view.year + 1) * Dopa.advice.paceTimes(person);
+
+const estimate = (view) => (c) => c.total + growthLeft(view, c);
+
+
+function ranked(view, ...scores) {
+const compare = (a, b) => scores.reduce((diff, score) => diff || score(b) - score(a), 0) || a.index - b.index;
+return view.recruit.candidates.slice().sort(compare);
+}
+const topPicks = (view, ...scores) => ranked(view, ...scores).slice(0, view.recruit.pick).map((c) => c.index);
 
 
 
 function lastYearCosts(view, person, now, shares) {
-const grown = Dopa.advice.growthLeft(view.year, person);
+const grown = growthLeft(view, person);
 const abilities = Dopa.member.perAbility((key) => Dopa.member.clampAbility(now[key] + grown));
 const slip = slipSec(100 * Dopa.race.slipChance(abilities.rough, null));
 return Dopa.config.race.sections.map((s) =>
 shares.reduce((sum, { key, share }) => sum + share * (mixSec(s, abilities, key) + (Dopa.race.canSlip(s, key) ? slip : 0)), -s.secPerPoint * Dopa.member.fit({ abilities }, s)));
 }
 
+
 const recruiters = {
 
-total: (view) => indexes(Dopa.advice.pickers.now(view.recruit)),
+total: (view) => topPicks(view, (c) => c.total),
 
-advised: (view) => view.recruit.plans.find((p) => p.best).picks,
+advised(view, draw, board) {
+const picks = [];
+while (picks.length < view.recruit.pick) picks.push(board(picks).suggest.index);
+return picks;
+},
 
 pace: (view) => topPicks(view, estimate(view)),
 
@@ -4199,11 +4518,18 @@ return top.picks;
 },
 
 mark(view) {
+const { pick, weak } = view.recruit;
 const isMarked = (c, no) => c.marks.some((m) => m.no === no);
-return indexes(Dopa.advice.pickers.fill(view.recruit, view.year, view.recruit.weak.map((w) => w.no), isMarked));
+const order = ranked(view, estimate(view));
+const chosen = [];
+for (const { no } of weak) {
+const found = chosen.length < pick && !chosen.some((c) => isMarked(c, no)) && order.find((c) => isMarked(c, no));
+if (found) chosen.push(found);
+}
+return [...chosen, ...order.filter((c) => !chosen.includes(c))].slice(0, pick).map((c) => c.index);
 },
 
-gamble: (view) => indexes(Dopa.advice.pickers.gamble(view.recruit, view.year)),
+gamble: (view) => topPicks(view, (c) => c.read.stake.level, estimate(view)),
 safe: (view) => topPicks(view, (c) => -c.read.stake.level, estimate(view)),
 
 rough: (view) => topPicks(view, (c) => (Dopa.member.typeOfSections(c.sections).key === 'rough' ? 1 : 0), estimate(view)),
@@ -4351,7 +4677,7 @@ function decide(view, state, ai) {
 const draw = drawerOf(state, view.year);
 switch (view.phase) {
 case 'recruit':
-return { type: 'recruit', picks: recruiters[ai.recruit](view, draw) };
+return { type: 'recruit', picks: recruiters[ai.recruit](view, draw, (picks) => Dopa.season.recruitBoard(state, picks)) };
 case 'train':
 return view.train.done ? { type: 'next' } : { type: 'train', place: placeOf(ai.place, view, draw) };
 case 'qualifier':
@@ -5118,6 +5444,115 @@ return field(a.key, 'person-ability', [parts.rank(a.rank, a.value), gain ? el('s
 //# sourceURL=src/ui/parts-people.js
 </script>
 <script>
+/* ---- src/ui/face.js ---- */
+
+
+
+(function () {
+'use strict';
+var Dopa = globalThis.Dopa;
+var ui = Dopa.ui;
+
+function path(cls, d) {
+return ['path', { class: cls, d: d }];
+}
+function oval(cls, cx, cy, rx, ry) {
+return ['ellipse', { class: cls, cx: cx, cy: cy, rx: rx, ry: ry || rx }];
+}
+
+
+function flip(x) { return Math.round((64 - x) * 10) / 10; }
+function both(left) {
+var a = left[1];
+if (!a.d) return [left, oval(a.class, flip(a.cx), a.cy, a.rx, a.ry)];
+return [path(a.class, a.d + a.d.replace(/([\d.]+) ([\d.]+)/g, function (_, x, y) { return flip(x) + ' ' + y; }))];
+}
+
+
+var HAIR = {
+short: { front: 'M15 32C11 16 19 7 32 7C45 7 53 16 49 32L46.5 32C47 27 45.5 23 42.5 20.5C36 25 27 25 21.5 21.5C18.5 24 17 27 17.5 32Z' },
+buzz: { side: 'M16.3 28C14.5 16 22 11 32 11C42 11 49.5 16 47.7 28C46 22 42 18.5 32 18.5C22 18.5 18 22 16.3 28Z' },
+spiky: { front: 'M15 33L8.5 25L14 22.5L8.5 14L17.5 14L18 5L27 9.5L33 1.5L38 8.5L47.5 5L47 13.5L55.5 14.5L50.5 22.5L55.5 26L49 33L46.5 32L44.5 23L40 27.5L35.5 21.5L30 28L25.5 21.5L20 27L17.5 32Z' },
+mash: { front: 'M14.5 32.5C8 16 19 6 32 6C45 6 56 16 49.5 32.5C48.3 33.8 47 33 46.7 31L46 27.5C38 30.3 26 30.3 18 27.5L17.3 31C17 33 15.7 33.8 14.5 32.5Z', shine: 'M21 16.5C25 13 32 12 38 13.2' },
+center: { front: 'M12.5 39C7.5 18 18 6.5 32 6.5C46 6.5 56.5 18 51.5 39C48.5 38 47 36 46.5 32C43 29 36 23 32 14.5C28 23 21 29 17.5 32C17 36 15.5 38 12.5 39Z' },
+side: { front: 'M15 32C10 17 18 7 31 7C46 5 54 16 49 32L46.5 32C47 26 45 23 42.5 21C36 23.5 28 21 22.5 14.5C23.5 21 21 25 17.5 27.5Z', shine: 'M22.5 14.5C22 12 22.5 10 23.5 8.5' },
+curly: { front: 'M14.5 33C9 33.5 6 28 9.5 24C5 20 8 13 13 13.5C13 7.5 20 4.5 24 7.5C27 2.5 36 2.5 39.5 7C44.5 4.5 51 8 50.5 13.5C56 13.5 58.5 20 54.5 24C58 28 55 33.5 49.5 33C46 33 45 29 46 26C42 28 38.5 26.5 37.5 23.5C35 27 29 27 26.5 23.5C25 26.5 21.5 28 18 26C19 29 18 33 14.5 33Z' },
+knot: { back: 'M32 12C23 12 23 1 32 1C41 1 41 12 32 12Z', side: 'M16.3 29C14.5 17 22 11 32 11C42 11 49.5 17 47.7 29C46 22 42 18 32 18C22 18 18 22 16.3 29Z', front: 'M20 21C19 12 25 8.5 32 8.5C39 8.5 45 12 44 21C41 18 37 16.8 32 16.8C27 16.8 23 18 20 21Z' },
+tail: { back: 'M40 42C48 42 54 45 55 51C56 56 53 60 55 64C49 64 45 60 45 55C45 51 43 49 39 48Z', front: 'M15 32C10.5 16 19 7 32 7C45 7 53.5 16 49 32L46.5 32C47 25 43 19.5 37 18.5C38 21.5 36.5 25 33.5 27.5C33.5 23 30.5 19 27 17.5C22 20 18 25 17.5 32Z' },
+messy: { front: 'M15 33C9.5 33 8 28 11.5 26C6.5 25 6.5 18.5 11.5 18C13 11 19 7 27.5 7C29 3.5 34 .5 39.5 2C37 3.5 36 5.5 36.5 7.5C43 8 48 11 50 15.5C53.5 13.5 57.5 15 58.5 18.5C55 18 53 19.5 52 22C53 26 52 30 49 33L46.5 32C47.5 27 45.5 23 41 21.5C40 25 35 27 30.5 26.5L31 22C28 26 23 26.5 19 25.5C17.5 27 17.3 30 17.5 32Z' },
+swept: { front: 'M15.5 31C8.5 16 14.5 4 28 3.5C36 -.5 52 2.5 54 11.5C55 17 52 25 48.5 31C48 24 45 19.5 40 18.5C32 21.5 22 19.5 19.5 21C17.5 23 16.5 27 15.5 31Z', shine: 'M24 13C31 14.5 40 13.5 46 9.5' },
+mohawk: { side: 'M16.3 29C14.5 17 22 12 32 12C42 12 49.5 17 47.7 29C46 22 42 19 32 19C22 19 18 22 16.3 29Z', front: 'M21 21C18.5 11 24 2 33 1.5C41 2 45.5 10 43 21C39.5 18.5 36.5 23 32 23C27.5 23 24.5 18.5 21 21Z' },
+};
+
+
+var EYE = {
+round: [oval('ink', 24.5, 35, 2.5, 3.4)],
+bright: [oval('ink', 24.5, 35, 3.3, 4.2), path('glint', 'M25.3 33L25.4 33.3')],
+keen: [path('ink', 'M20.5 32.5L28.5 34.3C28.3 37.6 26.7 38.8 24.8 38.6C22.6 38.3 21 36 20.5 32.5Z')],
+sleepy: [path('ink', 'M20.8 35L28.2 35C28 38 26.5 39 24.5 39C22.5 39 21 38 20.8 35Z'), path('line', 'M20 34.7L29 34.7')],
+happy: [path('line', 'M20.5 36.5C22 32.3 27 32.3 28.5 36.5')],
+droop: [oval('ink', 24.8, 35.4, 2.5, 3.2), path('line', 'M28.3 31.8C25 31 22 32.2 20.3 35.3')],
+};
+var BROW = {
+flat: 'M20.5 28.5L27.5 28.5',
+arch: 'M20 29C22 26.4 25.5 26.2 28 27.6',
+keen: 'M20.3 26.8L28 29.3',
+soft: 'M20 29.6C22 28.7 25 27.2 27.5 27',
+thick: 'M20 28.6C22 27.2 25 27.2 27.8 28.2',
+};
+var MOUTH = {
+smile: [path('line', 'M27.5 42.5C29.5 45.3 34.5 45.3 36.5 42.5')],
+open: [path('tongue', 'M26.8 41.8C29 42.6 35 42.6 37.2 41.8C37 48.2 27 48.2 26.8 41.8Z')],
+flat: [path('line', 'M29 43.5L35 43.5')],
+smirk: [path('line', 'M28 44C31.5 45 35 44.2 37.5 41.3')],
+cat: [path('line', 'M26.8 42.3C27.5 45 31.3 45 32 42.5C32.7 45 36.5 45 37.2 42.3')],
+fang: [path('tongue', 'M26.8 41.8C29 42.6 35 42.6 37.2 41.8C36.5 46.5 27.5 46.5 26.8 41.8Z'), path('white', 'M28.5 42.2L31.3 42.5L29.7 45Z')],
+};
+
+var EXTRA = {
+none: {},
+square: { front: [path('glass', 'M18.5 30.5L29.5 30.5L28.5 40L19.5 40ZM45.5 30.5L34.5 30.5L35.5 40L44.5 40ZM29.3 33Q32 31.5 34.7 33')] },
+circle: { front: [path('glass', 'M18 35.3A6 6 0 1 0 30 35.3A6 6 0 1 0 18 35.3ZM34 35.3A6 6 0 1 0 46 35.3A6 6 0 1 0 34 35.3ZM29.8 34Q32 32.3 34.2 34')] },
+mole: { skin: [oval('ink', 39.5, 41.5, 1.1)] },
+freckles: { skin: both(path('freckle', 'M20.5 40.5L20.6 40.5M23 42L23.1 42M25.5 40.5L25.6 40.5')) },
+sweat: { front: [path('drop', 'M51.5 20C54.5 24 56 26 56 28.3C56 33.3 48.3 33.3 48.3 28.3C48.3 26 49.5 24 51.5 20Z')] },
+plaster: { skin: [path('tape', 'M38 41.5L45 38.2L46.2 40.9L39.2 44.2Z')] },
+band: { front: [path('band', 'M14.6 25.5C24 20 40 20 49.4 25.5L49 30C39 24.8 25 24.8 15 30Z')] },
+nose: { skin: [path('tape', 'M28 37.8L36 37.8L36 40.8L28 40.8Z')] },
+};
+
+var SHIRT = [
+path('neck', 'M26.5 44L37.5 44L38 55L26 55Z'),
+path('shirt', 'M8 65C8 57 14 53.5 25.5 51.5C27.5 57 36.5 57 38.5 51.5C50 53.5 56 57 56 65Z'),
+];
+var SASH = path('cross', 'M17.5 53.3L25 51.6C29 57 37 61.5 46 65L31.5 65C25 62 20 58 17.5 53.3Z');
+var HEAD = both(path('skin', 'M20 31C13 28.5 11.5 38 20 38.5Z')).concat(
+[path('skin', 'M16.5 29C15.5 13 48.5 13 47.5 29C48 42 41 50 32 50C23 50 16 42 16.5 29Z')],
+both(path('cheek', 'M20 41L22 41'))
+);
+var FAR = '0 0 64 64';
+var NEAR = '5 1 54 54';
+var SMALL = 40;
+
+
+
+ui.face = function (face, size, sash) {
+var hair = HAIR[face.hair];
+var extra = EXTRA[face.extra];
+var layers = [].concat(
+hair.back ? [path('hair', hair.back)] : [], SHIRT, sash ? [SASH] : [], HEAD, extra.skin || [],
+EYE[face.eye].reduce(function (list, p) { return list.concat(both(p)); }, []), MOUTH[face.mouth],
+hair.side ? [path('cut', hair.side)] : [], hair.front ? [path('hair', hair.front)] : [], hair.shine ? [path('shine', hair.shine)] : [],
+both(path(face.brow === 'thick' ? 'bold' : 'brow', BROW[face.brow])), extra.front || []
+);
+return ui.el('span', { class: 'face-pic', 'data-hair': face.hair, 'data-color': face.color, 'data-small': size < SMALL, 'data-sash': sash || null, 'aria-hidden': 'true', style: '--face: ' + size + 'px' }, [
+ui.svg(['svg', { viewBox: size < SMALL ? NEAR : FAR }, layers]),
+]);
+};
+})();
+//# sourceURL=src/ui/face.js
+</script>
+<script>
 /* ---- src/ui/flow.js ---- */
 
 
@@ -5198,6 +5633,7 @@ mark(root, 'data-live', app.cue && app.cue.live && 'true');
 mark(root, 'aria-busy', app.cue && 'true');
 keepRunning(root);
 root.appendChild(screens[app.screen].render(app.local, app.cue));
+if (app.local.profile) ui.profile.attach(root, app.local.profile);
 if (focused === null) return;
 Array.prototype.some.call(root.querySelectorAll('[data-key]'), function (node) {
 if (node.getAttribute('data-key') !== focused) return false;
@@ -9192,6 +9628,129 @@ after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeigh
 });
 })();
 //# sourceURL=src/ui/screen-records.js
+</script>
+<script>
+/* ---- src/ui/screen-profile.js ---- */
+
+
+
+
+
+
+(function () {
+'use strict';
+var Dopa = globalThis.Dopa;
+var ui = Dopa.ui;
+var el = ui.el;
+var parts = ui.parts;
+var profile = {};
+
+var FACE = 104;
+var opened = null;
+
+
+function find(view, id) {
+return view.members.concat(view.recruit ? view.recruit.candidates : []).filter(function (m) { return m.id === id; })[0] || null;
+}
+
+
+function hobby(text) {
+var cut = text.indexOf('。');
+return el('p', {}, [el('strong', { text: text.slice(0, cut) }), ' ', el('small', { text: text.slice(cut + 1) })]);
+}
+
+
+function lastYear(last) {
+if (!last) return null;
+return last.ran ? last.section.name + (last.rank ? '（区間' + last.rank + '位）' : '') : '控え';
+}
+
+function facts(m, about) {
+return [
+['向く区間', parts.suits(m.sections)],
+['去年', lastYear(m.last)],
+['天候', m.like && m.like.label],
+['称号', m.titles && (parts.titles(m.titles) || '—')],
+['趣味', about.hobbies.map(hobby)],
+['好物', about.food],
+].reduce(function (list, f) {
+return f[1] ? list.concat(el('dt', { 'data-nowrap': true, text: f[0] }), el('dd', {}, [].concat(f[1]))) : list;
+}, []);
+}
+
+function build(view, m) {
+var about = Dopa.engine.profile(ui.app.state, m.id);
+var joined = !!m.abilities;
+return el('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': m.name + 'の詳細' }, [
+el('div', { class: 'sheet-body scroll' }, [
+el('div', { class: 'sheet-top' }, [
+ui.face(m.face, FACE, joined ? view.school.color : null),
+el('div', {}, [
+el('p', { class: 'sheet-name' }, [el('span', { 'data-name': true, text: m.name })]),
+el('p', { class: 'sheet-line' }, [
+el('span', { 'data-nowrap': true, text: joined ? m.grade + '年' : '候補' }), parts.talent(m),
+el('span', { 'data-nowrap': true }, ['総合 ', parts.rank(m.rank, m.total)]),
+]),
+el('p', { class: 'sheet-phrase', 'aria-label': '口ぐせ「' + about.phrase + '」', text: about.phrase }),
+]),
+]),
+joined ? el('div', { class: 'sheet-abilities' }, m.abilities.map(function (a) {
+return el('div', {}, [el('span', { 'data-nowrap': true, text: a.label }), parts.rank(a.rank, a.value)]);
+})) : null,
+el('dl', { class: 'sheet-facts' }, facts(m, about)),
+]),
+el('div', { class: 'foot' }, [parts.button({ label: 'とじる', key: 'profile-close', primary: true, onclick: profile.close })]),
+]);
+}
+
+
+function still(event) {
+var box = event.target.closest('.sheet-body');
+if (!box || box.scrollHeight <= box.clientHeight) event.preventDefault();
+}
+
+
+profile.attach = function (parent, id) {
+var view = ui.view();
+var m = find(view, id);
+if (!m) return false;
+var back = el('div', {
+class: 'screen sheet-back',
+'aria-live': 'off',
+onclick: function (event) { if (event.target === back) profile.close(); },
+onkeydown: function (event) { if (event.key === 'Escape') profile.close(); },
+onwheel: still,
+ontouchmove: still,
+}, [build(view, m)]);
+Array.prototype.forEach.call(parent.children, function (n) { n.setAttribute('inert', ''); });
+parent.insertBefore(back, parent.firstChild);
+opened = { back: back, from: null };
+return true;
+};
+
+profile.open = function (id) {
+if (opened && opened.back.isConnected) profile.close();
+var from = document.activeElement;
+if (!profile.attach(document.getElementById('app'), id)) return;
+opened.from = from;
+ui.app.local.profile = id;
+opened.back.querySelector('[data-primary]').focus({ preventScroll: true });
+};
+
+profile.close = function () {
+if (!opened) return;
+var from = opened.from;
+var parent = opened.back.parentElement;
+opened.back.remove();
+opened = null;
+delete ui.app.local.profile;
+if (parent) Array.prototype.forEach.call(parent.children, function (n) { n.removeAttribute('inert'); });
+if (from && from.isConnected) from.focus({ preventScroll: true });
+};
+
+ui.profile = profile;
+})();
+//# sourceURL=src/ui/screen-profile.js
 </script>
 <script>
 /* ---- src/ui/boot.js ---- */

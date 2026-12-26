@@ -6,6 +6,7 @@
   "parts.js",
   "parts-play.js",
   "parts-people.js",
+  "face.js",
   "flow.js",
   "motion.js",
   "samples.js",
@@ -22,6 +23,7 @@
   "screen-result.js",
   "screen-contract.js",
   "screen-records.js",
+  "screen-profile.js",
   "selftest.js",
   "selftest-kit.js",
   "selftest-title.js",
@@ -34,5 +36,6 @@
   "selftest-result.js",
   "selftest-contract.js",
   "selftest-records.js",
+  "selftest-face.js",
   "boot.js"
 ]

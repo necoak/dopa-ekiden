@@ -80,6 +80,8 @@
   function idOf(serial) {
     return 'm' + String(serial).padStart(ID_DIGITS, '0');
   }
+  // id → 通し番号（1から）
+  member.serialOf = (id) => Number(id.slice(1));
 
   // 段・見立て・素質（企画書3節の表）。見立ての key は、段をまたいで1つしかない
   const sumsToOne = (values) => Math.abs(values.reduce((a, b) => a + b, 0) - 1) < 1e-9;

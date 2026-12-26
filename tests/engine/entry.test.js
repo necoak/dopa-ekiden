@@ -7,7 +7,7 @@ const { loadEngineFast } = require('../helpers/engine.js');
 
 test('Dopa.engine は Dopa.season の6つの関数を指すだけ', () => {
   const D = loadEngineFast();
-  assert.deepEqual(Object.keys(D.engine).sort(), ['actions', 'apply', 'create', 'recruitBoard', 'suggestSchool', 'view']);
+  assert.deepEqual(Object.keys(D.engine).sort(), ['actions', 'apply', 'create', 'profile', 'recruitBoard', 'suggestSchool', 'view']);
   for (const key of Object.keys(D.engine)) assert.equal(D.engine[key], D.season[key], key);
 });
 

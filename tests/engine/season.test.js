@@ -300,8 +300,8 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
           if (e.type === 'joined') {
             assert.deepEqual(e.members, a.picks.map((i) => s.candidates[i]).map((c) => {
               const total = Dopa.member.total(c);
-              const { sections, marks, read, like } = Dopa.season.view(s).recruit.candidates[c.index];
-              return { id: c.id, name: c.name, sections, marks, read, total: Math.floor(total), rank: Dopa.util.rankOf(total), like };
+              const { sections, marks, read, like, face } = Dopa.season.view(s).recruit.candidates[c.index];
+              return { id: c.id, name: c.name, sections, marks, read, total: Math.floor(total), rank: Dopa.util.rankOf(total), like, face };
             }));
           }
           if (e.type === 'graduated') {

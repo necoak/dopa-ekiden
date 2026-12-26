@@ -77,6 +77,7 @@
     mark(root, 'aria-busy', app.cue && 'true'); // 読み上げは、演出が終わってから1回だけ
     keepRunning(root);
     root.appendChild(screens[app.screen].render(app.local, app.cue));
+    if (app.local.profile) ui.profile.attach(root, app.local.profile); // 選手の詳細の板（screen-profile.js）。描き直しても開いたまま
     if (focused === null) return;
     Array.prototype.some.call(root.querySelectorAll('[data-key]'), function (node) {
       if (node.getAttribute('data-key') !== focused) return false;

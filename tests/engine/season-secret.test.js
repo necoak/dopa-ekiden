@@ -346,10 +346,10 @@ test('悔いの1区間：8区を走り終えたところではまだ出ない。
   assert.ok(shown > 0);
 });
 
-test('seed：どの局面の view にも、断ったときのイベントにも、大会の始まりにも出ない（seed から決まって見せるのは、得意な天候と、本番のライバルの強さと札だけ）', () => {
+test('seed：どの局面の view にも、断ったときのイベントにも、大会の始まりにも出ない（seed から決まって見せるのは、得意な天候・顔と、本番のライバルの強さと札だけ）', () => {
   // 本番のライバルの強さと、そこから出る材料を外した view（docs/api.md 11.5節。見せてよいのは、本番に入ってから）
-  // 得意な天候（like・lit）は、勧誘のときから見せる（11.5節「得意な天候」）
-  const view = (state) => JSON.parse(JSON.stringify(season.view(state), (key, value) => (['like', 'lit'].includes(key) ? undefined : value)));
+  // 得意な天候（like・lit）と顔（face）は、勧誘のときから見せる（11.5節「得意な天候」、11.8節）
+  const view = (state) => JSON.parse(JSON.stringify(season.view(state), (key, value) => (['like', 'lit', 'face'].includes(key) ? undefined : value)));
   const withoutStrength = (state) => {
     const v = view(state);
     if (v.race) Object.assign(v.race, { field: null, choices: [], plain: null, ours: v.race.ours.map(({ order, ...mine }) => mine) });

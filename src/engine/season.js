@@ -547,6 +547,7 @@
     return {
       id: m.id,
       name: m.name,
+      face: Dopa.profiles.face(state.seed, m.id),
       sections,
       marks: copy(weak.filter((w) => sections.some((s) => s.no === w.no))), // 補強の区間（弱点の順）
       read: Dopa.member.viewRead(m.read),
@@ -574,6 +575,7 @@
     return {
       id: m.id,
       name: m.name,
+      face: Dopa.profiles.face(state.seed, m.id),
       grade: m.grade,
       sections: Dopa.member.viewSuits(m.type),
       pace: closed ? null : Dopa.member.viewPace(m.pace),
@@ -827,6 +829,12 @@
     // 練習のあいだは、先頭（自校）の行き先の見込みと同じもの
     put(view, 'qualifyChance', () => (view.train && !view.train.done ? view.train.places[0].chance : viewChance(state)), lazy);
     return view;
+  };
+
+  // 趣味などのプロフィール（詳細を開いたときだけ読む）→ { hobbies: [文, 文], food, phrase }。知らない id なら null
+  season.profile = function (state, id) {
+    const known = [...state.members, ...(state.candidates || [])].some((m) => m.id === id);
+    return known ? Dopa.profiles.of(state.seed, id) : null;
   };
 
   Dopa.season = season;

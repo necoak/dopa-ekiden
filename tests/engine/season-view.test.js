@@ -50,7 +50,8 @@ const Title = {
 };
 const Like = { key: oneOf('rain', 'snow', 'hot', 'cold'), label: oneOf('雨に強い', '雪に強い', '暑さに強い', '寒さに強い'), mark: oneOf('雨', '雪', '暑', '寒') };
 const Last = (v) => v === null || (v.ran === false ? Object.keys(v).length === 1 : check(v, { ran: oneOf(true), section: SectionRef, rank: (r) => int(r) && r >= 1 && r <= 16 }, 'last') === undefined);
-const Member = { id: text, name: text, grade: oneOf(1, 2, 3, 4), sections: [SectionRef], pace: orNull(Pace), read: orNull(Read), total: int, rank: Rank, abilities: [Ability], isNew: bool, injured: bool, canRun: bool, prizes: int, titles: [Title], like: orNull(Like), last: Last };
+const Face = { hair: text, color: text, brow: text, eye: text, mouth: text, extra: orNull(text) };
+const Member = { id: text, face: Face, name: text, grade: oneOf(1, 2, 3, 4), sections: [SectionRef], pace: orNull(Pace), read: orNull(Read), total: int, rank: Rank, abilities: [Ability], isNew: bool, injured: bool, canRun: bool, prizes: int, titles: [Title], like: orNull(Like), last: Last };
 const Margin = { passed: bool, marginSec: (v) => int(v) && v !== 0 };
 const Year = {
   year: int, exempt: bool, qualifier: orNull(Margin), ran: bool, rank: orNull(int), outRank: orNull(int), backRank: orNull(int),
@@ -94,7 +95,7 @@ const PARTS = {
   recruit: {
     pick: int, weak: [SectionRef],
     sections: Strength,
-    candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], read: Read, total: int, rank: Rank, like: orNull(Like) }],
+    candidates: [{ index: int, id: text, name: text, sections: [SectionRef], marks: [SectionRef], read: Read, total: int, rank: Rank, like: orNull(Like), face: Face }],
     grid: {
       isLastYear: bool, now: [{ no: int, memberId: text, value: Score, rank: Rank, leaves: bool }],
       members: [{ memberId: text, grade: oneOf(2, 3, 4), leaves: bool, at: orNull(int), now: [Grown], next: orNull([Grown]) }],
