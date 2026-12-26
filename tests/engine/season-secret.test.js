@@ -346,10 +346,12 @@ test('悔いの1区間：8区を走り終えたところではまだ出ない。
   assert.ok(shown > 0);
 });
 
-test('seed：どの局面の view にも、断ったときのイベントにも、大会の始まりにも出ない（本番で見せるライバルの強さと札だけは、seed から決まる）', () => {
+test('seed：どの局面の view にも、断ったときのイベントにも、大会の始まりにも出ない（seed から決まって見せるのは、得意な天候と、本番のライバルの強さと札だけ）', () => {
   // 本番のライバルの強さと、そこから出る材料を外した view（docs/api.md 11.5節。見せてよいのは、本番に入ってから）
+  // 得意な天候（like・lit）は、勧誘のときから見せる（11.5節「得意な天候」）
+  const view = (state) => JSON.parse(JSON.stringify(season.view(state), (key, value) => (['like', 'lit'].includes(key) ? undefined : value)));
   const withoutStrength = (state) => {
-    const v = season.view(state);
+    const v = view(state);
     if (v.race) Object.assign(v.race, { field: null, choices: [], plain: null, ours: v.race.ours.map(({ order, ...mine }) => mine) });
     return v;
   };
@@ -360,7 +362,7 @@ test('seed：どの局面の view にも、断ったときのイベントにも�
     if (s.day) {
       assert.deepEqual(withoutStrength(other), withoutStrength(s), s.phase);
       if (s.phase === 'race' && s.day.calls.length < 8) assert.notDeepEqual(season.view(other).race.field, season.view(s).race.field);
-    } else sameView(s, other, s.phase);
+    } else assert.deepEqual(view(other), view(s), s.phase);
     assert.deepEqual(season.apply(other, { type: 'x' }).events, season.apply(s, { type: 'x' }).events);
     if (s.phase !== 'entry') return;
     // エントリーを決めると、出来とライバルが seed から決まる。走るまでは、違いが見えない
@@ -368,7 +370,9 @@ test('seed：どの局面の view にも、断ったときのイベントにも�
     assert.notDeepEqual(b.state.day.forms, a.state.day.forms);
     const [x, y] = [a, b].map((out) => out.events.filter((e) => e.type !== 'dealt')); // 配った札は、見せる
     assert.deepEqual(y, x);
-    assert.deepEqual(withoutStrength(b.state), withoutStrength(a.state), '大会の始まり');
+    // 得意な天候だけは、朝のすすめと、その秒に出る。そろえれば同じ
+    const same = { ...b.state, day: { ...b.state.day, likes: a.state.day.likes } };
+    assert.deepEqual(withoutStrength(same), withoutStrength(a.state), '大会の始まり');
   });
   assert.equal(phases.size, 7);
 });

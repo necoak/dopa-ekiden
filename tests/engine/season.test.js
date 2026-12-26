@@ -300,8 +300,8 @@ test('イベント：種類ごとの項目が文書のとおりで、出る操�
           if (e.type === 'joined') {
             assert.deepEqual(e.members, a.picks.map((i) => s.candidates[i]).map((c) => {
               const total = Dopa.member.total(c);
-              const { sections, marks, read } = Dopa.season.view(s).recruit.candidates[c.index];
-              return { id: c.id, name: c.name, sections, marks, read, total: Math.floor(total), rank: Dopa.util.rankOf(total) };
+              const { sections, marks, read, like } = Dopa.season.view(s).recruit.candidates[c.index];
+              return { id: c.id, name: c.name, sections, marks, read, total: Math.floor(total), rank: Dopa.util.rankOf(total), like };
             }));
           }
           if (e.type === 'graduated') {
@@ -360,9 +360,12 @@ test('素質が開くのは、その年の1回目の練習だけ：新入生3人
 // ---------------------------------------------------------------------------
 
 test('今年の並べ方と声を変えても、翌年からの候補（能力・型・見立て・素質・名前）と練習のリールは変わらない', () => {
+  // 去年の区間賞で増える本番力だけは、並べ方で変わり、伸びの平均と秒に出る（上限の 100 で止まるぶん）。抽選ではないので、0 にして比べる
+  const D = loadEngineFast();
+  D.config.title.nerveGain = 0;
   // 勧誘と行き先は同じにして（毎年の春に 100万円は入るので、いつでも行ける3つ）、並べ方と声だけを変える
   const chooser = (style, seed) => {
-    const rng = Dopa.rng.stream(seed, 'test-lineup', style);
+    const rng = D.rng.stream(seed, 'test-lineup', style);
     return (actions, s) => {
       const type = actions[0].type;
       if (type === 'recruit') return { type, picks: [1, 3, 5] };
@@ -377,15 +380,11 @@ test('今年の並べ方と声を変えても、翌年からの候補（能力�
   for (let seed = 0; seed < 60; seed += 1) {
     const plays = [0, 1, 2].map((style) => {
       const springs = {};
-      play(Dopa, newGame({ seed }), {
+      play(D, newGame({ seed }), {
         choose: chooser(style, seed),
         visit: (s, a, { state }) => {
           if (a.type === 'recruit') springs[s.year] = { exempt: s.exempt, candidates: s.candidates, reels: [] };
-          if (a.type === 'train') {
-            // 結果の秒は抽選ではない：去年の区間賞で増えた本番力のぶん、並べ方で変わる
-            const { sections, sec, expected, ...drawn } = state.train.last;
-            springs[s.year].reels.push(drawn);
-          }
+          if (a.type === 'train') springs[s.year].reels.push(state.train.last);
         },
       });
       return springs;

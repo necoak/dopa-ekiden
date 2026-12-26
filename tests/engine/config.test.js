@@ -351,6 +351,13 @@ test('企画書6節：天候の表（混ぜる能力と割合、役の重みの�
   }
 });
 
+test('得意な天候（docs/decisions.md D-062・D-065）：4つの天候が20%ずつ、なしが20%。どの区間でも45秒。予報で30%以上なら印が光る', () => {
+  const { sec, litPercent, kinds } = config.race.likes;
+  assert.deepEqual([sec, litPercent], [45, 30]);
+  assert.deepEqual(kinds.map((k) => [k.key, k.label, k.mark, k.share]), [['rain', '雨に強い', '雨', 0.2], ['snow', '雪に強い', '雪', 0.2], ['hot', '暑さに強い', '暑', 0.2], ['cold', '寒さに強い', '寒', 0.2]]);
+  assert.ok(kinds.every((k) => config.race.weathers.some((w) => w.key === k.key)));
+});
+
 test('企画書6節：アクシデントの数。「落ち着け」で見込みが半分', () => {
   assert.deepEqual(config.race.accident, {
     weather: 'snow', sections: [4, 5], base: 0.3, baseRough: 50, slope: 0.01, range: [0.02, 0.6], sec: [150, 360],

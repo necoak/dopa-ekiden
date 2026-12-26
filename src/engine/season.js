@@ -17,6 +17,7 @@
 //     train,                { done：今年の練習を終えた回数, sold：今年、営業に行った, last：view.train.last, teamDelta：チームの平均の delta }
 //     qualifier,            今年の予選会 { passed, marginSec }（まだなら null）
 //     lastLineup,           直前に終わった年の、正月の並び（1区から順に部員の id）。走らなかった年のあとと、1年目は null
+//     lastRanks,            その8人の区間順位（lastLineup と同じ順）。lastLineup が null のときと、版4 から読んだ年は null
 //     sky,                  ★ 今年の予報と天候（形は race.js の drawSky。entry に着いてから年が終わるまで。ほかは null）
 //     day,                  ★ 今年の大会（形は race.js。entry を決めてから年が終わるまで。ほかは null）
 //     history,              終わった年（docs/api.md 7節の Year）
@@ -93,6 +94,7 @@
       train: null,
       qualifier: null,
       lastLineup: null,
+      lastRanks: null,
       sky: null,
       day: null,
       history: [],
@@ -217,6 +219,7 @@
     const graduates = state.members.filter(isLastGrade);
     state.history = [...state.history, row];
     state.lastLineup = state.day ? state.day.lineup : null;
+    state.lastRanks = state.day ? Dopa.race.viewRuns(state.day, state.members).map((r) => r.sectionRank) : null;
     state.alumni = [...state.alumni, ...graduates.filter((m) => m.prizes.length > 0).map((m) => toAlumnus(state, m))];
     events.push({ type: 'graduated', members: graduates.map((m) => ({ id: m.id, name: m.name, prizes: m.prizes.length })) });
 
@@ -316,7 +319,7 @@
         const weak = viewWeak(state);
         events.push({
           type: 'joined',
-          members: joined.map((c) => viewRecruit(c, weak)),
+          members: joined.map((c) => viewRecruit(state, c, weak)),
         });
         state.members = [...state.members, ...joined.map(Dopa.member.join)];
         state.candidates = null;
@@ -538,7 +541,7 @@
   // 勧誘のときに見える部員の形（候補の札と、イベント joined）。5つの能力は入れない
   // 素質（pace）は、ここに足さない（docs/api.md 7節「見せてはいけない値」）
   // weak：いまの弱点（viewWeak）
-  function viewRecruit(m, weak) {
+  function viewRecruit(state, m, weak) {
     const total = Dopa.member.total(m);
     const sections = Dopa.member.viewSuits(m.type);
     return {
@@ -549,7 +552,20 @@
       read: Dopa.member.viewRead(m.read),
       total: Dopa.util.show(total),
       rank: Dopa.util.rankOf(total),
+      like: viewLike(state, m),
     };
+  }
+
+  // 得意な天候（docs/api.md 11.5節）。部員も候補も。なければ null
+  const viewLike = (state, m) => Dopa.member.viewLike(Dopa.member.likeOf(state.seed, m.id));
+
+  // 去年の正月に走った区間と区間順位（docs/api.md 11.5節「去年の区間」）→ { ran: true, section, rank }。走っていなければ { ran: false }。
+  // 1年生と、1年目と、去年の正月に出ていない年は null。rank は、分からなければ（版4 から読んだ年）null
+  function viewLastRun(state, m) {
+    if (!state.lastLineup || m.grade === 1) return null;
+    const at = state.lastLineup.indexOf(m.id);
+    if (at < 0) return { ran: false };
+    return { ran: true, section: Dopa.member.viewSection(Dopa.config.race.sections[at]), rank: state.lastRanks ? state.lastRanks[at] : null };
   }
 
   function viewMember(state, m) {
@@ -570,6 +586,8 @@
       canRun: !isTrained(state) || Dopa.member.canRun(m), // 秋の練習が終わるまでは、全員が走れる見込み
       prizes: m.prizes.length,
       titles: Dopa.member.titles(m.prizes),
+      like: viewLike(state, m),
+      last: viewLastRun(state, m),
     };
   }
 
@@ -641,6 +659,12 @@
     return shown;
   }
 
+  // 得意な天候になる見込みが、予報（race.viewForecasts）のどちらかの日にあるか
+  function isLit(state, m, forecast) {
+    const like = Dopa.member.likeOf(state.seed, m.id);
+    return Object.values(forecast).some(({ odds }) => odds.some((o) => o.key === like && o.percent >= Dopa.config.race.likes.litPercent));
+  }
+
   function viewSeason(state) {
     const { seasons } = Dopa.config.train;
     switch (state.phase) {
@@ -664,10 +688,10 @@
       const shown = {
         pick: Dopa.config.recruit.pick,
         weak,
-        candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak) })),
+        candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(state, c, weak) })),
       };
       put(shown, 'sections', () => Dopa.race.viewStrength(state.members), lazy); // 区間ごとの、いまの部員の戦力
-      put(shown, 'plans', () => Dopa.advice.recruitPlans({ recruit: shown, sections: shown.sections, members: state.members, year: state.year, rounds: yearRounds(state) }), lazy);
+      put(shown, 'grid', () => Dopa.advice.recruitGrid(springOf(state), shown.sections), lazy); // 部員と候補 × 1〜8区の表
       return shown;
     },
 
@@ -708,6 +732,7 @@
         fits: Dopa.race.viewFits(state.members, forecast),
         auto: Dopa.race.autoLineup(state.members),
         unavailable: state.members.filter((m) => !Dopa.member.canRun(m)).map((m) => m.id),
+        lit: state.members.filter((m) => Dopa.member.canRun(m) && isLit(state, m, forecast)).map((m) => m.id), // 得意な天候の印を光らせる人
       };
       put(shown, 'best', () => Dopa.race.fastestRunners(state.members.filter(Dopa.member.canRun)), lazy); // いちばん速い並び
       return shown;
@@ -749,6 +774,25 @@
         alumni: state.alumni.map(Dopa.member.viewAlumnus),
       };
     },
+  };
+
+  // 勧誘の表の材料（advice.js の spring）。候補は、画面に見える形で渡す（補強の印は使わないので、空でよい）
+  const springOf = (state) => ({
+    members: state.members,
+    candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(state, c, []) })),
+    year: state.year,
+    rounds: yearRounds(state),
+  });
+
+  // 勧誘の問い合わせ：候補 picks（番号。0〜3人、順は問わない）を取ったときの、来年の並びと、次のおすすめ（docs/api.md 11.5節「勧誘の表」）。
+  // state は変えない。勧誘の局面でないときと、おかしな picks は、画面のまちがいなので例外
+  season.recruitBoard = function (state, picks) {
+    if (state.phase !== 'recruit') throw new Error('勧誘の局面ではない：' + state.phase);
+    const isKnown = (i) => state.candidates.some((c) => c.index === i);
+    if (!Array.isArray(picks) || picks.length > Dopa.config.recruit.pick || !isSet(picks, picks.length) || !picks.every(isKnown)) {
+      throw new Error('おかしな候補の番号：' + JSON.stringify(picks));
+    }
+    return Dopa.advice.recruitBoard(springOf(state), picks);
   };
 
   // この契約の、終わった年の最高順位。走っていなければ null

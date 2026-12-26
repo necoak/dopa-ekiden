@@ -43,19 +43,21 @@ function slipSec(i, rough, call, weather, [happens, length]) {
   return happens < chance ? 150 + Math.floor(length * 211) : 0; // 150〜360 の整数
 }
 
-// fit を省いたら、abilities から出す（ライバルは、区間の適性が別に決まっている）→ { tierSec, slipSec, time }
-function run({ i, abilities, fit = FIT[i](abilities), form, call, weather, slip }) {
+const LIKE_SEC = 45; // 得意な天候の日に、どの区間でも速くなる秒（docs/api.md 11.5節「得意な天候」）
+
+// like：得意な天候の key（なければ null。ライバルは省く）。fit を省いたら、abilities から出す（ライバルは、区間の適性が別に決まっている）→ { tierSec, slipSec, time }
+function run({ i, abilities, fit = FIT[i](abilities), form, call, weather, slip, like = null }) {
   const w = weightsOf(i, abilities.nerve, call, weather);
   let left = form * w.reduce((x, y) => x + y);
   const tierSec = TIER_SEC[w.findIndex((v) => (left -= v) < 0)];
   const [ability, share] = mixOf(i, weather);
   const mixed = ability ? fit * (1 - share) + abilities[ability] * share : fit;
   const lost = slipSec(i, abilities.rough, call, weather, slip);
-  return { tierSec, slipSec: lost, time: Math.round(BASE[i] - PER_POINT[i] * (mixed - 50) + tierSec + lost) };
+  return { tierSec, slipSec: lost, time: Math.round(BASE[i] - PER_POINT[i] * (mixed - 50) + tierSec + lost) - (like === weather ? LIKE_SEC : 0) };
 }
 
 // 大会の中の値（day）で、部員 m が i 番目の区間を走ったら
 const runIn = (day, m, i) =>
-  run({ i, abilities: m.abilities, form: day.forms[m.id], call: day.calls[i], weather: i < 4 ? day.weather.out : day.weather.back, slip: day.slips[m.id] });
+  run({ i, abilities: m.abilities, form: day.forms[m.id], call: day.calls[i], weather: i < 4 ? day.weather.out : day.weather.back, slip: day.slips[m.id], like: day.likes[m.id] });
 
-module.exports = { CARDS, BASE, PER_POINT, FIT, mixOf, weightsOf, run, runIn };
+module.exports = { LIKE_SEC, CARDS, BASE, PER_POINT, FIT, mixOf, weightsOf, run, runIn };

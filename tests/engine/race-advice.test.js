@@ -84,8 +84,8 @@ test('いちばん速い並び：走れる部員の全部の並べ方の中で�
 // 朝のすすめ
 // ---------------------------------------------------------------------------
 
-// 答え合わせ：声なしの秒の期待値。わけごと（企画書の表の書き写しから）
-function expected(i, { abilities }, weather) {
+// 答え合わせ：声なしの秒の期待値。わけごと（企画書の表の書き写しから）。likes：得意な天候の日か
+function expected(i, { abilities }, weather, likes) {
   const weights = weightsOf(i, abilities.nerve, null, weather);
   const [ability, share] = mixOf(i, weather);
   const chance = weather === 'snow' && (i === 3 || i === 4) ? Math.min(0.6, Math.max(0.02, 0.3 - (abilities.rough - 50) * 0.01)) : 0;
@@ -94,10 +94,11 @@ function expected(i, { abilities }, weather) {
     weather: ability ? -PER_POINT[i] * abilities[ability] * share : 0,
     tier: sum(weights.map((w, k) => w * TIER_SEC[k])) / sum(weights),
     slip: chance * MEAN_SLIP,
+    like: likes ? -45 : 0,
     chance,
   };
 }
-const total = ({ fit, weather, tier, slip }) => fit + weather + tier + slip;
+const total = ({ fit, weather, tier, slip, like }) => fit + weather + tier + slip + like;
 
 test('すすめ：その日の4区間と補欠の全部の組から、秒の期待値がいちばんよくなる1つ。15秒より小さければ null。1区と5区の前の、入れ替える前だけ', () => {
   const reasons = {};
@@ -111,7 +112,7 @@ test('すすめ：その日の4区間と補欠の全部の組から、秒の期�
       }
       const person = (id) => s.members.find((m) => m.id === id);
       const pairs = race.swap.sections.flatMap((no) => race.swap.bench.map((id) => {
-        const [now, next] = [s.day.lineup[no - 1], id].map((x) => expected(no - 1, person(x), weather));
+        const [now, next] = [s.day.lineup[no - 1], id].map((x) => expected(no - 1, person(x), weather, s.day.likes[x] === weather));
         return { section: no, out: s.day.lineup[no - 1], in: id, now, next, gain: total(now) - total(next) };
       }));
       const best = pairs.reduce((a, b) => (b.gain > a.gain ? b : a));
@@ -128,10 +129,14 @@ test('すすめ：その日の4区間と補欠の全部の組から、秒の期�
       assert.deepEqual(advice.slip, slippery ? { out: Math.round(best.now.chance * 100), in: Math.round(best.next.chance * 100) } : null);
       if (slippery) assert.deepEqual(advice.slip, { out: fitsOf(best.out).slip, in: fitsOf(best.in).slip }, '一覧（swap.fits）と同じ数');
 
+      // 入る人がその天候を得意なら、その印。理由が得意な天候なら、かならず付く
+      const mine = s.day.likes[best.in] === weather;
+      assert.equal(advice.like && advice.like.key, mine ? weather : null);
+      if (advice.reason.key === 'like') assert.ok(mine && s.day.likes[best.out] !== weather);
       // 理由：いちばん大きいわけ。言うことは、かならず本当
       const { key, section } = advice.reason;
       const part = (name) => best.now[name] - best.next[name];
-      const top = ['fit', 'weather', 'tier', 'slip'].reduce((a, b) => (part(b) > part(a) ? b : a));
+      const top = ['fit', 'weather', 'tier', 'slip', 'like'].reduce((a, b) => (part(b) > part(a) ? b : a));
       assert.equal(key, { fit: 'fast', tier: 'fast' }[top] || top);
       assert.deepEqual([section.no, section.name], [best.section, `${best.section}区`]);
       if (key === 'slip') assert.ok(advice.slip.out > advice.slip.in);
@@ -148,7 +153,7 @@ test('すすめ：その日の4区間と補欠の全部の組から、秒の期�
     walkRaces(D, 15, check);
     walkRaces(D, 60, check, fastest);
   }
-  assert.ok(reasons.slip > 20 && reasons.weather > 0 && reasons.fast > 100, JSON.stringify(reasons));
+  assert.ok(reasons.slip > 20 && reasons.weather > 0 && reasons.fast > 100 && reasons.like > 100, JSON.stringify(reasons));
   assert.ok(seen.none > 500 && seen.given > 200 && seen.closed > 1000, JSON.stringify(seen));
 });
 
@@ -169,7 +174,7 @@ test('すすめの秒が当たる：同じ朝から、当日の出来とアク�
     const times = 5000;
     for (let n = 0; n < times; n += 1) {
       const day = { ...s.day, calls: Array(8).fill(null), forms: D.race.drawForms(500000 + n, s.year, pair), slips: D.race.drawSlips(500000 + n, s.year, pair) };
-      const [now, next] = pair.map((m) => D.race.perform(D.config.race.sections[section - 1], m, day.forms[m.id], null, s.day.weather.out, day.slips[m.id]).time);
+      const [now, next] = pair.map((m) => D.race.perform(D.config.race.sections[section - 1], m, day.forms[m.id], null, s.day.weather.out, day.slips[m.id], day.likes[m.id]).time);
       gain += (now - next) / times;
     }
     assert.ok(Math.abs(gain - sec) <= Math.max(3, Math.abs(gain) * 0.1), `シード${s.seed} ${s.year}年目 ${section}区：見込み ${sec} 実際 ${gain}`);
