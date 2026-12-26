@@ -17,33 +17,41 @@ const { save, season } = Dopa;
 const { format, profile, runs } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'helpers', 'save-stage2.json'), 'utf8'));
 const textOf = (run) => JSON.stringify({ format, profile, run });
 
-// 企画書7節「部費とスポンサー」を手で書き直したもの：終わった年の成績 → [スポンサーの増減, 収入]
-function byHand(history) {
+// 企画書7節「部費とスポンサー」と「評判」を手で書き直したもの：終わった年の成績 → [スポンサーの増減, 収入, 評判の動き]
+function byHand(start, history) {
   let sponsors = 1;
-  let result = 0;
-  for (const { ran, rank } of history) {
-    const [change, amount] = !ran ? [-1, 0] : rank === 1 ? [2, 80] : rank <= 3 ? [1, 60] : rank <= 8 ? [1, 40] : [0, 20];
+  let prestige = start;
+  let income = 120 + Math.floor(start / 2);
+  const rows = history.map(({ ran, rank }) => {
+    const [change, amount, move] = !ran ? [-1, 0, -8] : rank === 1 ? [2, 80, 12] : rank <= 3 ? [1, 60, 7] : rank <= 8 ? [1, 40, 4] : [0, 20, 1];
+    const before = prestige;
+    prestige = Math.min(100, Math.max(0, prestige + move));
     sponsors = Math.min(5, Math.max(0, sponsors + change));
-    result = amount;
-  }
-  return { sponsors, money: 100 + result + 20 * sponsors };
+    income = 100 + Math.floor(prestige / 2) + amount + 20 * sponsors;
+    return { prestige: { before, after: prestige }, income, spared: false };
+  });
+  return { sponsors, prestige, money: income, rows };
 }
 
-test('版4 の途中の契約200通りが broken: false で読め、部費とスポンサーが手で数えた値と合い、ほかは1文字も変わらない', () => {
+test('版4 の途中の契約200通りが broken: false で読め、部費・スポンサー・評判が手で数えた値と合い、ほかは1文字も変わらない', () => {
   const years = {};
+  const reputations = new Set();
   const amounts = new Set();
   const counts = new Set();
   for (const old of runs) {
     assert.equal(old.v, 4);
     const { profile: kept, run, broken } = save.unpack(textOf(old));
     assert.equal(broken, false);
-    assert.equal(JSON.stringify(kept), JSON.stringify(profile), '名鑑・記録・名門度');
-    const want = byHand(old.history);
+    assert.equal(JSON.stringify(kept), JSON.stringify(profile), '名鑑・記録・評判');
+    const want = byHand(old.prestige, old.history);
+    assert.deepEqual([run.prestigeStart, run.prestige], [old.prestige, want.prestige]);
+    assert.deepEqual(run.history, old.history.map((y, i) => ({ ...y, ...want.rows[i] })));
+    reputations.add(want.prestige);
     assert.deepEqual([run.v, run.money, run.sponsors], [5, want.money, want.sponsors], JSON.stringify(old.history));
     assert.deepEqual(run.train, { done: 0, base: null, last: null, teamDelta: old.train.teamDelta });
     assert.deepEqual(run.menus, {}, '個人メニューは、まだだれも替えていない');
     assert.equal(run.lastRanks, null, '去年の区間順位は残っていない（区間だけ出る）');
-    const same = ({ v, money, sponsors, train, lastRanks, menus, ...rest }) => JSON.stringify(rest);
+    const same = ({ v, money, sponsors, train, lastRanks, menus, prestige, prestigeStart, history, ...rest }) => JSON.stringify(rest);
     assert.equal(same(run), same(old));
     // 版5 で書き直して読んでも同じ
     assert.deepEqual(save.unpack(save.pack({ profile: kept, run })), { profile: kept, run, broken: false });
@@ -53,21 +61,29 @@ test('版4 の途中の契約200通りが broken: false で読め、部費とス
     counts.add(want.sponsors);
   }
   assert.deepEqual(years, { 1: 50, 2: 50, 3: 50, 4: 50 });
+  assert.ok(reputations.size > 10, `${[...reputations]}`);
   assert.ok(amounts.size >= 8 && [0, 1, 2, 3, 4, 5].every((n) => counts.has(n)), `${[...amounts]} ${[...counts]}`);
 });
 
-test('読み替えた契約は、どれも最後まで進める。次の春の保存も、往復で同じ', () => {
+test('読み替えた契約は、4年目でも終わらず、どれも最後（多くは10年目）まで進める。次の春の保存も、往復で同じ', () => {
+  let full = 0;
   runs.forEach((old, i) => {
     const { run } = deepFreeze(save.unpack(textOf(old)));
     const choose = randomChooser(Dopa, i);
-    if (run.year < 4) {
+    {
       const next = play(Dopa, run, { choose, until: (s) => s.phase === 'contract' || at('recruit', run.year + 1)(s) });
       if (next.phase === 'recruit') assert.deepEqual(save.unpack(save.pack({ profile, run: next })), { profile, run: next, broken: false });
     }
     const end = play(Dopa, run, { choose });
     assert.equal(end.phase, 'contract');
     assert.equal(save.settle(profile, end).contracts, profile.contracts + 1);
+    if (end.ending === 'dismissed') assert.ok(end.failStreak >= 2);
+    else {
+      assert.equal(end.year, 10);
+      full += 1;
+    }
   });
+  assert.ok(full > 100, `${full}`);
 });
 
 test('読み替えは、ほかの壊れたデータを直さない：おかしな所があれば run は null で broken: true。例外は投げない', () => {
@@ -81,6 +97,8 @@ test('読み替えは、ほかの壊れたデータを直さない：おかし�
     成績が配列でない: { history: { length: 2 } },
     成績の中身がない: { history: [null, null] },
     成績の順位が文字列: { history: good.history.map((y) => ({ ...y, rank: '1' })) },
+    評判がない: { prestige: undefined },
+    評判が文字列: { prestige: '40' },
     成績が足りない: { history: good.history.slice(1) },
     知らない天候の区間賞: { members: good.members.map((m) => ({ ...m, prizes: [{ year: 1, section: 1, time: 3700, isRecord: false, weather: 'fog' }] })) },
   };

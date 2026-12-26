@@ -8,9 +8,12 @@
 //     v,                    形の版
 //     seed,                 ★ 乱数のシード（32bit の整数）
 //     mode, school,         モードの key、{ name, color }
-//     prestige, carryBest,  契約を始めたときの名門度と、それまでの最高順位（なければ null）
+//     prestige,             いまの評判（画面の言葉。0〜100）。年を終えるとき（契約更新の画面を送ったとき）に動く
+//     prestigeStart,        契約を始めたときの評判
+//     carryBest,            契約の前までの最高順位（なければ null）
 //     records,              区間の記録 × 8：{ time, holder: { name, school } } か null（最初の値のまま）。区間新で書き換わる
-//     phase, year, exempt, failStreak,
+//     phase, year, exempt,
+//     failStreak,           続けて予選会に落ちた数（今年の落選も入れる）。評判で続投した年のあとは 2 以上
 //     members,              部員（形は member.js。学年の高い順、同じ学年は id の順）。★ 開く前の1年生の素質（pace）
 //     candidates,           ★ 勧誘の候補（recruit のあいだだけ。ほかは null）
 //     money, sponsors,      部費（万円の整数）と、スポンサーの社数
@@ -22,7 +25,7 @@
 //     lastRanks,            その8人の区間順位（lastLineup と同じ順）。lastLineup が null のときと、版4 から読んだ年は null
 //     sky,                  ★ 今年の予報と天候（形は race.js の drawSky。entry に着いてから年が終わるまで。ほかは null）
 //     day,                  ★ 今年の大会（形は race.js。entry を決めてから年が終わるまで。ほかは null）
-//     history,              終わった年（docs/api.md 7節の Year）
+//     history,              終わった年（docs/api.md 7節の Year と、11.7節の prestige・income・spared）
 //     alumni,               この契約で卒業した、区間賞のある部員（7節の Alumnus）。名鑑に足すのは契約の終わり（save.js）
 //     ending,               終わり方の key（contract に着くまで null）
 //   }
@@ -77,12 +80,14 @@
     const config = Dopa.config;
     const seed = Dopa.rng.toSeed(opts.seed);
     const carry = opts.carry || {};
+    const prestige = Dopa.util.clamp(Number(carry.prestige) || 0, config.prestige.range[0], config.prestige.range[1]);
     const state = {
       v: season.FORMAT,
       seed,
       mode: (Dopa.util.find(config.modes, opts.mode) || config.modes[0]).key,
       school: cleanSchool(opts.school, seed),
-      prestige: Dopa.util.clamp(Number(carry.prestige) || 0, config.prestige.range[0], config.prestige.range[1]),
+      prestige,
+      prestigeStart: prestige,
       carryBest: carry.bestRank || null,
       records: config.race.sections.map((s, i) => copy((carry.records && carry.records[i]) || null)),
       phase: null,
@@ -104,7 +109,7 @@
       alumni: [],
       ending: null,
     };
-    startYear(state, false, Dopa.money.budget(state.sponsors, null));
+    startYear(state, false, Dopa.money.budget(state.sponsors, null, prestige));
     return state;
   };
 
@@ -137,7 +142,41 @@
 
   const isLastGrade = (m) => m.grade === Dopa.config.member.grades;
   const isLastYear = (state) => state.year === Dopa.config.contract.years;
-  const isDismissed = (state) => state.failStreak >= Dopa.config.contract.dismissFails;
+
+  // =========================================================================
+  // 契約の更新（docs/api.md 11.7節）
+  // =========================================================================
+
+  // 続けて fails 回落ちて、評判が prestige のとき：続投 'renewed' | 評判で続投 'spared' | 解任 'dismissed'
+  function verdictFor(fails, prestige) {
+    const { dismissFails, spare } = Dopa.config.contract;
+    if (fails < dismissFails) return 'renewed';
+    return prestige >= spare.reputation ? 'spared' : 'dismissed';
+  }
+
+  // 1年の成績で、契約がどうなるか。now：{ year, failStreak（この年の落選も入れた数）, prestige, sponsors（どちらも、この年のうちの数） }、row：この年の記録
+  // → { result：成績の key, verdict（verdictFor のもの。最後の年は 'retired'）, prestige: { before, after }, budget：来年の部費（来年がなければ null） }。
+  // 更新の画面も、次の春に実際に動く数も、昔の保存の読み替え（save.js）も、ここから取る
+  season.settleYear = function ({ year, failStreak, prestige, sponsors }, row) {
+    const { contract, prestige: { range, byYear } } = Dopa.config;
+    const result = Dopa.money.resultOf(row);
+    const verdict = year === contract.years ? 'retired' : verdictFor(failStreak, prestige);
+    const after = Dopa.util.clamp(prestige + byYear[result] - (verdict === 'spared' ? contract.spare.cost : 0), range[0], range[1]);
+    const goesOn = verdict === 'renewed' || verdict === 'spared';
+    return { result, verdict, prestige: { before: prestige, after }, budget: goesOn ? Dopa.money.budget(sponsors, row, after) : null };
+  };
+  // 年の記録（docs/api.md 7節の Year）に、契約の更新で決まったことを足す。income は次の春の収入（来年がなければ null）
+  season.settledRow = (row, { verdict, prestige, budget }) => ({ ...row, prestige: { ...prestige }, income: budget ? budget.income : null, spared: verdict === 'spared' });
+
+  // 来年の契約の見通し：この年に予選会に落ちたら 'free' 続投 | 'spare' 評判を使って続投 | 'must' 解任。
+  // failStreak：この年の前までに、続けて落ちている数。最後の年は、落ちても勇退なので free
+  const STAKES = { renewed: 'free', spared: 'spare', dismissed: 'must' };
+  function stakeOf(year, failStreak, prestige) {
+    const key = year === Dopa.config.contract.years ? 'free' : STAKES[verdictFor(failStreak + 1, prestige)];
+    return { key, reputation: prestige };
+  }
+
+  const settledNow = (state) => season.settleYear(state, yearRow(state));
 
   // 終わる年の記録（docs/api.md 7節の Year）
   function yearRow(state) {
@@ -169,12 +208,6 @@
     return row;
   }
 
-  // 来年の部費（docs/api.md 11.3節の Budget）。来年がなければ null。row は終わる年の記録（yearRow）。
-  // 画面に出す額も、次の春に実際に入る額も、ここから取る
-  function nextBudget(state, row) {
-    return isLastYear(state) || isDismissed(state) ? null : Dopa.money.budget(state.sponsors, row);
-  }
-
   function toAlumnus(state, m) {
     const total = Dopa.member.total(m);
     return {
@@ -189,19 +222,11 @@
     };
   }
 
-  // 終わり方（企画書7節）。解任を名将より先に見る（D-010）
-  function endingOf(state) {
-    if (isDismissed(state)) return 'dismissed';
-    if (state.history.some((y) => y.won)) return 'legend';
-    if (state.history.some((y) => y.seeded)) return 'renewal';
-    return 'expired';
+  // 終わり方（企画書7節）。解任を名将より先に見る（D-010）。verdict：最後の年の settleYear のもの
+  function endingOf(state, verdict) {
+    if (verdict === 'dismissed') return 'dismissed';
+    return state.history.some((y) => y.won) ? 'legend' : 'retired';
   }
-
-  // 契約の終わりに1回だけ動く名門度（企画書7節「残るもの」）
-  season.prestigeAfter = function (before, ending) {
-    const { range, byEnding } = Dopa.config.prestige;
-    return Dopa.util.clamp(before + byEnding[ending], range[0], range[1]);
-  };
 
   // 初めての区間賞で、年の終わりに増える本番力（企画書7節「称号」。増えなければ 0）。
   // 今年が初めてで、来年も残る部員だけ（4年生と、契約の最後の年は増えない）
@@ -216,12 +241,14 @@
     return { ...m, grade: m.grade + 1, delta: Dopa.member.perAbility(() => 0), abilities: { ...m.abilities, nerve } };
   }
 
-  // 年を終える：4年生の卒業 → 契約の判定か、翌年の春。契約が終わる年は、部員を12人のまま残す
+  // 年を終える：評判が動く → 4年生の卒業 → 契約の終わりか、翌年の春。契約が終わる年は、部員を12人のまま残す
   function finishYear(state, events) {
     const row = yearRow(state);
-    const budget = nextBudget(state, row);
+    const settled = season.settleYear(state, row);
+    const { budget } = settled;
     const graduates = state.members.filter(isLastGrade);
-    state.history = [...state.history, row];
+    state.history = [...state.history, season.settledRow(row, settled)];
+    state.prestige = settled.prestige.after;
     state.lastLineup = state.day ? state.day.lineup : null;
     state.lastRanks = state.day ? Dopa.race.viewRuns(state.day, state.members).map((r) => r.sectionRank) : null;
     state.alumni = [...state.alumni, ...graduates.filter((m) => m.prizes.length > 0).map((m) => toAlumnus(state, m))];
@@ -231,7 +258,7 @@
       state.phase = 'contract';
       state.sky = null;
       state.day = null;
-      state.ending = endingOf(state);
+      state.ending = endingOf(state, settled.verdict);
       events.push({ type: 'contractEnded', ending: state.ending, cleared: Dopa.util.find(Dopa.config.contract.endings, state.ending).cleared });
       return;
     }
@@ -312,6 +339,7 @@
         if (Dopa.race.isDone(state.day)) return ['next'];
         return ['run', ...(Dopa.race.dealsLeft(state.day) > 0 ? ['deal'] : []), ...(Dopa.race.swapOptions(state.day, state.members) ? ['swap'] : [])];
       case 'result':
+      case 'review':
         return ['next'];
       default:
         return [];
@@ -481,7 +509,8 @@
           state.sky = Dopa.race.drawSky(state.seed, state.year);
         }
         else if (state.phase === 'race') state.phase = 'result';
-        else finishYear(state, events); // result か、予選会に落ちた年
+        else if (state.phase === 'review' || isLastYear(state)) finishYear(state, events); // 最後の年は、更新の画面を通らない
+        else state.phase = 'review'; // result か、予選会に落ちた年。評判・部費・部員は、まだ動かない
       },
     },
   };
@@ -673,7 +702,16 @@
     };
   }
 
-  // いま受ける行き先の、見込みとおすすめの材料（advice.spinChoices の options）。
+  // この夏に place を選んだら、来年の夏に部費の足りる行き先の key。来年がないときと、もう全部の行き先に部費が足りるときは、見ないので []。来年の春の収入は、いまの評判で、成績は出るだけ（最下位。低めに見る）
+  function laterPlaces(state, place) {
+    if (!isPlaceSeason(state) || isLastYear(state) || Math.max(...Dopa.config.train.places.map((p) => p.cost)) <= state.money) return [];
+    const justRan = { ran: true, rank: Dopa.config.race.rivals.count + 1, seeded: false, won: false };
+    const { income } = Dopa.money.budget(Dopa.money.addSponsors(state.sponsors, place.sponsors), justRan, state.prestige);
+    const amount = state.money - place.cost + place.income + income;
+    return Dopa.config.train.places.filter((p) => p.cost <= amount).map((p) => p.key);
+  }
+
+  // いま受ける行き先の、見込みとおすすめの材料（advice.spinChoices の options と places）。
   // 夏の札：合宿のうちの1枚、海外、営業。合宿か海外が払えないときだけ、自校も
   function placeOptions(state) {
     const { places, advice } = Dopa.config.train;
@@ -681,11 +719,13 @@
     const cardOf = (place) => (advice.camps.includes(place.key) ? 'camp' : place.key);
     const cards = (list) => new Set(list.slice(1).map(cardOf));
     const homeCard = isPlaceSeason(state) && cards(open).size < cards(places).size ? places[0].key : null;
-    return open.map((place, i) => {
+    const all = places.map((place) => ({ key: place.key, round: roundOf(state, place) }));
+    const options = open.map((place, i) => {
       const times = Dopa.train.growthTimes(place);
       const least = Math.min(...Object.values(times));
-      return { round: roundOf(state, place), boosts: Object.keys(times).filter((key) => times[key] > least), card: i === 0 ? homeCard : cardOf(place), isHome: i === 0 };
+      return { ...all[places.indexOf(place)], boosts: Object.keys(times).filter((key) => times[key] > least), card: i === 0 ? homeCard : cardOf(place), isHome: i === 0, later: laterPlaces(state, place) };
     });
+    return [options, all];
   }
 
   // 部員の順に、{ memberId, own：自分で替えて残してあるメニュー（なければ null）, suggested：おすすめ }（view.train.menus）
@@ -700,7 +740,7 @@
   // 個人メニュー menus と行き先 key（省いたら、おすすめ）での見込み（docs/api.md 11.6節の Board）。rows は viewMenus の戻り値
   function viewBoard(state, camp, rows, { menus, place: key }, lazy) {
     const open = openPlaces(state);
-    const choices = Dopa.advice.spinChoices(camp, menus, placeOptions(state));
+    const choices = Dopa.advice.spinChoices(camp, menus, ...placeOptions(state));
     const place = key === undefined ? open[choices.findIndex((c) => c.best)] : Dopa.util.find(open, key);
     const outlook = once(() => Dopa.advice.outlook(camp, menus, suggestedMenus(rows), roundsLeft(state, place)));
     const board = { place: place.key, menus: { ...menus } };
@@ -791,10 +831,10 @@
         done: state.qualifier !== null,
         runners: Dopa.config.qualifier.runners,
         result: copy(state.qualifier),
-        dismissed: failed && isDismissed(state),
+        dismissed: failed && settledNow(state).verdict === 'dismissed',
         isLastYear: isLastYear(state),
         graduates: failed ? viewGraduates(state) : null,
-        budget: failed ? nextBudget(state, yearRow(state)) : null, // 落ちて、来年があるときだけ
+        budget: failed ? settledNow(state).budget : null, // 落ちて、来年があるときだけ
       };
     },
 
@@ -825,14 +865,32 @@
         newBestRank: before.every((r) => result.rank < r), // 初めて走った年も true
         honors: viewHonors(state),
         graduates: viewGraduates(state),
-        budget: nextBudget(state, yearRow(state)),
+        budget: settledNow(state).budget,
       });
+    },
+
+    // 契約の更新（docs/api.md 11.7節）。state の評判・部費・部員は、この画面を送ったときに動く
+    review(state) {
+      const row = yearRow(state);
+      const { result, verdict, prestige, budget } = season.settleYear(state, row);
+      const sectionOf = (id) => (state.day ? state.day.lineup.indexOf(id) + 1 || null : null);
+      return {
+        verdict,
+        result,
+        rank: row.rank,
+        reputation: { before: prestige.before, delta: prestige.after - prestige.before, after: prestige.after }, // delta は実際に動いた数
+        budget,
+        next: budget && {
+          year: state.year + 1,
+          left: Dopa.config.contract.years - state.year, // 来年も入れた、残りの年
+          leaves: state.members.filter(isLastGrade).map((m) => ({ memberId: m.id, name: m.name, section: sectionOf(m.id) })),
+        },
+      };
     },
 
     contract(state) {
       const { endings } = Dopa.config.contract;
       const ending = Dopa.util.find(endings, state.ending);
-      const after = season.prestigeAfter(state.prestige, state.ending);
       const sum = (key) => state.history.reduce((n, y) => n + y[key], 0);
       return {
         ending: ending.key,
@@ -844,7 +902,7 @@
         seeds: count(state.history, (y) => y.seeded),
         prizes: sum('prizes'),
         records: sum('records'),
-        prestige: { before: state.prestige, delta: after - state.prestige, after }, // delta は実際に動いた数
+        prestige: { before: state.prestigeStart, delta: state.prestige - state.prestigeStart, after: state.prestige }, // 契約のあいだに動いた数
         alumni: state.alumni.map(Dopa.member.viewAlumnus),
       };
     },
@@ -875,6 +933,17 @@
     return ranks.length ? Math.min(...ranks) : null;
   }
 
+  // 来年の契約の見通し（stakeOf の形）。更新の画面では、来年に落ちたらどうなるか。来年がなければ（解任と、契約の終わり）null
+  function viewStake(state) {
+    if (state.phase === 'contract') return null;
+    if (state.phase === 'review') {
+      const { budget, prestige } = settledNow(state);
+      return budget && stakeOf(state.year + 1, state.failStreak, prestige.after);
+    }
+    const failedNow = state.qualifier !== null && !state.qualifier.passed;
+    return stakeOf(state.year, state.failStreak - (failedNow ? 1 : 0), state.prestige);
+  }
+
   // lazy：重い項目を、読まれたときに作る（中身は同じ）。一部しか読まない自動プレイ（sim.js）を速くするためのもので、画面は渡さない
   season.view = function (state, { lazy = false } = {}) {
     const view = {
@@ -889,6 +958,7 @@
       prestige: state.prestige,
       exempt: state.exempt,
       failStreak: state.failStreak,
+      stake: viewStake(state),
       money: { amount: state.money, sponsors: state.sponsors, sponsorsMax: Dopa.config.money.sponsor.range[1] },
     };
     put(view, 'members', () => state.members.map((m) => viewMember(state, m)), lazy);

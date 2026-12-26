@@ -253,9 +253,9 @@ test('スピンに数えない：毎朝入れ替えても、1年のスピンは 
   const seen = new Set();
   let swaps = 0;
   const swapFirst = (actions) => actions.find((a) => a.type === 'swap') || actions[0];
-  for (let seed = 0; seed < 200; seed += 1) {
+  for (let seed = 0; seed < 80; seed += 1) {
     const plays = [first, swapFirst, randomChooser(D, seed)].map((choose) => {
-      const spins = [0, 0, 0, 0];
+      const spins = new Array(10).fill(0);
       let used = 0;
       const end = play(D, D.season.create({ seed }), {
         choose,

@@ -27,6 +27,8 @@ const menuTimes = (no, k) => {
   const hits = HITS[no - 1].split(' ');
   return hits.length === 1 ? (hits.includes(k) ? 1.8 : 0.8) : hits.includes(k) ? 1.6 : 0.6;
 };
+// 能力 v に伸び g を足したあと：80 から上は、伸びが半分。100 で止まる
+const raised = (v, g) => Math.min(100, v >= 80 ? v + g / 2 : v + g <= 80 ? v + g : 80 + (v + g - 80) / 2);
 const WAKE = 0.128; // 覚醒：4% × 能力2つ ÷ 5 × 8
 const TYPES = { '2,3,6': ['speed', 28], '2,7': ['speed stamina', 16], 7: ['stamina', 28], 4: ['mountain', 28], '1,5,8': ['rough nerve', 16] };
 
@@ -35,13 +37,13 @@ const shown = (v) => ({ value: Math.floor(v), rank: Dopa.util.rankOf(v) });
 const cells = (fits) => fits.map(shown);
 const nowOf = (abilities) => FIT.map((fit) => fit(abilities));
 
-// years 年ぶん、1年に3回ずつ回す。100 で止まる。rest 回は休む。no：何区のメニューで（0 はメニューなし）
+// years 年ぶん、1年に3回ずつ回す。rest 回は休む。no：何区のメニューで（0 はメニューなし）
 function grow(abilities, pace, years, rest = 0, no = 0) {
   const now = { ...abilities };
   for (let n = rest; n < years * 3; n += 1) {
     for (const k of KEYS) {
       const times = (n % 3 === 1 ? SUMMER[k] : 1) * menuTimes(no, k) * pace * 1.12;
-      now[k] = Math.min(100, now[k] + TIERS.reduce((sum, [prob, growth]) => sum + prob * Math.min(100 - now[k], growth * times), 0) + WAKE);
+      now[k] = Math.min(100, now[k] + TIERS.reduce((sum, [prob, growth]) => sum + prob * (raised(now[k], growth * times) - now[k]), 0) + WAKE);
     }
   }
   return now;
@@ -54,16 +56,16 @@ function startOf(c) {
 }
 // 区間ごとに、その区間のメニューで育てたときの、その区間の適性
 const fitsAfter = (abilities, pace, years, rest) => FIT.map((fit, i) => fit(grow(abilities, pace, years, rest, i + 1)));
-// 候補が契約の終わりまで育ったときの総合：見込みの正月に適性がいちばん高い区間（素質は見立ての期待値で見る）のメニューで。pace はその人の素質の倍率
+// 候補が4年の正月（契約の終わりが先なら、最後の正月）まで育ったときの総合：見込みの正月に適性がいちばん高い区間（素質は見立ての期待値で見る）のメニューで。pace はその人の素質の倍率
 function endOf(c, year, pace = READ_TIMES[c.read.key]) {
-  const next = fitsAfter(startOf(c), READ_TIMES[c.read.key], year === 4 ? 1 : 2, 0);
-  return total(grow(startOf(c), pace, 5 - year, 0, next.indexOf(Math.max(...next)) + 1));
+  const next = fitsAfter(startOf(c), READ_TIMES[c.read.key], year === 10 ? 1 : 2, 0);
+  return total(grow(startOf(c), pace, Math.min(4, 11 - year), 0, next.indexOf(Math.max(...next)) + 1));
 }
-// 見込みの正月（来年。4年目は今年）の人たち [{ id, isNew, fits }]。picks は候補の番号
+// 見込みの正月（来年。10年目は今年）の人たち [{ id, isNew, fits }]。picks は候補の番号
 function teamOf(s, view, picks) {
   const { year, recruit } = view;
-  const years = year === 4 ? 1 : 2;
-  const stays = s.members.filter((m) => year === 4 || m.grade < 4).map((m) => ({ id: m.id, isNew: false, fits: fitsAfter(m.abilities, PACE_TIMES[m.pace], years, m.rest) }));
+  const years = year === 10 ? 1 : 2;
+  const stays = s.members.filter((m) => year === 10 || m.grade < 4).map((m) => ({ id: m.id, isNew: false, fits: fitsAfter(m.abilities, PACE_TIMES[m.pace], years, m.rest) }));
   const joined = recruit.candidates.filter((c) => picks.includes(c.index)).map((c) => ({ id: c.id, isNew: true, fits: fitsAfter(startOf(c), READ_TIMES[c.read.key], years, 0) }));
   return [...stays, ...joined];
 }
@@ -93,10 +95,10 @@ function springs(contracts, visit, ai) {
 
 test('grid：部員9人（4年 → 2年）と候補6人の8区間。いまの数、走る区間、4年かどうか、その区間のメニューで育てたときの来年の見込み（4年は null。最後の年は、今年の正月を全員）が、手で書き直した式と合う', () => {
   const seen = { springs: 0, last: 0, rested: 0, capped: 0, spread: 0, plain: 0 };
-  springs(120, (s, view) => {
+  springs(70, (s, view) => {
     const { year, recruit } = view;
     const { grid, sections, candidates } = recruit;
-    const isLast = year === 4;
+    const isLast = year === 10;
     seen.springs += 1;
     seen.last += isLast;
     assert.equal(grid.isLastYear, isLast);
@@ -142,7 +144,7 @@ test('grid：部員9人（4年 → 2年）と候補6人の8区間。いまの数
 
 test('recruitBoard の next：いまの2・3年（最後の年は全員）と取った候補の、いちばん速い並び。足りない区間だけが「抜け」。down は、4年が抜けて、いまより数が下がる所', () => {
   const seen = { boards: 0, empty: 0, down: 0, isNew: 0, last: 0 };
-  springs(60, (s, view) => {
+  springs(35, (s, view) => {
     const { grid } = view.recruit;
     const order = Dopa.rng.stream(s.seed, 'test-order', s.year).shuffle([0, 1, 2, 3, 4, 5]);
     for (let n = 0; n <= 3; n += 1) {
@@ -187,10 +189,10 @@ test('手で追える例：人が足りないときの「抜け」は、係数�
   assert.deepEqual([emptyOf([0]).length, emptyOf([0, 1]).length, emptyOf([0, 1, 2]).length], [1, 0, 0]);
 });
 
-test('おすすめ：足すと合計の秒がいちばん縮む候補（同じなら、契約の終わりの見込みが高いほう）。理由は、足す前と後の表の数で確かめられる', () => {
+test('おすすめ：足すと合計の秒がいちばん縮む候補（同じなら、4年の正月の見込みが高いほう）。理由は、足す前と後の表の数で確かめられる', () => {
   const seen = { asked: 0, invisible: 0 };
   const no = (list, test_) => list.filter(test_).map((x) => x.no);
-  springs(70, (s, view, action) => {
+  springs(35, (s, view, action) => {
     const { candidates, grid } = view.recruit;
     const picks = [];
     for (let n = 0; n < 3; n += 1) {
@@ -235,7 +237,7 @@ test('おすすめ：足すと合計の秒がいちばん縮む候補（同じ�
         assert.ok(top < 3, `${top}`);
         seen.invisible += top > 1e-6;
         const bench = rows.filter((r) => engine.recruitBoard(s, [...picks, r.c.index]).next.every((x) => x.id !== r.c.id));
-        assert.ok(bench.every((r) => r.end <= mine.end + 1e-9), '契約の終わりの見込みが、いちばん高い');
+        assert.ok(bench.every((r) => r.end <= mine.end + 1e-9), '4年の正月の見込みが、いちばん高い');
       }
       picks.push(suggest.index);
     }
@@ -260,7 +262,7 @@ test('漏れない：候補の5つの能力と素質だけを替えても（総�
   const paces = Object.keys(PACE_TIMES);
   const all = (s) => JSON.stringify([season.view(s), engine.recruitBoard(s, []), engine.recruitBoard(s, [3]), engine.recruitBoard(s, [4, 1]), engine.recruitBoard(s, [0, 2, 5]), Dopa.sim.choose(s, ADVISED)]);
   const seen = { springs: 0, moved: 0 };
-  springs(60, (s) => {
+  springs(24, (s) => {
     seen.springs += 1;
     const want = all(s);
     const change = (edit) => {
@@ -284,7 +286,7 @@ test('漏れない：候補の5つの能力と素質だけを替えても（総�
   assert.ok(seen.springs > 150 && seen.moved === seen.springs, JSON.stringify(seen));
 });
 
-test('見込みが当たる：来年の適性・契約の終わりの総合・賭けの当たりとはずれが、320契約の平均と ±10% 以内。当たる割合も、見せた確率のとおり', () => {
+test('見込みが当たる：来年の適性・4年の正月の総合・賭けの当たりとはずれが、320契約の平均と ±10% 以内。当たる割合も、見せた確率のとおり', () => {
   const groups = {};
   const luck = [];
   recruitOdds(Dopa, 1, 320, (row) => {
@@ -295,6 +297,6 @@ test('見込みが当たる：来年の適性・契約の終わりの総合・�
     const [expected, actual] = ['expected', 'actual'].map((key) => mean(rows.map((r) => r[key])));
     assert.ok(rows.length > 30 && Math.abs(expected - actual) <= actual * 0.1, `${name} ${rows.length}件 見込み${expected} 実際${actual}`);
   }
-  assert.equal(Object.keys(groups).length, 20);
+  assert.equal(Object.keys(groups).length, 44);
   assert.ok(luck.length > 1000 && Math.abs(mean(luck)) < 5, `${luck.length} ${mean(luck)}`);
 });

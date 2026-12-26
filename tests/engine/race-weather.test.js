@@ -253,10 +253,10 @@ test('おまかせの並び・秒の見込み・弱点・予選会は、天候�
   assert.deepEqual(snow.race.firstRecords(), sunny.race.firstRecords());
 });
 
-test('雪の日に走り終えた大会を、もう一度同じ選びで走ると、同じ大会になる。年が終わると、予報と天候は残らない', () => {
+test('雪の日に走り終えた大会を、もう一度同じ選びで走ると、同じ大会になる。年が終わると（契約の更新を送ると）、予報と天候は残らない', () => {
   const s = play(Dopa, season.create({ seed: 3 }), { until: at('entry') });
   const run = () => play(Dopa, s, { until: at('result') });
   assert.deepEqual(run(), run());
-  const next = step(Dopa, run(), { type: 'next' }).state;
+  const next = play(Dopa, run(), { until: at('recruit') });
   assert.deepEqual([next.sky, next.day], [null, null]);
 });

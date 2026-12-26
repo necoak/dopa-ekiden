@@ -3,7 +3,7 @@
 // localStorage には触らない（読み書きは UI 側で try/catch に包む。CLAUDE.md）。
 //
 // 保存は1つの文字列。中身は { format, profile, run }：
-//   profile：周回で残るもの（名門度、記録、名鑑）。run：途中の契約（毎年の春の state）か null
+//   profile：周回で残るもの（評判、記録、名鑑）。run：途中の契約（毎年の春の state）か null
 // 読むときは「確かめてから使う」。profile は壊れた項目だけを直すか捨て、run は1か所でもおかしければ全部捨てる
 // （run は途中から直すと、契約の途中で止まるおそれがあるため）。
 // ただし、1つ前の版の run（改造の段2まで）は、読み替えて続けられる（下の upgraded）
@@ -64,6 +64,7 @@
   function isRun(run) {
     const { contract, member, recruit, train, money, prestige, modes, race } = Dopa.config;
     const form = commonForms();
+    const reputation = real(prestige.range[0], prestige.range[1]);
     const perAbility = (test) => shape(Dopa.member.perAbility(() => test));
     const person = {
       id: text,
@@ -89,19 +90,23 @@
       prizes: whole(0),
       records: whole(0),
       handoffsLost: whole(0),
+      prestige: shape({ before: reputation, after: reputation }),
+      income: whole(0), // 途中の契約の年なので、次の春がある
+      spared: flag,
     });
     const ok = shape({
       v: same(Dopa.season.FORMAT),
       seed: whole(0),
       mode: keyIn(modes),
       school: form.school,
-      prestige: real(prestige.range[0], prestige.range[1]),
+      prestige: reputation,
+      prestigeStart: reputation,
       carryBest: orNull(form.teamRank),
       records: listOf(orNull(form.record), race.sections.length),
       phase: same('recruit'),
       year: whole(1, contract.years),
       exempt: flag,
-      failStreak: whole(0, contract.dismissFails - 1),
+      failStreak: whole(0), // 評判で続投した年のあとは dismissFails 以上のこともある
       members: listOf(shape(Object.assign({ grade: whole(2, member.grades) }, person)), (member.grades - 1) * member.perGrade),
       candidates: listOf(shape(Object.assign({ grade: same(1), index: whole(0) }, person)), recruit.candidates),
       money: whole(0),
@@ -126,6 +131,8 @@
       history.length === run.year - 1 &&
       history.every((y, i) => y.year === i + 1 && [y.rank, y.outRank, y.backRank].every((r) => (r !== null) === y.ran)) &&
       run.exempt === (last ? last.seeded : false) &&
+      history.every((y, i) => y.prestige.before === (i ? history[i - 1].prestige.after : run.prestigeStart) && !(y.spared && y.ran)) &&
+      run.prestige === (last ? last.prestige.after : run.prestigeStart) &&
       run.failStreak === history.length - (ranYears.lastIndexOf(true) + 1) &&
       members.every((m, i) => m.grade === member.grades - Math.floor(i / member.perGrade)) && // 学年の高い順に、3人ずつ
       candidates.every((c, i) => c.index === i) &&
@@ -150,16 +157,25 @@
     return isObject(raw) && raw.v === OLD_RUN && isObject(raw.train) ? upgraded(raw) : null;
   }
 
-  // 版4（部費と行き先が入る前。改造の段2まで）→ 版5。ほかにおかしな所があれば null。
-  // スポンサーは、はじめの社数から、終わった年の成績を順に当てて数え直す。部費は、その春の収入だけ。前回の方針（train.policy）は捨てる。
+  // 版4（部費と行き先と、毎年の契約更新が入る前。改造の段2まで）→ 版5。ほかにおかしな所があれば null。
+  // 4年契約の途中だったものは、年も部員も記録もそのままで、最長10年まで続く。
+  // スポンサーと評判は、契約の始まりの数から、終わった年の成績を順に当てて数え直す。部費は、その春の収入だけ。前回の方針（train.policy）は捨てる。
   // 去年の区間順位（lastRanks）は残っていないので null。個人メニュー（menus）は、まだだれも替えていない
   const OLD_RUN = 4;
   function upgraded(raw) {
     const { policy, ...train } = raw.train;
-    const run = { ...raw, v: Dopa.season.FORMAT, money: 0, sponsors: Dopa.config.money.sponsor.start, lastRanks: null, menus: {}, train: { ...train, base: null } };
+    if (!Array.isArray(raw.history) || !raw.history.every(isObject)) return null;
+    const { prestige } = raw;
+    const history = raw.history.map((row) => ({ ...row, prestige: { before: prestige, after: prestige }, income: 0, spared: false })); // 仮の数。下で数え直す
+    const run = { ...raw, v: Dopa.season.FORMAT, prestigeStart: prestige, history, money: 0, sponsors: Dopa.config.money.sponsor.start, lastRanks: null, menus: {}, train: { ...train, base: null } };
     if (!isRun(run)) return null; // 成績を数える前に、history の形を確かめる
-    const budget = run.history.reduce((before, row) => Dopa.money.budget(before.sponsors.after, row), Dopa.money.budget(run.sponsors, null));
-    return { ...run, money: budget.income, sponsors: budget.sponsors.after };
+    const start = { prestige, failStreak: 0, rows: [], budget: Dopa.money.budget(run.sponsors, null, prestige) };
+    const now = run.history.reduce((before, row) => {
+      const failStreak = row.ran ? 0 : before.failStreak + 1;
+      const settled = Dopa.season.settleYear({ year: row.year, failStreak, prestige: before.prestige, sponsors: before.budget.sponsors.after }, row);
+      return { prestige: settled.prestige.after, failStreak, rows: [...before.rows, Dopa.season.settledRow(row, settled)], budget: settled.budget };
+    }, start);
+    return { ...run, prestige: now.prestige, history: now.rows, money: now.budget.income, sponsors: now.budget.sponsors.after };
   }
 
   // =========================================================================
@@ -256,7 +272,7 @@
     const { wins, bestRank } = Dopa.season.view(state).contract;
     next.contracts += 1;
     next.wins += wins;
-    next.prestige = Dopa.season.prestigeAfter(next.prestige, state.ending);
+    next.prestige = state.prestige; // 次の監督に、契約の終わりの評判をそのまま引き継ぐ
     if (bestRank !== null && (next.bestRank === null || bestRank < next.bestRank)) next.bestRank = bestRank;
     // state.records は、carry で渡した記録か、この契約での区間新
     next.records = next.records.map((mine, i) => {

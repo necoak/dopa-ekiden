@@ -103,7 +103,7 @@ test('素質を漏らさない：開いていない素質だけを替えた stat
 });
 
 test('見込みは、部員の順によらない。計算で state も config も変わらない', () => {
-  const state = { ...toSummer(Dopa, step(Dopa, season.create({ seed: 8 }), { type: 'recruit', picks: [1, 3, 5] }).state), money: 240 };
+  const state = { ...toSummer(Dopa, step(Dopa, season.create({ seed: 8 }), { type: 'recruit', picks: [1, 3, 5] }).state), money: 340 };
   const before = JSON.stringify([state, Dopa.config]);
   const { menus } = season.view(state).train.board;
   const chances = (s) => season.trainBoard(s, { menus }).places.map((p) => p.chance);

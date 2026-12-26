@@ -68,7 +68,7 @@ test('特大以上の重み：接待は3倍、海外も3倍、接待の海外は
 test('伸び＝役 × 行き先 × 部員のぶれ（0.8〜1.44。5能力共通）。時期では変わらない', () => {
   const D = withoutAwakening();
   const times = {
-    home: [1, 1, 1, 1, 1], cross: [1, 1, 1.8, 1.8, 1], altitude: [1.6, 2.2, 1, 1, 1], abroad: [1.3, 1.3, 1.3, 1.3, 1.3], sales: [0.5, 0.5, 0.5, 0.5, 0.5],
+    home: [1, 1, 1, 1, 1], cross: [1, 1, 1.8, 1.8, 1], altitude: [1.6, 2.2, 1, 1, 1], abroad: [1.6, 1.6, 1.6, 1.6, 1.6], sales: [0.9, 0.9, 0.9, 0.9, 0.9],
   };
   assert.deepEqual(Object.keys(times), PLACES);
   const spreads = []; // 能力は20から：いちばん大きい伸び（16×2.2×1.44＝50.7）でも、上限の100に当たらない
@@ -92,6 +92,9 @@ test('伸び＝役 × 行き先 × 部員のぶれ（0.8〜1.44。5能力共通�
   near(spreads.reduce((a, b) => a + b, 0) / spreads.length, 1.12, 0.01, 'ぶれの平均');
 });
 
+// 80 から上は、伸びが半分。100 で止まる
+const raised = (v, g) => Math.min(100, v >= 80 ? v + g / 2 : v + g <= 80 ? v + g : 80 + (v + g - 80) / 2);
+
 test('素質：役の伸びだけが 天才 1.25倍・早熟 0.7倍・晩成 1.8倍・サボり癖 0.4倍。覚醒の +8・故障・リールは、素質で変わらない', () => {
   const awakened = { genius: 0, early: 0, late: 0, lazy: 0 };
   let injured = 0;
@@ -109,7 +112,8 @@ test('素質：役の伸びだけが 天才 1.25倍・早熟 0.7倍・晩成 1.8
         if (hit) awakened[pace] += 1;
         for (const k of KEYS) {
           const extra = hit && hit.abilities.includes(k) ? 8 : 0;
-          if (m.abilities[k] < 100 && base.members[i].abilities[k] < 100) near(m.abilities[k] - 20 - extra, (base.members[i].abilities[k] - 20 - extra) * times, 1e-9, `${pace} ${k}`);
+          // 能力は20から。いちばん大きい伸び（16×2.2×1.44＝50.7）でも、もとは 80 に届かない
+          near(m.abilities[k], Math.min(100, raised(20, (base.members[i].abilities[k] - 20 - extra) * times) + extra), 1e-9, `${pace} ${k}`);
         }
       });
     }
