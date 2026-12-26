@@ -298,7 +298,7 @@
         const weak = viewWeak(state);
         events.push({
           type: 'joined',
-          members: joined.map((c) => viewRecruit(c, weak)),
+          members: joined.map((c) => viewRecruit(state, c, weak)),
         });
         state.members = [...state.members, ...joined.map(Dopa.member.join)];
         state.candidates = null;
@@ -513,12 +513,13 @@
   // 勧誘のときに見える部員の形（候補の札と、イベント joined）。5つの能力は入れない
   // 素質（pace）は、ここに足さない（docs/api.md 7節「見せてはいけない値」）
   // weak：いまの弱点（viewWeak）
-  function viewRecruit(m, weak) {
+  function viewRecruit(state, m, weak) {
     const total = Dopa.member.total(m);
     const sections = Dopa.member.viewSuits(m.type);
     return {
       id: m.id,
       name: m.name,
+      face: Dopa.profiles.face(state.seed, m.id),
       sections,
       marks: copy(weak.filter((w) => sections.some((s) => s.no === w.no))), // 補強の区間（弱点の順）
       read: Dopa.member.viewRead(m.read),
@@ -533,6 +534,7 @@
     return {
       id: m.id,
       name: m.name,
+      face: Dopa.profiles.face(state.seed, m.id),
       grade: m.grade,
       sections: Dopa.member.viewSuits(m.type),
       pace: closed ? null : Dopa.member.viewPace(m.pace),
@@ -614,7 +616,7 @@
       const shown = {
         pick: Dopa.config.recruit.pick,
         weak,
-        candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(c, weak) })),
+        candidates: state.candidates.map((c) => ({ index: c.index, ...viewRecruit(state, c, weak) })),
       };
       put(shown, 'sections', () => Dopa.race.viewStrength(state.members), lazy); // 区間ごとの、いまの部員の戦力
       put(shown, 'plans', () => Dopa.advice.recruitPlans({ recruit: shown, sections: shown.sections, members: state.members, year: state.year, rounds: yearRounds(state) }), lazy);
@@ -731,6 +733,12 @@
       else view[key] = null;
     }
     return view;
+  };
+
+  // 趣味などのプロフィール（詳細を開いたときだけ読む）→ { hobbies: [文, 文], food, phrase }。知らない id なら null
+  season.profile = function (state, id) {
+    const known = [...state.members, ...(state.candidates || [])].some((m) => m.id === id);
+    return known ? Dopa.profiles.of(state.seed, id) : null;
   };
 
   Dopa.season = season;
