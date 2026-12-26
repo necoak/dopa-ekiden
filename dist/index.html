@@ -4905,6 +4905,7 @@ ui.app = app;
 
 
 
+
 (function () {
 'use strict';
 var Dopa = globalThis.Dopa;
@@ -4986,6 +4987,13 @@ wait(cue);
 }
 
 
+function skipTarget(cue) {
+var keep = ui.findScreen(cue.screen).skipTo || [];
+return cue.beats.slice(cue.beats.indexOf(cue.name) + 1).filter(function (beat) { return keep.indexOf(beat) >= 0; })[0];
+}
+
+
+
 
 function onclick(event) {
 if (!app.cue) return;
@@ -4993,6 +5001,15 @@ if (event.isTrusted) {
 event.preventDefault();
 event.stopPropagation();
 if (ui.tapGuard.blocks(event)) return;
+var next = skipTarget(app.cue);
+if (next && app.cue.live) {
+app.cue.name = next;
+app.cue.step = 0;
+ui.redraw();
+ui.tapGuard.start();
+wait(app.cue);
+return;
+}
 }
 var radio = !event.isTrusted && event.target.type === 'radio' ? event.target.getAttribute('data-key') : null;
 motion.finish();
@@ -7947,6 +7964,7 @@ if (!run) return announced;
 return ['reel'].concat(cue.find('accident') ? 'slip' : [], 'gap', run.rankBefore === run.rankAfter ? [] : 'rank', cue.find('raceFinished') ? [] : 'sash', announced);
 },
 steps: { reel: SPIN_STEPS + 1, deal: DEAL_STEPS },
+skipTo: ['charge', 'deal'],
 running: true,
 sample: {
 what: '1区の前で、晴れ。走者に称号がある', seed: 174, ai: ui.sample.STRONG, until: function (v) { return v.phase === 'race' && v.year > 1 && !v.race.runs.length; },

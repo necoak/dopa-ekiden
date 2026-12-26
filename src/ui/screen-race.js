@@ -685,6 +685,7 @@
       return ['reel'].concat(cue.find('accident') ? 'slip' : [], 'gap', run.rankBefore === run.rankAfter ? [] : 'rank', cue.find('raceFinished') ? [] : 'sash', announced);
     },
     steps: { reel: SPIN_STEPS + 1, deal: DEAL_STEPS },
+    skipTo: ['charge', 'deal'], // 札がめくれる所は、飛ばしても見せる
     running: true, // 走者の足は、待っているあいだも動く
     sample: {
       what: '1区の前で、晴れ。走者に称号がある', seed: 174, ai: ui.sample.STRONG, until: function (v) { return v.phase === 'race' && v.year > 1 && !v.race.runs.length; },
