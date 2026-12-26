@@ -1,4 +1,4 @@
-/* 本番の画面のうち、窓（race-view.css）と順位表（race-board.css）のほか：画面の地、リールの台、次の走者と声かけ、朝の入れ替え、天候の発表。
+/* 本番の画面のうち、窓（race-view.css）と順位表（race-board.css）のほか：画面の地、リールの台、次の走者と声かけ、朝の2択、天候の発表。
    高さ560に収める：帯58・ボタン78・次の走者の高さは、何が起きても変わらない。次の走者の札の中に、いつも声の札が3枚入る。
 
    高さの割り振りは、画面の高さ（@media の min-height）では決めない。端末には使えない場所（時計や操作の帯。--inset-*）があり、
@@ -21,7 +21,6 @@
   .race .body { --rest: calc(100dvh - 136px - var(--inset-top) - var(--inset-bottom)); }
 }
 .race .body > .sky,
-.race .body > .swap,
 .race .body > .past { margin-top: var(--gap-s); }
 
 /* ---- その日の天候で、画面の地と台の色が変わる（晴れと暑いは、台はいつもの青） ---- */
@@ -166,75 +165,16 @@
 .redeal:focus-visible .redeal-face { outline: 3px solid var(--ink); }
 .redeal[aria-disabled] .redeal-face { border-color: var(--line); background: #e4eaf2; box-shadow: none; color: var(--ink-weak); }
 
-/* ---- 朝の入れ替え：札の右上の小さなボタン（押せる場所は44px）。入れ替えたあとは、同じ場所に、その日のあいだ残る印 ---- */
-.screen .swap-open {
-  position: absolute;
-  top: -4px;
-  right: calc(var(--corner) + 4px);
-  display: flex;
-  align-items: flex-start;
-  padding: 6px 6px 0 0;
-  border: 0;
-  background: none;
-  color: var(--accent-deep);
-}
-.swap-face {
-  padding: 0 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--card);
-  box-shadow: 0 1px 0 var(--line-strong);
-  font-size: var(--fs-label);
-  font-weight: 700;
-  line-height: 15px;
-}
-.swap-open:active .swap-face { transform: translateY(1px); box-shadow: 0 1px 0 var(--accent-deep); }
-.screen .swap-open:focus-visible { outline: 0; }
-.swap-open:focus-visible .swap-face { outline: 3px solid var(--ink); }
+/* ---- 朝の2択：次の走者の札と、同じ場所・同じ高さ。上に、入る人の顔と問い。下に2枚 ---- */
 .swap-note { margin-left: auto; color: var(--accent-deep); font-size: var(--fs-min); font-weight: 700; }
-
-/* 開いているあいだ：リールから次の走者までの場所に、左に走者、右に補欠 */
-.swap {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 700px;
-  padding: 5px 7px 7px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--card);
-}
-.swap-top { display: flex; align-items: center; justify-content: space-between; }
-.swap-day { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); line-height: 20px; }
-.swap-reason { justify-content: flex-start; line-height: 20px; }
-.swap-guide { color: var(--accent-deep); font-size: var(--fs-lead); font-weight: 800; line-height: 24px; }
-.screen .swap-top .btn { width: auto; min-height: var(--tap-min); padding: 0 12px; box-shadow: none; }
-.swap-cols { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.swap-col { display: grid; grid-template-rows: 20px repeat(4, 1fr); gap: 5px; min-width: 0; }
-.swap-col h2 { color: var(--ink-weak); font-size: var(--fs-label); line-height: 20px; text-align: center; }
-.screen .swap-cell {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 0 6px;
-  border: 1.5px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--ink);
-  font-size: var(--fs-label);
-  line-height: 20px;
-  text-align: left;
-}
-.swap-line { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.swap-no { padding: 0 6px; border-radius: 5px; background: #dbe9ff; color: var(--accent-deep); font-weight: 700; }
-.swap-head-text { font-weight: 700; }
-.swap-sec { font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
-.swap-name { font-size: var(--fs-body); font-weight: 700; }
-.swap-slip { align-self: flex-start; padding: 0 5px; border-radius: 4px; background: #1c2f57; color: #ffffff; font-weight: 700; line-height: 18px; }
-.screen .swap-cell[aria-pressed="true"] { border-color: var(--accent); background: #dbe9ff; box-shadow: inset 0 0 0 2px var(--accent); }
-[aria-pressed="true"] .swap-no { background: var(--accent-deep); color: var(--on-accent); }
-.screen .swap-cell:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+.relay.morning { padding: 4px 8px 6px; border: 2px solid var(--accent); }
+.morning-ask { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; }
+.morning-day { display: flex; align-items: center; gap: 6px; color: var(--ink-weak); font-size: var(--fs-label); line-height: 20px; white-space: nowrap; }
+.morning-line { font-size: 16px; font-weight: 800; line-height: 24px; white-space: nowrap; }
+.morning .pick-note { text-align: center; line-height: 17px; }
+.morning .pick-face { justify-content: flex-start; padding-bottom: 3px; }
+.morning-sec { color: #0a6b35; font-size: var(--fs-lead); font-weight: 800; }
+.morning-risk { font-size: var(--fs-min); }
 
 /* ---- 演出の途中（src/ui/motion.js）。どの段でも、まとまりの高さは変わらない ---- */
 
@@ -386,7 +326,6 @@
 @media (max-width: 389px) {
   .near-gap, .hand[data-tight] .order-of, .hand[data-tight] .relay-no { display: none; } /* 区間の番号は窓の帯に、秒差は窓の札にも出ている */
 }
-.hand[data-swap] .order, .hand[data-swap] .relay-grade { display: none; }
 @media (max-width: 401px) {
   .neighbors { gap: 3px; letter-spacing: -.2px; }
   .neighbors[data-longish] .near-gap { display: none; }
@@ -396,9 +335,8 @@
   .relay.hand { padding: 1px 5px 0; }
   .hand[data-redeal] { --corner: 70px; }
   .screen .redeal { right: 4px; width: 68px; }
-  .order-of, .lost-more, .hand[data-swap] .relay-no { display: none; }
+  .order-of, .lost-more { display: none; }
   .hand[data-tight] .relay-name { font-size: var(--fs-label); }
-  .hand[data-tight][data-swap] .rank { display: none; }
 }
 
 @media (min-width: 360px) {
@@ -424,21 +362,12 @@
 
 @container stage (min-height: 524px) { .middle { height: 196px; } }
 
-/* 縦に余裕があるスマホでは、入れ替えを大きくする */
 @container stage (min-height: 564px) {
   .race .body > .sky,
-  .race .body > .swap,
   .race .body > .past { margin-top: var(--gap); }
   .live { gap: 8px; }
   .sky-day { font-size: 20px; }
   .sky-note { font-size: 20px; line-height: 34px; }
-  .swap { gap: 8px; padding: 8px 10px 10px; }
-  .swap-day { font-size: var(--fs-body); line-height: 24px; }
-  .swap-guide { font-size: 20px; line-height: 30px; }
-  .swap-col { gap: 8px; }
-  .screen .swap-cell { padding: 0 9px; line-height: 25px; }
-  .swap-sec { font-size: var(--fs-lead); }
-  .swap-slip { line-height: 21px; }
 }
 /* 順位表が全16校になる高さ */
 @container stage (min-height: 644px) {
@@ -449,8 +378,6 @@
 }
 @container stage (min-height: 644px) {
   .middle { height: 300px; }
-  .screen .swap-cell { line-height: 30px; }
-  .swap-slip { line-height: 24px; }
   .relay { height: 170px; padding-top: 6px; }
   .relay-title { height: 24px; line-height: 24px; }
   .relay-runner { height: 28px; line-height: 28px; }
@@ -460,8 +387,6 @@
   .pick-figure { height: 25px; }
   .across .pick-figure:nth-child(2):nth-last-child(3),
   .across .pick-figure:nth-child(2):nth-last-child(3) ~ .pick-figure { height: 19px; line-height: 19px; }
-  .screen .swap-open { top: 0; padding: 8px 6px 0 0; }
-  .swap-face { padding: 1px 9px; line-height: 16px; }
   .baton { height: 52px; }
   .baton-side { line-height: 22px; }
   .baton-side .relay-name { line-height: 28px; }
@@ -471,17 +396,18 @@
 /* 幅も高さもあるスマホ */
 @media (min-width: 390px) {
   @container stage (min-height: 644px) {
-    .swap-name { font-size: var(--fs-lead); }
-    .swap-sec { font-size: 20px; }
     .middle { grid-template-columns: 140px 1fr; }
     .race .tier[data-length="4"] { font-size: 31px; }
   }
 }
+/* 朝の2択と、天候に強い人の1文：せまい所での詰め方 */
+@media (max-width: 389px) { .morning-line { font-size: 14px; } }
 @media (max-width: 359px) {
-  @container stage (min-height: 564px) {
-    .race .swap { padding: 8px 7px; }
-    .screen .swap-cell { padding: 0 6px; }
-    .swap-sec { font-size: var(--fs-body); }
-    .swap-guide { font-size: var(--fs-lead); }
-  }
+  .relay.morning { padding: 4px 5px 6px; }
+  .morning-ask { gap: 5px; }
+  .morning-line { font-size: var(--fs-label); letter-spacing: -.5px; }
+}
+@container stage (min-height: 644px) {
+  .morning-ask { height: 54px; }
+  .morning .pick-note { line-height: 21px; }
 }

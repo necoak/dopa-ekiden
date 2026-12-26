@@ -108,9 +108,9 @@
       var event = last ? EVENTS.filter(function (e) { return last[e[0]].some(function (x) { return x.memberId === m.id; }); }).map(function (e) { return e[1]; })[0] : m.injured ? '故障' : null;
       var gains = last ? last.members.filter(function (x) { return x.memberId === m.id; })[0].abilities : [];
       var side = last && !m.canRun ? '今年は走れない' : !r ? '—' : r.before ? figure(r.before) + ' → ' + figure(r) + r.sec + (r.sec ? '秒速い' : '秒') : '適性' + figure(r);
-      return (event || (r ? r.no + '区' : '控え')) + m.name + m.grade + '年' + (m.pace || m.read).label + '総合' + figure({ rank: m.rank, value: m.total }) + kit.suitsText(m.sections) +
-        (m.titles.length ? m.titles[0].label + (m.titles.length > 1 ? '+' + (m.titles.length - 1) : '') : '—') + side +
-        m.abilities.map(function (a) { return figure(a) + gains.filter(function (g) { return g.key === a.key && g.gain; }).map(function (g) { return '+' + g.gain; }).join(''); }).join('');
+      var plus = {};
+      gains.forEach(function (g) { plus[g.key] = g.gain; });
+      return kit.personText(m, { tag: event || (r ? r.no + '区' : '控え'), side: side, gains: plus });
     });
     var got = kit.texts(ctx, '[data-roster="train"] > [data-person]');
     var bad = want.filter(function (t, i) { return got[i] !== t; });

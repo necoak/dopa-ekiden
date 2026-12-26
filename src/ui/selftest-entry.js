@@ -32,11 +32,11 @@
   }
   function count() { return ui.view().entry.sections.length; }
   // 押せる行（走者 → 補欠）。故障の行は押せない
-  function rows(ctx) { return kit.all(ctx, 'button.person'); }
-  function press(ctx, i) { rows(ctx)[i].click(); }
+  function rows(ctx) { return kit.all(ctx, '.person').filter(function (n) { return n.querySelector('.person-press'); }); }
+  function press(ctx, i) { rows(ctx)[i].querySelector('.person-press').click(); }
   function ids(ctx) { return rows(ctx).map(function (r) { return r.getAttribute('data-person'); }); }
   function picked(ctx) {
-    return rows(ctx).map(function (r, i) { return r.getAttribute('aria-pressed') === 'true' ? i : -1; }).filter(function (i) { return i >= 0; }).join();
+    return rows(ctx).map(function (r, i) { return r.querySelector('.person-press').getAttribute('aria-pressed') === 'true' ? i : -1; }).filter(function (i) { return i >= 0; }).join();
   }
   function one(ctx, selector) { return kit.texts(ctx, selector).join('｜'); }
   function top(n) { return n.getBoundingClientRect().top; }
@@ -91,7 +91,8 @@
       var want = {
         tag: out ? '故障' : own === null ? '補欠' : e.sections[own].name,
         name: m.name, grade: m.grade + '年', talent: (m.pace || m.read).label, total: '総合' + m.rank + ' ' + m.total,
-        suits: kit.suitsText(m.sections), honor: m.titles.length ? m.titles[0].label + (m.titles.length > 1 ? '+' + (m.titles.length - 1) : '') : '—',
+        like: m.like ? m.like.mark : '',
+        last: !m.last ? '—' : m.last.ran ? '去年' + m.last.section.no + '区' + (m.last.rank ? m.last.rank + '位' : '') : '去年 控え', honor: m.titles.length ? m.titles[0].label + (m.titles.length > 1 ? '+' + (m.titles.length - 1) : '') : '—',
         side: sideText(i, id),
       };
       m.abilities.forEach(function (a) { want[a.key] = a.rank + ' ' + a.value; });
@@ -109,6 +110,8 @@
       }
       // いちばんよい相手だけに印
       if (!!all[i].querySelector('.best-chip') !== (pick !== null && i !== pick && i < order.length && change(i) !== null && change(i) === least)) return (i + 1) + '行目の、いちばんよい相手の印が違う';
+      // 予報の天候に強い人だけ、印が光る
+      if (!!all[i].querySelector('.like[data-lit]') !== (e.lit.indexOf(id) >= 0)) return (i + 1) + '行目の印の光り方が違う';
       // 最後の学年だけ、学年が濃い札
       var dark = getComputedStyle(all[i].querySelector('[data-field="grade"]')).backgroundColor !== 'rgba(0, 0, 0, 0)';
       if (dark !== (m.grade === 4)) return (i + 1) + '行目の学年の札が違う';
@@ -116,7 +119,8 @@
     // 上の2行
     var days = [['1日目', e.forecast.out], ['2日目', e.forecast.back]].map(function (d) { return d[0] + ' ' + (snow(d[1]) ? '雪 ' + snow(d[1]).percent + '%' : d[1].label); });
     if (one(ctx, '.lead h2') !== (changed ? '自分で替えた並び' : 'いちばん速い並びにしてある')) return '見出しが「' + one(ctx, '.lead h2') + '」';
-    if (one(ctx, '.lead p') !== '予報' + days.join('')) return '予報が「' + one(ctx, '.lead p') + '」（「予報' + days.join('') + '」のはず）';
+    if (one(ctx, '.lead-lit') !== (e.lit.length ? '光る印の人は、予報の天候に強い' : '')) return '光る印の意味が「' + one(ctx, '.lead-lit') + '」';
+    if (one(ctx, '.lead p:not(.lead-lit)') !== '予報' + days.join('')) return '予報が「' + one(ctx, '.lead p') + '」（「予報' + days.join('') + '」のはず）';
     // 雪なら転倒：起きうる区間の行のすぐ上にだけ
     var risky = lineup.map(function (id, n) { return e.fits[id][n].slip === null ? null : { no: n, text: '雪なら転倒 ' + e.fits[id][n].slip + '%' }; }).filter(Boolean);
     if (one(ctx, '.slip-note') !== risky.map(function (r) { return r.text; }).join('｜')) return '雪なら転倒が「' + one(ctx, '.slip-note') + '」';
@@ -144,14 +148,16 @@
     return kit.hudProblem(ctx) || true;
   });
 
-  test('画面の文字が view のとおり。全員の、能力・素質・称号が同じ形で出ていて、走る区間に効く能力が強い', function (ctx) {
+  test('画面の文字が view のとおり。全員の、能力・素質・称号が同じ形で出ていて、走る区間に効く能力が強い', kit.restoring(function (ctx) {
+    if (ui.app.local.profile) ctx.root.querySelector('[data-key="profile-close"]').click(); // 詳細の板の見本は、閉じてから
     return problem(ctx) || true;
-  });
+  }));
 
   test('見本の条件', function (ctx) {
     var preset = ctx.params.preset;
     if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
     if (globalThis.scrollY) return '送ってある: ' + globalThis.scrollY;
+    if (!!ctx.root.querySelector('.sheet') !== (preset === 'profile')) return '詳細の板が、見本と違う';
     if (picked(ctx) !== (preset === 'pick' ? '3' : '')) return '選んでいる行が ' + picked(ctx);
     var same = ids(ctx).slice(0, count()).join() === ui.view().entry.best.join();
     return same === (preset !== 'swapped') || '並びが、見せたいものと違う';
@@ -165,6 +171,25 @@
     var hidden = kit.all(ctx, '.lead h2, .lead p').concat(rows(ctx)[0]).filter(function (n) { return top(n) < bottom(ctx.root.querySelector('.hud')) || bottom(n) > foot; });
     if (hidden.length) return '見えない: ' + hidden[0].textContent;
     return bottom(kit.primary(ctx)) <= ui.usable().bottom || '主ボタンが、使える場所の外';
+  }));
+
+  test('行の左はし（幅44px × 行の高さ）を押すと詳細が開き、行は選ばれない。閉じても、選びかけと送った位置がそのまま', fresh(function (ctx) {
+    press(ctx, 4);
+    globalThis.scrollTo(0, 200);
+    var y = globalThis.scrollY;
+    var plain = ctx.root.cloneNode(true);
+    var all = kit.all(ctx, '.person'); // 故障の人も押せる
+    for (var i = 0; i < all.length; i++) {
+      var open = all[i].querySelector('.person-open');
+      var r = open.getBoundingClientRect();
+      if (r.width < 44 || r.height < all[i].clientHeight) return '押す所が ' + r.width + '×' + r.height;
+      open.click();
+      var name = one(ctx, '.sheet-name');
+      ctx.root.querySelector('[data-key="profile-close"]').click();
+      if (name !== memberOf(ui.view(), all[i].getAttribute('data-person')).name) return '開いたのが「' + name + '」';
+      if (!ctx.root.isEqualNode(plain) || globalThis.scrollY !== y) return '閉じると、画面か送った位置が変わっている';
+    }
+    return true;
   }));
 
   // 【動き】1タップで進む
@@ -326,11 +351,12 @@
   test('名前・数・称号・秒がいちばん長くても崩れない', withView(function (base) {
     var v = ui.longName.on() ? base : ui.longName.apply(base);
     v.members.forEach(function (m, i) {
-      Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits, titles: kit.longTitles.slice(i % 2 ? -1 : 0) });
+      Object.assign(m, { total: 100, rank: 'S', sections: kit.longSuits, like: kit.likes[i % kit.likes.length], last: kit.longLast(), titles: kit.longTitles.slice(i % 2 ? -1 : 0) });
       m.abilities.forEach(function (a) { Object.assign(a, { value: 100, rank: 'S' }); });
       if (v.entry.fits[m.id]) v.entry.fits[m.id].forEach(function (f, n) { Object.assign(f, { value: 100, rank: 'S', sec: -200, slip: n === 3 || n === 4 ? 60 : null }); });
     });
     v.entry.forecast = { out: FORECASTS[3], back: FORECASTS[3] };
+    v.entry.lit = Object.keys(v.entry.fits);
     v.entry.fits[v.entry.best[1]][0].sec = 99;
     v.entry.fits[v.entry.best[0]][1].sec = 99;
     return v;
@@ -355,8 +381,9 @@
       if (!m.canRun) delete v.entry.fits[m.id];
     });
     v.entry.unavailable = v.members.filter(function (m) { return !m.canRun; }).map(function (m) { return m.id; });
+    v.entry.lit = v.entry.lit.filter(function (id) { return !!v.entry.fits[id]; });
   }, function (ctx, v) {
-    if (rows(ctx).length !== count() || kit.all(ctx, 'div.person').length !== v.members.length - count()) return '行の数が違う: ' + rows(ctx).length;
+    if (rows(ctx).length !== count() || kit.all(ctx, '.person').length !== v.members.length) return '行の数が違う: ' + rows(ctx).length;
     press(ctx, count() - 1);
     if (problem(ctx)) return '選んだとき：' + problem(ctx);
     press(ctx, 0);

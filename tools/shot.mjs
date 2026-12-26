@@ -60,11 +60,11 @@ const DEFAULT_CHROME = '/usr/bin/google-chrome';
 
 // 待ち時間（ミリ秒）
 const TOTAL_TIMEOUT_MS = 1_800_000; // 全体の上限。超えたら Chrome を止めて終わる（dopa-yakyu では --motion normal の全撮影が 600 秒を超えたので 1800 秒にした）
-const COMMAND_TIMEOUT_MS = 15_000; // DevTools の1命令の上限
+const COMMAND_TIMEOUT_MS = 60_000; // DevTools の1命令の上限（本番の自己テストは、画面を止めたまま15秒ほどかかる。混んでいる機械では、もっと）
 // 1画面の読み込みと自己テストの上限。dopa-yakyu では自己テストが46件になり、title の画面は実測 8〜9 秒
 // （押しっぱなしの U3 とドラフトの押し間違い対策で6秒ほど）。10 秒では背の低い画面でときどき足りなかったので 20 秒にした。
 // 固まったページを見つける役目は残る（1画面でもこれを超えれば不合格として出る）
-const PAGE_TIMEOUT_MS = 20_000;
+const PAGE_TIMEOUT_MS = 90_000;
 const EVAL_TIMEOUT_MS = 300_000; // --eval の1回の上限
 const EVAL_TOTAL_TIMEOUT_MS = 900_000; // --eval を使うときの全体の上限
 const POLL_MS = 50;

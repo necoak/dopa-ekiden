@@ -68,6 +68,16 @@
   kit.suitsText = function (sections) {
     return sections.map(function (s) { return s.no; }).join('・') + '区';
   };
+  // 共通の選手の行（parts.roster）の1人ぶんの文字。o：{ tag: 左の札, side: 右の2段目, gains: { 能力の key: 伸びた数 } }
+  kit.personText = function (m, o) {
+    var last = !m.last ? '—' : m.last.ran ? '去年' + m.last.section.no + '区' + (m.last.rank ? m.last.rank + '位' : '') : '去年 控え';
+    return o.tag + m.name + m.grade + '年' + (m.pace || m.read).label + (m.like ? m.like.mark : '') + '総合' + m.rank + ' ' + m.total + last +
+      (m.titles.length ? m.titles[0].label + (m.titles.length > 1 ? '+' + (m.titles.length - 1) : '') : '—') + (o.side || '—') +
+      m.abilities.map(function (a) { return a.rank + ' ' + a.value + ((o.gains || {})[a.key] ? '+' + o.gains[a.key] : ''); }).join('');
+  };
+  // いちばん長い「去年」（最後の区間・順位が2けた）と、天候に強い印（どれも）
+  kit.longLast = function () { return { ran: true, section: ui.profileView().sections.slice(-1)[0], rank: 16 }; };
+  kit.likes = Dopa.config.race.likes.kinds.map(function (k) { return { key: k.key, label: k.label, mark: k.mark }; });
   // 「文字がいちばん長くても」で使う、向く区間（区間がいちばん多い型の、短い言葉がいちばん長いもの）と、見立て（素質がいちばん多いもの）
   function longest(list, size) {
     return list.reduce(function (a, b) { return size(b) > size(a) ? b : a; });

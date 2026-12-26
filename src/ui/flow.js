@@ -22,7 +22,8 @@
   // どれも中は読まない（読むのは ui.view()・ui.runView()・ui.profileView()）。
   // profile と run は、保存できない端末でも、開いているあいだはここにあるものを使う。unsaved：最後に書こうとして、書けなかった
   // cue：演出のいまの段（motion.js）。演出していないときは null
-  var app = { screen: null, local: {}, cue: null, state: null, profile: Dopa.save.emptyProfile(), run: null, unsaved: false };
+  // answered：答えた、本番の朝の2択（screen-race.js）。契約を作るか続きから始めると消える
+  var app = { screen: null, local: {}, cue: null, answered: null, state: null, profile: Dopa.save.emptyProfile(), run: null, unsaved: false };
 
   // ---- 画面の登録 ----
   ui.registerScreen = function (name, def) {
@@ -149,6 +150,7 @@
 
   // 契約を作る（書かない）：{ seed, mode, school: { name, color } }
   ui.create = function (o) {
+    app.answered = null;
     app.state = Dopa.engine.create({ seed: o.seed, mode: o.mode, school: o.school, carry: Dopa.save.carry(app.profile) });
   };
 
@@ -182,6 +184,7 @@
 
   // 続きから（書かない）
   ui.resume = function () {
+    app.answered = null;
     app.state = app.run;
     ui.showState();
   };

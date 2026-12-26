@@ -27,13 +27,78 @@
 .strength-cell[data-long] .rank { font-size: var(--fs-min); letter-spacing: -.6px; word-spacing: -3px; }
 .strength-whole { white-space: nowrap; font-size: var(--fs-min); line-height: 20px; }
 
+/* ---- 人 × 1〜8区の表（parts.matrix）。見出し・段・人の行は、どれも同じ左右の余白なので、列がそろう ---- */
+.matrix {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+}
+.matrix .eight { --strength-label: 90px; --strength-pad: 2px; align-items: center; padding: 0 var(--strength-pad); }
+.matrix-top { position: sticky; top: var(--inset-top); z-index: 2; border-bottom: 2px solid var(--accent-deep); border-radius: 9px 9px 0 0; background: var(--card); }
+.matrix-no, .matrix-cell { text-align: center; }
+.matrix-no { color: var(--ink-weak); font-size: var(--fs-min); font-weight: 700; line-height: 18px; }
+.matrix-band { min-height: 22px; border-top: 1px solid var(--line); }
+.matrix-label { padding-left: 4px; color: var(--ink-weak); font-size: var(--fs-label); font-weight: 700; white-space: nowrap; }
+.matrix-whole { grid-column: 2 / span 8; color: var(--ink-weak); font-size: var(--fs-label); font-weight: 700; line-height: 20px; }
+.matrix-cell { align-self: stretch; display: flex; align-items: center; justify-content: center; min-width: 0; font-size: var(--fs-label); line-height: 1; }
+.matrix-cell .rank { letter-spacing: -.3px; word-spacing: -3px; }
+.matrix-cell[data-long] .rank { font-size: var(--fs-min); letter-spacing: -.6px; word-spacing: -3px; }
+.matrix-cell > .rank, .matrix-band .matrix-cell[data-look] { border-radius: 5px; }
+.matrix-cell > .rank { flex: 1; margin: 0 1px; padding: 3px 0; }
+/* 走る・向く・4年が走る・抜け・下がる・上がる */
+.matrix-cell[data-look="run"] > .rank { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.matrix-cell[data-look="run"] strong { color: inherit; }
+.matrix-cell[data-look="suit"] > .rank { background: #cfe0fb; }
+.matrix-cell[data-look="leave"] > .rank { background: #ffcfa6; box-shadow: inset 0 0 0 1px #c25e00; }
+.matrix-cell[data-look="down"] { color: #a33c00; font-weight: 800; }
+.matrix-cell[data-look="down"] strong { color: inherit; }
+.matrix-cell[data-look="up"] > .rank { background: #0a6b35; color: #ffffff; font-weight: 800; }
+.matrix-cell[data-look="up"] strong { color: inherit; }
+.matrix-cell[data-look="gap"] { margin: 1px; background: var(--danger); color: #ffffff; font-weight: 800; letter-spacing: -.5px; }
+.matrix-no[data-gap] { background: var(--danger); color: #ffffff; }
+div.matrix-row > .matrix-cell > .rank { margin: 1px; padding: 1px 0; }
+/* 抜けの列：候補の行まで、色を通す */
+.matrix-row > [data-gap] { background: #ffdeda; }
+.matrix-row, .screen button.matrix-row {
+  position: relative;
+  width: 100%;
+  min-height: 0;
+  height: 17px;
+  padding: 0 var(--strength-pad);
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font-size: var(--fs-label);
+  text-align: left;
+}
+.screen button.matrix-row { height: calc(var(--tap-min) + 1px); }
+.screen button.matrix-row:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+.screen button.matrix-row[aria-pressed="true"] { background: #e3eeff; box-shadow: inset 0 0 0 3px var(--accent); }
+.screen button.matrix-row[data-tone="taken"] { background: #dbe4f0; }
+.matrix-row[data-tone="leave"] .matrix-head { background: #ffe9d6; }
+.matrix-head { display: flex; align-items: center; align-self: stretch; min-width: 0; padding-left: 3px; white-space: nowrap; }
+.matrix-flag { position: absolute; z-index: 1; top: -7px; right: 4px; padding: 0 5px; border-radius: 4px; font-size: var(--fs-min); font-weight: 800; line-height: 15px; }
+.matrix-flag[data-tone="best"] { background: #ffd34d; color: #10233f; }
+.matrix-flag[data-tone="taken"] { background: var(--accent-deep); color: var(--on-accent); }
+.matrix-group + .matrix-group { border-top: 3px solid var(--line-strong); }
+.matrix-group > :first-child { border-top: 0; }
+
+/* 天候に強い印：丸の中に1文字。称号（リボン）とも、素質の札とも違う形。光るときは、塗りつぶして輪が付く */
+.like { flex: none; display: inline-block; width: 16px; height: 16px; border: 1px solid transparent; border-radius: 50%; font-size: var(--fs-min); font-weight: 700; line-height: 14px; text-align: center; letter-spacing: 0; }
+.like[data-like] { --like: #1f5fa8; border-color: var(--like); background: #ffffff; color: var(--like); }
+.like[data-like="snow"] { --like: #5a4bb0; }
+.like[data-like="hot"] { --like: #b3321a; }
+.like[data-like="cold"] { --like: #0c6a73; }
+.like[data-lit] { background: var(--like); color: #ffffff; box-shadow: 0 0 0 1.5px #ffffff, 0 0 0 3.5px #ffb700; }
+
 /* ---- 選手の行。列の幅は全員同じ（中身の長さで動かさない） ---- */
 .roster {
   --tag: 33px;
   --name: 98px;
   --grade: 26px;
   --talent: 58px;
-  --suits: 60px;
+  --last: 70px;
   --honor: 102px;
   --name-size: 14px;
   --person: 68px;
@@ -42,8 +107,8 @@
   gap: 4px;
 }
 .roster-cols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: -3px; padding: 0 8px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 16px; }
-.person,
-.screen button.person {
+.person {
+  position: relative;
   display: grid;
   grid-template: 22px 18px 20px / var(--tag) minmax(0, 1fr);
   align-content: center;
@@ -59,22 +124,28 @@
   font-size: var(--fs-min);
   text-align: left;
 }
-.screen button.person:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+/* 押す所：左はし（顔と札の列）は詳細、残りは画面ごとの動き。どちらも行に重ねた、見えないボタン */
+.screen .person-press, .screen .person-open { position: absolute; z-index: 1; inset: 0; width: auto; padding: 0; border: 0; border-radius: 8px; background: none; }
+.screen .person-open { right: auto; width: 44px; }
+.screen .person-press:focus-visible, .screen .person-open:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
 .person [data-field] { white-space: nowrap; }
-.person-tag { grid-row: 1 / 3; height: 36px; border-radius: 7px; font-size: var(--fs-body); font-weight: 800; line-height: 36px; text-align: center; }
-.person-tag[data-tone="section"] { background: var(--accent-deep); color: var(--on-accent); }
-.person-tag[data-tone="rest"] { background: #e4eaf2; color: var(--ink-weak); font-size: var(--fs-label); font-weight: 600; }
-.person-tag[data-tone="good"] { background: #ffd34d; color: #10233f; font-size: 14px; }
-.person-tag[data-tone="bad"] { background: var(--danger); color: #ffffff; font-size: 14px; }
-.person-top { display: grid; grid-template-columns: var(--name) var(--grade) var(--talent) minmax(0, 1fr); column-gap: 2px; align-items: center; line-height: 22px; }
-.person-low { display: grid; grid-template-columns: var(--suits) var(--honor) minmax(0, 1fr); align-items: center; line-height: 18px; }
+.person-tag { grid-row: 1 / 3; align-self: stretch; display: flex; flex-direction: column; align-items: center; font-weight: 800; text-align: center; }
+.person-tag .face-pic { border-radius: 7px 7px 0 0; }
+.person-place { width: 100%; border-radius: 4px; font-size: var(--fs-min); line-height: 14px; }
+.person-tag[data-tone="section"] .person-place { background: var(--accent-deep); color: var(--on-accent); }
+.person-tag[data-tone="rest"] .person-place { background: #e4eaf2; color: var(--ink-weak); font-weight: 600; }
+.person-tag[data-tone="good"] .person-place { background: #ffd34d; color: #10233f; }
+.person-tag[data-tone="bad"] .person-place { background: var(--danger); color: #ffffff; }
+.person-top { display: grid; grid-template-columns: var(--name) var(--grade) var(--talent) 18px minmax(0, 1fr); column-gap: 2px; align-items: center; line-height: 22px; }
+.person-low { display: grid; grid-template-columns: var(--last) var(--honor) minmax(0, 1fr); align-items: center; line-height: 18px; }
 .person-name { font-size: var(--name-size); font-weight: 700; }
 .person-name [data-name] { display: block; }
 .person-talent .talent { display: block; font-size: var(--fs-min); line-height: 18px; text-align: center; }
+.person-like { display: flex; justify-content: center; }
 .person-total, .person-side { text-align: right; }
 .person-total small, .person-side small { margin-right: 3px; color: var(--ink-weak); font-size: var(--fs-min); }
 .person-total .rank { font-size: var(--fs-body); font-weight: 600; }
-.person-suits { color: var(--accent-deep); font-weight: 700; }
+.person-last { color: var(--accent-deep); font-weight: 700; letter-spacing: -.3px; }
 .person-honor { color: var(--ink-weak); }
 .person-honor .honor { padding: 0 7px; font-size: var(--fs-min); line-height: 16px; }
 .person-honor small { margin-left: 1px; font-size: var(--fs-min); }
@@ -85,17 +156,27 @@
 .person-ability[data-mark] { background: #ffe9a8; box-shadow: inset 0 0 0 1px var(--warn-line); }
 .person-gain { margin-left: 2px; color: #0a6b35; font-weight: 800; }
 @media (min-width: 390px) {
-  .roster { --tag: 35px; --name: 105px; --talent: 60px; --suits: 62px; --name-size: 15px; --person: 70px; }
+  .roster { --tag: 35px; --name: 105px; --talent: 60px; --name-size: 15px; --person: 70px; }
 }
 @media (max-width: 389px) {
+  .roster { --last: 66px; --honor: 99px; }
+  .person-last { letter-spacing: -.6px; }
+  .person-honor .honor { padding: 0 5px; }
   .person-ability[data-long] .rank { font-size: var(--fs-label); word-spacing: -2px; } /* 「S 100+34」 */
 }
 @media (max-width: 359px) {
   .eight { --strength-label: 38px; --strength-pad: 1px; }
   .strength .rank { font-size: var(--fs-label); letter-spacing: -.5px; }
   .strength-label { letter-spacing: -.5px; }
-  .roster { --name: 91px; --grade: 24px; --talent: 54px; --suits: 58px; --honor: 100px; --name-size: 13px; }
-  .person-total small { margin-right: 1px; }
+  .matrix .eight { --strength-label: 78px; --strength-pad: 1px; }
+  .matrix-head { padding-left: 1px; }
+  .matrix-cell { font-size: var(--fs-min); }
+  .matrix-cell .rank { letter-spacing: -.6px; }
+  .matrix-cell[data-long] .rank { letter-spacing: -1px; }
+  .roster { --name: 91px; --grade: 24px; --talent: 54px; --last: 63px; --honor: 95px; --name-size: 13px; }
+  .person-last { letter-spacing: -.9px; }
+  .person-honor .honor { padding: 0 4px; }
+  .person-total small { display: none; } /* 印の場所をとるため、「総合」を書かない */
   .person-ability { letter-spacing: -.4px; }
   .person-gain { margin-left: 1px; }
   .person-ability[data-long] { letter-spacing: -.8px; }
