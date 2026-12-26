@@ -112,24 +112,40 @@ test('MVP 区間エントリーとおまかせ：おまかせの8人はそのま
   refused(s, { type: 'enter', lineup: auto.slice(0, 7) });
 });
 
-test('MVP 本番と声かけ：8区間を1つずつ走る。声かけは3回まで。「落ち着け」の区間はブレーキなし', () => {
+test('MVP 本番と声の札：8区間を1つずつ走る。毎区間3枚から選ぶ。引き直しは1大会3回。「落ち着け」の区間はブレーキなし', () => {
   let brakes = 0;
+  let calm = 0;
   for (let seed = 1; seed <= 60; seed += 1) {
     let s = until(seed, 'race');
     if (phase(s) !== 'race') continue;
+    // 1区で3回引き直すと、残りは0。4回目は断る
+    for (let left = 2; left >= 0; left -= 1) {
+      const was = s.day.hand;
+      s = step(s, { type: 'deal' }).state;
+      assert.equal(engine.view(s).race.dealsLeft, left);
+      assert.notDeepEqual([...s.day.hand].sort(), [...was].sort(), `seed ${seed}：引き直して同じ組`);
+    }
+    refused(s, { type: 'deal' });
     for (let section = 1; section <= 8; section += 1) {
-      const call = section <= 3 ? (seed % 2 ? 'calm' : 'push') : null;
-      if (section === 4) refused(s, { type: 'run', call: 'push' });
+      const hand = engine.view(s).race.choices.map((c) => c.call);
+      assert.equal(new Set(hand).size, 3);
+      const call = hand.includes('calm') ? 'calm' : hand[(seed + section) % 3];
+      refused(s, { type: 'run', call: ['push', 'calm', 'water', 'cheer', 'front'].find((k) => !hand.includes(k)) });
       const out = step(s, { type: 'run', call });
       const { run } = out.events.find((e) => e.type === 'sectionRun');
       assert.deepEqual([run.section, run.call], [section, call]);
-      if (call === 'calm') assert.notEqual(run.tier, 'brake');
+      if (call === 'calm') {
+        calm += 1;
+        assert.notEqual(run.tier, 'brake');
+      }
       brakes += run.tier === 'brake' ? 1 : 0;
       s = out.state;
     }
     const race = engine.view(s).race;
-    assert.deepEqual([race.done, race.standings.length, race.callsLeft], [true, 16, 0]);
+    assert.deepEqual([race.done, race.standings.length, race.choices.length, race.dealsLeft], [true, 16, 0, 0]);
+    refused(s, { type: 'deal' });
   }
+  assert.ok(calm > 50, `落ち着けで走った ${calm}`);
   assert.ok(brakes > 0, 'ブレーキが一度も出ていない');
 });
 
@@ -141,7 +157,8 @@ test('MVP 悔いの1区間：言われたとおりに入れ替えて走り直す
     const lineup = engine.view(entry).entry.auto;
     const race = (order) => {
       let s = step(entry, { type: 'enter', lineup: order }).state;
-      for (let section = 1; section <= 8; section += 1) s = step(s, { type: 'run', call: section === 2 ? 'push' : null }).state;
+      // 2区は手の1枚目の札。札は並びによらないので、走り直しても同じ
+      for (let section = 1; section <= 8; section += 1) s = step(s, { type: 'run', call: section === 2 ? s.day.hand[0] : null }).state;
       return engine.view(step(s, { type: 'next' }).state).result;
     };
     const mine = race(lineup);

@@ -19,11 +19,10 @@ const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts
 // 企画書5・6節、api.md 9節、backlog の M4 から写した値
 const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '朝の峠の下り。凍りやすい', '海風の平地', 'いちばん長い区間', 'アンカー。シード権争い'];
 const TIERS = { brake: ['ブレーキ', 90], hold: ['粘り', 20], good: ['好走', 0], fast: ['快走', -30], blaze: ['激走', -60] };
-const CALLS = [
-  { key: 'push', label: '行け！', note: '本番力A以上に。低いと大失速しやすい' },
-  { key: 'calm', label: '落ち着け', note: '大失速しない。本番力D以下に' },
-];
-const ASK = [4, 5, 8]; // 声を聞く区間（D-050）
+// 声の札（D-060）。8区間の全部で3枚。名前と、いちばん高いレア度（ドパ級）の札
+const CALLS = [['push', '行け！'], ['calm', '落ち着け'], ['water', '給水'], ['cheer', '大声援'], ['front', '前に付け'], ['secret', '秘策'], ['zone', 'ゾーン']].map(([key, label]) => ({ key, label }));
+const labelOf = (key) => CALLS.find((c) => c.key === key).label;
+const DOPA = 'zone';
 const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]];
 const MIX = [{ nerve: 0.6, speed: 0.4 }, { speed: 0.5, stamina: 0.5 }, { speed: 0.6, rough: 0.4 }, { mountain: 1 }, { mountain: 0.5, rough: 0.5 }, { speed: 0.6, rough: 0.4 }, { stamina: 1 }, { nerve: 0.5, stamina: 0.5 }];
 const SKIP = 'タップで飛ばす';
@@ -31,7 +30,10 @@ const GUARD = 400; // ミリ秒。D-024
 const LIMIT = 1800; // 本番の段の合計の上限
 const LIMIT_NO_RANK = 1400;
 const EXTRA = 700; // 企画書10節：アクシデントで +0.7秒、天候の発表で +0.7秒（いちばん長い雪の4区で 3.2秒）
-const MS = { reel: 600, slip: 700, gap: 400, rank: 400, sash: 400, sky: 700 };
+const MS = { reel: 600, slip: 700, gap: 400, rank: 360, sash: 360, sky: 700, charge: 600, deal: 600 };
+const DEAL_STEPS = 5; // 裏の3枚 → 1枚目 → 2枚目 → 3枚目 → そのまま見せる
+const DEAL_MS = 600; // T-649 の4：配る演出は 0.6秒以内
+const CHARGE_MS = 600; // ドパ級のときだけ一拍（配るのと合わせて 1.2秒まで）
 // 企画書6節の天候の表と、アクシデント（雪の4区・5区。30% −（悪路 − 50）× 1.0%、2〜60%、落ち着けで半分。270秒以上は立ち往生）
 const SKY = {
   sunny: ['晴れ', '力どおりの日'], cold: ['寒い', '1区と5区で大失速しやすい'], hot: ['暑い', 'スタミナが効く。2・7・8区で大失速しやすい'],
@@ -165,22 +167,35 @@ function facts(state) {
 }
 
 // 走っているあいだの次の走者の札は、押す前の画面の札と同じ物（押す前の字は ui-race-spec が全部確かめる）。
-// 変わるのは、聞かない区間の見出し（now）と、入れ替えのボタン・「あと」・「襷がつながらない」が消えることだけ
-function relayDuring(before, now) {
-  const skip = ['swap-open', 'lost-chip'];
-  const text = (node) => {
-    if ('text' in node) return node.text;
-    const cls = (node.className || '').split(' ');
-    if (cls.some((c) => skip.includes(c))) return '';
-    if (cls.includes('relay-title')) return now;
-    return node.childNodes.map(text).join('');
-  };
-  return text(before);
+// 変わるのは、入れ替えのボタンが消えることと、「襷がつながらない」の行が、前後の校の行（か知らせ）に替わることだけ
+const relayText = (node, skip) => ('text' in node ? node.text : (node.className || '').split(' ').some((c) => skip.includes(c)) ? '' : node.childNodes.map((c) => relayText(c, skip)).join(''));
+function relayDuring(pre, shown, at) {
+  const lost = byClass(pre, 'lost-chip').length > 0;
+  const skip = ['swap-open', ...(lost ? ['lost-chip', 'neighbors', 'mass'] : [])];
+  assert.equal(relayText(shown, skip), relayText(pre, skip), `${at}：走っているあいだの札が、押す前と違う`);
+  assert.equal(byClass(shown, 'swap-open').length, 0, at);
+  return shown.textContent;
+}
+// めくれている途中の札（T-649 の4・8）：turn 枚目までは名前が出て、残りは裏（文字も属性も中身がない）。理由・おすすめは出ない
+function dealtRelay(shown, hand, turn, member, at) {
+  const cards = byClass(shown, 'pick');
+  assert.equal(cards.length, 3, `${at}：札が3枚でない`);
+  cards.forEach((card, k) => {
+    if (k < turn) assert.equal(byClass(card, 'pick-name')[0].textContent, labelOf(hand[k]), `${at}：${k + 1}枚目の名前`);
+    else {
+      assert.equal(card.textContent, '', `${at}：裏の札に文字がある`);
+      assert.doesNotMatch(dump(card), new RegExp(`call-|data-rare|data-best|${CALLS.map((c) => `${c.key}\\b|${c.label}`).join('|')}|[0-9]+%`), `${at}：裏の札の属性に中身がある`);
+    }
+  });
+  assert.deepEqual([shown.textContent.includes('おすすめ'), byClass(shown, 'pick-reason').map((x) => x.textContent).join('')], [false, ''], `${at}：めくれ終わる前に、くらべた結果が出ている`);
+  assert.equal(find(shown, (x) => 'data-best' in x.attrs && x.attrs['data-best'] !== 'false').length, 0, at);
+  assert.equal(byClass(shown, 'relay-name')[0].textContent, member, at);
+  return shown.textContent;
 }
 
 // 段ごとに出るはずの文字の全部（完了条件14の表）。state・view は1区間走ったあとのもの。
 // 番号・順位表・往路の順位は rank の段から、走者の場所と先頭との差は gap の段から新しい値。それより前は、走る前の値
-function expectedStage(D, state, view, call, beat, step, pre, rule = RULE) {
+function expectedStage(D, state, view, call, beat, step, pre, rule, shown) {
   const { day, n } = facts(state);
   const times = view.race.runs.map((x) => x.time);
   const rivalSum = (from, to) => day.rivals.map((t) => sum(t.times.slice(from, to)));
@@ -195,6 +210,7 @@ function expectedStage(D, state, view, call, beat, step, pre, rule = RULE) {
   const after = at(n);
   const i = n - 1;
   const member = (k) => state.members.find((m) => m.id === day.lineup[k]);
+  const settled = beat === 'charge' || beat === 'deal'; // 次の区間の札を配る段。順位表の線と帯は、次の区間のもの
   const hud = `${view.school.name}正月${view.year}年目（全4年）` +
     (view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '');
   const spin = beat === 'reel' && step < 2;
@@ -210,6 +226,9 @@ function expectedStage(D, state, view, call, beat, step, pre, rule = RULE) {
   const leftBefore = countsLine(n) ? leftOf(state, times.slice(0, n - 1), n - 1, rule) : null;
   const lineBefore = leftBefore === null ? null : lineAt(before.teams, leftBefore, { rule });
   const massBefore = n === 5 ? road(allTimes(state, times, 4), 4, rule).mass.filter(Boolean).length : 0;
+  const leftAfter = countsLine(n + 1) ? leftOf(state, times.slice(0, n), n, rule) : null;
+  const lineShown = !settled ? lineBefore : leftAfter === null ? null : lineAt(after.teams, leftAfter, { asks: !lost, rule });
+  const massShown = !settled ? massBefore : n === 4 ? road(allTimes(state, times, 4), 4, rule).mass.filter(Boolean).length : 0;
   const rankLetter = (v) => RANKS.find(([, min]) => v >= min)[0];
   const fieldText = () => {
     const mine = member(i);
@@ -224,8 +243,8 @@ function expectedStage(D, state, view, call, beat, step, pre, rule = RULE) {
   }
 
   // 帯：sash より前は走っている区間、sash は次の区間。2日目の天候は、発表の段まで言わない
-  const no = beat === 'sash' ? n + 1 : n;
-  const weather = legOf(no) === legOf(n) ? SKY[sky][0] : '';
+  const no = beat === 'sash' || settled ? n + 1 : n;
+  const weather = legOf(no) === legOf(n) ? SKY[sky][0] : settled ? SKY[day.weather[legOf(no)]][0] : ''; // 2日目の天候は、発表の段のあと
   const band = `${no}区${TRAITS[no - 1]}${legOf(no) === 'out' ? '1日目' : '2日目'}${weather}`;
 
   // 窓の4校
@@ -235,11 +254,11 @@ function expectedStage(D, state, view, call, beat, step, pre, rule = RULE) {
     if (acc.mine) down.set(view.school.name, fallName(acc.mine));
     for (const a of acc.others) down.set(a.name, fallName(a.sec));
   }
-  const placed = beat === 'rank' || beat === 'sash' ? after : before;
+  const placed = beat === 'rank' || beat === 'sash' || settled ? after : before;
   const pins = pinsText(old ? before.teams : after.teams, { bare: beat === 'gap', unnamed: !placed.teams, down });
 
   // 下の帯
-  const callText = call ? `「${CALLS.find((c) => c.key === call).label}」` : '';
+  const callText = call ? `「${labelOf(call)}」` : '';
   const head = `${n}区${member(i).name}${callText}`;
   const callSec = view.race.runs[i].callSec; // 値は race-spec が数え直す
   const effect = !call ? '' : !callSec ? '声がなくても同じだった' : callSec < 0 ? `${callText}で ${span(callSec)}速くなった` : `${callText}が裏目。${span(callSec)}おそくなった`;
@@ -261,7 +280,7 @@ function expectedStage(D, state, view, call, beat, step, pre, rule = RULE) {
     const outRank = rankOf(sum(times.slice(0, 4)), rivalSum(0, 4));
     const outward = n === 4 && placed === after ? `往路${outRank === 1 ? '優勝' : `${outRank}位`}` : '';
     // 声をかけた区間（T-641 の5）：順位の段からは、順位（区間賞・区間新はその印、足を止めたら秒）とタイム、その下に効いた秒。gap の段より前には出ない
-    report = call && (beat === 'rank' || beat === 'sash')
+    report = call && (beat === 'rank' || beat === 'sash' || settled)
       ? outward + `${n}区${member(i).name}` + (mineFall || (record ? '区間新' : prize ? '区間賞' : `区間${sectionRank}位`)) + clock(times[i]) + effect
       : outward + head + clock(times[i]) + (acc.mine && prize ? '' : `区間${sectionRank}位`) + (prize ? '区間賞' : '') + (record ? '区間新' : '') + mineFall + others;
   }
@@ -278,18 +297,20 @@ function expectedStage(D, state, view, call, beat, step, pre, rule = RULE) {
     }
     const move = beat === 'rank' && before.rank !== null ? `${after.rank < before.rank ? '▲' : '▼'}${Math.abs(after.rank - before.rank)}` : '';
     // 線は、演出のあいだは、走った区間（n区）の襷渡しのもの。場所は走る前の線、行の並びは、いま表に出しているもの（rank より前は、走る前の並び）
-    board = boardText(placed.teams, { secs, move, line: lineBefore, mass: massBefore });
+    board = boardText(placed.teams, { secs, move, line: lineShown, mass: massShown });
   }
 
   let lower;
   if (beat === 'sash') {
     lower = `${lost ? '襷がつながらない（繰り上げスタート）' : `襷をつなぐ${n + 1 === 5 ? '（ここから2日目の復路）' : ''}`}` +
       `${n}区${member(i).name}${n < 8 ? `${n + 1}区${member(i + 1).name}` : ''}`;
+  } else if (settled) {
+    lower = shown ? dealtRelay(shown, state.day.hand, beat === 'deal' ? Math.min(step, 3) : 0, member(i + 1).name, `${n}区のあと・${beat}${step}`) : '';
   } else {
-    lower = relayDuring(pre, spin || veiled || beat === 'slip' ? 'いま走っている' : '走り終えた');
+    lower = shown ? relayDuring(pre, shown, `${n}区・${beat}${step}`) : '';
   }
   // 線を超えた行の印（data-over）も、表に出している並び（rank より前は、走る前の並び）のもの（T-640 の6。文字に出ない属性）
-  const over = placed.teams && lineBefore ? placed.teams.filter((t) => t.total - placed.teams[0].total >= lineBefore.sec).map((t) => t.name) : [];
+  const over = placed.teams && lineShown ? placed.teams.filter((t) => t.total - placed.teams[0].total >= lineShown.sec).map((t) => t.name) : [];
   return {
     text: hud + band + pins + report + machine + board + lower + SKIP,
     over,
@@ -336,9 +357,9 @@ function roadWords(tree) {
   return out.join(' ');
 }
 
-// 声を聞く区間（札がある）なら、call の札を押す（null は「声なし」）。聞かない区間は何もしない
+// 配られた3枚のうち、call の札を押す（null は押さない＝おすすめのまま）
 function choose(env, call, isTrusted = true) {
-  const radio = byKey(env.root, `call-${call || 'none'}`);
+  const radio = call && byKey(env.root, `call-${call}`);
   if (radio) click(env, radio, isTrusted);
 }
 
@@ -377,9 +398,9 @@ function eachSection(D, ui, env, seeds, fn, ruleOf = () => RULE) {
         ui.app.state = D.engine.apply(ui.app.state, D.sim.choose(ui.app.state, ai)).state;
         continue;
       }
-      const left = 3 - ui.app.state.day.calls.filter((c) => c !== null).length;
-      const asked = ASK.includes(ui.app.state.day.calls.length + 1);
-      const call = asked && left && pick(2) === 0 ? CALLS[pick(2)].key : null;
+      // 3回に1回は、引き直してから選ぶ
+      if (D.engine.actions(ui.app.state).some((a) => a.type === 'deal') && pick(3) === 0) ui.app.state = D.engine.apply(ui.app.state, { type: 'deal' }).state;
+      const call = D.engine.view(ui.app.state).race.choices[pick(3)].call;
       env.now += 5000;
       ui.show('race');
       advance(env, GUARD);
@@ -391,34 +412,37 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
 
 test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順と長さで進み、画面の文字はその段までの値だけ、終わると演出のない画面と同じ', () => {
   const { D, ui, env } = load();
-  const seen = { sections: 0, noRank: 0, up: 0, down: 0, lost: 0, close: 0, wide: 0, same: 0, lead: 0, after4: 0, last: 0, first: 0, record: 0, call: 0, slipMine: 0, slipOthers: 0, slipMany: 0, veiled: 0, overEarly: 0, lineMoves: 0 };
+  const seen = { dopa: 0, sections: 0, noRank: 0, up: 0, down: 0, lost: 0, close: 0, wide: 0, same: 0, lead: 0, after4: 0, last: 0, first: 0, record: 0, call: 0, slipMine: 0, slipOthers: 0, slipMany: 0, veiled: 0, overEarly: 0, lineMoves: 0 };
   // ふつうの分の数（10分・20分）では、繰り上げはまず起きない。4契約に1つは小さくして、線を超える場面・線が動く場面を作る
   const small = { massSec: 120, limitSec: 240 };
   eachSection(D, ui, env, range(1, 120), ({ call, where, rule }) => {
     const n = ui.app.state.day.calls.length + 1;
     const got = watch(D, ui, env, call, n % 2 === 1 || n === 4); // 番号の書き換えは、奇数の区間と4区で
-    assert.equal(!!find(got.pre, (x) => x.tag === 'input').length, ASK.includes(n), `${where}：声を聞くのは4区・5区・8区だけ`);
+    assert.equal(find(got.pre, (x) => x.tag === 'input').length, 3, `${where}：8区間の全部で、札が3枚`);
     const state = ui.app.state;
     assert.equal(state.day.calls.length, n, where);
     assert.equal(state.day.calls[n - 1], call, `${where}：渡った声`);
     const view = D.engine.view(state);
     const probe = expectedStage(D, state, view, call, 'reel', 2, got.pre, rule);
+    const great = n < 8 && state.day.hand.includes(DOPA);
     const moved = probe.before.rank !== probe.after.rank;
     const acc = accidentsAt(state, n);
     const fell = !!acc.mine || acc.others.length > 0;
-    const order = ['reel', 'reel', 'reel', ...(fell ? ['slip'] : []), 'gap', ...(moved ? ['rank'] : []), ...(n === 8 ? [] : ['sash']), ...(n === 4 ? ['sky'] : [])];
+    const order = ['reel', 'reel', 'reel', ...(fell ? ['slip'] : []), 'gap', ...(moved ? ['rank'] : []), ...(n === 8 ? [] : ['sash']), ...(n === 4 ? ['sky'] : []), ...(great ? ['charge'] : []), ...(n === 8 ? [] : Array(DEAL_STEPS).fill('deal'))];
     assert.deepEqual(got.stages.map((s) => s.beat), order, `${where}：段の順`);
     // 長さ（E2）
     const ats = got.stages.map((s) => s.at).concat(got.end);
     const lengths = {};
     got.stages.forEach((s, k) => { lengths[s.beat] = (lengths[s.beat] || 0) + ats[k + 1] - ats[k]; });
     for (const [beat, ms] of Object.entries(lengths)) assert.ok(Math.abs(ms - MS[beat]) < 1e-6, `${where}：${beat} が ${ms}`);
-    const limit = (moved ? LIMIT : LIMIT_NO_RANK) + (fell ? EXTRA : 0) + (n === 4 ? EXTRA : 0);
+    const limit = (moved ? LIMIT : LIMIT_NO_RANK) + (fell ? EXTRA : 0) + (n === 4 ? EXTRA : 0) + (n < 8 ? DEAL_MS : 0) + (great ? CHARGE_MS : 0);
+    if (great) seen.dopa += 1;
     assert.ok(got.end <= limit + 1e-6, `${where}：合計 ${got.end}`);
 
     for (const s of got.stages) {
       const at = `${where}・${s.beat}${s.step}`;
-      const want = expectedStage(D, state, view, call, s.beat, s.step, got.pre, rule);
+      const relay = s.beat === 'sash' || s.beat === 'sky' ? null : byClass(s.tree, 'relay')[0];
+      const want = expectedStage(D, state, view, call, s.beat, s.step, got.pre, rule, relay);
       assert.equal(s.tree.textContent, want.text, at);
       const overRows = byClass(s.tree, 'row').filter((x) => 'data-over' in x.attrs).map((x) => byClass(x, 'row-name')[0].textContent);
       assert.deepEqual(overRows, want.over, `${at}：線を超えた行の印`);
@@ -434,10 +458,13 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
         assert.deepEqual([byClass(s.tree, 'reel').length, find(s.tree, (x) => x.tag === 'input').length], [0, 0], at);
         continue;
       }
-      // 聞く区間の札は、走っているあいだは選べない見た目で、押した札が選ばれたまま。sash の段と、聞かない区間は、札がない
+      // 走っているあいだは、押した札が選ばれたまま・選べない見た目。sash の段は札がない。配る段は、めくれた札だけで、どれも選ばれていない
       const radios = find(s.tree, (x) => x.tag === 'input');
-      assert.deepEqual(radios.map((b) => [b.attrs['data-key'], b.attrs['aria-disabled'], b.checked === true]),
-        ASK.includes(n) && s.beat !== 'sash' ? ['push', 'none', 'calm'].map((k) => [`call-${k}`, 'true', k === (call || 'none')]) : [], at);
+      const preKeys = find(got.pre, (x) => x.tag === 'input').map((x) => x.attrs['data-key']);
+      const wantRadios = s.beat === 'sash' || s.beat === 'charge' ? []
+        : s.beat === 'deal' ? state.day.hand.slice(0, Math.min(s.step, 3)).map((k) => [`call-${k}`, undefined, false])
+          : preKeys.map((k) => [k, 'true', k === `call-${call}`]);
+      assert.deepEqual(radios.map((x) => [x.attrs['data-key'], x.attrs['aria-disabled'], x.checked === true]), wantRadios, at);
       const hit = byClass(s.tree, 'reel')[0].attrs['data-hit'];
       const stopped = (s.beat === 'reel' && s.step === 2) || s.beat === 'slip' || s.beat === 'gap';
       assert.equal(hit, stopped ? want.tier : undefined, at);
@@ -583,7 +610,7 @@ test('T-401 の E7：あとの段の結果をどう変えても、前の段の�
 
 test('T-401 の E3・E4：押したときの決まり（始まって0.4秒は何も起きない→飛ばすだけ→0.4秒は主ボタンが効かない→1回で進む）', () => {
   const { D, ui, env } = load();
-  const seen = { early: 0, skip: 0, edge: 0, wait: 0, untrusted: 0, call: 0, hidden: 0 };
+  const seen = { toDeal: 0, early: 0, skip: 0, edge: 0, wait: 0, untrusted: 0, call: 0, hidden: 0 };
   let turn = 0;
   eachSection(D, ui, env, range(2001, 2024), ({ call, where, pick }) => {
     const start = copy(ui.app.state);
@@ -601,9 +628,9 @@ test('T-401 の E3・E4：押したときの決まり（始まって0.4秒は何
       click(env, byKey(env.root, 'go'), true);
       assert.equal(runs(), n, where);
     };
-    const press = (key) => click(env, key === 'none' ? env.root : byKey(env.root, key), true);
-    // 聞く区間では声の札も、聞かない区間では主ボタンと地の所を押してみる
-    const keys = ASK.includes(n) ? ['go', 'call-push', 'call-calm', 'none'] : ['go', 'none'];
+    // 段が進んで札がないときは、地の所を押す
+    const press = (key) => click(env, key === 'none' ? env.root : byKey(env.root, key) || env.root, true);
+    const keys = ['go', `call-${call}`, 'none'];
     const KEY = keys[turn % keys.length];
     turn += 1;
 
@@ -623,7 +650,26 @@ test('T-401 の E3・E4：押したときの決まり（始まって0.4秒は何
     restart();
     const mid = [GUARD, GUARD + 1, Math.floor((GUARD + total) / 2), total - 1][pick(4)];
     advance(env, mid);
+    // 札をめくる段（charge・deal）がまだ先なら、そこへ飛んで続ける。なければ、最後の見た目
+    const now = ui.app.cue.name;
+    const ahead = ui.app.cue.beats.slice(ui.app.cue.beats.indexOf(now) + 1).find((b) => b === 'charge' || b === 'deal');
     press(KEY);
+    if (ahead) {
+      const stage = whole.stages.find((x) => x.beat === ahead);
+      assert.equal(ui.app.cue.name, ahead, `${where}：${mid}ms（${now}）の押しで、札の段へ行かない`);
+      assert.equal(dump(env.root), stage.dump, `${where}：飛んだ先が、待ったときの段と違う`);
+      assert.equal(env.timers.length, 1, where);
+      assert.equal(runs(), n, `${where}：飛ばすと同時に進んだ`);
+      seen.toDeal += 1;
+      // 飛んだ直後の 0.4秒は、押しても何も起きない
+      advance(env, GUARD - 1);
+      const held = dump(env.root);
+      press('go');
+      assert.equal(dump(env.root), held, `${where}：飛んだ直後の押しで変わった`);
+      advance(env, 1);
+      if (ahead === 'charge') { press('go'); assert.equal(ui.app.cue.name, 'deal', where); advance(env, GUARD); }
+      press('go'); // めくれている途中の押しは、めくり終わりへ
+    }
     assert.equal(ui.app.cue, null, `${where}：${mid}ms の押しで飛ばない`);
     assert.equal(dump(env.root), plain, `${where}：飛ばしたあとの見た目`);
     assert.equal(runs(), n, `${where}：飛ばすと同時に進んだ`);
@@ -654,14 +700,16 @@ test('T-401 の E3・E4：押したときの決まり（始まって0.4秒は何
     else assert.equal(runs(), n + 1, where);
     seen.wait += 1;
 
-    // 飛ばしたすぐあとでも、声は選べる
-    if (n < 8 && ASK.includes(n + 1)) {
+    // 飛ばしたあと、札は選べる
+    if (n < 8) {
       restart();
+      for (let k = 0; ui.app.cue && k < 4; k += 1) { advance(env, GUARD); press('go'); }
+      assert.equal(ui.app.cue, null, `${where}：押して飛ばし切れない`);
+      assert.equal(runs(), n, where);
       advance(env, GUARD);
-      press('go'); // 飛ばす
-      advance(env, GUARD);
-      press('call-calm');
-      assert.equal(byKey(env.root, 'call-calm').checked, true, `${where}：飛ばしたあとに声が選べない`);
+      const key = `call-${ui.app.state.day.hand[2]}`;
+      press(key);
+      assert.equal(byKey(env.root, key).checked, true, `${where}：飛ばしたあとに札が選べない`);
       seen.call += 1;
     }
 
@@ -720,13 +768,15 @@ test('T-401：段の長さは1か所にだけ書かれ、どの画面の合計�
   assert.deepEqual(JSON.parse(JSON.stringify(ms)), {
     train: { reel: 1000, huge: 500, dopa: 1000, open: 1200, awake: 400 },
     qualifier: { wait: 800 },
-    race: { reel: 600, slip: 700, gap: 400, rank: 400, sash: 400, sky: 700 },
+    race: { reel: 600, slip: 700, gap: 400, rank: 360, sash: 360, sky: 700, charge: 600, deal: 600 },
     result: { regret: 800 },
     contract: { cheer: 1200 },
   });
   // 企画書10節：本番 1.8秒。アクシデントと天候の発表は、それぞれ +0.7秒まで（雪の4区で 3.2秒）
   assert.ok(ms.race.reel + ms.race.gap + ms.race.rank + ms.race.sash <= LIMIT && ms.race.slip <= EXTRA && ms.race.sky <= EXTRA);
-  assert.deepEqual(Object.keys(ms.race), ['reel', 'slip', 'gap', 'rank', 'sash', 'sky']);
+  // T-649 の4：配るのは 0.6秒以内。ドパ級の一拍を足しても 1.2秒まで
+  assert.ok(ms.race.deal <= DEAL_MS && ms.race.charge + ms.race.deal <= DEAL_MS + CHARGE_MS);
+  assert.deepEqual(Object.keys(ms.race), ['reel', 'slip', 'gap', 'rank', 'sash', 'sky', 'charge', 'deal']);
   // 段の順は表の並びで決まる（api.md 9節「演出」）：素質が開くのは、大当たりのあと・覚醒の前
   assert.deepEqual(Object.keys(ms.train), ['reel', 'huge', 'dopa', 'open', 'awake']);
   // D-024 の上限は 2.4秒。その年の1回目だけ、素質が開くぶん +1.2秒まで（D-036 (7)）
@@ -740,4 +790,59 @@ test('T-401：段の長さは1か所にだけ書かれ、どの画面の合計�
     if (name === 'motion.js' || name.startsWith('selftest') || name === 'testapi.js') continue;
     assert.doesNotMatch(fs.readFileSync(path.join(dir, name), 'utf8'), /setTimeout|setInterval|requestAnimationFrame/, name);
   }
+});
+
+test('qa T-649 の3・4・8：引き直すと配る段だけが通り、裏の札の中身を何に替えても1文字も1属性も変わらない。押して飛ばしても、札はめくれる', () => {
+  const { D, ui, env } = load();
+  const seen = { redeal: 0, dopa: 0, swapped: 0, zero: 0 };
+  const view = D.engine.view;
+  // 裏の札（turn 枚目から後ろ）の中身だけを、別の札にした view で描き直す
+  const masked = (turn) => {
+    D.engine.view = (state) => {
+      const v = copy(view(state));
+      v.race.choices.forEach((c, k) => {
+        if (k >= turn) Object.assign(c, { call: 'secret', label: '秘策', rare: 'super', pass: 77, passed: 7, top8: null, slip: null, best: !c.best, reason: null });
+      });
+      return v;
+    };
+    try { ui.redraw(); return dump(env.root); } finally { D.engine.view = view; ui.redraw(); }
+  };
+  const run = () => { ui.app.state = D.engine.apply(ui.app.state, { type: 'run', call: ui.app.state.day.hand[0] }).state; };
+  eachSection(D, ui, env, range(4001, 4030), ({ where }) => {
+    if (!D.engine.actions(ui.app.state).some((a) => a.type === 'deal')) {
+      assert.ok(!byKey(env.root, 'deal'), `${where}：残り0なのに「引き直す」がある`);
+      seen.zero += 1;
+      return run();
+    }
+    const start = copy(ui.app.state);
+    const before = ui.app.state.day.hand.join();
+    click(env, byKey(env.root, 'deal'), true);
+    const hand = ui.app.state.day.hand;
+    assert.notEqual(hand.slice().sort().join(), before.split(',').sort().join(), `${where}：引き直して同じ3枚`);
+    assert.equal(ui.app.state.day.calls.length, start.day.calls.length, `${where}：引き直しで区間が進んだ`);
+    const beats = ui.app.cue.beats;
+    assert.deepEqual(beats, hand.includes(DOPA) ? ['charge', 'deal'] : ['deal'], where);
+    if (hand.includes(DOPA)) seen.dopa += 1;
+    while (ui.app.cue) {
+      const { name, step } = ui.app.cue;
+      const turn = name === 'deal' ? Math.min(step, 3) : 0;
+      dealtRelay(byClass(env.root, 'relay')[0], hand, turn, byClass(env.root, 'relay-name')[0].textContent, `${where}・引き直し・${name}${step}`);
+      if (turn < 3) {
+        const shown = dump(env.root);
+        // ドパ級の一拍（台の光り）は、約束どおり、めくれる前に分かってよい（T-649 の4）
+        assert.equal(masked(turn), shown, `${where}・${name}${step}：裏の札の中身が、画面に出ている`);
+        seen.swapped += 1;
+      }
+      advance(env, env.timers[0].at - env.now);
+    }
+    assert.equal(byClass(env.root, 'pick').length, 3, where);
+    assert.equal(byClass(env.root, 'pick').filter((x) => byClass(x, 'pick-name').length === 1).length, 3, where);
+    assert.equal(find(env.root, (x) => x.tag === 'input' && x.checked === true).length, 1, `${where}：おすすめが選ばれていない`);
+    const final = dump(env.root);
+    ui.show('race');
+    assert.equal(dump(env.root), final, `${where}：引き直したあとの最後の見た目`);
+    run();
+  });
+  delete seen.redeal;
+  assert.ok(seen.dopa > 0 && seen.swapped > 100 && seen.zero > 0, JSON.stringify(seen));
 });

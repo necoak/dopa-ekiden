@@ -33,6 +33,10 @@ const SECTION_ROWS = [
 ];
 
 // config の形を、企画書の言葉で読めるまとまりに直してから比べる
+// 役の重みの倍率を、役の順の表にする（書いていない役は1倍）
+const times = (c, weightTimes) => Object.fromEntries(c.race.tiers.map((t) => [t.key, weightTimes[t.key] ?? 1]));
+const T = (brake, hold, fast, blaze, good = 1) => ({ brake, hold, good, fast, blaze });
+
 function actual() {
   const c = config;
   const byKey = (list, f) => Object.fromEntries(list.map((x) => [x.key, f(x)]));
@@ -111,10 +115,8 @@ function actual() {
     シード権の順位: c.race.seedRank,
     繰り上げ: c.race.handoff,
     記録の最初: c.race.firstRecord,
-    声かけの回数: c.call.max,
-    声を聞く区間: c.call.ask,
-    声なしをすすめる差: c.call.adviceMargin,
-    声かけ: c.call.kinds.map((k) => [k.label, k.note, byKey(c.race.tiers.map((t) => ({ key: t.key })), (t) => k.weightTimes[t.key] ?? 1), k.accidentTimes]),
+    声の札の数: { 配る: c.call.hand, 引き直し: c.call.deals, おすすめの差: c.call.adviceMargin, レア度: c.call.rares },
+    声の札: c.call.kinds.map((k) => [k.key, k.label, k.rare, k.share, times(c, k.weightTimes), k.moves, k.accidentTimes, k.inWeather && [k.inWeather.weather, times(c, k.inWeather.weightTimes)], k.note]),
     自動プレイ: c.sim,
     モード: c.modes.map((m) => [m.key, m.label, m.hugeMultiplier, m.recruitBonus, m.injuryTimes]),
   };
@@ -207,7 +209,8 @@ const DESIGN = {
   基準の適性: 50,
   本番の役: [['ブレーキ', 90, 5], ['粘り', 20, 25], ['好走', 0, 45], ['快走', -30, 21], ['激走', -60, 4]],
   本番力の式: { tier: 'brake', base: 3.5, slope: 5, per: 100 },
-  ライバル: { count: 15, weakest: 55, step: 2.1, yearSpread: 3, sectionSpread: 7, nerve: 50, rough: { base: 50, pull: 0.5, spread: 10 }, staminaSpread: 7 },
+  // paceSec：強さ合わせの手（D-066 の仮の値。T-645 で動かすときは、ここと企画書も直す）
+  ライバル: { count: 15, weakest: 55, step: 2.1, yearSpread: 3, sectionSpread: 7, nerve: 50, rough: { base: 50, pull: 0.5, spread: 10 }, staminaSpread: 7, paceSec: 22 },
   // 企画書6節の天候の表。key は docs/api.md 11.2節。effects は「どの区間に、何を混ぜ、どの役の重みを何倍にするか」
   天候: [
     ['sunny', '晴れ', '力どおりの日', []],
@@ -250,19 +253,21 @@ const DESIGN = {
   // D-052（ユーザーの指定）：復路だけ。一斉スタートは10分、中継所の繰り上げは20分
   繰り上げ: { leg: 'back', massStartSec: 600, limitSec: 1200 },
   記録の最初: { fit: 80, tier: 'blaze' },
-  声かけの回数: 3,
-  // 企画書5節「声かけ」・D-050：声を聞くのは4区・5区・8区。声なしとの差が2以内なら、声なしをすすめる（api.md 11.5節）
-  声を聞く区間: [4, 5, 8],
-  声なしをすすめる差: 2,
-  声かけ: [
-    // ボタンに添える一言は、企画書5節のとおり（下の別のテストで、本文の文とも突き合わせる）
-    // 最後の数は、アクシデントの見込みの倍率（5節「落ち着け」は雪の4・5区で半分）
-    ['行け！', '本番力A以上に。低いと大失速しやすい', { brake: 14, hold: 1, good: 1, fast: 3, blaze: 3 }, 1],
-    ['落ち着け', '大失速しない。本番力D以下に', { brake: 0, hold: 1, good: 1, fast: 0.5, blaze: 0.5 }, 0.5],
+  // 声の札（D-060・D-065、企画書5節「声の札」の表）。[key, 名前, レア度, 出やすさ, 役の倍率, 重みを移す, アクシデントの倍率, 天候の特例, 一言]
+  声の札の数: { 配る: 3, 引き直し: 3, おすすめの差: 2, レア度: ['normal', 'rare', 'super', 'dopa'] },
+  声の札: [
+    ['push', '行け！', 'normal', 26, T(8, 0.6, 4, 4), null, 1, null, '本番力B以上に。低いと大失速しやすい'],
+    ['calm', '落ち着け', 'normal', 26, T(0, 0.5, 0.7, 0.7), null, 0.5, null, '大失速しない。雪の峠の転倒も半分'],
+    ['water', '給水', 'normal', 20, T(0.5, 0.6, 1.2, 1.2), null, 1, ['hot', T(0, 0.6, 1.8, 1.8)], 'だれにでも少し効く。暑い日は大当たり'],
+    ['cheer', '大声援', 'rare', 12, T(1, 1, 2.5, 2.5), null, 1, null, '快走が出やすい。前を追うときに'],
+    ['front', '前に付け', 'rare', 10, T(1, 1, 1.4, 1.4), { from: ['brake', 'hold'], to: 'good' }, 1, null, '崩れない。順位を守るときに'],
+    ['secret', '秘策', 'super', 5.3, T(0, 0, 1, 1, 0), null, 1, null, '快走か激走が、かならず出る'],
+    ['zone', 'ゾーン', 'dopa', 0.7, T(0, 0, 0, 1, 0), null, 1, null, '激走が、かならず出る'],
   ],
   // growthPerYear は docs/backlog.md「自動プレイの決め方（改造）」の「1年の伸びの目安（10。config.sim）」
   // morning は backlog「段2の不変条件と、自動プレイ」の「期待値が1秒以上よくなる入れ替え」
-  自動プレイ: { growthPerYear: 10, push: { fromSection: 1 }, smart: { calm: { fromSection: 6 }, push: { fromSection: 2, minNerve: 40 } }, morning: { minGainSec: 1 } },
+  // deal は、docs/api.md 11.5節「声の札」の自動プレイの表：'dealer' は4区から、'early' は1区から、手に激レア以上がなければ引き直す
+  自動プレイ: { growthPerYear: 10, deal: { rare: 'super', dealer: { fromSection: 4 }, early: { fromSection: 1 } }, morning: { minGainSec: 1 } },
   モード: [['normal', '通常', 1, 0, 1], ['easy', '接待', 3, 6, 0.5]],
 };
 
@@ -279,40 +284,32 @@ test('企画書6節：config の firstRecord・係数・役の秒から出した
   assert.deepEqual(got, SECTION_ROWS.map((row) => sec(row[4])));
 });
 
-test('企画書5節：声かけの一言が言う「向くランク」が、声かけの表の「向いているとき」と合う', () => {
-  const row = (label) => DOC.split('\n').find((line) => line.startsWith(`| 「${label}」 |`));
-  const push = row('行け！').match(/（([SABCDEFG])以上なら得/);
-  const calm = row('落ち着け').match(/（([SABCDEFG])以下なら得/);
-  assert.ok(push && calm, '企画書の表から向くランクが読めない');
-  const note = Object.fromEntries(config.call.kinds.map((k) => [k.label, k.note]));
-  assert.ok(note['行け！'].includes(`本番力${push[1]}以上`), note['行け！']);
-  assert.ok(note['落ち着け'].includes(`本番力${calm[1]}以下`), note['落ち着け']);
-  assert.match(row('落ち着け'), /ブレーキなし/);
-  assert.match(note['落ち着け'], /大失速しない/);
+test('企画書5節・8節：モードを選ぶ所の一言が、企画書の文と一字一句同じ', () => {
+  const m = DOC.match(/モードを選ぶ所の一言：通常は「([^」]+)」、接待は「([^」]+)」。/);
+  assert.ok(m, '企画書に「モードを選ぶ所の一言」の文がない');
+  assert.deepEqual(config.modes.map((x) => x.note), [m[1], m[2]]);
 });
 
-test('企画書5節・8節：声かけのボタンの一言と、モードを選ぶ所の一言が、企画書の文と一字一句同じ', () => {
-  const quoted = (head, a, b) => {
-    const m = DOC.match(new RegExp(`${head}：${a}は「([^」]+)」、${b}は「([^」]+)」。`));
-    assert.ok(m, `企画書に「${head}」の文がない`);
-    return [m[1], m[2]];
-  };
-  assert.deepEqual(config.call.kinds.map((k) => k.note), quoted('ボタンに添える一言', '「行け！」', '「落ち着け」'));
-  assert.deepEqual(config.modes.map((m) => m.note), quoted('モードを選ぶ所の一言', '通常', '接待'));
-});
-
-test('企画書5節：本番力のランクごとの向き不向き（「行け！」はA以上に得・C以下に損、「落ち着け」はD以下に得・B以上に損、Cはどちらも要らない）', () => {
+test('企画書5節「声の札」：一言のとおりに効く（行け！は本番力B以上で得・低いと損、落ち着けは大失速なし、暑い日の給水は大失速なし、秘策は快走以上、ゾーンは激走）', () => {
   const D = loadEngineFast();
-  const seconds = (nerve, call) => D.slot.raceProbabilities(nerve, call).reduce((a, x) => a + x.prob * x.tier.sec, 0); // 平均の秒。小さいほど速い
+  const odds = (nerve, call, weather) => D.slot.raceProbabilities(nerve, call, {}, weather);
+  const seconds = (nerve, call) => odds(nerve, call, 'sunny').reduce((a, x) => a + x.prob * x.tier.sec, 0); // 平均の秒。小さいほど速い
+  const chance = (nerve, call, key, weather = 'sunny') => odds(nerve, call, weather).find((x) => x.tier.key === key).prob;
   for (let tenth = 10; tenth <= 1000; tenth += 1) {
     const nerve = tenth / 10;
-    const [none, push, calm] = [null, 'push', 'calm'].map((call) => seconds(nerve, call));
-    if (nerve >= 70) assert.ok(push < none, `本番力${nerve}：「行け！」が得でない`);
-    if (nerve < 60) assert.ok(push > none, `本番力${nerve}：「行け！」が損でない`);
-    if (nerve < 50) assert.ok(calm < none, `本番力${nerve}：「落ち着け」が得でない`);
-    if (nerve >= 60) assert.ok(calm > none, `本番力${nerve}：「落ち着け」が損でない`);
-    // C：どちらの声でも、声なしより速くならない（許す差は、企画書の試算の表と同じ 0.5秒）
-    if (nerve >= 50 && nerve < 60) assert.ok(push > none - 0.5 && calm > none - 0.5, `本番力${nerve}：Cで声が要る`);
+    const none = seconds(nerve, null);
+    if (nerve >= 60) assert.ok(seconds(nerve, 'push') < none, `本番力${nerve}：「行け！」が得でない`);
+    if (nerve < 50) assert.ok(seconds(nerve, 'push') > none, `本番力${nerve}：「行け！」が損でない`);
+    if (nerve < 70) assert.ok(chance(nerve, 'push', 'brake') > chance(nerve, null, 'brake'), `本番力${nerve}：「行け！」で大失速しやすくならない`);
+    // 損になりうるのは「行け！」だけ（晴れ。ほかの札は、本番力がいくつでも平均の秒が声なしより遅くならない）
+    for (const call of ['calm', 'water', 'cheer', 'front', 'secret', 'zone']) assert.ok(seconds(nerve, call) <= none + 1e-9, `本番力${nerve}：${call} が損`);
+    for (const weather of ['sunny', 'cold', 'hot', 'rain', 'snow']) {
+      assert.equal(chance(nerve, 'calm', 'brake', weather), 0);
+      assert.equal(chance(nerve, 'front', 'brake', weather) + chance(nerve, 'front', 'hold', weather), 0);
+      assert.ok(Math.abs(chance(nerve, 'secret', 'fast', weather) + chance(nerve, 'secret', 'blaze', weather) - 1) < 1e-9);
+      assert.equal(chance(nerve, 'zone', 'blaze', weather), 1);
+    }
+    assert.equal(chance(nerve, 'water', 'brake', 'hot'), 0);
   }
 });
 

@@ -40,7 +40,7 @@ const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 const avg = (xs) => sum(xs) / xs.length;
 const totalOf = (abilities) => avg(KEYS.map((k) => abilities[k]));
 
-const AI = (recruit) => ({ recruit, policy: 'random', lineup: 'fit', call: 'smart' });
+const AI = (recruit) => ({ recruit, policy: 'random', lineup: 'fit', call: 'advised' });
 const RECRUITS = ['total', 'pace', 'type', 'mark', 'gamble', 'safe', 'random'];
 
 // 契約を最後まで進めて、途中の state を順に渡す

@@ -38,18 +38,21 @@ function legal(state, v, a) {
   const distinct = (list, n) => Array.isArray(list) && Array.from(list).length === n && new Set(list).size === n;
   const now = { recruit: 'recruit', entry: 'enter', result: 'next' }[v.phase]
     || (v.phase === 'train' ? (v.train.done ? 'next' : 'train') : v.phase === 'qualifier' ? (v.qualifier.done ? 'next' : 'qualify') : v.phase === 'race' ? (v.race.done ? 'next' : 'run') : null);
+  // 引き直し（T-649）：本番の途中で、残りがあるときだけ
+  if (a.type === 'deal') return v.phase === 'race' && !v.race.done && v.race.dealsLeft > 0;
   if (typeof a.type !== 'string' || a.type !== now) return false;
   if (now === 'recruit') return distinct(a.picks, 3) && Array.from(a.picks).every((i) => v.recruit.candidates.some((c) => c.index === i));
   if (now === 'train') return ['speed', 'distance', 'hill', 'tune'].includes(a.policy);
   if (now === 'enter') return distinct(a.lineup, 8) && Array.from(a.lineup).every((id) => v.members.some((m) => m.id === id && m.canRun));
-  if (now === 'run') return a.call === undefined || a.call === null || (['push', 'calm'].includes(a.call) && v.race.callsLeft > 0);
+  // 声の札（T-649）：声なしか、いま手にある3枚のどれか
+  if (now === 'run') return a.call === undefined || a.call === null || state.day.hand.includes(a.call);
   return true;
 }
 
 // 壊れた操作（型の違い、欠け、NaN、文字列の番号、穴のある配列、など）
 function junk(rng, state) {
   const ids = state.members.map((m) => m.id);
-  const odd = [undefined, null, NaN, Infinity, -1, 0, 1, 1.5, 6, 1e9, '', '0', '1', 'push', 'speed', true, {}, [], ['push'], '__proto__', 'constructor'];
+  const odd = [undefined, null, NaN, Infinity, -1, 0, 1, 1.5, 6, 1e9, '', '0', '1', 'push', 'calm', 'zone', 'secret', 'speed', true, {}, [], ['push'], '__proto__', 'constructor'];
   const item = () => (rng.next() < 0.5 ? rng.pick(odd) : rng.next() < 0.5 ? rng.pick(ids) : rng.int(6));
   const list = (n) => {
     const base = rng.next() < 0.5 ? rng.shuffle(ids) : rng.shuffle([0, 1, 2, 3, 4, 5]);
@@ -62,7 +65,7 @@ function junk(rng, state) {
     if (how === 3) out.push(item());
     return out;
   };
-  const type = rng.next() < 0.8 ? rng.pick(['recruit', 'train', 'qualify', 'enter', 'run', 'next']) : rng.pick(odd);
+  const type = rng.next() < 0.8 ? rng.pick(['recruit', 'train', 'qualify', 'enter', 'run', 'deal', 'next']) : rng.pick(odd);
   const action = { type };
   if (type === 'recruit') action.picks = rng.next() < 0.9 ? list(3) : rng.pick(odd);
   if (type === 'enter') action.lineup = rng.next() < 0.9 ? list(8) : rng.pick(odd);
@@ -73,28 +76,34 @@ function junk(rng, state) {
 
 test(`でたらめな操作で ${RUNS} 回：例外なく契約の終わりに着き、能力・人数・順位・秒差・合計が合う`, () => {
   const endings = new Set();
-  for (let seed = 1; seed <= RUNS; seed += 1) {
+  // でたらめに遊ぶと、いまの強さ（D-066 の仮の強さ）では優勝がまず出ず、「名将」の終わり方を通らない。
+  // 運に任せず通すために、ライバルをいちばん弱くしたエンジンでも8回まわす（確かめる中身は同じ）
+  const strong = load();
+  strong.D.config.race.rivals.weakest = -1000;
+  for (let seed = 1; seed <= RUNS + 8; seed += 1) {
+    const g = seed > RUNS ? strong.game : game;
     const rng = D.rng.stream(seed, 'qa-play');
-    let state = freeze(game.create({ seed: 100000 + seed, mode: rng.pick(['normal', 'easy']), school: { name: rng.pick(['', 'あ', 'とても長い大学の名前です']), color: rng.pick(['gold', 'x']) } }));
+    let state = freeze(g.create({ seed: 100000 + seed, mode: rng.pick(['normal', 'easy']), school: { name: rng.pick(['', 'あ', 'とても長い大学の名前です']), color: rng.pick(['gold', 'x']) } }));
     const sum = { prizes: 0, records: 0 };
     let spins = 0;
     let steps = 0;
     for (;;) {
-      const actions = game.actions(state);
+      const actions = g.actions(state);
       if (!actions.length) break;
       let action = rng.pick(actions);
       if (action.type === 'enter') {
         action = { type: 'enter', lineup: rng.shuffle(state.members.filter((m) => m.rest === 0).map((m) => m.id)).slice(0, 8) };
       }
       const year = state.year;
-      const out = game.apply(state, action);
+      const out = g.apply(state, action);
       assert.ok(!out.events.some((e) => e.type === 'rejected'), `seed ${seed}：actions の操作が断られた`);
       state = freeze(out.state);
       steps += 1;
-      assert.ok(steps <= 80, `seed ${seed}：終わらない`);
+      // 上限は、朝の入れ替え（最大8手）と引き直し（大会ごとに3手、最大12手）を足した数
+      assert.ok(steps <= 92, `seed ${seed}：終わらない`);
       if (['train', 'qualify', 'run'].includes(action.type)) spins += 1;
 
-      const v = game.view(state);
+      const v = g.view(state);
       plain(v, 'view');
       plain(out.events, 'events');
       plain(state, 'state');
@@ -124,7 +133,7 @@ test(`でたらめな操作で ${RUNS} 回：例外なく契約の終わりに�
         spins = 0;
       }
     }
-    const v = game.view(state);
+    const v = g.view(state);
     assert.equal(v.phase, 'contract');
     const total = (key) => v.history.reduce((n, y) => n + y[key], 0);
     assert.deepEqual([v.contract.prizes, v.contract.records], [sum.prizes, sum.records]);

@@ -11,6 +11,7 @@ const MS = 400; // 約束の長さ（企画の決定 M3-1。既定の値が変�
 const PRIMARY = '#app [data-primary]';
 const MASH = 4; // 連打の回数。1回目のほかに3回
 const TRAIN = (n) => new RegExp(`^train 1年目 ${n}回 (スピード|距離|山|調整)を伸ばす$`); // 主ボタンは、おすすめの方針の名前
+const SPIN = (year, n) => new RegExp(`^race ${year}年目 ${n}回 「(行け！|落ち着け|給水|大声援|前に付け|秘策|ゾーン)」でスピン$`); // 8区間のどれも、おすすめの声の札が選ばれている（T-649）
 const LATE = 250; // 連打のあと、よけている間の終わりごろにもう1回押す時刻（1回目から）。押しても間が延びないことを見る
 
 async function open({ app, browser }, path = PAGE) {
@@ -97,7 +98,7 @@ const WAYS = {
 
 // 連打する。1回だけ進んで want で止まり、400ミリ秒が過ぎるまで動かず、見た目も変わらない。
 // 終わったときには400ミリ秒が過ぎているので、続けて呼べば、その1回目が「過ぎたら1タップで進む」を確かめる
-// want が正規表現なら、合っていればよい（練習と、声を聞く区間の主ボタンは、おすすめしだいで言葉が違う）
+// want が正規表現なら、合っていればよい（練習と本番の主ボタンは、おすすめしだいで言葉が違う）
 async function mash(browser, way, want, { css = PRIMARY, first = 0, now = mark } = {}) {
   const { aim, press } = WAYS[way];
   await aim(browser, css, false);
@@ -137,8 +138,7 @@ test('tapguard mash year', async ({ app, browser }) => {
     'qualifier 1年目 予選会に挑む',
     'qualifier 1年目 区間エントリーへ',
     'entry 1年目 この並びで走る',
-    'race 1年目 0回 スピン',
-    ...[1, 2, 3, 4, 5, 6, 7].map((n) => ([3, 4, 7].includes(n) ? new RegExp(`^race 1年目 ${n}回 (「行け！」|「落ち着け」|声なし)でスピン$`) : `race 1年目 ${n}回 スピン`)), // 1区間ずつ。4・5・8区の前だけは、声の札が選ばれている
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => SPIN(1, n)), // 1区間ずつ
     'race 1年目 8回 結果へ', // 8区の結果を飛ばさない
     'result 1年目 来年の春へ',
   ];
@@ -169,7 +169,7 @@ test('tapguard mash keyboard', async ({ app, browser }) => {
   const steps = [TRAIN(0), TRAIN(1), TRAIN(2), 'train 1年目 3回 予選会へ'];
   for (const [i, want] of steps.entries()) await mash(browser, 'key', want, { first: i }); // 進む1回も、Enter とスペースの両方で
   await skipTo(browser, 'race 1年目 0回');
-  await mash(browser, 'key', 'race 1年目 1回 スピン');
+  await mash(browser, 'key', SPIN(1, 1));
   await skipTo(browser, 'race 1年目 7回');
   await mash(browser, 'key', 'race 1年目 8回 結果へ', { first: 1 });
   await mash(browser, 'key', 'result 1年目 来年の春へ');

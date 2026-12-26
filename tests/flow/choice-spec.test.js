@@ -30,7 +30,7 @@ const fitOf = (abilities, no) => Object.entries(SECTIONS[no - 1][1]).reduce((a, 
 const json = (v) => JSON.stringify(v);
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 
-const AI = (recruit, policy) => ({ recruit, policy, lineup: 'fit', call: 'smart', swap: 'morning' });
+const AI = (recruit, policy) => ({ recruit, policy, lineup: 'fit', call: 'dealer', swap: 'morning' });
 const RECRUITS = ['advised', 'total', 'gamble', 'random'];
 
 function walk(seed, visit, mode = seed % 3 ? 'normal' : 'easy') {

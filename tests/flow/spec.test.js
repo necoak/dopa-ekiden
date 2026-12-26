@@ -133,8 +133,10 @@ const CAREERS = Array.from({ length: 120 }, (_, i) => career(i + 1));
 test('2節：1年は 春（勧誘・練習）→夏→秋（練習・予選会）→12月（エントリー）→正月（8区間・結果）。シード権があれば予選会を飛ばし、落ちたら結果を飛ばす', () => {
   const seen = new Set();
   let swapped = 0;
+  let redealt = 0;
   for (const c of CAREERS) {
     const years = [];
+    const deals = {}; // 引き直し（T-649）：流れの並びからは外して、1大会3回までを見る
     // 朝の入れ替え（6節）は使わなくてよい操作で、1区の前と5区の前に1日1回まで。流れの並びからは外して、別に見る
     const swaps = {};
     for (const s of c.steps) {
@@ -145,6 +147,13 @@ test('2節：1年は 春（勧誘・練習）→夏→秋（練習・予選会�
         assert.ok(!swaps[key], `seed ${c.seed}：同じ日に2回`);
         swaps[key] = true;
         swapped += 1;
+        continue;
+      }
+      if (s.action.type === 'deal') {
+        assert.ok(s.before.phase === 'race' && s.before.day.calls.length < 8, `seed ${c.seed}：本番の外の引き直し`);
+        deals[s.before.year] = (deals[s.before.year] || 0) + 1;
+        assert.ok(deals[s.before.year] <= 3, `seed ${c.seed}：1大会に4回目の引き直し`);
+        redealt += 1;
         continue;
       }
       (years[s.before.year - 1] ||= []).push(`${s.action.type}@${game.view(s.before).season}`);
@@ -161,6 +170,7 @@ test('2節：1年は 春（勧誘・練習）→夏→秋（練習・予選会�
   }
   assert.deepEqual([...seen].sort(), ['false/false', 'false/true', 'true/true']);
   assert.ok(swapped > 100, `入れ替えた回数 ${swapped}`);
+  assert.ok(redealt > 100, `引き直した回数 ${redealt}`);
 });
 
 test('2・5節：最初の方針は「スピード」。回した方針が次も選ばれたままで、年が変わっても持ち越す', () => {
@@ -305,25 +315,34 @@ test('5節：練習は5本のリール。役の伸びは表の幅、方針4つ�
   }
 });
 
-test('5節：声かけは1大会に3回まで。「落ち着け」はブレーキなし。秒は ブレーキ+90・粘り+20・好走0・快走−30・激走−60', () => {
-  let calm = 0;
+// 声の札（docs/backlog.md T-649、docs/api.md 11.5節「声の札」、D-060）。企画書5節は、PO がこのあと直す
+const CARD_LABELS = { push: '行け！', calm: '落ち着け', water: '給水', cheer: '大声援', front: '前に付け', secret: '秘策', zone: 'ゾーン' };
+const NEVER = { calm: ['ブレーキ'], front: ['ブレーキ', '粘り'], secret: ['ブレーキ', '粘り', '好走'], zone: ['ブレーキ', '粘り', '好走', '快走'] }; // その札で、出ない役
+
+test('声の札：毎区間3枚、同じ札は並ばない。走れるのは手の札か声なし。引き直しは1大会3回まで。札ごとに出ない役がある。秒は ブレーキ+90・粘り+20・好走0・快走−30・激走−60', () => {
+  const ran = {};
   for (const c of CAREERS) {
     for (const s of c.steps) {
       if (s.action.type !== 'run') continue;
       const race = s.view.race;
-      const used = race.runs.filter((r) => r.call !== null).length;
-      assert.equal(race.callsMax, 3);
-      assert.ok(used <= 3 && race.callsLeft === 3 - used);
-      assert.deepEqual(race.calls.map((k) => k.label), ['行け！', '落ち着け']);
+      const before = game.view(s.before).race;
+      const hand = before.choices.map((x) => x.call);
+      assert.equal(new Set(hand).size, 3, `seed ${c.seed}：札 ${hand}`);
+      assert.ok(hand.every((k) => k in CARD_LABELS));
+      assert.ok(s.action.call === null || hand.includes(s.action.call), `seed ${c.seed}：手にない札で走れた`);
+      assert.equal(race.dealsMax, 3);
+      assert.ok(race.dealsLeft >= 0 && race.dealsLeft <= 3);
+      assert.deepEqual(Object.fromEntries(race.calls.map((k) => [k.key, k.label])), CARD_LABELS);
       const run = race.runs.at(-1);
+      assert.equal(run.call, s.action.call);
       assert.equal(run.tierSec, TIER_SEC[run.tierLabel]);
-      if (run.call === 'calm') {
-        calm += 1;
-        assert.notEqual(run.tierLabel, 'ブレーキ');
-      }
+      if (run.call === null) continue;
+      ran[run.call] = (ran[run.call] || 0) + 1;
+      assert.ok(!(NEVER[run.call] || []).includes(run.tierLabel), `seed ${c.seed}：${run.call} で ${run.tierLabel}`);
+      if (run.call === 'water' && run.weather === 'hot') assert.notEqual(run.tierLabel, 'ブレーキ');
     }
   }
-  assert.ok(calm > 100);
+  for (const [key, least] of [['push', 50], ['calm', 50], ['water', 50], ['cheer', 30], ['front', 30], ['secret', 10]]) assert.ok((ran[key] || 0) > least, `${key} で走った回数 ${ran[key] || 0}`);
 });
 
 test('6節：区間のタイム＝基準のタイム−係数×（天候込みの適性−50）＋役の秒数＋アクシデントの秒数（整数の秒）。順位は16校の合計。区間賞・区間新・往路・復路・シード権', () => {
@@ -453,7 +472,7 @@ test('6節：予選会は、走れる部員の総合の上位8人の平均＋ぶ
   assert.ok(n > 40);
 });
 
-test('6節：悔いの1区間。出来と声かけを区間に残して、1か所だけ入れ替えた並びを全部試し、いちばん速い1つ（入口からやり直して確かめる）', () => {
+test('6節：悔いの1区間。出来と声の札を区間に残して、1か所だけ入れ替えた並びを全部試し、いちばん速い1つ（入口からやり直して確かめる）', () => {
   const kinds = new Set();
   let meets = 0;
   for (let seed = 1; meets < 24 && seed < 200; seed += 1) {
@@ -462,11 +481,16 @@ test('6節：悔いの1区間。出来と声かけを区間に残して、1か�
     meets += 1;
     const runnable = game.view(entry).members.filter((m) => m.canRun).map((m) => m.id);
     const lineup = D.rng.stream(seed, 'qa-regret').shuffle(runnable).slice(0, 8);
-    const calls = [null, 'push', null, 'calm', null, null, 'push', null];
+    // 区間ごとに「手の何枚目で走るか」を決め打ちにする（-1 は声なし）。札は並びによらないので、走り直しても同じ札が出る
+    const calls = [-1, 0, -1, 1, -1, -1, 2, -1];
     const meet = (order) => {
       let k = 0;
       const s = drive(game, step(game, entry, { type: 'enter', lineup: order }).state, {
-        pick: (a) => (a[0].type === 'run' ? { type: 'run', call: calls[k++] } : a[0]),
+        pick: (a, state) => {
+          if (a[0].type !== 'run') return a[0];
+          const at = calls[k++];
+          return { type: 'run', call: at < 0 ? null : state.day.hand[at] };
+        },
         until: (x) => x.phase === 'result',
       });
       return game.view(s).result;

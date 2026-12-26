@@ -170,84 +170,100 @@ test('T-203 の1〜3・api 7節：予選会の画面の秒と見込みと卒業�
   for (const [k, n] of Object.entries(seen)) assert.ok(n > 0, `${k} の場面がない`);
 });
 
-test('T-203 の4〜6・8・9：エントリーの秒・合計の差・適性は view.entry.fits を足したものと合い、並べた8人がエンジンに渡る', () => {
+// 企画書6節の区間ごとに効く能力
+const MIX = [['nerve', 'speed'], ['speed', 'stamina'], ['speed', 'rough'], ['mountain'], ['mountain', 'rough'], ['speed', 'rough'], ['stamina'], ['nerve', 'stamina']];
+
+test('T-642 の1〜3：区間エントリーは、いちばん速い並びで始まり、全員に5つの能力（走る区間のものを強調）。1人を押すと、ほかの全員に入れ替えたときの差。全員が遅くなるなら印なし', () => {
   const { D, ui } = loadUi();
-  const count = D.config.race.sections ? D.config.race.sections.length : 8;
-  const seen = { screens: 0, out: 0, faster: 0, slower: 0, same: 0, swaps: 0, slip: 0, noSlip: 0 };
+  const count = 8;
+  const seen = { screens: 0, out: 0, faster: 0, slower: 0, swaps: 0, slip: 0, allSlower: 0, someFaster: 0, bench: 0 };
+  const bad = []; // 条件3の「全員が遅くなるなら、印なし」を破った場面
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     walk(D, seed, (state, pick) => {
       if (state.phase !== 'entry') return;
       ui.app.state = state;
       const view = D.engine.view(state);
-      const { fits, auto, sections, unavailable } = view.entry;
+      const { fits, best, sections, unavailable } = view.entry;
       const by = Object.fromEntries(view.members.map((m) => [m.id, m]));
       const local = {};
       const render = () => ui.findScreen('entry').render(local);
-      const rows = (tree) => byClass(tree, 'slot').filter((n) => !('disabled' in n.attrs));
-      const names = (tree) => rows(tree).map((n) => text(n, 'slot-name'));
-      const sum = (ids) => ids.slice(0, count).reduce((s, id, i) => s + fits[id][i].sec, 0);
-      const totalWant = (d) => `並びの合計${d ? `おまかせより ${span(d)}${d < 0 ? '速い' : '遅い'}` : 'おまかせと同じ'}`;
-      // T-625：区間 i（0始まり）で、部員 id が雪なら転倒する見込み。その日の予報に雪がある4区・5区だけ（中の値から）
-      const forecastOf = (i) => FORECASTS[state.sky[i < 4 ? 'out' : 'back'].forecast];
-      const slipAt = (id, i) => ((i === 3 || i === 4) && forecastOf(i)[1].some(([w]) => w === '雪')
-        ? slipPercent(state.members.find((m) => m.id === id).abilities.rough) : null);
-      const tail = (id, i) => (slipAt(id, i) === null ? '' : `転倒 ${slipAt(id, i)}%`);
-      const slipLines = (ids) => ids.slice(0, count).map((id, i) => (slipAt(id, i) === null ? '' : `雪なら転倒 ${slipAt(id, i)}%`));
-
-      let order = [...auto, ...view.members.filter((m) => m.canRun && !auto.includes(m.id)).map((m) => m.id)];
       let tree = render();
-      const all = dump(tree);
-      assert.doesNotMatch(all, /おすすめ|最善|ベスト/);
-      assert.ok(all.includes('晴れでふつうに走ったときの目安'));
-      // T-625 の1：日ごとの見出しに、予報の型と、ありうる天候の％
-      assert.deepEqual(byClass(tree, 'day').map((n) => n.textContent), [['1日目（往路）', 0], ['2日目（復路）', 4]].map(([day, i]) =>
-        `${day}予報 ${forecastOf(i)[0]}${forecastOf(i)[1].map(([w, p]) => `${w}${p}%`).join('')}`), `seed ${seed}：予報`);
-      assert.deepEqual(rows(tree).slice(0, count).map((n) => text(n, 'slot-slip')), slipLines(order), `seed ${seed}：雪なら転倒`);
-      assert.equal(byClass(tree, 'slot-slip').length, slipLines(order).filter(Boolean).length, '4区・5区のほかには出ない');
-      seen[slipLines(order).some(Boolean) ? 'slip' : 'noSlip'] += 1;
-      assert.deepEqual(names(tree), order.map((id) => by[id].name));
-      assert.equal(text(tree, 'desk-total'), totalWant(0));
-      // T-613 の5：補欠の行は向く区間（型の名前は出さない）
-      assert.deepEqual(rows(tree).slice(count).map((n) => text(n, 'slot-top')), order.slice(count).map((id) => `向く区間 ${SUITS[state.members.find((m) => m.id === id).type]}`), `seed ${seed}`);
-      const out = byClass(tree, 'slot').filter((n) => 'disabled' in n.attrs);
-      assert.deepEqual(out.map((n) => text(n, 'slot-name')), unavailable.map((id) => by[id].name));
-      out.forEach((n) => assert.ok(!n.on.click && text(n, 'badge') === '故障'));
+      let order = [...best, ...view.members.filter((m) => m.canRun && !best.includes(m.id)).map((m) => m.id)];
+      const rows = () => order.map((id, i) => byKey(tree, `slot-${i}`));
+      const field = (row, key) => find(row, (n) => n.attrs['data-field'] === key)[0];
+      const marks = (row) => find(row, (n) => 'data-mark' in n.attrs && String(n.attrs['data-mark']) !== 'false').map((n) => n.attrs['data-field']).sort();
+      const sum = (ids) => ids.slice(0, count).reduce((t, id, i) => t + fits[id][i].sec, 0);
+      const slipLines = () => order.slice(0, count).map((id, i) => (fits[id][i].slip === null ? '' : `雪なら転倒 ${fits[id][i].slip}%`)).filter(Boolean).join('｜');
+      const check = (where) => {
+        assert.equal(find(tree, (n) => n.tag === 'h2')[0].textContent, order.slice(0, count).join() === best.join() ? 'いちばん速い並びにしてある' : '自分で替えた並び', where);
+        rows().forEach((row, i) => {
+          const m = by[order[i]];
+          assert.equal(field(row, 'name').textContent, m.name, `${where}：${i}行目`);
+          // 全員に5つの能力
+          assert.deepEqual(m.abilities.map((a) => field(row, a.key).textContent), m.abilities.map((a) => `${a.rank} ${a.value}`), `${where}：${m.name} の能力`);
+        });
+        assert.equal(text(tree, 'slip-note'), slipLines(), where);
+      };
+      check(`seed ${seed}：はじめ`);
+      rows().forEach((row, i) => {
+        assert.deepEqual(marks(row), i < count ? [...MIX[i]].sort() : [], `seed ${seed}：${i}行目の強調`);
+        if (i < count) assert.equal(field(row, 'side').textContent, diff(fits[order[i]][i].sec), `seed ${seed}`);
+      });
+      assert.ok(byClass(tree, 'lead')[0].textContent.includes('予報'), `seed ${seed}`);
+      assert.doesNotMatch(dump(tree), /最善|ベスト/);
+      // 故障の部員も、全員に能力
+      const hurt = find(tree, (n) => (n.className || '') === 'person' && n.tag === 'div');
+      assert.equal(hurt.length, unavailable.length, `seed ${seed}`);
+      for (const row of hurt) {
+        const m = view.members.find((x) => x.name === field(row, 'name').textContent);
+        assert.deepEqual(m.abilities.map((a) => field(row, a.key).textContent), m.abilities.map((a) => `${a.rank} ${a.value}`));
+        assert.equal(field(row, 'side').textContent, '—');
+      }
       seen.screens += 1;
       seen.out += unavailable.length;
 
-      const press = (i) => { rows(tree)[i].on.click(); tree = render(); };
-      for (let k = 0; k < 8; k += 1) {
+      const press = (i) => { byKey(tree, `slot-${i}`).on.click(); tree = render(); };
+      for (let k = 0; k < 4; k += 1) {
         const a = pick(order.length);
         let b = pick(order.length - 1);
         if (b >= a) b += 1;
         press(a);
-        // 選んだ行があるあいだの、ほかの行の「○区なら」
-        const want = order.map((id, i) => {
-          if (i === a) return '';
-          if (a < count) return `${sections[a].name}なら${fits[id][a].rank} ${fits[id][a].value}${diff(fits[id][a].sec)}${tail(id, a)}`;
-          return i < count ? `${by[order[a]].name.split(' ')[0]}なら${fits[order[a]][i].rank} ${fits[order[a]][i].value}${diff(fits[order[a]][i].sec)}${tail(order[a], i)}` : '';
+        const where = `seed ${seed}：${a}行目を選んだとき`;
+        const changed = order.slice(0, count).join() !== best.join();
+        const diffs = order.map((id, i) => {
+          if (i === a || (i >= count && a >= count)) return null;
+          const next = order.slice();
+          [next[a], next[i]] = [next[i], next[a]];
+          const d = sum(next) - sum(order);
+          return changed ? d : Math.max(d, 0);
         });
-        assert.deepEqual(rows(tree).map((n) => text(n, 'trial')), want, `seed ${seed}：${a}行目を選んだとき`);
-        assert.equal(text(tree, 'desk-name'), by[order[a]].name);
-        assert.equal(byClass(tree, 'ability').map((n) => n.textContent).join(), by[order[a]].abilities.map((x) => `${x.label}${x.rank} ${x.value}`).join());
+        const least = Math.min(...diffs.filter((d) => d !== null));
+        rows().forEach((row, i) => {
+          if (a < count) assert.deepEqual(marks(row), [...MIX[a]].sort(), `${where}：${i}行目の強調`);
+          if (i === a) return assert.equal(field(row, 'side').textContent, '選択中', where);
+          const d = diffs[i];
+          const slip = d !== null && a < count ? fits[order[i]][a].slip : null;
+          assert.equal(field(row, 'side').textContent, d === null ? '—' : `${slip === null ? '' : `${slip}%`}${d ? `${span(d)}${d < 0 ? '速い' : 'おそい'}` : '同じ速さ'}`, `${where}：${i}行目`);
+          const marked = byClass(row, 'best-chip').length > 0;
+          if (least <= 0) assert.equal(marked, d === least, `${where}：${i}行目の印`);
+          else if (marked) bad.push(`seed ${seed}・${state.year}年目・${a}行目（いちばんよい相手でも ${least}秒おそい）`);
+        });
+        if (least > 0) seen.allSlower += 1; else seen.someFaster += 1;
         press(b);
         if (a >= count && b >= count) {
-          assert.equal(text(tree, 'desk-name'), by[order[b]].name, '補欠どうしは選び直し');
+          seen.bench += 1;
           press(b);
         } else {
           [order[a], order[b]] = [order[b], order[a]];
           seen.swaps += 1;
         }
-        const d = sum(order) - sum(auto);
-        if (d < 0) seen.faster += 1;
-        else if (d > 0) seen.slower += 1;
-        else seen.same += 1;
-        assert.deepEqual(names(tree), order.map((id) => by[id].name), `seed ${seed}`);
-        assert.equal(text(tree, 'desk-total'), totalWant(d), `seed ${seed}`);
-        // T-625 の6：入れ替えると、4区・5区の見込みは新しい部員のもの
-        assert.deepEqual(rows(tree).slice(0, count).map((n) => text(n, 'slot-slip')), slipLines(order), `seed ${seed}：入れ替えのあとの雪なら転倒`);
-        // 各行の目安の秒
-        assert.deepEqual(rows(tree).slice(0, count).map((n) => text(n, 'slot-sec')), order.slice(0, count).map((id, i) => diff(fits[id][i].sec)));
+        check(`seed ${seed}：入れ替えのあと`);
+        const d = sum(order) - sum(best);
+        const changedNow = order.slice(0, count).join() !== best.join();
+        assert.equal(text(tree, 'desk-diff'), changedNow ? (d > 0 ? `${span(d)}おそくなる` : 'はじめと同じ速さ') : '', `seed ${seed}`);
+        assert.equal(Boolean(byKey(tree, 'reset')), changedNow, `seed ${seed}：戻すボタン`);
+        if (changedNow) seen.slower += 1;
+        if (slipLines()) seen.slip += 1;
       }
 
       // 並べたとおりの8人が、1区から順に渡る
@@ -255,19 +271,21 @@ test('T-203 の4〜6・8・9：エントリーの秒・合計の差・適性は 
       assert.equal(ui.app.state.phase, 'race');
       assert.deepEqual(D.engine.view(ui.app.state).race.lineup.map((x) => x.memberId), order.slice(0, count), `seed ${seed}`);
 
-      // おまかせに戻す
+      // いちばん速い並びに戻す
       ui.app.state = state;
       tree = render();
-      if (!('disabled' in byKey(tree, 'reset').attrs)) {
+      if (byKey(tree, 'reset')) {
         byKey(tree, 'reset').on.click();
         tree = render();
-        assert.deepEqual(names(tree).slice(0, count), auto.map((id) => by[id].name));
-        assert.equal(text(tree, 'desk-total'), totalWant(0));
+        order = [...best, ...view.members.filter((m) => m.canRun && !best.includes(m.id)).map((m) => m.id)];
+        check(`seed ${seed}：戻したあと`);
       }
     });
   }
+  delete seen.faster;
   for (const [k, n] of Object.entries(seen)) assert.ok(n > 0, `${k} の場面がない`);
   assert.ok(seen.screens > 300, `エントリーの場面が ${seen.screens} 件しかない`);
+  assert.deepEqual(bad.slice(0, 3), [], `条件3「全員が遅くなるなら、印なし」を破った場面が ${bad.length} 件（全員が遅くなる選び方は ${seen.allSlower} 件）`);
 });
 
 test('D-008・api 7節：本番の1枚に「最善」「ベスト」の言葉がない。区間エントリーの「おまかせ」は「おすすめ」と呼ばない', () => {

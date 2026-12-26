@@ -10,12 +10,12 @@ const { load } = require('./entry.js');
 
 const { D, game } = load();
 const PRESTIGE = { legend: 20, renewal: 8, expired: 3, dismissed: -5 }; // 企画書7節
-const AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'smart' };
+const AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'advised' };
 // 任期満了（一度もシード権を取れずに4年）は、この AI だと約1%しか出ないので、そうなる契約を先頭に1つ置く。
 // 数値を動かしてここが任期満了でなくなったら、下の確かめが落ちる（別のシードを探す。確かめは外さない）
-const EXPIRED_SEED = 31206;
+const EXPIRED_SEED = 31184;
 // 解任も、名門度が上がったあとはまず出ない。任期満了の次（名門度3）に、そうなる契約を1つ置く（名門度は 0 で止まる）
-const DISMISSED_SEED = 31203;
+const DISMISSED_SEED = 31112;
 
 // docs/api.md 8節の「UI の手順」のとおりに1契約を遊ぶ。disk は保存してある文字列
 function career(disk, seed, mode) {

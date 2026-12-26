@@ -1,20 +1,23 @@
 'use strict';
 // 予選会と大会を、企画書の文から確かめる（持ち主：qa。T-102 の検証で足した）。
 //
-// 期待値は docs/game-design.md 5節（本番のスピン・声かけ・当日の出来）と6節（区間の表・ライバル・予選会・
+// 期待値は docs/game-design.md 5節（本番のスピン・当日の出来）、声の札は docs/backlog.md T-649 の表の「直しの案」と docs/api.md 11.5節（D-065。企画書5節は PO がこのあと直す）、6節（区間の表・ライバル・予選会・
 // 繰り上げ・おまかせ・悔いの1区間）、docs/api.md 1・7節から写した数と式。config.js の値は期待値に使わない。
 // 部員の乱数も Dopa.rng でなく、このファイルの中の乱数で作る。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineFast, loadEngineEven } = require('../helpers/engine.js');
 
 const Dopa = loadEngineFast();
 const { race } = Dopa;
+// ライバルのタイムの式を見る所は、強さ合わせの手（paceSec。値は動く）を外したエンジンで。手そのものは call-spec.test.js
+const even = loadEngineEven().race;
 const plain = (v) => structuredClone(v);
 
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
-const CALLS = [null, 'push', 'calm'];
+const CARDS = ['push', 'calm', 'water', 'cheer', 'front', 'secret', 'zone'];
+const CALLS = [null, ...CARDS];
 const TIERS = ['ブレーキ', '粘り', '好走', '快走', '激走'];
 const TIER_SEC = [90, 20, 0, -30, -60];
 
@@ -32,12 +35,15 @@ const SECTIONS = [
 const BASE = SECTIONS.map((s) => s[0]);
 const RECORDS = [3660, 3945, 3585, 4170, 3465, 3675, 4245, 4020]; // 記録の最初の値の表
 
-// 企画書5節：役の重み（悪い順）。本番力はブレーキだけ（0 より小さくしない）、声かけは書いてある役だけ
+// 役の重み（悪い順）。本番力はブレーキだけ（0 より小さくしない）。声の札は、重みに掛ける（前に付けは、ブレーキと粘りの重みを好走へ移してから）。このファイルは晴れの日だけ
+const CARD_TIMES = {
+  push: [8, 0.6, 1, 4, 4], calm: [0, 0.5, 1, 0.7, 0.7], water: [0.5, 0.6, 1, 1.2, 1.2], cheer: [1, 1, 1, 2.5, 2.5],
+  front: [0, 0, 1, 1.4, 1.4], secret: [0, 0, 0, 1, 1], zone: [0, 0, 0, 0, 1],
+};
 function weights(nerve, call) {
-  const w = [5 * Math.max(0, 3.5 - (nerve / 100) * 5), 25, 45, 21, 4];
-  if (call === 'push') [w[0], w[3], w[4]] = [w[0] * 14, w[3] * 3, w[4] * 3];
-  if (call === 'calm') [w[0], w[3], w[4]] = [0, w[3] / 2, w[4] / 2];
-  return w;
+  let w = [5 * Math.max(0, 3.5 - (nerve / 100) * 5), 25, 45, 21, 4];
+  if (call === 'front') w = [0, 0, w[0] + w[1] + w[2], w[3], w[4]];
+  return call === null ? w : w.map((x, i) => x * CARD_TIMES[call][i]);
 }
 function tierOf(form, nerve, call) {
   const w = weights(nerve, call);
@@ -100,8 +106,9 @@ function makeTeam(rnd, draw = () => 1 + rnd() * 99) {
 }
 function makePlan(rnd, members) {
   const lineup = rnd.shuffle(members.filter((m) => m.rest === 0).map((m) => m.id)).slice(0, 8);
+  // 声の札は毎区間（8区間の0〜8区間で声をかける。札はどれでも）
   const calls = new Array(8).fill(null);
-  for (const i of rnd.shuffle([...Array(8).keys()]).slice(0, rnd.int(4))) calls[i] = rnd.pick(['push', 'calm']);
+  for (const i of rnd.shuffle([...Array(8).keys()]).slice(0, rnd.int(9))) calls[i] = rnd.pick(CARDS);
   return { lineup, calls };
 }
 function runAll(day, members, calls) {
@@ -118,7 +125,7 @@ const byId = (members) => new Map(members.map((m) => [m.id, m]));
 const SUNNY = { out: { odds: [{ key: 'sunny', percent: 100 }] }, back: { odds: [{ key: 'sunny', percent: 100 }] } };
 const rankOf = (mine, others) => 1 + others.filter((t) => t < mine).length; // 同じ秒なら自分が上
 
-test('qa 5節：役の確率の境目が、本番力と声かけの重みのとおり。「計算した値」の表を perform で再現する', () => {
+test('qa 5節：役の確率の境目が、本番力と声の札の重みのとおり。「札の数（直しの案）」の表を perform で再現する', () => {
   for (const nerve of [1, 30, 50, 60, 69, 70, 90, 100]) {
     for (const call of CALLS) {
       const w = weights(nerve, call);
@@ -129,22 +136,27 @@ test('qa 5節：役の確率の境目が、本番力と声かけの重みのと�
         const high = edge / sum(w);
         if (w[i] === 0) continue;
         for (const form of [low + 1e-9, high - 1e-9]) {
-          assert.equal(Dopa.slot.raceTier(form, nerve, call).label, TIERS[i], `本番力${nerve} ${call} 出来${form}`);
+          assert.equal(Dopa.slot.raceTier(form, nerve, call, undefined, 'sunny').label, TIERS[i], `本番力${nerve} ${call} 出来${form}`);
         }
       }
     }
   }
-  const table = { 30: [[5.1, 34], [36.8, 55], [0.8, 18]], 60: [[-1.5, 25], [5.8, 46], [0.8, 18]], 90: [[-3.9, 21], [-14.6, 23], [0.8, 18]] };
-  const section = Dopa.config.race.sections[3]; // 4区。山50なら、タイム−基準＝役の秒数
+  // docs/api.md 11.5節「札の数」：声なしの平均の秒（4区・山50なら、タイム−基準＝役の秒数）と、札ごとの声なしとの差（本番力 30・50・70・90。晴れ）
+  // 表の「前に付け」の本番力30 は −17 だが、「ブレーキと粘りの分は好走へ」の式で数えると −15.6（−17 は、ブレーキの分を好走へ移さない数え方）。文の決まりのほうを正にする
+  const NONE = [5.0, 0.8, -3.9, -3.9];
+  const DIFF = {
+    push: [12, 1, -16, -16], calm: [-10, -6, -1, -1], water: [-8, -6, -4, -4], cheer: [-10, -10, -9, -9],
+    front: [-15.6, -12, -8, -8], secret: [-40, -36, -31, -31], zone: [-65, -61, -56, -56],
+  };
+  const section = Dopa.config.race.sections[3];
   const n = 20000;
-  for (const nerve of [30, 60, 90]) {
+  [30, 50, 70, 90].forEach((nerve, k) => {
     const m = person(1, { speed: 0, stamina: 0, mountain: 50, rough: 0, nerve });
-    CALLS.forEach((call, c) => {
-      const secs = [...Array(n).keys()].map((i) => race.perform(section, m, (i + 0.5) / n, call).time - 4350);
-      near(avg(secs), table[nerve][c][0], 0.5, `本番力${nerve} ${call} 平均`);
-      near(sd(secs), table[nerve][c][1], 1, `本番力${nerve} ${call} ぶれ`);
-    });
-  }
+    const mean = (call) => avg([...Array(n).keys()].map((i) => race.perform(section, m, (i + 0.5) / n, call).time - 4350));
+    const none = mean(null);
+    near(none, NONE[k], 0.1, `本番力${nerve} 声なし`);
+    for (const card of CARDS) near(mean(card) - none, DIFF[card][k], 0.7, `本番力${nerve} ${card}`);
+  });
 });
 
 // 企画書6節・D-052：襷が途切れるのは復路だけ。往路で先頭から10分（600秒）以上おくれた校は、5区を先頭の10分後に出る。
@@ -227,7 +239,7 @@ test('qa 6節：ランダムな300大会で、区間のタイム・順位・前�
     assert.deepEqual([result.rank, result.total, result.seeded, result.won], [at + 1, sum(times), at + 1 <= 8, at === 0]);
     seen[at + 1 <= 8 ? 'seeded' : 'notSeeded'] += 1;
   }
-  assert.equal(covered.size, 24, '8区間 × 声かけ3通りがすべて出た');
+  assert.equal(covered.size, 64, '8区間 × 声なしと札7種がすべて出た');
   // ふつうの力のチームでは、20分の繰り上げはまず起きない（数え直しと同じならよい。境目は、すぐ下の試験と sash-line-spec が作って見る）
   delete seen.handoff;
   for (const [key, count] of Object.entries(seen)) assert.ok(count >= 10, `${key} が ${count} 回`);
@@ -241,7 +253,7 @@ test('qa 6節：ライバル15校の力は 55〜84.4 の2.1刻み＋毎年のぶ
   const tierCount = {};
   for (let seed = 0; seed < n; seed += 1) {
     const year = 1 + (seed % 4);
-    const rivals = plain(race.drawRivals(seed + 500, year));
+    const rivals = plain(even.drawRivals(seed + 500, year));
     rivals.forEach((r, i) => {
       assert.equal(r.name, names[i]);
       powers[i].push(r.power);
@@ -368,16 +380,20 @@ test('qa 6節：8区間の適性と秒の手計算（スピード80・スタミ�
   assert.deepEqual(fits.map((f) => [f.value, f.sec]), [[62, -12], [70, -50], [60, -15], [70, -80], [50, 0], [60, -15], [60, -25], [55, -10]]);
 });
 
-test('qa 5節：声かけは1大会に3回。使った区間だけ残りが減る', () => {
+test('qa 5節（声の札）：引き直しは1大会に3回。引き直した区間だけ残りが減り、走っても減らない', () => {
   const members = [...Array(12).keys()].map((i) => person(i + 1, 50));
   let day = race.start({ seed: 3, year: 1, members, lineup: members.slice(0, 8).map((m) => m.id) });
-  const left = [race.viewRace(day, members, 'x').callsLeft];
-  for (const call of ['push', null, 'calm', null, 'push', null, null, null]) {
-    day = race.run(day, members, call).day;
-    left.push(race.viewRace(day, members, 'x').callsLeft);
+  assert.equal(race.viewRace(day, members, 'x').dealsMax, 3);
+  day = race.deal(day, 3, 1).day;
+  const left = [race.viewRace(day, members, 'x').dealsLeft];
+  for (const redeal of [1, 0, 1, 0, 1, 0, 0, 0]) {
+    for (let k = 0; k < redeal; k += 1) day = race.deal(day, 3, 1).day;
+    day = race.run(day, members, null).day;
+    if (day.calls.length < 8) day = race.deal(day, 3, 1).day;
+    left.push(race.viewRace(day, members, 'x').dealsLeft);
   }
   assert.deepEqual(left, [3, 2, 2, 1, 1, 0, 0, 0, 0]);
-  assert.equal(race.viewRace(day, members, 'x').callsMax, 3);
+  assert.deepEqual(plain(day.deals), [1, 0, 1, 0, 1, 0, 0, 0]);
 });
 
 test('qa 6節・論点11：おまかせは1区から順の貪欲（同点は総合、次に id）。fits の sec は好走のときの適性50との差', () => {
@@ -503,7 +519,7 @@ test('qa 6節：悔いの1区間が、総当たりと一致する（自然な120
   }
 });
 
-test('qa api 1節・7節：並びと声かけを変えてもライバルと出来は同じ。走る前の値は view に出ない', () => {
+test('qa api 1節・7節：並びと声の札を変えてもライバルと出来は同じ。走る前の値は view に出ない', () => {
   const rnd = random(200);
   const members = [...Array(12).keys()].map((i) => person(i + 1, Object.fromEntries(KEYS.map((k) => [k, 20 + rnd() * 70]))));
   const make = (lineup) => race.start({ seed: 31, year: 2, members, lineup });

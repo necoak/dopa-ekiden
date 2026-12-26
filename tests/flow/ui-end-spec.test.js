@@ -122,7 +122,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
     // ふつうの分の数（20分。D-052）では、繰り上げはまず起きない。4契約に1つは数を小さくして、「繰り上げ」の字が出る場面を作る
     // （決まりの数え方は sash-line-spec が別に確かめる。ここは画面の字が view の値と合うこと）
     Object.assign(D.config.race.handoff, seed % 4 ? { massStartSec: 600, limitSec: 1200 } : { massStartSec: 60, limitSec: 120 });
-    const ai = { recruit: 'total', policy: 'random', lineup: ['fit', 'auto', 'total', 'random'][seed % 4], call: seed % 2 ? 'push' : 'smart' };
+    const ai = { recruit: 'total', policy: 'random', lineup: ['fit', 'auto', 'total', 'random'][seed % 4], call: seed % 2 ? 'advised' : 'rarest' };
     const carry = { ...D.save.carry(D.save.emptyProfile()), prestige };
     ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed), carry });
     const years = []; // { ran, rank, seeded, won, handoffs }
@@ -197,7 +197,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
             honors.push(`${i + 1}区 区間賞${member.name}${titleText(now).filter((t) => !before.includes(t)).join('')}${gain ? '来年から本番力 +3' : ''}`);
           }
           if (record) { records += 1; seen.record += 1; }
-          const call = { push: '行け！', calm: '落ち着け' }[day.calls[i]] || null;
+          const call = { push: '行け！', calm: '落ち着け', water: '給水', cheer: '大声援', front: '前に付け', secret: '秘策', zone: 'ゾーン' }[day.calls[i]] || null;
           const lost = view.race.handoffsLost.includes(i + 1);
           if (call) seen.call += 1;
           if (lost) seen.lost += 1;

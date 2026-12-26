@@ -6518,7 +6518,7 @@ return el('div', { class: 'desk', 'data-look': 'picking' }, [
 el('p', { class: 'desk-who' }, [text('desk-no', o.place), el('strong', { 'data-name': true, text: o.member.name }), text('', 'と替える人を押す')]),
 el('p', { class: 'desk-sub' }, [
 text('desk-say', o.best > 0 ? 'だれと替えても、おそくなる' : o.best < 0 ? '替えると、速くなる' : '替えても、速くならない'),
-el('span', { 'data-nowrap': true }, [el('i', { class: 'best-chip', 'aria-hidden': 'true' }), '＝いちばんよい相手']),
+o.best <= 0 ? el('span', { 'data-nowrap': true }, [el('i', { class: 'best-chip', 'aria-hidden': 'true' }), '＝いちばんよい相手']) : null,
 o.slips ? el('span', { class: 'desk-slips', 'data-nowrap': true }, [el('i', { class: 'snow-chip', text: '%' }), '＝雪なら' + parts.hazard().label]) : null,
 ]),
 parts.titles(o.member.titles),
@@ -6566,7 +6566,7 @@ if (d === null) return null;
 var slip = section ? entry.fits[slots[i]][picked].slip : null;
 return [
 slip === null ? null : el('i', { class: 'snow-chip', text: slip + '%' }),
-el('span', { class: d === best ? 'swap-diff best-chip' : 'swap-diff', 'data-way': d < 0 ? 'fast' : null, text: d ? ui.span(d) + (d < 0 ? '速い' : 'おそい') : '同じ速さ' }),
+el('span', { class: d === best && best <= 0 ? 'swap-diff best-chip' : 'swap-diff', 'data-way': d < 0 ? 'fast' : null, text: d ? ui.span(d) + (d < 0 ? '速い' : 'おそい') : '同じ速さ' }),
 ];
 }
 function row(i) {
