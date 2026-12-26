@@ -100,9 +100,18 @@ function cumulate(list) {
 }
 
 // 見込み。mine：うちの見えている強さ。rival：相手の見えている強さ。(自分のタイム − 相手のタイム) = −係数×(強さの差) + 自分の秒 − 相手の秒 + 相手の速さの手
-function makeOdds(no, person, mine, weather, call) {
+// 得意な天候（T-651。D-068：60秒。ライバルにも20%ずつ）。見込みへの入れ方は api.md に書いていない。ここでは「自分の分はそのまま、
+// ライバルの分は、だれが得意か分からないので平均（割合 × 秒）」と読む
+const LIKE_SEC = 60;
+const RIVAL_LIKE_MEAN = (weather) => (weather === 'sunny' ? 0 : 0.2 * LIKE_SEC);
+const likeSecOf = (view, id, weather) => {
+  const { like } = view.members.find((m) => m.id === id);
+  return like && like.key === weather ? LIKE_SEC : 0;
+};
+
+function makeOdds(no, person, mine, weather, call, ownLike) {
   const coef = SECTIONS[no - 1][0];
-  const pace = D.config.race.rivals.paceSec;
+  const pace = D.config.race.rivals.paceSec + RIVAL_LIKE_MEAN(weather) - ownLike;
   const myDist = dist(no, person.nerve, person.rough, call, weather);
   const rivalCdf = (value) => cumulate(dist(no, 50, 50 + 0.5 * (value - 50), null, weather));
   // P(自分 − 相手 <= limit) ＝ 相手の秒 >= base + 自分の秒 − limit
@@ -139,7 +148,7 @@ function forced(key) {
 const LINEUPS = ['fit', 'auto', 'random'];
 function eachRace(E, from, n, visit) {
   for (let seed = from; seed < from + n; seed += 1) {
-    const ai = { recruit: 'total', policy: 'random', lineup: LINEUPS[seed % 3], call: ['advised', 'random', 'dealer'][seed % 3], swap: seed % 2 ? 'none' : 'morning' };
+    const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: LINEUPS[seed % 3], call: ['advised', 'random', 'dealer'][seed % 3], swap: seed % 2 ? 'none' : 'morning' };
     let state = E.game.create({ seed, mode: 'normal' });
     for (;;) {
       const action = E.D.sim.choose(state, ai);
@@ -236,7 +245,7 @@ test('効き方：本番力1〜100 × 天候5つ × 8区間 × 声なしと札7�
 
 // ---- 3. 見込み・おすすめ・理由・効いた秒 ----
 test('本番の場面：3枚と声なしの「抜く・抜かれる・8位以内・転倒」の％、おすすめ、理由、走ったあとの効いた秒が、約束から数え直した値と同じ', () => {
-  const seen = { screens: 0, first: 0, snow: 0, pass: 0, passed: 0, near: 0, reasons: {}, ran: 0, swapped: 0, deal: 0 };
+  const seen = { liked: 0, screens: 0, first: 0, snow: 0, pass: 0, passed: 0, near: 0, reasons: {}, ran: 0, swapped: 0, deal: 0 };
   const check = (E) => ({ state, action, out, seed }) => {
     if (state.phase !== 'race' || state.day.calls.length >= 8) return;
     const v = E.game.view(state).race;
@@ -266,7 +275,9 @@ test('本番の場面：3枚と声なしの「抜く・抜かれる・8位以内
         if (t < 0) t = 4;
         const fell = slippery(weather, no) && luck < slipChance(who.abilities.rough, call);
         const coef = SECTIONS[i][0];
-        return Math.round(D.config.race.sections[i].baseSec - coef * (fitUnder(who.abilities, no, weather) - 50) + SEC[t] + (fell ? 150 + Math.floor(length * 211) : 0));
+        const liked = likeSecOf(E.game.view(state), who.id, weather);
+        if (liked) seen.liked += 1;
+        return Math.round(D.config.race.sections[i].baseSec - coef * (fitUnder(who.abilities, no, weather) - 50) + SEC[t] + (fell ? 150 + Math.floor(length * 211) : 0) - liked);
       };
       assert.equal(run.time, timeSec(action.call), where);
       assert.equal(run.callSec, action.call === null ? null : timeSec(action.call) - timeSec(null), `${where}：効いた秒`);
@@ -279,7 +290,7 @@ test('本番の場面：3枚と声なしの「抜く・抜かれる・8位以内
     const mine = v.field.rows.find((r) => r.isMine).value;
     const percent = (got, p, label) => assert.ok(Math.abs(got - p * 100) <= 0.5 + 1e-6, `${where} ${label}：画面 ${got}、数え直し ${(p * 100).toFixed(3)}`);
     for (const c of [...v.choices, { call: null, ...v.plain }]) {
-      const odds = makeOdds(no, who.abilities, mine, weather, c.call);
+      const odds = makeOdds(no, who.abilities, mine, weather, c.call, likeSecOf(E.game.view(state), who.id, weather));
       if (i === 0) {
         percent(c.top8, odds.top8(v.field.rows.filter((r) => !r.isMine).map((r) => r.value)), `${c.call} 8位以内`);
         assert.deepEqual([c.pass, c.passed], [null, null]);
@@ -325,7 +336,7 @@ test('本番の場面：3枚と声なしの「抜く・抜かれる・8位以内
   eachRace(snow, 900, 12, check(snow));
   const hot = forced('hot');
   eachRace(hot, 950, 12, check(hot));
-  assert.ok(seen.screens > 700 && seen.first > 200 && seen.snow > 60 && seen.pass > 2000 && seen.passed > 2000 && seen.near > 20 && seen.ran > 2000 && seen.swapped > 20 && seen.deal > 50, JSON.stringify(seen));
+  assert.ok(seen.screens > 700 && seen.first > 200 && seen.snow > 60 && seen.pass > 2000 && seen.passed > 2000 && seen.near > 20 && seen.ran > 2000 && seen.swapped > 20 && seen.deal > 50 && seen.liked > 100, JSON.stringify(seen));
   for (const key of ['sure', 'slip', 'chase', 'guard', 'both', 'even']) assert.ok(seen.reasons[key] > 0, `理由 ${key} が出ていない ${JSON.stringify(seen.reasons)}`);
 });
 
@@ -413,7 +424,7 @@ test('T-642：区間エントリーの並びは、走れる部員のいちばん
     seen.morning += 1;
     const weather = state.day.weather[race.swap.leg];
     const person = (id) => state.members.find((m) => m.id === id).abilities;
-    const expected = (id, no) => -SECTIONS[no - 1][0] * (fitUnder(person(id), no, weather) - 50) + meanSec(no, person(id), null, weather);
+    const expected = (id, no) => -SECTIONS[no - 1][0] * (fitUnder(person(id), no, weather) - 50) + meanSec(no, person(id), null, weather) - likeSecOf(v, id, weather);
     const pairs = race.swap.sections.flatMap((no) => race.swap.bench.map((id) => ({ no, id, out: state.day.lineup[no - 1], gain: expected(state.day.lineup[no - 1], no) - expected(id, no) })));
     const top = Math.max(...pairs.map((p) => p.gain));
     const where = `seed ${seed} ${state.year}年目 ${state.day.calls.length + 1}区の前（${weather}）`;
@@ -430,7 +441,9 @@ test('T-642：区間エントリーの並びは、走れる部員のいちばん
     if (slippery(weather, a.section)) assert.deepEqual(a.slip, { out: Math.round(slipChance(person(a.out.id).rough, null) * 100), in: Math.round(slipChance(person(a.in.id).rough, null) * 100) }, where);
     else assert.equal(a.slip, null, where);
     // 理由が、数と食い違わない
-    assert.ok(['slip', 'weather', 'fast'].includes(a.reason.key), where);
+    assert.ok(['slip', 'weather', 'like', 'fast'].includes(a.reason.key), where);
+    if (a.reason.key === 'like') assert.ok(likeSecOf(v, a.in.id, weather) > 0 && likeSecOf(v, a.out.id, weather) === 0, `${where}：理由が like`);
+    assert.equal(a.like !== null, likeSecOf(v, a.in.id, weather) > 0, `${where}：すすめの like`);
     if (a.reason.key === 'slip') assert.ok(slippery(weather, a.section) && a.slip.out > a.slip.in, where);
     if (a.reason.key === 'weather') assert.notEqual(effect(weather, a.section)[0], null, where);
     seen.reasons[a.reason.key] = (seen.reasons[a.reason.key] || 0) + 1;

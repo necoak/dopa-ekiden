@@ -76,11 +76,13 @@ const canSlip = (weather, s) => weather === 'snow' && (s === 3 || s === 4);
 const secOf = (luck) => 150 + Math.floor(luck * 211);
 const accidentView = (sec) => ({ key: sec >= 270 ? 'stuck' : 'fall', label: sec >= 270 ? '立ち往生' : '転倒', sec });
 // 1人が1区間を走る
-function runOne(a, s, form, call, weather, slip) {
+// like：得意な天候（T-651・D-068）。その天候の日は、どの区間でも60秒速い
+const LIKE_SEC = 60;
+function runOne(a, s, form, call, weather, slip, like = null) {
   const tier = tierOf(form, a.nerve, call, weather, s + 1);
   const fell = canSlip(weather, s) && slip[0] < chanceOf(a.rough) * (call === 'calm' ? 0.5 : 1);
   const sec = fell ? secOf(slip[1]) : 0;
-  return { tier, accident: fell ? accidentView(sec) : null, time: Math.round(SECTIONS[s][0] - SECTIONS[s][1] * (fitUnder(a, s, weather) - 50) + TIERS[tier][2] + sec) };
+  return { tier, accident: fell ? accidentView(sec) : null, time: Math.round(SECTIONS[s][0] - SECTIONS[s][1] * (fitUnder(a, s, weather) - 50) + TIERS[tier][2] + sec - (like === weather ? LIKE_SEC : 0)) };
 }
 
 function random(seed) {
@@ -119,7 +121,7 @@ function forced(out, back = out) {
   };
   return one;
 }
-const AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+const AI = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
 // until が真になる state まで進める
 function advance(E, seed, until, ai = AI) {
   let state = E.game.create({ seed, mode: 'normal' });
@@ -375,7 +377,8 @@ test('6節：ライバルの悪路＝50＋0.5×（力−50）＋ぶれ10、ス�
           const [mix] = effect(weather, s + 1);
           const fit = mix ? r.fits[s] * (1 - mix[1]) + r[mix[0]] * mix[1] : r.fits[s];
           const fell = r.accidents.find((a) => a.section === s + 1);
-          assert.equal(r.times[s], Math.round(SECTIONS[s][0] - SECTIONS[s][1] * (fit - 50) + TIERS[i][2] + (fell ? fell.sec : 0)), `${weather} ${r.name} ${s + 1}区`);
+          const liked = r.likes[s] === weather ? LIKE_SEC : 0; // ライバルの走者にも、得意な天候がある（D-068）
+          assert.equal(r.times[s], Math.round(SECTIONS[s][0] - SECTIONS[s][1] * (fit - 50) + TIERS[i][2] + (fell ? fell.sec : 0) - liked), `${weather} ${r.name} ${s + 1}区`);
           const key = `${weather} ${s + 1}`;
           tiers[key] = tiers[key] || [0, 0, 0, 0, 0];
           tiers[key][i] += 1;
@@ -466,7 +469,7 @@ test('api.md 11.2節：nextSlip は雪の4区・5区の前だけ（転倒の見�
 // ---------------------------------------------------------------------------
 function bruteForce(day, members, calls) {
   const map = new Map(members.map((m) => [m.id, m]));
-  const one = (id, s) => runOne(map.get(id).abilities, s, day.forms[id], calls[s], day.weather[s < 4 ? 'out' : 'back'], day.slips[id]);
+  const one = (id, s) => runOne(map.get(id).abilities, s, day.forms[id], calls[s], day.weather[s < 4 ? 'out' : 'back'], day.slips[id], day.likes[id]);
   const actual = day.lineup.map(one);
   const total = sum(actual.map((r) => r.time));
   const tries = [];
@@ -552,7 +555,10 @@ const BAD_ACTIONS = [
 ];
 function outside(state) {
   const rejected = BAD_ACTIONS.map((a) => game.apply(state, a)).filter((o) => o.events.some((e) => e.type === 'rejected')).map((o) => o.events);
-  return JSON.stringify([game.view(state), game.actions(state), rejected]);
+  // 顔と得意な天候は seed と id で決まる、見せてよい値（api.md 11.5・11.8節）。下で seed を替えるので、部員の2つは外して比べる
+  const view = game.view(state);
+  const members = view.members.map(({ face, like, ...m }) => m);
+  return JSON.stringify([{ ...view, members }, game.actions(state), rejected]);
 }
 
 test('7節の表・11.2節：まだ来ていない天候、走っていない部員の出来とアクシデントの数、ライバルのこれからの秒とアクシデントは、view・actions・イベント・断ったときの答えに出ない', () => {
@@ -670,7 +676,8 @@ test('6節：朝の入れ替えは、1区の前と5区の前にその日の4区�
             section: no,
             value: Math.floor(fit),
             rank: [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]].find(([, min]) => Math.floor(fit) >= min)[0],
-            sec: Math.round(SECTIONS[no - 1][0] - SECTIONS[no - 1][1] * (fit - 50)) - SECTIONS[no - 1][0],
+            // 得意な天候の日は、その秒も入る（api.md 11.5節「swap.fits[].sec にも入れる」）
+            sec: Math.round(SECTIONS[no - 1][0] - SECTIONS[no - 1][1] * (fit - 50) - (s.day.likes[id] === weather ? LIKE_SEC : 0)) - SECTIONS[no - 1][0],
             slip: canSlip(weather, no - 1) ? Math.round(chanceOf(a.rough) * 100) : null,
           };
         }));
@@ -876,7 +883,7 @@ test('7節・11.2節：weather のない区間賞の保存（段1の形）は、
   const run = game.create({ seed: 4000, mode: 'normal', carry: D.save.carry(profile) });
   const text = D.save.pack({ profile, run });
   assert.ok(!text.includes('"titles"') && text.includes('"weather"'));
-  assert.deepEqual([JSON.parse(text).format, JSON.parse(text).run.v], [2, 4]);
+  assert.deepEqual([JSON.parse(text).format, JSON.parse(text).run.v], [2, 5]);
   assert.deepStrictEqual(D.save.unpack(text), { profile, run, broken: false });
   const old = JSON.parse(text);
   const strip = (list) => list.forEach((m) => m.prizes.forEach((p) => delete p.weather));

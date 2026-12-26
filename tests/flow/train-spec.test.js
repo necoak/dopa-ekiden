@@ -1,7 +1,7 @@
 'use strict';
 // 練習のスピンを、企画書の文から確かめる（持ち主：qa。T-101 の検証で足した）。
 //
-// 期待値は docs/game-design.md 3節（素質の表、開く瞬間、改心）・5節（役の表、方針の表、合宿・覚醒・故障・処理の順）と8節（接待）、
+// 期待値は docs/game-design.md 3節（素質の表、開く瞬間、改心）・5節（役の表、行き先の表、覚醒・故障・処理の順）と8節（接待）、
 // docs/api.md 1節（乱数の約束）と6節（開く・改心のイベントの形と順）から写した数。config.js の値は期待値に使わない。
 
 const test = require('node:test');
@@ -11,12 +11,12 @@ const { loadEngineFast } = require('../helpers/engine.js');
 const Dopa = loadEngineFast();
 const [NORMAL, EASY] = Dopa.config.modes;
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
-const POLICIES = ['speed', 'distance', 'hill', 'tune'];
+const PLACES = ['home', 'cross', 'altitude', 'abroad', 'sales']; // 企画書5節「練習の行き先」の表の順（方針と夏合宿の代わり）
 const PACE_TIMES = { genius: 1.25, early: 0.7, normal: 1, late: 1.8, lazy: 0.4 }; // 企画書3節の素質の表の「練習の伸び」
 const PACE_OF = ['genius', 'early', 'normal', 'late', 'lazy'];
 // その素質がありうる見立て（企画書3節の段と見立ての表）
 const READ_OF = { genius: 'promising', early: 'finished', normal: 'steady', late: 'upside', lazy: 'gamble' };
-const TIMES = { speed: [2, 1, 1, 1, 1], distance: [1, 2, 1, 1, 1], hill: [1, 1, 1.5, 1.5, 1], tune: [0.7, 0.7, 0.7, 0.7, 0.7] };
+const TIMES = { home: [1, 1, 1, 1, 1], cross: [1, 1, 1.8, 1.8, 1], altitude: [1.6, 2.2, 1, 1, 1], abroad: [1.3, 1.3, 1.3, 1.3, 1.3], sales: [0.5, 0.5, 0.5, 0.5, 0.5] };
 
 const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const sd = (xs) => {
@@ -40,8 +40,8 @@ const squad = (value = 40, n = 12) =>
     prizes: [],
   }));
 
-const spin = ({ seed = 1, year = 1, index = 1, mode = NORMAL, policy = 'speed', members = squad() } = {}, D = Dopa) =>
-  D.train.spin({ seed, year, index, mode, policy, members });
+const spin = ({ seed = 1, year = 1, index = 1, mode = NORMAL, place = 'home', members = squad() } = {}, D = Dopa) =>
+  D.train.spin({ seed, year, index, mode, place, members });
 
 test('qa 5節の役の表：通常は 20・42・24・10・3.5・0.5%。接待は特大とドパ級の重みが3倍', () => {
   const table = [
@@ -72,18 +72,19 @@ test('qa 5節の役の表：通常は 20・42・24・10・3.5・0.5%。接待は
   }
 });
 
-test('qa 5節：伸び＝役 × 方針 × 合宿 1.4（夏だけ）× 部員のぶれ 0.8〜1.44 × 素質。覚醒は倍率を掛けず、違う能力2つに +8。改心した回の伸びは 0.4倍のまま', () => {
+test('qa 5節：伸び＝役 × 行き先 × 部員のぶれ 0.8〜1.44 × 素質。覚醒は倍率を掛けず、違う能力2つに +8。改心した回の伸びは 0.4倍のまま', () => {
   const spreads = [];
   let awakenedSeen = 0;
   let reformedSeen = 0;
   let capped = 0;
-  for (const policy of POLICIES) {
+  for (const place of PLACES) {
     for (const index of [1, 2, 3]) {
       for (let seed = 1; seed <= 400; seed += 1) {
-        // 能力は1から。いちばん大きい伸び（16×2×1.4×1.44×1.8）は100を超えるので、頭打ちの能力は比から外して別に確かめる
-        const input = squad(1);
-        const { members, result } = spin({ seed, index, policy, members: input });
-        const camp = index === 2 ? 1.4 : 1;
+        // 能力は1から、または60から（夏合宿の1.4倍がなくなり、1からでは100に届かないので、頭打ちは60からの契約で通る）。
+        // 頭打ちの能力は比から外して、別に確かめる
+        const start = seed % 2 ? 1 : 60;
+        const input = squad(start);
+        const { members, result } = spin({ seed, index, place, members: input });
         for (const m of members) {
           const before = input.find((x) => x.id === m.id);
           const woke = result.awakened.find((a) => a.memberId === m.id);
@@ -95,20 +96,20 @@ test('qa 5節：伸び＝役 × 方針 × 合宿 1.4（夏だけ）× 部員の�
           // 倍率は、回す前の素質のもの（改心した回は 0.4 のまま）
           const times = PACE_TIMES[before.pace];
           if (before.pace !== m.pace) reformedSeen += 1;
-          const units = KEYS.map((k, i) => result.reels[i].base * TIMES[policy][i] * camp * times);
+          const units = KEYS.map((k, i) => result.reels[i].base * TIMES[place][i] * times);
           const extra = KEYS.map((k) => (woke && woke.abilities.includes(k) ? 8 : 0));
           const ratios = [];
           const full = [];
           KEYS.forEach((k, i) => {
-            const grown = m.abilities[k] - 1 - extra[i]; // 覚醒の +8 には、素質の倍率を掛けない
+            const grown = m.abilities[k] - start - extra[i]; // 覚醒の +8 には、素質の倍率を掛けない
             if (m.abilities[k] >= 100) full.push(i);
-            else if (units[i] === 0) near(grown, 0, 1e-9, `${policy} 伸びなしの能力 ${k}`);
+            else if (units[i] === 0) near(grown, 0, 1e-9, `${place} 伸びなしの能力 ${k}`);
             else ratios.push(grown / units[i]);
           });
-          for (const r of ratios) near(r, ratios[0], 1e-9, `${policy} 夏${camp} 5能力で同じぶれ`);
+          for (const r of ratios) near(r, ratios[0], 1e-9, `${place} ${index}回目 5能力で同じぶれ`);
           for (const i of full) {
             capped += 1;
-            assert.ok(1 + units[i] * (ratios.length ? ratios[0] : 1.44) + extra[i] >= 100 - 1e-9, `${policy} 100で止まったのに、足りない`);
+            assert.ok(start + units[i] * (ratios.length ? ratios[0] : 1.44) + extra[i] >= 100 - 1e-9, `${place} 100で止まったのに、足りない`);
           }
           if (ratios.length) spreads.push(ratios[0]);
         }
@@ -122,33 +123,34 @@ test('qa 5節：伸び＝役 × 方針 × 合宿 1.4（夏だけ）× 部員の�
   near(sd(spreads), 0.64 / Math.sqrt(12), 0.005, 'ぶれの散り（0.8〜1.44 の一様）');
 });
 
-test('qa 5節・8節：覚醒は4%（方針・合宿・接待で変わらない）。故障は3%、調整は4分の1、夏は2倍、接待は半分', () => {
+test('qa 5節・8節：覚醒は4%（行き先・接待で変わらない）。故障は3%、高所は2倍、接待は半分（夏だけの倍はない）', () => {
   const n = 6000;
   const cases = [
-    [NORMAL, 'speed', 1, 0.03],
-    [NORMAL, 'distance', 1, 0.03],
-    [NORMAL, 'hill', 3, 0.03],
-    [NORMAL, 'tune', 1, 0.0075],
-    [NORMAL, 'speed', 2, 0.06],
-    [NORMAL, 'tune', 2, 0.015],
-    [EASY, 'speed', 1, 0.015],
-    [EASY, 'speed', 2, 0.03],
-    [EASY, 'tune', 2, 0.0075],
+    [NORMAL, 'home', 1, 0.03],
+    [NORMAL, 'home', 2, 0.03],
+    [NORMAL, 'cross', 2, 0.03],
+    [NORMAL, 'abroad', 2, 0.03],
+    [NORMAL, 'sales', 2, 0.03],
+    [NORMAL, 'altitude', 2, 0.06],
+    [NORMAL, 'home', 3, 0.03],
+    [EASY, 'home', 1, 0.015],
+    [EASY, 'home', 2, 0.015],
+    [EASY, 'altitude', 2, 0.03],
   ];
-  for (const [mode, policy, index, injury] of cases) {
+  for (const [mode, place, index, injury] of cases) {
     let hurt = 0;
     let woke = 0;
     for (let seed = 0; seed < n; seed += 1) {
-      const { result } = spin({ seed: 30000 + seed, mode, policy, index });
+      const { result } = spin({ seed: 30000 + seed, mode, place, index });
       hurt += result.injured.length;
       woke += result.awakened.length;
     }
-    rateNear(hurt, n * 12, injury, `故障 ${mode.key} ${policy} ${index}回目`);
-    rateNear(woke, n * 12, 0.04, `覚醒 ${mode.key} ${policy} ${index}回目`);
+    rateNear(hurt, n * 12, injury, `故障 ${mode.key} ${place} ${index}回目`);
+    rateNear(woke, n * 12, 0.04, `覚醒 ${mode.key} ${place} ${index}回目`);
   }
 });
 
-test('qa 5節の故障と処理の順：1年の3回と翌春を続けて、故障の次の1回だけ伸びず、そのあと治る（接待・通常、4方針）', () => {
+test('qa 5節の故障と処理の順：1年の3回と翌春を続けて、故障の次の1回だけ伸びず、そのあと治る（接待・通常、行き先）', () => {
   let injuredSeen = 0;
   let autumnSeen = 0;
   for (let seed = 1; seed <= 1500; seed += 1) {
@@ -158,7 +160,7 @@ test('qa 5節の故障と処理の順：1年の3回と翌春を続けて、故�
     for (let turn = 0; turn < 6; turn += 1) {
       const year = 1 + Math.floor(turn / 3);
       const index = 1 + (turn % 3);
-      const out = spin({ seed, year, index, mode, policy: POLICIES[(seed + turn) % 3], members });
+      const out = spin({ seed, year, index, mode, place: PLACES[(seed + turn) % 3], members });
       const { result } = out;
       assert.deepEqual(result.recovered.map((r) => r.memberId).sort(), [...resting].sort(), `seed ${seed} turn ${turn} 治る部員`);
       out.members.forEach((m, i) => {
@@ -215,16 +217,24 @@ test('qa 5節：秋の故障は4人まで。当たった部員のうち並びの
   assert.ok(over > 400, `上限に当たった例が ${over} しかない`);
 });
 
-test('qa 乱数の約束：方針を変えても、リールの役と、部員ごとの覚醒の当たり外れ・能力・ぶれは同じ', () => {
+test('qa 乱数の約束：行き先を変えても、リールの役（海外は、どのリールも自校と同じかよい）と、部員ごとの覚醒の当たり外れ・能力・ぶれは同じ', () => {
+  const order = ['伸びなし', '小', '中', '大', '特大', 'ドパ級'];
+  let better = 0;
   for (let seed = 1; seed <= 500; seed += 1) {
     for (const index of [1, 2, 3]) {
-      const runs = POLICIES.map((policy) => spin({ seed, year: 3, index, policy }));
-      for (const r of runs.slice(1)) {
-        assert.deepEqual(r.result.reels.map((x) => [x.tier, x.base]), runs[0].result.reels.map((x) => [x.tier, x.base]));
-        assert.deepEqual(r.result.awakened, runs[0].result.awakened);
+      const runs = Object.fromEntries(PLACES.map((place) => [place, spin({ seed, year: 3, index, place })]));
+      for (const place of PLACES) {
+        assert.deepEqual(runs[place].result.awakened, runs.home.result.awakened);
+        if (place !== 'abroad') assert.deepEqual(runs[place].result.reels.map((x) => [x.tier, x.base]), runs.home.result.reels.map((x) => [x.tier, x.base]));
       }
+      runs.abroad.result.reels.forEach((x, i) => {
+        const home = order.indexOf(runs.home.result.reels[i].tierLabel);
+        assert.ok(order.indexOf(x.tierLabel) >= home, `seed ${seed} ${index}回目 ${i + 1}本目`);
+        better += order.indexOf(x.tierLabel) > home ? 1 : 0;
+      });
     }
   }
+  assert.ok(better > 300, String(better));
 });
 
 test('qa 乱数の約束：部員の故障や人数は、リールと、ほかの部員の伸び・覚醒・故障を動かさない', () => {
@@ -248,7 +258,7 @@ test('qa T-610 の6：素質の倍率は、覚醒・故障・治る部員・リ�
   let hurt = 0;
   let reformed = 0;
   for (let seed = 1; seed <= 600; seed += 1) {
-    const options = { seed, year: 1 + (seed % 4), index: 1 + (seed % 3), policy: POLICIES[seed % 4] };
+    const options = { seed, year: 1 + (seed % 4), index: 1 + (seed % 3), place: PLACES[seed % 5] };
     const base = squad(30);
     base[seed % 12].rest = 1;
     const runs = PACE_OF.map((pace) => spin({ ...options, members: base.map((m) => ({ ...structuredClone(m), pace, read: READ_OF[pace] })) }));
@@ -269,7 +279,7 @@ test('qa 4節：能力は 1〜100（99.9 から伸ばしても超えない）。
   let woke = 0;
   for (let seed = 1; seed <= 500; seed += 1) {
     for (const value of [1, 99.9]) {
-      const { members, result } = spin({ seed, index: 2, policy: POLICIES[seed % 4], members: squad(value) });
+      const { members, result } = spin({ seed, index: 2, place: PLACES[seed % 5], members: squad(value) });
       woke += result.awakened.length;
       for (const m of members) for (const k of KEYS) assert.ok(m.abilities[k] >= 1 && m.abilities[k] <= 100, `${m.abilities[k]}`);
     }
@@ -287,7 +297,7 @@ test('qa api.md 6節と PO の読み方：gain は部員全員の平均の伸び
     const members = squad(value);
     members[seed % 12].rest = 1;
     const input = structuredClone(members);
-    const out = spin({ seed, index: 1 + (seed % 3), policy: POLICIES[seed % 4], members });
+    const out = spin({ seed, index: 1 + (seed % 3), place: PLACES[seed % 5], members });
     assert.deepEqual(members, input, '渡した部員を書き換えた');
     const { result, events } = out;
     result.reels.forEach((r, i) => {

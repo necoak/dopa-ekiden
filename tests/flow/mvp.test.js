@@ -58,16 +58,18 @@ test('MVP 勧誘：6人から3人。入ると12人（各学年3人）になる',
   assert.deepEqual([1, 2, 3, 4].map((g) => after.members.filter((m) => m.grade === g).length), [3, 3, 3, 3]);
 });
 
-test('MVP 練習の3スピン：方針を選んで3回。4回目はなく、3回の前に先へは進めない', () => {
+test('MVP 練習の3スピン：行き先を選んで3回（選べるのは夏だけ）。4回目はなく、3回の前に先へは進めない', () => {
   let s = until(2, 'train');
-  for (const [i, policy] of ['speed', 'hill', 'tune'].entries()) {
+  for (const [i, place] of ['home', 'cross', 'home'].entries()) {
     refused(s, { type: 'next' });
+    if (i !== 1) refused(s, { type: 'train', place: 'cross' });
     const before = engine.view(s);
     assert.equal(before.train.index, i + 1);
-    const out = step(s, { type: 'train', policy });
+    const menus = { [before.members[0].id]: 4 };
+    const out = step(s, { type: 'train', place, menus, keep: [] });
     assert.equal(out.events.filter((e) => e.type === 'reelStopped').length, 5);
     const after = engine.view(out.state);
-    assert.equal(after.train.last.policy, policy);
+    assert.equal(after.train.last.place, place);
     for (const m of after.members) {
       const was = before.members.find((x) => x.id === m.id);
       m.abilities.forEach((a, k) => assert.ok(a.value >= was.abilities[k].value && a.value <= 100));
@@ -75,7 +77,7 @@ test('MVP 練習の3スピン：方針を選んで3回。4回目はなく、3回
     s = out.state;
   }
   assert.equal(engine.view(s).train.done, true);
-  refused(s, { type: 'train', policy: 'speed' });
+  refused(s, { type: 'train', place: 'home' });
   assert.equal(phase(step(s, { type: 'next' }).state), 'qualifier');
 });
 
