@@ -5,11 +5,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineEven } = require('../helpers/engine.js');
 const { step, play, at, force } = require('../helpers/season.js');
 const naiveRace = require('../helpers/naive-race.js');
 
-const Dopa = loadEngineFast();
+const Dopa = loadEngineEven();
 const { race, season } = Dopa;
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
 const SKIES = ['sunny', 'cold', 'hot', 'rain', 'snow'];
@@ -118,7 +118,7 @@ test('予報の型と天候の割合が、企画書の表の ±1pt。予報に�
 
 test('予報の確率の書きまちがい（合計が1でない・0.01の倍数でない・知らない天候）は、例外で止まる', () => {
   const broken = (change) => {
-    const D = loadEngineFast();
+    const D = loadEngineEven();
     change(D.config.race.forecasts[0].odds);
     return () => D.race.drawSky(1, 1);
   };
@@ -129,7 +129,7 @@ test('予報の確率の書きまちがい（合計が1でない・0.01の倍数
 });
 
 test('予報の見せる形：ありうる天候だけを天候の表の順に、整数の%で。合計は100', () => {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   const label = { sunny: '晴れ', cold: '寒い', hot: '暑い', rain: '雨', snow: '雪' };
   const want = {
     clear: ['冬晴れ', '晴れ70 寒い20 雨10'], chill: ['冷え込み', '晴れ30 寒い45 雪25'], wet: ['雨模様', '晴れ20 寒い10 雨55 雪15'],
@@ -237,7 +237,7 @@ test('予報はエントリーから、天候は 1日目がエントリーのあ
 
 test('おまかせの並び・秒の見込み・弱点・予選会は、天候を見ない', () => {
   const [snow, sunny] = ['snow', 'sunny'].map((key) => {
-    const D = loadEngineFast();
+    const D = loadEngineEven();
     force.weather(D, key);
     return D;
   });

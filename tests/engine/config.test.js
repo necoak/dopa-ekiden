@@ -376,7 +376,7 @@ test('声の札（docs/backlog.md T-649 の表。効き方は「直しの案」�
   for (const k of kinds) {
     for (const key of Object.keys(k.weightTimes)) assert.ok(config.race.tiers.some((t) => t.key === key), `${k.key}：${key}`);
   }
-  assert.equal(config.race.rivals.paceSec, 0);
+  assert.equal(config.race.rivals.paceSec, 22);
 });
 
 test('企画書8節：モードの倍率・勧誘・故障', () => {

@@ -3,10 +3,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineEven } = require('../helpers/engine.js');
 const { step, randomChooser, play, at, force } = require('../helpers/season.js');
 
-const Dopa = loadEngineFast();
+const Dopa = loadEngineEven();
 const SECTION_TITLES = ['号砲の一番槍', '大黒柱', '海風切り', '峠の特急', '朝駆けの疾風', 'つなぎの名人', '鉄の脚', '締めの鬼'];
 const prize = (year, section, over = {}) => ({ year, section, time: 3700, isRecord: false, weather: 'sunny', ...over });
 const labels = (...prizes) => Dopa.member.titles(prizes).map((t) => t.label);
@@ -59,7 +59,7 @@ test('見せる順は表のとおり：○区の顔 → 雪将軍 → 雨将軍 
 });
 
 test('区間賞の1件に、その日の天候が入る。view の部員と名鑑の titles は、区間賞から数えたもの', () => {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   force.pass(D);
   force.win(D);
   const seen = new Set();
@@ -137,7 +137,7 @@ test('本番力 +3：初めて区間賞を取った、来年も残る部員だ�
 });
 
 test('本番力は100で止まる。学年が上がるだけの年（区間賞なし・予選会に落ちた年）は増えない。名鑑の総合は卒業したときのまま', () => {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   force.pass(D);
   force.win(D);
   let s = play(D, D.season.create({ seed: 2 }), { until: at('entry') });

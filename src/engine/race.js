@@ -861,13 +861,17 @@
     }));
   }
 
-  // 理由の key。上から見て、最初に当てはまるもの。best はおすすめの札、plain は声をかけないときの見込み。いない相手の見込み（null）は 0 と同じに数える
-  function reasonKey(best, plain, isSure) {
+  // 理由の key。上から見て、最初に当てはまるもの。best はおすすめの札、plain は声をかけないときの見込み、all は3枚の見込み。
+  // いない相手の見込み（null）は 0 と同じに数える。chase と guard は、その見込みが3枚の中でもいちばんよいときだけ（ほかの札の数と食い違わないように）
+  function reasonKey(best, plain, all, isSure) {
     if (isSure) return 'sure'; // 快走以上が、かならず出る
     if (best.slip !== null && best.slip < plain.slip) return 'slip';
-    const [chase, guard] = [best.pass - plain.pass + (best.seed - plain.seed), plain.passed - best.passed];
-    if (chase > 0 && chase >= guard) return 'chase';
-    return guard > 0 ? 'guard' : 'even';
+    const [chase, guard] = [best.pass - plain.pass + (best.top8 - plain.top8), plain.passed - best.passed];
+    const leads = all.every((c) => c.pass + c.top8 <= best.pass + best.top8);
+    const holds = all.every((c) => c.passed >= best.passed);
+    if (chase > 0 && leads && (chase >= guard || !holds)) return 'chase';
+    if (guard > 0 && holds) return 'guard';
+    return chase > 0 || guard > 0 ? 'both' : 'even';
   }
 
   // 次の区間（i 番目）の、札3枚と、声をかけないときの見込み → { choices, plain }。
@@ -884,7 +888,7 @@
       // 同じ秒なら自分が上なので、前には追いつけば抜いたことに、後ろには追いつかれただけなら抜かれていないことになる
       pass: front && percentOf(diffAtMost(-front.gapSec, section, front.lead, mine, front.odds)),
       passed: back && percentOf(1 - diffAtMost(back.gapSec, section, back.lead, mine, back.odds)),
-      seed: all && percentOf(seedChance(section, mine, all)),
+      top8: all && percentOf(seedChance(section, mine, all)),
       slip: slips ? percentOf(mine.slip) : null,
     });
     const plain = outlook(oddsOf(section, weather, abilities, null));
@@ -894,7 +898,7 @@
       return {
         shown,
         kind: Dopa.util.find(Dopa.config.call.kinds, key),
-        score: shown.seed + shown.pass - shown.passed, // ない見込み（null）は 0 と同じ
+        score: shown.top8 + shown.pass - shown.passed, // ない見込み（null）は 0 と同じ
         sec: sum(Object.values(expectedSecs(mine))),
         isSure: mine.tiers.every(({ tier, prob }) => prob === 0 || tier.sec < 0),
       };
@@ -911,7 +915,7 @@
         rare: c.kind.rare,
         ...c.shown,
         best: c === best,
-        reason: c === best ? { key: reasonKey(c.shown, plain, c.isSure), section: Dopa.member.viewSection(section) } : null,
+        reason: c === best ? { key: reasonKey(c.shown, plain, cards.map((x) => x.shown), c.isSure), section: Dopa.member.viewSection(section) } : null,
       })),
       plain,
     };

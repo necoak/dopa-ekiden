@@ -8,7 +8,7 @@ const SCHOOL = '自分の大学';
 const AIS = ['fit', 'auto', 'random'].map((lineup) => ({ recruit: 'total', policy: 'random', lineup, call: 'none' }));
 
 // シード from から n 個の契約の、全部の区間の前で、手の3枚と声なしの見込みを読み、その声で走らせてみて、抜いたか・8位以内かを見る。
-// → visit({ kind: 'pass' | 'passed' | 'seed', call, section, weather, percent, hit }) を1件ごとに呼ぶ
+// → visit({ kind: 'pass' | 'passed' | 'top8', call, section, weather, percent, hit }) を1件ごとに呼ぶ
 function eachOdds(from, n, visit) {
   const D = loadEngineFast();
   for (let seed = from; seed < from + n; seed += 1) {
@@ -24,7 +24,7 @@ function eachOdds(from, n, visit) {
           const rankOf = (test) => standings.find(test).rank;
           const mine = rankOf((t) => t.isMine);
           const row = { call: odds.call, section: next, weather: (next <= 4 ? weather.out : weather.back).key };
-          if (next === 1) visit({ ...row, kind: 'seed', percent: odds.seed, hit: mine <= 8 });
+          if (next === 1) visit({ ...row, kind: 'top8', percent: odds.top8, hit: mine <= 8 });
           if (ahead) visit({ ...row, kind: 'pass', percent: odds.pass, hit: mine < rankOf((t) => t.name === ahead.name) });
           if (behind) visit({ ...row, kind: 'passed', percent: odds.passed, hit: mine > rankOf((t) => t.name === behind.name) });
         }
@@ -57,7 +57,7 @@ if (require.main === module) {
   const table = bands();
   eachOdds(Number(process.argv[3] || 1), n, (row) => {
     const { kind, call, section, weather } = row;
-    const kindLabel = { pass: '抜く', passed: '抜かれる', seed: '8位以内' }[kind];
+    const kindLabel = { pass: '抜く', passed: '抜かれる', top8: '8位以内' }[kind];
     const slippery = weather === 'snow' && (section === 4 || section === 5);
     table.add(`${slippery ? '雪の4・5区' : weather} ${kindLabel}`, row);
     if (weather !== 'sunny') return;

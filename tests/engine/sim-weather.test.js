@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { loadEngineFast, ROOT } = require('../helpers/engine.js');
+const { loadEngineEven, ROOT } = require('../helpers/engine.js');
 const { play, deepFreeze } = require('../helpers/season.js');
 const { PER_POINT, mixOf, weightsOf, runIn, BASE } = require('../helpers/naive-race.js');
 
@@ -21,7 +21,7 @@ const walk = (D, seed, ai, visit) => play(D, D.season.create({ seed, mode: 'norm
 // 作った view を見せて、操作を1つ選ばせる。state のどこかに触ったら落ちる
 const untouchable = new Proxy({}, { get(_, key) { throw new Error(`state.${String(key)} を読んだ`); }, has() { throw new Error('state を調べた'); }, ownKeys() { throw new Error('state を調べた'); } });
 function chooseFrom(view, ai) {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   D.season.view = () => deepFreeze(structuredClone(view));
   return D.sim.choose(untouchable, ai);
 }
@@ -99,7 +99,7 @@ function smallest(rows) {
 }
 
 test('並べ方 forecast：実際の契約で、期待値の合計が、計算しなおした最小と一致する。予報が違うと並びも変わる', () => {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   let cases = 0;
   let differs = 0;
   for (let seed = 1; seed <= 25; seed += 1) {
@@ -179,7 +179,7 @@ test('入れ替え morning：期待値が1秒以上よくなるうちの、い�
 });
 
 test('雪に備える AI は、発表の前の天候・出来・アクシデントの数・ライバルを替えても、同じ操作を選ぶ', () => {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   let compared = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
     walk(D, seed, READY, (state, action) => {
@@ -207,7 +207,7 @@ test('雪に備える AI は、発表の前の天候・出来・アクシデン�
 
 test('勧誘 type：天候の効きで選びが変わる（悪路型は、雪が多いほど選ばれ、雪がないと選ばれにくい）', () => {
   const picksWith = (weather) => {
-    const D = loadEngineFast();
+    const D = loadEngineEven();
     D.config.race.forecasts.forEach((f) => (f.odds = [{ key: weather, prob: 1 }]));
     let count = 0;
     for (let seed = 1; seed <= 150; seed += 1) {
@@ -221,7 +221,7 @@ test('勧誘 type：天候の効きで選びが変わる（悪路型は、雪が
 });
 
 test('勧誘 rough：向く区間が悪路型（1・5・8区）の候補を先に、見積もりの高い順。残りも見積もりの順', () => {
-  const { member } = loadEngineFast();
+  const { member } = loadEngineEven();
   assert.deepEqual(member.viewSuits('rough').map((s) => s.no), [1, 5, 8]);
   const list = [[50, 'sprint'], [20, 'rough'], [60, 'mountain'], [30, 'rough'], [55, 'marathon'], [58, 'distance']];
   const picks = (rows) => chooseFrom({
@@ -235,7 +235,7 @@ test('勧誘 rough：向く区間が悪路型（1・5・8区）の候補を先�
 // ---- row の正月の数え ----
 
 test('row：weather・power（実力順位）・slips・swaps などが、契約をたどって数えたものと同じ。走らなかった年は weather と power が null', () => {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   const seenKinds = new Set();
   let swaps = 0;
   let notRan = 0;
@@ -283,7 +283,7 @@ const career = (races) => ({
   years: races.map(([out, back, rank, power], i) => ({ year: i + 1, exempt: true, passed: null, ran: true, rank, power, weather: { out, back }, spins: 11 })),
 });
 async function snowOf(fit, ready = fit) {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   const { judge } = await import(pathToFileURL(path.join(ROOT, 'tools', 'sim.mjs')).href);
   const rows = Object.fromEntries(['fit', 'advised', 'anyCard', 'rarest', 'pace', 'type', 'gamble', 'safe', 'mark', 'random', 'prestige', 'easy'].map((key) => [key, fit]));
   rows.ready = ready;
@@ -326,7 +326,7 @@ test('I15〜I17：標準誤差が上限を超えるか、雪か晴れの大会�
 
 test('I15〜I17 の標準誤差：同じ契約の年をまとめ、fit と ready は同じシードどうしの差で出す（くり返しの標本のばらつきと合う）', async () => {
   // 契約ごとに、強さ（年の順位に共通の数）と、年ごとの運を足す。ready は同じ契約の雪の順位から、いつも1位よい
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   const sample = (trial, n) => {
     const rng = D.rng.stream(trial, 'judge-se');
     const fit = Array.from({ length: n }, () => {

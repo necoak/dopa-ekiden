@@ -4,10 +4,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineEven } = require('../helpers/engine.js');
 const naiveRace = require('../helpers/naive-race.js');
 
-const Dopa = loadEngineFast();
+const Dopa = loadEngineEven();
 const { race } = Dopa;
 const plain = (v) => structuredClone(v);
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];

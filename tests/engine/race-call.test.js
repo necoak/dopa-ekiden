@@ -4,17 +4,17 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineEven } = require('../helpers/engine.js');
 const { step, randomChooser, play, force } = require('../helpers/season.js');
 const { CARDS, PER_POINT, weightsOf, runIn } = require('../helpers/naive-race.js');
 const { eachOdds, bands } = require('../helpers/call-odds.js');
 
-const Dopa = loadEngineFast();
+const Dopa = loadEngineEven();
 const newGame = (seed, D = Dopa) => D.season.create({ seed, mode: 'normal', school: { name: '青空大学', color: 'gold' } });
 
 // 天候を決めた（省いたら、ふつうの）契約を n 個、でたらめに遊び、本番の局面を全部見る
 function walkRaces(n, visit, weather) {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   if (weather) force.weather(D, weather);
   for (let seed = 0; seed < n; seed += 1) {
     play(D, newGame(seed, D), { choose: randomChooser(D, seed), visit: (_, action, { state }) => state.phase === 'race' && visit(state, D.season.view(state).race, D) });
@@ -124,8 +124,8 @@ test('1区の「8位以内で渡す」見込み：見えている16校の強さ�
   walkRaces(3, (s, race, D) => {
     if (race.done) return;
     const all = [...race.choices, race.plain];
-    if (race.next !== 1) return assert.ok(all.every((c) => c.seed === null));
-    assert.ok(all.every((c) => c.pass === null && c.passed === null && Number.isInteger(c.seed)));
+    if (race.next !== 1) return assert.ok(all.every((c) => c.top8 === null));
+    assert.ok(all.every((c) => c.pass === null && c.passed === null && Number.isInteger(c.top8)));
     const weather = race.weather.out.key;
     const { nerve } = s.members.find((m) => m.id === s.day.lineup[0]).abilities;
     const mine = race.field.rows.find((r) => r.isMine).value;
@@ -139,14 +139,14 @@ test('1区の「8位以内で渡す」見込み：見えている16校の強さ�
       };
     };
     const theirs = drawer(weightsOf(0, 50, null, weather));
-    for (const { call = null, seed } of all) {
+    for (const { call = null, top8 } of all) {
       const own = drawer(weightsOf(0, nerve, call, weather));
       let hits = 0;
       for (let k = 0; k < 20000; k += 1) {
         const time = own() - mine;
         if (rivals.filter((v) => theirs() - v < time).length <= 7) hits += 1;
       }
-      assert.ok(Math.abs(seed - hits / 200) <= 2, `${call} ${seed}（${hits / 200}）`);
+      assert.ok(Math.abs(top8 - hits / 200) <= 2, `${call} ${top8}（${hits / 200}）`);
       checked += 1;
     }
   });
@@ -167,7 +167,7 @@ test('おすすめは1枚：抜く − 抜かれる（1区は8位以内）がい
       const weights = weightsOf(i, nerve, call, weather);
       return weights.reduce((x, w, k) => x + w * TIER_SEC[k], 0) / weights.reduce((x, w) => x + w, 0) + 255 * slipOf(rough, plain.slip !== null, call);
     };
-    const scoreOf = (c) => (c.pass || 0) - (c.passed || 0) + (c.seed || 0);
+    const scoreOf = (c) => (c.pass || 0) - (c.passed || 0) + (c.top8 || 0);
     const top = Math.max(...choices.map(scoreOf));
     const close = choices.filter((c) => top - scoreOf(c) <= 2);
     const want = close.reduce((a, b) => (meanOf(b) < meanOf(a) ? b : a));
@@ -175,13 +175,18 @@ test('おすすめは1枚：抜く − 抜かれる（1区は8位以内）がい
     if (scoreOf(want) < top) count('close');
 
     assert.ok(choices.every((c) => c.best || c.reason === null));
-    const { reason, pass, passed, seed, slip, call } = want;
+    const { reason, pass, passed, top8, slip, call } = want;
     assert.deepEqual([reason.section.no, reason.section.name], [race.next, `${race.next}区`]);
-    const [gain, guard] = [pass - plain.pass + seed - plain.seed, plain.passed - passed];
+    const [gain, guard] = [pass - plain.pass + top8 - plain.top8, plain.passed - passed];
     if (['secret', 'zone'].includes(call)) assert.equal(reason.key, 'sure');
     else if (plain.slip !== null && slip < plain.slip) assert.deepEqual([reason.key, call], ['slip', 'calm']);
-    else if (gain > 0 || guard > 0) assert.equal(reason.key, gain >= guard ? 'chase' : 'guard');
-    else assert.equal(reason.key, 'even');
+    else {
+      // 「抜く」「抜かれにくい」と言うのは、3枚の中でもいちばんのときだけ
+      const [leads, holds] = [choices.every((c) => (c.pass || 0) + (c.top8 || 0) <= (pass || 0) + (top8 || 0)), choices.every((c) => (c.passed || 0) >= (passed || 0))];
+      const says = [gain > 0 && leads && 'chase', guard > 0 && holds && 'guard'].filter(Boolean);
+      const key = says.length === 2 ? (gain >= guard ? 'chase' : 'guard') : says[0] || (gain > 0 || guard > 0 ? 'both' : 'even');
+      assert.equal(reason.key, key);
+    }
     if (race.next === 1) assert.ok(reason.key !== 'guard' && reason.key !== 'slip');
     count(reason.key);
     count(call);
@@ -189,7 +194,7 @@ test('おすすめは1枚：抜く − 抜かれる（1区は8位以内）がい
     if (race.rank === 16) count('last');
   };
   walkRaces(60, check);
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   for (let seed = 1; seed <= 60; seed += 1) {
     let s = newGame(seed, D);
     for (;;) {
@@ -200,11 +205,11 @@ test('おすすめは1枚：抜く − 抜かれる（1区は8位以内）がい
       if (s.phase === 'race') check(s, D.season.view(s).race);
     }
   }
-  for (const key of ['sure', 'slip', 'chase', 'guard', 'even', 'close', 'first', 'last', ...CARDS]) assert.ok(seen[key] > 0, `${key}：${JSON.stringify(seen)}`);
+  for (const key of ['sure', 'slip', 'chase', 'guard', 'both', 'even', 'close', 'first', 'last', ...CARDS]) assert.ok(seen[key] > 0, `${key}：${JSON.stringify(seen)}`);
 });
 
 test('強さ合わせの手 paceSec：ライバルの全校・全区間がその秒だけ速くなり、見込みにも同じだけ入る。見えている強さは変わらない', () => {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   D.config.race.rivals.paceSec = 30;
   const [a, b] = [Dopa, D].map((E) => E.race.drawRivals(5, 2));
   a.forEach((r, k) => assert.deepEqual([b[k].times, b[k].fits, b[k].tiers], [r.times.map((t) => t - 30), r.fits, r.tiers]));
@@ -225,7 +230,7 @@ test('強さ合わせの手 paceSec：ライバルの全校・全区間がその
       if (faster.plain.pass < race.plain.pass) lower += 1;
     }
     if (race.next === 1) {
-      assert.ok(faster.plain.seed < race.plain.seed || race.plain.seed === 0);
+      assert.ok(faster.plain.top8 < race.plain.top8 || race.plain.top8 === 0);
       seeds += 1;
     }
   });
@@ -238,7 +243,7 @@ test('見込みが当たる：全区間・配られた3枚と声なしで、晴�
   eachOdds(1, 500, (row) => {
     if (row.weather !== 'sunny') return;
     table.add(row.kind, row);
-    if (row.kind === 'seed') Object.assign(first, { n: first.n + 1, percent: first.percent + row.percent, hits: first.hits + (row.hit ? 100 : 0) });
+    if (row.kind === 'top8') Object.assign(first, { n: first.n + 1, percent: first.percent + row.percent, hits: first.hits + (row.hit ? 100 : 0) });
   });
   assert.ok(first.n > 2000 && Math.abs(first.percent - first.hits) / first.n <= 5, JSON.stringify(first));
   for (const [kind, least] of [['pass', 7], ['passed', 7]]) {

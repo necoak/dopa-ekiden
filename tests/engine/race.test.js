@@ -4,10 +4,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineEven } = require('../helpers/engine.js');
 const { CARDS } = require('../helpers/naive-race.js');
 
-const Dopa = loadEngineFast();
+const Dopa = loadEngineEven();
 const { race } = Dopa;
 const plain = (v) => structuredClone(v);
 const KEYS = ['speed', 'stamina', 'mountain', 'rough', 'nerve'];
@@ -229,7 +229,7 @@ test('予選会：走れる部員の総合の上位8人の平均。故障の部�
 });
 
 test('予選会：突破ラインを超えたら突破。1点＝10秒、ぴったりは落選、0秒にはならない', () => {
-  const D = loadEngineFast();
+  const D = loadEngineEven();
   D.config.qualifier.spread = 0;
   D.config.qualifier.line = 54.5; // 「ぴったり」を小数の誤差なしに作れる値で見る（55.2 は8人の平均で誤差が出る）
   const at = (v) => plain(D.race.qualify({ seed: 1, year: 1, members: team(v) }));
