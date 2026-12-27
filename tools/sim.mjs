@@ -4,7 +4,7 @@
 //   node tools/sim.mjs                 既定の人数で全部の組を回し、不変条件 I1〜I15（企画書11節「バランス設計」）の合否を出す
 //     --part 1|2|3                     組を3つに分けて、その分だけ回す（1：おすすめの人と、選び方の意味　2：1つの正解がないか　3：評判・接待と、参考の組）。
 //                                      表と最後の行には、その組で測れる条件だけが出る
-//     --n N                            組ごとの契約の数（おすすめのままの人は 2.5倍、参考だけの組は4分の1）
+//     --n N                            組ごとの契約の数（おすすめのままの人と、雪の番狂わせを測る人は 2.5倍、参考だけの組は4分の1）
 //     --quick                          少ない人数で素早く見る（形の確認用。率は当てにならない）
 //     --only I1,I3                     見たい不変条件だけ表に出す（測るのも、最後の行で数えるのも、回した組の全部）
 //     --seed-from N                    シードをこの番号から順に使う（別の人たちで測りなおす）
@@ -33,10 +33,10 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ENGINE_DIR = join(ROOT, 'src', 'engine');
 const DEFAULT_N = 1600; // 既定の契約の数（1つの組に。1契約は最長10年）。1年あたりの優勝の差の標準誤差が MAX_SE 以下になる数
-const MAIN_TIMES = 2.5; // おすすめのままの人の組は、この倍の契約を回す（ほかの組とくらべず、1つの数で線を見る条件が多いため）
+const MAIN_TIMES = 2.5; // ほかの組とくらべず、1つの数で線を見る組（おすすめのままの人と、雪の番狂わせを測る人）は、この倍の契約を回す
 const QUICK_N = 100;
 const MAX_SE = 0.003; // 1年あたりの優勝の差の標準誤差の上限（docs/backlog.md T-104 の5）
-const MAX_SE_TIMES = 0.05; // 雪の番狂わせ（倍）の標準誤差の上限
+const MAX_SE_TIMES = 0.03; // 雪の番狂わせ（倍）の標準誤差の上限（docs/backlog.md「段2の不変条件と、自動プレイ」）
 const TINY = 1e-9; // 目標ちょうどが、小数の誤差で動かないように
 
 function loadEngine() {
@@ -143,15 +143,15 @@ function finish(results) {
 
 // 測る組。ADVISED は「おすすめのままの人」（勧誘・個人メニュー・夏の予算・並び・朝の2択・声の札の全部で、おすすめを選ぶ）。ほかの組は、そこから1つだけ替える。
 // どの組も同じシードを順に使うので、同じ番目どうしは、同じ部員・候補・ライバルの契約になる。
-//   part：--part で分けるときの番号（省いたら、どれにも入る）。only：参考だけ（人数は4分の1）
+//   part：--part で分けるときの番号（省いたら、どれにも入る）。main：人数を MAIN_TIMES 倍に。only：参考だけ（人数は4分の1）
 const ADVISED = { recruit: 'advised', place: 'advised', menu: 'advised', lineup: 'advised', call: 'advised', swap: 'advised' };
 const cardGroup = (label, call) => ({ label: 'いつも「' + label + '」（手にあれば）', part: 2, ai: { ...ADVISED, call } });
 const GROUPS = {
-  advised: { label: 'おすすめのまま', ai: ADVISED },
+  advised: { label: 'おすすめのまま', main: true, ai: ADVISED },
   chance: { label: 'でたらめ（並びはいちばん速いもの）', part: 1, ai: { recruit: 'random', place: 'random', menu: 'random', lineup: 'advised', call: 'random', swap: 'random' } },
   left: { label: '声の札は、いつも左', part: 1, ai: { ...ADVISED, call: 'left' } },
   plain: { label: 'メニューなし', part: 1, ai: { ...ADVISED, menu: 'none' } },
-  silent: { label: '声の札と朝の2択を使わない', part: 1, ai: { ...ADVISED, call: 'none', swap: 'none' } }, // 雪の番狂わせを測る人（docs/decisions.md D-075）
+  silent: { label: '声の札と朝の2択を使わない', part: 1, main: true, ai: { ...ADVISED, call: 'none', swap: 'none' } }, // 雪の番狂わせを測る人（docs/decisions.md D-075）
   sales: { label: 'いつも営業', part: 2, ai: { ...ADVISED, place: 'sellAlways' } },
   gamble: { label: 'いつも賭けの大きい候補', part: 2, ai: { ...ADVISED, recruit: 'gamble' } },
   push: cardGroup('行け！', 'push'),
@@ -180,8 +180,8 @@ const CHUNK = 20; // 1回に渡す人数（契約は最長10年なので、少�
 async function runGroups(opts) {
   const parts = {};
   const jobs = [];
-  for (const [key, { only = false, mode = 'normal', prestige = 0, ai }] of Object.entries(groupsIn(opts.part))) {
-    const total = Math.ceil(key === 'advised' ? opts.n * MAIN_TIMES : only ? opts.n / 4 : opts.n);
+  for (const [key, { main = false, only = false, mode = 'normal', prestige = 0, ai }] of Object.entries(groupsIn(opts.part))) {
+    const total = Math.ceil(main ? opts.n * MAIN_TIMES : only ? opts.n / 4 : opts.n);
     parts[key] = [];
     for (let from = 0; from < total; from += CHUNK) {
       jobs.push({ key, at: from / CHUNK, options: { n: Math.min(CHUNK, total - from), mode, prestige, ai, seedFrom: opts.seedFrom + from } });
@@ -360,7 +360,7 @@ async function measure(opts, Dopa) {
   const { results, sure } = judge(rows, stats);
   const keys = Object.keys(rows);
 
-  print('ドパ襷 バランス検証（1つの組に ' + opts.n + '人、おすすめのままの人は ' + rows.advised.length + '人、参考の組は ' + Math.ceil(opts.n / 4) + '人／シード ' + opts.seedFrom + ' から／' + elapsed + '秒' + (opts.part ? '／3つに分けた ' + opts.part + ' つ目' : '') + '）');
+  print('ドパ襷 バランス検証（1つの組に ' + opts.n + '人、おすすめのままの人と、雪を測る人は ' + rows.advised.length + '人、参考の組は ' + Math.ceil(opts.n / 4) + '人／シード ' + opts.seedFrom + ' から／' + elapsed + '秒' + (opts.part ? '／3つに分けた ' + opts.part + ' つ目' : '') + '）');
   if (changed.length) print('一時的に替えた値（config.js は元のまま）:\n' + changed.map((line) => '  ' + line).join('\n'));
   if (opts.n < DEFAULT_N) print('注意: 人数が ' + opts.n + '人 なので、率は当てになりません（既定の ' + DEFAULT_N + '人 以上で測ってください）。');
   if (opts.part) print('注意: ' + results.length + 'つの条件だけを測りました。残りは、ほかの --part で測ります。');
@@ -385,8 +385,11 @@ async function measure(opts, Dopa) {
   const yearsOf = (key, no) => rows[key].flatMap((r) => r.years).filter((y) => no === undefined || y.year === no);
   const rateOf = (list, test) => (list.length ? pct(list.filter(test).length / list.length) : '—');
   const meanOf = (list, valueOf, digits = 0) => (list.length ? (list.reduce((sum, y) => sum + valueOf(y), 0) / list.length).toFixed(digits) : '—');
-  const yearly = (label, cell) => [label, ...everyYear.map((no) => cell(yearsOf('advised', no)))];
-  print('## 参考：おすすめのままの人の、年ごと（率は、その年を務めた契約の中での割合。評判・部費は、その年の終わり。社数は、成績で動く前）');
+  const yearly = (label, cell) => [label, ...everyYear.map((no) => cell(yearsOf('advised', no))), cell(yearsOf('advised'))];
+  const ranIn = (list) => list.filter((y) => y.ran);
+  // 朝の2択が出た割合：この人は、聞かれたら必ず従うので、入れ替えの数 ÷ 朝の数（正月1つに2回）
+  const morningsOf = (list) => (list.length ? pct(list.reduce((sum, y) => sum + y.swaps, 0) / (2 * list.length)) : '—');
+  print('## 参考：おすすめのままの人の、年ごと（率は、その年を務めた契約の中での割合。評判・部費は、その年の終わり。社数は、成績で動く前。朝の2択は、正月の朝1つあたり。その下の行は、2日とも晴れでない正月だけ。メニューの秒は、個人メニューで8人が速くなった秒の平均）');
   print(
     table(
       [
@@ -394,15 +397,18 @@ async function measure(opts, Dopa) {
         yearly('優勝', (list) => rateOf(list, (y) => y.rank === 1)),
         yearly('シード権', (list) => rateOf(list, (y) => y.ran && y.rank <= race.seedRank)),
         yearly('予選落ち', (list) => rateOf(list, (y) => !y.ran)),
-        yearly('平均順位', (list) => meanOf(list.filter((y) => y.ran), (y) => y.rank, 2)),
+        yearly('平均順位', (list) => meanOf(ranIn(list), (y) => y.rank, 2)),
+        yearly('朝の2択が出た', (list) => morningsOf(ranIn(list))),
+        yearly('　2日とも晴れでない', (list) => morningsOf(ranIn(list).filter((y) => y.weather.out !== 'sunny' && y.weather.back !== 'sunny'))),
+        yearly('メニューの秒', (list) => meanOf(ranIn(list).filter((y) => y.menuSec !== null), (y) => y.menuSec, 1)),
         yearly('評判', (list) => meanOf(list, (y) => y.prestige.after)),
         yearly('評判で続投', (list) => rateOf(list, (y) => y.spared)),
         yearly('春の収入', (list) => meanOf(list, (y) => y.income)),
         yearly('部費の残り', (list) => meanOf(list, (y) => y.money)),
         yearly('スポンサー', (list) => meanOf(list, (y) => y.sponsors, 1)),
-        ...train.places.map((p) => yearly('夏は' + p.label, (list) => rateOf(list, (y) => y.places.includes(p.key) && (p !== train.places[0] || y.places.every((key) => key === p.key))))),
+        ...train.places.map((p) => yearly('夏は' + p.label, (list) => rateOf(list, (y) => y.places[train.seasons.indexOf(train.placeSeason)] === p.key))),
       ],
-      ['年', ...everyYear.map((no) => no + '年目')],
+      ['年', ...everyYear.map((no) => no + '年目'), '全部'],
     ),
   );
   print('## 参考：1年あたりの優勝、年ごと（1年目から。その年を務めた契約の中での割合）と、正月を走った年の平均順位');
@@ -419,9 +425,19 @@ async function measure(opts, Dopa) {
       ['組', ...reads.map((r) => r.label), ...member.paces.map((p) => p.label), ...member.types.map((t) => t.label)],
     ),
   );
-  const used = yearsOf('advised').flatMap((y) => y.calls);
-  print('## 参考：おすすめのままの人が使った声の札（' + used.length + '区間）');
-  print(table([call.kinds.map((kind) => rateOf(used, (c) => c.key === kind.key))], call.kinds.map((kind) => kind.label)));
+  const callers = keys.filter((key) => !['silent'].includes(key) && !GROUPS[key].only);
+  print('## 参考：おすすめのままの人が使った声の札の割合と、ほかの組（走った区間の全部のうち）');
+  print(
+    table(
+      callers.map((key) => {
+        const used = yearsOf(key).flatMap((y) => y.calls);
+        return [GROUPS[key].label, used.length, ...call.kinds.map((kind) => rateOf(used, (c) => c.key === kind.key))];
+      }),
+      ['組', '区間', ...call.kinds.map((kind) => kind.label)],
+    ),
+  );
+  print('## 参考：夏の行き先の割合（全部の年）');
+  print(table(keys.map((key) => [GROUPS[key].label, ...train.places.map((p) => rateOf(yearsOf(key).map((y) => y.places[train.seasons.indexOf(train.placeSeason)]), (place) => place === p.key))]), ['組', ...train.places.map((p) => p.label)]));
 
   const races = yearsOf('advised').filter((y) => y.ran);
   const kindsOfRace = [

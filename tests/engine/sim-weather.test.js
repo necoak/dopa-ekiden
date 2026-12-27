@@ -167,6 +167,9 @@ test('入れ替え morning：期待値が1秒以上よくなるうちの、い�
   assert.deepEqual(choose([[2, 'a', -1]]), { type: 'swap', section: 2, memberId: 'a' }, 'ちょうど1秒');
   assert.deepEqual(choose([[2, 'a', 0]]), run, '同じ速さなら動かない');
   assert.deepEqual(choose([[2, 'a', -5], [3, 'b', -9], [1, 'a', -7]]), { type: 'swap', section: 3, memberId: 'b' });
+  assert.deepEqual(choose([[2, 'a', -4], [3, 'b', -4], [4, 'a', -4]]), { type: 'swap', section: 2, memberId: 'a' }, '同じなら、前の区間');
+  // 小数の誤差でも動かない：同じ秒なのに、足す順で最後の桁だけが違うとき
+  assert.deepEqual(choose([[2, 'a', -4], [4, 'a', -4 - 1e-13]]), { type: 'swap', section: 2, memberId: 'a' });
   assert.deepEqual(choose([[4, 'm4', 0, 60], [4, 'a', 100, 2], [4, 'b', 100, 5]]), { type: 'swap', section: 4, memberId: 'a' }, '58% × 255 ＝ 148秒 は 100秒の遅れより大きい');
   assert.deepEqual(choose([[4, 'm4', 0, 30], [4, 'a', 100, 2]]), run, '28% × 255 ＝ 71秒 は足りない');
   // 寒い日の1区は、大失速が2倍：本番力 10 の走者は、50 の補欠より役の平均で約13秒おそい

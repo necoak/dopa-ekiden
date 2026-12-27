@@ -167,14 +167,14 @@ test('夏の札：合宿の1枚・海外・営業。合宿か海外が払えな�
       seen.save += 1;
       if (best.key === 'sales') seen.saveSales += 1;
       if (best.key === 'home') seen.saveHome += 1;
-      assert.ok(cards.slice(1).every((p) => twoYears(p) < twoYears(best) + 2 || nextSec(p.key) <= nextSec(cards[1].key)), JSON.stringify(cards));
+      assert.ok(cards.slice(1).every((p) => twoYears(p) < twoYears(best) + 1e-9 || nextSec(p.key) <= nextSec(cards[1].key)), JSON.stringify(cards));
       assert.ok(s.money < MOST && s.year < 10);
       assert.equal(best.reason.section, null);
       assert.ok(COSTS[best.reason.place] > 0 && laterByHand(s, best.key).includes(best.reason.place));
       return assert.deepEqual(places.map((p) => p.best), places.map((p) => p.order === 1));
     }
     assert.equal(best.reason.place, null);
-    if (s.money < MOST) assert.ok(cards.every((p) => twoYears(p) < twoYears(best) + 2 || nextSec(p.key) <= nextSec(best.key)), '来年まで見ても、これがいちばん');
+    if (s.money < MOST) assert.ok(cards.every((p) => twoYears(p) < twoYears(best) + 1e-9 || nextSec(p.key) <= nextSec(best.key)), '来年まで見ても、これがいちばん');
     seen[{ 2: 'two', 3: 'three' }[cards.length]] += 1;
     seen[{ 2: 'noCamp', 4: 'noAbroad', 5: 'all' }[open.length]] += 1;
     // 順：秒の大きい順。1つ目と2つ目の差が1割以内なら、いちばん補強したい区間の秒が大きいほうが先

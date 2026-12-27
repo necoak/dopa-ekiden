@@ -107,11 +107,11 @@ test('断る：知らない行き先・春と秋の自校のほか・部費が�
   for (const [money, place] of [[100, 'cross'], [100, 'altitude'], [330, 'abroad']]) assert.equal(step(Dopa, { ...summer, money }, { type: 'train', place }).state.money, 0);
 });
 
-test('500契約：いつでも自校を選べて、部費は負にならず、出した行き先は全部そのまま通る。画面の「来年の部費」は、次の春に増える額と同じ', () => {
+test('800契約：いつでも自校を選べて、部費は負にならず、出した行き先は全部そのまま通る。画面の「来年の部費」は、次の春に増える額と同じ', () => {
   let springs = 0;
   const seen = { some: 0, all: 0, failed: 0, last: 0 };
   let cap = 0; // 上限の5社で迎える年
-  for (let seed = 1; seed <= 500; seed += 1) {
+  for (let seed = 1; seed <= 800; seed += 1) {
     const choose = randomChooser(Dopa, seed);
     let shown = null; // 今年の「来年の部費」
     const end = play(Dopa, newGame(seed, { mode: seed % 4 ? 'normal' : 'easy' }), {
@@ -155,7 +155,7 @@ test('500契約：いつでも自校を選べて、部費は負にならず、�
     });
     assert.equal(end.phase, 'contract');
   }
-  assert.ok(springs > 2000 && cap > 0 && Object.values(seen).every((n) => n > 10), JSON.stringify([springs, cap, seen]));
+  assert.ok(springs > 3000 && cap > 0 && Object.values(seen).every((n) => n > 10), JSON.stringify([springs, cap, seen]));
 });
 
 // ---------------------------------------------------------------------------
