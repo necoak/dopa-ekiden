@@ -112,10 +112,13 @@
   // 選んでいる札は、太い枠・塗った見出し・チェックの印で分かる（色だけに頼らない）。押す所は data-key="<group>-<key>" のラジオボタン
   parts.RARES = { rare: 'レア', super: '激レア', dopa: 'ドパ級' }; // ふつうの札には、何も書かない
   // 札の裏：どれも同じ絵（襷とメガホン）
-  function back() {
-    return el('div', { class: 'pick turned', 'aria-hidden': 'true' }, [el('span', { class: 'pick-back' }, [ui.svg(['svg', { viewBox: '0 0 40 32' }, [
+  parts.cardBack = function () {
+    return el('span', { class: 'pick-back' }, [ui.svg(['svg', { viewBox: '0 0 40 32' }, [
       ['path', { d: 'M4 11h7L29 2v26L11 19H4z' }], ['path', { d: 'M11 20l3 10h6l-3-8z' }], ['path', { class: 'pick-back-voice', d: 'M33 9l5-4M34 15h6M33 21l5 4' }],
-    ]])])]);
+    ]])]);
+  };
+  function back() {
+    return el('div', { class: 'pick turned', 'aria-hidden': 'true' }, [parts.cardBack()]);
   }
   parts.picks = function (o) {
     function text(cls, t) { return el('span', { class: cls, 'data-nowrap': true, text: t }); }
