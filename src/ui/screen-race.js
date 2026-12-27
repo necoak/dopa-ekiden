@@ -383,11 +383,12 @@
     var key = dealt ? null : figureOf(race);
     var open = dealt ? race.choices.slice(0, dealt.turn) : race.choices;
     var box = parts.choose({
-      group: 'call', label: '声の札', size: 'card', value: chosen, onchange: onchoose,
+      group: 'call', label: '声の札', size: 'card', value: chosen, onchange: onchoose, guard: true,
       options: open.map(function (c) {
         var rare = parts.RARES[c.rare];
         return {
           key: c.call, title: c.label, best: !dealt && c.best, tag: rare && { text: rare, rare: c.rare },
+          say: [].concat(rare || [], key ? oddsOf(race).map(function (k) { return ODDS[k].label + ' ' + c[k] + '%'; }) : []),
           figure: key ? { label: ODDS[key].label, value: c[key] + '%' } : { label: '\u00a0', value: '\u00a0' },
         };
       }),
@@ -464,7 +465,7 @@
     return [
       parts.ask(whyIn(race) + ' ' + ui.surname(a.in.name) + 'を、' + a.section + '区に入れる？', dayNo(race.swap.leg) + 'の朝'),
       parts.choose({
-        group: 'morning', label: '朝の入れ替え', size: 'big', value: answer, onchange: onchoose,
+        group: 'morning', label: '朝の入れ替え', size: 'big', value: answer, onchange: onchoose, guard: true,
         options: [
           option('swap', a.in, ui.surname(a.in.name) + 'に替える', '補欠', a.slip && a.slip.in),
           option('keep', a.out, ui.surname(a.out.name) + 'のまま', 'いまの' + a.section + '区', a.slip && a.slip.out),
@@ -710,7 +711,7 @@
           race.standings ? ui.raceLog(race, accidents(race), closeTo(race) ? race.handoff.leftSec : null) : null,
           race.field ? ui.raceField(race.field, sectionOf(race, race.field.section).name + 'を走る人の強さ') : null,
         ],
-        onclose: function () { local.log = false; ui.redraw(); ui.tapGuard.start(); }, // 「とじる」と「走る」は同じ場所にある。2度押しで次の区間を走らせない
+        onclose: function () { local.log = false; ui.redraw(); },
       };
     },
     // 順位が変わらなければ rank はない（1区のあとは必ずある）。最後の区間のあとは、渡す相手がいない。

@@ -1,6 +1,6 @@
 // 詳細の板：1人の、大きな顔・能力・称号の全部と、趣味などのプロフィール（docs/api.md 11.8節）。どの画面からも、同じ板を開く。
 //   ui.profile.open(id)    いまの画面の上に、下から出す。id は、部員か、勧誘の候補
-//   ui.profile.close()     とじる（「とじる」・板の外・Esc も、これ）
+//   ui.profile.close()     とじる（「とじる」・板の外・Esc（parts-choose.js）も、これ）。すぐ続けて押しても、後ろの主ボタンは効かない（連打よけ）
 // 開いても閉じても、画面を描き直さず、エンジンの state も送った位置も動かさない。だから、選びかけは、そのまま残る。
 // 開いているあいだだけ、ui.app.local.profile に id が入る。描き直しても出しておきたい画面は、描いたあとに ui.profile.attach(親, id) を呼ぶ。
 // 板は、いつもの画面の前（親の最初の子）に置く：開いているあいだの主ボタンは「とじる」
@@ -85,7 +85,6 @@
       class: 'screen sheet-back',
       'aria-live': 'off', // 読み上げは、板の名前だけ（#app は、変わった所を全部読む）
       onclick: function (event) { if (event.target === back) profile.close(); },
-      onkeydown: function (event) { if (event.key === 'Escape') profile.close(); },
       onwheel: still,
       ontouchmove: still,
     }, [build(view, m)]);
@@ -115,6 +114,7 @@
     var below = parent && parent.querySelector('.sheet-back');
     if (parent) Array.prototype.forEach.call(parent.children, function (n) { if (!below || n === below) n.removeAttribute('inert'); });
     if (from && from.isConnected) from.focus({ preventScroll: true });
+    ui.tapGuard.start(); // 「とじる」と、後ろの主ボタンは同じ場所にある
   };
 
   ui.profile = profile;

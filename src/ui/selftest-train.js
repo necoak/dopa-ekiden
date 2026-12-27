@@ -120,7 +120,8 @@
       return family(m.name) + m.grade + '年' + (m.injured ? '・故障' : '') + plan.board.menus[m.id] + '区' + (plan.own[m.id] ? '自' : '');
     }).join('｜');
     var got = kit.all(ctx, '.opener').map(function (n) { return n.textContent + (n.hasAttribute('data-own') ? '自' : ''); }).join('｜');
-    var links = (count ? '全員をおすすめに戻す' : cardsOf(plan.board).length ? '予算を選び直す' : '') + '全員の表で見る';
+    var summer = cardsOf(plan.board).length > 0;
+    var links = (count ? '全員をおすすめに戻す' : '') + (summer ? '予算を選び直す' : '') + (count && summer ? '｜' : '') + '全員の表で見る';
     return wrong('問い', joined(ctx, '.ask'), 'だれを、何区で育てる？' + t.index + '回目／' + t.count + '回') ||
       wrong('ひとこと', joined(ctx, '.screen.train .look'), count ? '自分で替えた人が ' + count + '人。ほかはおすすめのまま' : 'おすすめを入れてある。このままでOK') ||
       wrong('カード', got, cards) || wrong('下線の字', joined(ctx, '.screen.train .links'), links) ||
@@ -616,6 +617,23 @@
     click(ctx, 'budget');
     if (restProblem(ctx, { step: 'budget', place: keys[1] })) return '戻ったあと：' + restProblem(ctx, { step: 'budget', place: keys[1] });
     kit.primary(ctx).click();
+    // 部員を替えたあとも、予算を選び直せる。替えた部員は、そのまま
+    var grid = ui.view().train.grid;
+    var id = grid[0].memberId;
+    var own = one(id, by(ui.view().train.menus, 'memberId', id).suggested.no === 4 ? 5 : 4);
+    click(ctx, 'member-' + id);
+    click(ctx, 'aim-' + own[id]);
+    click(ctx, 'sheet-close');
+    var bad = restProblem(ctx, { step: 'menu', place: keys[1], own: own }) || layoutProblem(ctx);
+    if (bad) return '部員を替えたあと：' + bad;
+    click(ctx, 'budget');
+    press(ctx, keys[0]);
+    kit.primary(ctx).click();
+    if (restProblem(ctx, { step: 'menu', place: keys[0], own: own })) return '部員を替えて、予算を選び直したあと：' + restProblem(ctx, { step: 'menu', place: keys[0], own: own });
+    click(ctx, 'budget');
+    press(ctx, keys[1]);
+    kit.primary(ctx).click();
+    click(ctx, 'reset');
     kit.primary(ctx).click();
     return ui.view().train.last.place === keys[1] || '回した行き先が ' + ui.view().train.last.place;
   })));

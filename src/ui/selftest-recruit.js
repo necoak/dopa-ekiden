@@ -159,7 +159,7 @@
       return { index: g.index, power: o.section === 'future' ? g.grown : o.team ? cellAt(board(o.picks.concat(g.index)).next, o.section) : cellAt(g.next, o.section) };
     }).sort(function (a, b) {
       var tip = (b.index === o.tip) - (a.index === o.tip);
-      return (o.section === 'future' ? tip : 0) || b.power.value - a.power.value || tip || a.index - b.index;
+      return (o.section === 'future' || o.section === o.best ? tip : 0) || b.power.value - a.power.value || tip || a.index - b.index;
     });
   }
   function power(cell) { return cell.value === null ? 'いない' : figure(cell); }
@@ -326,7 +326,35 @@
     return Object.keys(seen).length > 6 || v.recruit.grid.isLastYear || 'だれを押しても、帯が同じ';
   })));
 
-  // seed をいくつか通して、3人とも：おすすめが先頭にいて（まれに、力が2番目以下のことはある）、走る人に「控え」と言わない（H-033）
+  // いろいろな契約の、1〜3年目の春の3人とも：触らなければ、おすすめの人が、いちばん上で選ばれている（力がいちばん強いとは限らない）
+  test('たくさんの契約の、どの春の何人目でも、おすすめの人がはじめから選ばれていて、カードのいちばん上にいる', once(kit.restoring(function (ctx) {
+    var seen = 0;
+    var weaker = 0;
+    for (var seed = 1; seed <= 20; seed++) {
+      ui.sample.reach({ seed: seed, ai: ui.sample.STRONG, until: function (v) { return v.phase === 'recruit'; } });
+      for (var step = 0; step < 60 && ui.view().phase !== 'contract' && ui.view().year <= 3; step++) {
+        if (ui.view().phase === 'recruit') {
+          var picks = [];
+          for (var n = 0; n < 3; n++) {
+            ui.show('recruit', { picks: picks });
+            var tip = board(picks).suggest.index;
+            var cards = kit.all(ctx, '.choose[data-size="big"] .opt');
+            var where = 'シード' + seed + 'の' + ui.view().year + '年目の' + (n + 1) + '人目：';
+            if (chosenOf(ctx) !== tip) return where + 'おすすめの人が選ばれていない';
+            if (!cards[0].querySelector('.opt-best') || !cards[0].querySelector('input').checked) return where + 'おすすめの人が、いちばん上にいない';
+            var powers = cards.map(function (c) { return Number(c.querySelector('.opt-figure strong').textContent.replace(/[^0-9]/g, '')); });
+            if (powers[1] > powers[0]) weaker++;
+            seen++;
+            picks = picks.concat(tip);
+          }
+        }
+        ui.step(Dopa.sim.choose(ui.app.state, ui.sample.STRONG));
+      }
+    }
+    return { ok: weaker > 0, detail: seen + '回のうち、力が2番目以下のおすすめが ' + weaker + '回' };
+  })));
+
+  // seed をいくつか通して、3人とも：カードと帯と表が合い、走る人に「控え」と言わない（H-033）
   test('何年分の春でも、カードと帯と表が合う。走る見込みの人に、控えと言わない', once(kit.restoring(function (ctx) {
     for (var seed = 1; seed <= 3; seed++) {
       ui.sample.reach({ seed: seed, ai: ui.sample.STRONG, until: function (v) { return v.phase === 'recruit'; } });

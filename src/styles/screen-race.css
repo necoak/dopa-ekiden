@@ -80,8 +80,9 @@
   padding: 2px var(--gap) 0;
 }
 .calling .choose { flex: 1; max-height: 164px; }
-.calling .ask { min-height: 44px; margin: -6px 0 -8px; }
-.calling .links { margin: -8px 0 -6px; }
+/* 「引き直す」と「順位表を見る」の押せる場所（44px）は、札にも緑の帯にも重ねない（上の「次に走る人」は、押せないので重なってよい） */
+.calling .ask { min-height: 44px; margin: -10px 0 -4px; }
+.calling .links { margin: -4px 0 0; }
 .calling .look { font-size: var(--fs-min); white-space: nowrap; }
 .calling .links .link { margin-left: auto; padding-right: 0; }
 .calling .link, .relay.finish { white-space: nowrap; }
@@ -113,6 +114,12 @@
 .opt-tags { display: flex; gap: 2px; white-space: nowrap; }
 .opt-tags .opt-tag { padding: 0 4px; letter-spacing: -.3px; }
 @container stage (max-height: 483.98px) { /* いちばん低い画面 */
+  .calling { padding-top: 0; }
+  .calling .ask { margin-top: -12px; }
+  .calling .next-up { min-height: 36px; }
+  .calling .next-up .face-pic { --face: 36px !important; }
+  .calling :is(.next-label, .mass, .lost-chip) { line-height: 15px; }
+  .calling .next-line { line-height: 21px; }
   .calling .choose[data-size="card"] .opt-face { gap: 1px; padding: 4px 3px 5px; }
   .calling .choose[data-size="card"] .opt-title { line-height: 20px; }
   .calling .choose[data-size="card"] .opt-label { line-height: 14px; }

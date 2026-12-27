@@ -549,6 +549,13 @@
       var change = null;
       var label;
       var onclick;
+      // 3つあるときは、2段に
+      function menuLinks() {
+        var reset = Object.keys(plan.own).length ? parts.link('全員をおすすめに戻す', 'reset', function () { local.own = {}; ui.redraw(); }) : null;
+        var back = cards(board).length ? parts.link('予算を選び直す', 'budget', function () { go({ step: 'budget' }); }) : null;
+        var table = parts.link('全員の表で見る', 'table', function () { local.table = true; ui.redraw(); });
+        return reset && back ? [parts.links([reset, back]), parts.links([null, table])] : [parts.links([reset || back, table])];
+      }
       if (step === 'budget') {
         body = budget(view, board, function (key) { local.place = key; ui.redraw(); });
         change = budgetChange(view, board);
@@ -559,12 +566,7 @@
           parts.ask('だれを、何区で育てる？', train.index + '回目／' + train.count + '回'),
           menuNote(plan),
           people(view, plan, function (id) { local.open = id; ui.redraw(); }),
-          parts.links([
-            Object.keys(plan.own).length ? parts.link('全員をおすすめに戻す', 'reset', function () { local.own = {}; ui.redraw(); })
-              : cards(board).length ? parts.link('予算を選び直す', 'budget', function () { go({ step: 'budget' }); }) : null,
-            parts.link('全員の表で見る', 'table', function () { local.table = true; ui.redraw(); }),
-          ]),
-        ];
+        ].concat(menuLinks());
         change = menuChange(view, plan);
         label = goLabel(train, board);
         onclick = function (event) { ui.act({ type: 'train', place: board.place, menus: plan.menus, keep: Object.keys(plan.own) }, event); };
