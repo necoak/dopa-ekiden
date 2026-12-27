@@ -807,7 +807,7 @@ view.result.budget    = null | Budget                  // 契約の最後の年�
 view.qualifier.budget = null | Budget                  // 予選会に落ちて、来年があるときだけ
 ```
 
-- 春の部費 ＝ 残り ＋ 収入。収入は、年が変わるとき（`next` → `startYear`）に入る。1年目の春は「成績なし」で、大学 ＋ 0 ＋ スポンサー1社。予選落ち（`failed`）と同じにしない（社数は減らさない）
+- 春の部費 ＝ 残り ＋ 収入。収入は、年が変わるとき（`next` → `startYear`）に入る。1年目の春は「成績なし」で、大学 ＋ 0 ＋ スポンサー2社。予選落ち（`failed`）と同じにしない（社数は減らさない）
 - **先にスポンサーの増減、次に収入**：今年シード権を取って1社増えたら、来年の収入は増えたあとの社数で数える
 - 社数は 0〜5。増える・減るは、上限と下限で止める。優勝した年は +2（シード権 +1、優勝 +1）
 - 契約の終わりの残りは、どこにも数えない・残さない（R3-11）。`view.contract` は変えない
@@ -840,7 +840,7 @@ view.qualifier.budget = null | Budget                  // 予選会に落ちて�
 | --- | --- |
 | `train.places` | `key` を持つ配列（先頭が自校）。`label`・`name`・`cost`・`income`・`effects`・`hugeTimes`（特大以上の重みの倍率）・`injuryTimes`・`sponsors`・`perYear`（年に何回まで。なければ `null`） |
 | `money.base` 100、`money.results` | 大学からの分、前の年の成績ごとの分（`failed` 0・`ran` 20・`seeded` 40・`top3` 60・`won` 80）。`money.topRank` 3（「3位以内」の3） |
-| `money.sponsor` | `income` 20（1社あたり）・`start` 1・`range` `[0, 5]`・`change`（`failed` −1・`seeded` +1・`won` +1） |
+| `money.sponsor` | `income` 20（1社あたり）・`start` 2・`range` `[0, 5]`・`change`（`failed` −1・`seeded` +1・`won` +1） |
 
 #### 自動プレイ（9.5節を変える）
 
