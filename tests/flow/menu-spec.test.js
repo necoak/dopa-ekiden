@@ -221,16 +221,18 @@ test('T-643c の3：省いたら「なし」。おすすめの計算を差し替
 //   正月の見込みの並び（区間ごとに、その区間のメニューで育てた数）に入る人は、走る区間（run）。
 //   来年の並び（4年が抜けたあと）に入る1〜3年は、来年走る区間（next）。今年も走る人は、来年の得が今年の損より大きいときだけ。
 //   残りの控えは、いまの走者との秒の差がいちばん小さい区間（near）
-function suggest(state, view) {
+// noise：並びの同点（能力が上限の100どうしなど）を、別の割れ方にするための、ごく小さい足し算（1e-9 台。損得の比べには使わない）
+function suggest(state, view, noise = null) {
   const last = state.year === YEARS;
   const rounds = C.YEAR.slice(state.train.done);
   const grownFits = (m, spans) =>
     C.SECTIONS.map((s, i) => C.fit(C.growRounds(m.abilities, spans, { mode: state.mode, menu: i + 1, paceTimes: C.paceTimesOf(m, hidden(state, m)) }, m.rest), s));
   const then = state.members.map((m) => grownFits(m, rounds));
-  const now = C.bestLineup(then).at;
+  const shake = (rows) => (noise ? rows.map((r) => r.map((v) => v + noise.next() * 1e-9)) : rows);
+  const now = C.bestLineup(shake(then)).at;
   const stays = state.members.map((m, k) => k).filter((k) => !last && state.members[k].grade < 4);
   const next = state.members.map((m, k) => (stays.includes(k) ? grownFits(m, [...rounds, ...C.YEAR]) : null));
-  const nextAt = last ? C.SECTIONS.map(() => null) : C.bestLineup(stays.map((k) => next[k])).at.map((p) => (p === null ? null : stays[p]));
+  const nextAt = last ? C.SECTIONS.map(() => null) : C.bestLineup(shake(stays.map((k) => next[k]))).at.map((p) => (p === null ? null : stays[p]));
   // 本人にとって力が同じ区間どうし（上限の100どうしなど）は、並びの入れ替えが同点になる
   const tie = (k, a, b) => Math.abs(then[k][a - 1] - then[k][b - 1]) < 1e-9 && C.SECTIONS[a - 1].coef === C.SECTIONS[b - 1].coef;
   const rows = state.members.map((m, k) => {
@@ -254,6 +256,7 @@ function suggest(state, view) {
 
 test('T-643c の5：おすすめの個人メニューは、企画書5節のとおり（200契約の全部の回。最後の年は next がない）', () => {
   let rounds = 0;
+  let ties = 0;
   const keys = {};
   const bad = [];
   for (let seed = 1; seed <= 200; seed += 1) {
@@ -267,12 +270,25 @@ test('T-643c の5：おすすめの個人メニューは、企画書5節のと�
         const { rows: want, tie } = suggest(state, view);
         const got = view.train.menus.map((r) => ({ no: r.suggested.no, key: r.suggested.reason.key }));
         const same = (no) => (no === 6 ? 3 : no);
+        // 同点の割れ方が違うだけのものは、別の割れ方（40通り）のどれかに合えばよい
+        let others = null;
+        const otherWays = () => {
+          if (!others) {
+            const noise = D.rng.stream(seed, `qa-menu-tie-${state.year}-${state.train.done}`);
+            others = Array.from({ length: 40 }, () => suggest(state, view, noise).rows);
+          }
+          return others;
+        };
+        const fits = (a, b) => same(a.no) === same(b.no) && a.key === b.key;
         view.train.menus.forEach((r, i) => {
           assert.equal(r.memberId, state.members[i].id);
           assert.equal(r.suggested.reason.section.no, r.suggested.no);
           keys[got[i].key] = (keys[got[i].key] || 0) + 1;
           const equal = got[i].key === 'run' && want[i].key === 'run' && tie(i, got[i].no, want[i].no);
-          if ((same(got[i].no) !== same(want[i].no) && !equal) || got[i].key !== want[i].key) bad.push(`seed ${seed} ${state.year}年目 ${state.train.done + 1}回目 ${r.memberId} ${JSON.stringify(got[i])} ≠ ${JSON.stringify(want[i])}`);
+          const off = (same(got[i].no) !== same(want[i].no) && !equal) || got[i].key !== want[i].key;
+          const tied = off && otherWays().some((rows) => fits(got[i], rows[i]));
+          if (tied) ties += 1;
+          if (off && !tied) bad.push(`seed ${seed} ${state.year}年目 ${state.train.done + 1}回目 ${r.memberId} ${JSON.stringify(got[i])} ≠ ${JSON.stringify(want[i])}`);
         });
         const running = got.filter((g) => g.key === 'run').map((g) => g.no);
         assert.equal(new Set(running).size, running.length, `seed ${seed}：同じ区間を走る人が2人`);
@@ -281,6 +297,8 @@ test('T-643c の5：おすすめの個人メニューは、企画書5節のと�
     });
   }
   assert.deepStrictEqual({ n: bad.length, first: bad.slice(0, 5) }, { n: 0, first: [] });
+  console.log(`# おすすめ：同点の割れ方だけが違ったもの ${ties}件`);
+  assert.ok(ties < rounds / 200, `同点扱いが多すぎる：${ties} / ${rounds}`); // いまは 7件（上限の100どうしが並ぶ終盤だけ）
   assert.ok(rounds > 4000 && keys.run > 0 && keys.next > 0 && keys.near > 0, `${rounds} ${JSON.stringify(keys)}`);
 });
 
@@ -583,9 +601,8 @@ test('T-643c の6・11.6節「見せてはいけない値」：開いていな�
   assert.ok(checked > 80, String(checked));
 });
 
-test('T-643b の7・T-643c の9：qualifyChance は自校の chance と同じ数。春と秋は、伸びが 80 に届かない部なら、メニューを替えても動かない（±1）', () => {
-  // 80 から上は伸びが半分（D-069 (2)）なので、高い能力のある部では、総合の伸びがメニューで変わる。
-  // そこは数だけ出す（条件9の「春と秋はメニューで動かない」は、伸び半分より前の文）
+test('T-643b の7・T-643c の9：qualifyChance は自校の chance と同じ数。春と秋は、メニューを替えてもほとんど動かない（伸びが 80 に届かない部は ±1、能力の高い部は 3pt まで。H-035）', () => {
+  // 80 から上は伸びが半分（D-069 (2)）なので、高い能力のある部では、総合の伸びがメニューで変わる。そこは 3pt まで（H-035）
   const rng = D.rng.stream(5, 'qa-menu-chance');
   let checked = 0;
   let still = 0;
@@ -617,6 +634,7 @@ test('T-643b の7・T-643c の9：qualifyChance は自校の chance と同じ数
     });
   }
   console.log(`# 高い能力のある部で、メニューを替えて動いた見込みの最大 ${max}pt`);
+  assert.ok(max <= 3, `高い能力のある部で ${max}pt 動いた`);
   assert.ok(checked > 300 && still > 100, `${checked} ${still}`);
 });
 
@@ -640,39 +658,9 @@ test('T-643c の8：trainBoard の重さ（押すたびに呼ぶ）', () => {
 
 // 下の1本は、条件の文のとおり。候補の能力は入部まで見えず、勧誘の表は見立てからの推定で数えるので、新入生がからむ区間は3点を超えうる
 // （推定と同じ能力にすると差は0。その下のテストで見る）。条件の文を PO が直すまで、落ちたままにする
-test('T-643c の10：契約の最後の年、勧誘の表の「正月」と、おすすめの3人を取ったあとの練習の「正月」の差が、8区間とも3点以内', () => {
-  let springs = 0;
-  let over = 0;
-  let max = 0;
-  let first = '';
-  for (let seed = 1; seed <= 600 && springs < 250; seed += 1) {
-    walk(D, {
-      seed,
-      pick: (engine, state) => engine.engine.actions(state)[0],
-      onState(state) {
-        if (state.phase !== 'recruit' || state.year !== YEARS) return;
-        springs += 1;
-        const picks = [];
-        for (let k = 0; k < 3; k += 1) picks.push(D.engine.recruitBoard(state, picks).suggest.index);
-        const { next } = D.engine.recruitBoard(state, picks);
-        const after = D.engine.apply(state, { type: 'recruit', picks }).state;
-        const { team } = D.engine.view(after).train.board;
-        next.forEach((n, i) => {
-          const d = Math.abs((n.value || 0) - team[i].then.value);
-          if (d > 3) {
-            over += 1;
-            if (!first) first = `seed ${seed} ${i + 1}区 勧誘${n.value} 練習${team[i].then.value}`;
-          }
-          max = Math.max(max, d);
-        });
-      },
-    });
-  }
-  assert.ok(springs >= 200, String(springs));
-  assert.deepStrictEqual({ over, max: max > 3 ? max : 0 }, { over: 0, max: 0 }, `${springs * 8}区間のうち${over}区間が3点超（最大${max}点）。はじめは ${first}`);
-});
-
-test('T-643c の10の切り分け：入った3人の能力が勧誘の推定どおりなら、最後の年の勧誘の「正月」と練習の「正月」は、8区間とも同じ数', () => {
+// 条件10の言葉は H-035（PO の決定、backlog）で「同じ人・同じメニューなら同じ数」に直った。候補の能力は入部まで分からないので、
+// 入った3人の能力を勧誘の画面の推定（総合と向く区間）どおりに置きかえて、ほかは同じ数かを見る
+test('T-643c の10（H-035）：同じ人・同じメニューなら、最後の年の勧誘の「正月」と練習の「正月」は、8区間とも同じ数', () => {
   let springs = 0;
   for (let seed = 1; seed <= 600 && springs < 120; seed += 1) {
     walk(D, {

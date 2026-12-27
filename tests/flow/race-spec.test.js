@@ -320,12 +320,12 @@ test('qa 6節：区間新は区間賞で記録より速いときだけ。渡し�
   assert.deepEqual(plain(end.records), records.map((r, i) => r || RECORDS[i]));
 });
 
-test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準偏差3、55.2超で突破。1点＝10秒。見込み%と突破の割合が合う', () => {
+test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準偏差3、53.5超で突破。1点＝10秒。見込み%と突破の割合が合う', () => {
   const rnd = random(52);
   const n = 8000;
   let teams = 0;
   while (teams < 6) {
-    const level = 50.7 + teams * 2; // 突破ラインの −4.5 から 2点刻みで6組
+    const level = 49 + teams * 2; // 突破ラインの −4.5 から 2点刻みで6組
     const members = makeTeam(rnd, () => level + (rnd() - 0.5) * 20);
     const totals = members.filter((m) => m.rest === 0).map((m) => avg(KEYS.map((k) => m.abilities[k])));
     const score = avg(totals.sort((a, b) => b - a).slice(0, 8));
@@ -345,26 +345,24 @@ test('qa 6節：予選会は走れる部員の総合上位8人の平均＋標準
       }
     }
     near((passed / n) * 100, chance, 2.5, `総合上位8人の平均 ${score.toFixed(2)} の突破の割合`);
-    near(avg(margins), (score - 55.2) * 10, 2, '秒の平均');
+    near(avg(margins), (score - 53.5) * 10, 2, '秒の平均');
     near(sd(margins), 30, 1.5, '秒のぶれ');
     teams += 1;
   }
-  const even = [...Array(12).keys()].map((i) => person(i + 1, 55.2));
+  const even = [...Array(12).keys()].map((i) => person(i + 1, 53.5));
   assert.equal(race.qualifyChance(even), 50);
   // 「超えたら」と秒の見せ方は、ぶれを 0 にした別のエンジンで境を確かめる
   const still = loadEngineFast();
   still.config.qualifier.spread = 0;
   const squadOf = (value) => [...Array(12).keys()].map((i) => person(i + 1, value));
-  // ちょうどの場合：全員 55.2 では足し算の丸めが入りうるので、
-  // 上位8人の合計が誤差なく 441.6 になる組（総合56が7人、49.6が1人。下の4人は40）で作る
-  const five = (values) => Object.fromEntries(KEYS.map((k, i) => [k, values[i]]));
-  const exact = [...Array(12).keys()].map((i) => person(i + 1, i < 7 ? 56 : i === 7 ? five([49, 49, 50, 50, 50]) : 40));
-  assert.equal((56 * 7 + (49 * 2 + 50 * 3) / 5) / 8, 55.2, 'ちょうど 55.2 になる組');
+  // ちょうどの場合：上位8人の合計が誤差なく 428 になる組（総合54が7人、50が1人。下の4人は40）
+  const exact = [...Array(12).keys()].map((i) => person(i + 1, i < 7 ? 54 : i === 7 ? 50 : 40));
+  assert.equal((54 * 7 + 50) / 8, 53.5, 'ちょうど 53.5 になる組');
   for (const [members, passed, marginSec, label] of [
-    [exact, false, -1, 'ちょうど 55.2'],
-    [squadOf(55.21), true, 1, '55.21'],
-    [squadOf(55.19), false, -1, '55.19'],
-    [squadOf(56), true, 8, '56'],
+    [exact, false, -1, 'ちょうど 53.5'],
+    [squadOf(53.51), true, 1, '53.51'],
+    [squadOf(53.49), false, -1, '53.49'],
+    [squadOf(54.3), true, 8, '54.3'],
   ]) {
     assert.deepEqual(plain(still.race.qualify({ seed: 1, year: 1, members })), { passed, marginSec }, `平均 ${label}`);
   }

@@ -36,9 +36,9 @@ function reputationAfter(events, start) {
   return reputation;
 }
 const AI = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'advised' };
-// 先頭の2契約は、勇退（名鑑と評判が残る）と解任（評判が残ったまま次の監督へ）になる種を置く（この AI で探した。2026-12-27）
+// 先頭の2契約は、勇退（名鑑と評判が残る）と解任（評判が残ったまま次の監督へ）になる種を置く（この AI で探した。2026-12-27、T-645 の強さで探し直した）
 const RETIRED_SEED = 31001;
-const DISMISSED_SEED = 31014;
+const DISMISSED_SEED = 31025;
 
 // docs/api.md 8節の「UI の手順」のとおりに1契約を遊ぶ。disk は保存してある文字列
 function career(disk, seed, mode) {

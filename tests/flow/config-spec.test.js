@@ -215,7 +215,7 @@ const DESIGN = {
     results: { failed: 0, ran: 20, seeded: 40, top3: 60, won: 80 },
     topRank: 3,
     perReputation: 0.5,
-    sponsor: { income: 20, start: 1, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
+    sponsor: { income: 20, start: 2, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
   },
   // D-062・D-065・D-068：60秒。4つが20%ずつ・なし20%。印が光るのは30%以上
   得意な天候: {
@@ -235,7 +235,7 @@ const DESIGN = {
     成績ごとの評判: { failed: -8, ran: 1, seeded: 4, top3: 7, won: 12 },
     評判の加算の最大: 8,
   },
-  予選会: { runners: 8, spread: 3, line: 55.2, secPerPoint: 10, minMarginSec: 1, chanceRange: [1, 99] },
+  予選会: { runners: 8, spread: 3, line: 53.5, secPerPoint: 10, minMarginSec: 1, chanceRange: [1, 99] },
   区間: SECTION_ROWS.map(([trait, weights, k, base], i) => [
     i + 1,
     `${i + 1}区`,
@@ -248,8 +248,8 @@ const DESIGN = {
   基準の適性: 50,
   本番の役: [['ブレーキ', 90, 5], ['粘り', 20, 25], ['好走', 0, 45], ['快走', -30, 21], ['激走', -60, 4]],
   本番力の式: { tier: 'brake', base: 3.5, slope: 5, per: 100 },
-  // paceSec：強さ合わせの手（D-066 の仮の値。T-645 で動かすときは、ここと企画書も直す）
-  ライバル: { count: 15, weakest: 55, step: 2.1, yearSpread: 3, sectionSpread: 7, nerve: 50, rough: { base: 50, pull: 0.5, spread: 10 }, staminaSpread: 7, paceSec: 22 },
+  // paceSec：強さ合わせの手（T-645・D-075 で 30秒。動かすときは、ここと決定記録も直す）
+  ライバル: { count: 15, weakest: 55, step: 2.1, yearSpread: 3, sectionSpread: 7, nerve: 50, rough: { base: 50, pull: 0.5, spread: 10 }, staminaSpread: 7, paceSec: 30 },
   // 企画書6節の天候の表。key は docs/api.md 11.2節。effects は「どの区間に、何を混ぜ、どの役の重みを何倍にするか」
   天候: [
     ['sunny', '晴れ', '力どおりの日', []],
@@ -359,7 +359,9 @@ test('写し間違いの自己点検：区間の2つの時刻の行と確率の�
     '×（3.5 − 本番力 ÷ 100 × 5）。0 より小さくしない',
     '20 × 社数',
     '予選落ち 0、出場 20、シード権 40、3位以内 60、優勝 80（いちばんよい1つ）',
-    '55.2 を超えたら突破',
+    '53.5 を超えたら突破',
+    'スポンサーははじめ2社',
+    '1年目の春は 140万円',
     '評判 ÷ 100 × 8',
     '予選落ち −8、出場 +1、シード権 +4、3位以内 +7、優勝 +12',
     '80 から上のぶんは、伸びが半分',

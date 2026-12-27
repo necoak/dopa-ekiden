@@ -4,7 +4,7 @@
 //   node tests/flow/long-play.js                    1万契約（シード1から）
 //   node tests/flow/long-play.js --n 300 --from 501  数と最初のシードを変える
 //
-// 同じ longPlay() の250契約を、long-play.test.js が `node --test tests/` で回す。
+// 同じ longPlay() の450契約を、long-play.test.js が `node --test tests/` で回す。
 //
 // 1つの保存の文字列（disk）を、画面の手順（docs/api.md 8節の「UI の手順」）のとおりに使い回して、契約を続けて遊ぶ：
 // 起動で unpack → create → 毎年の春に pack（書いたものを読み戻して比べる）→ 終わったら settle して pack。
