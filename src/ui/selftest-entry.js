@@ -98,6 +98,15 @@
     return bad || kit.layoutProblem(ctx) || ui.rosterProblems(ctx.root)[0] || '';
   }
 
+  // 板の「おすすめ」（D-077）：いまの並び base の i 番目に入れて、8区間の合計がいちばん小さくなる人。いちばん速い並びか、だれに替えても小さくならなければ、いまの人。同じ秒なら、板の上の人（list の順）
+  function tipOf(v, base, i, list) {
+    var size = count();
+    if (base.slice(0, size).join() === v.entry.best.join()) return base[i];
+    var secs = list.map(function (id) { return sum(put(base, i, id).slice(0, size)); });
+    var least = Math.min.apply(null, secs);
+    return least < sum(base.slice(0, size)) ? list[secs.indexOf(least)] : base[i];
+  }
+
   // 「4区を、だれに走らせる？」の板
   function sheetProblem(ctx, v, o) {
     var e = v.entry;
@@ -108,10 +117,11 @@
     function place(n) { return n < count() ? (n + 1) + '区' : '補欠'; }
     // いまの人が先頭、残りは、その区間の力が強い順
     var list = [now].concat(o.base.filter(function (id) { return id !== now; }).map(function (id, n) { return { id: id, n: n }; }).sort(function (a, b) { return e.fits[b.id][i].value - e.fits[a.id][i].value || a.n - b.n; }).map(function (x) { return x.id; }));
+    var tip = tipOf(v, o.base, i, list);
     var want = list.map(function (id) {
       var m = memberOf(v, id);
       var fit = e.fits[id][i];
-      return family(m.name) + (id === e.best[i] ? 'おすすめ' : '') + (id === now ? 'いまの' : '') + place(o.base.indexOf(id)) + (fit.slip !== null ? '・転倒 ' + fit.slip + '%' : m.like ? '・' + m.like.label : '') + (i + 1) + '区の力' + figure(fit);
+      return family(m.name) + (id === tip ? 'おすすめ' : '') + (id === now ? 'いまの' : '') + place(o.base.indexOf(id)) + (fit.slip !== null ? '・転倒 ' + fit.slip + '%' : m.like ? '・' + m.like.label : '') + (i + 1) + '区の力' + figure(fit);
     }).join('｜');
     var chosen = kit.all(ctx, 'input[name="runner"]:checked').map(function (n) { return n.value; }).join();
     return wrong('板の名前', one(ctx, '.sheet-title'), (i + 1) + '区を、だれに走らせる？') ||
@@ -267,6 +277,40 @@
     if (ui.view().phase !== 'race') return '次の局面: ' + ui.view().phase;
     var got = ui.view().race.lineup.map(function (x) { return x.memberId; }).join();
     return got === now.slice(0, size).join() || '渡った並び ' + got;
+  })));
+
+  // 自分で替えたあとの板でも：「おすすめ」はちょうど1人で、その人に替えると、だれに替えるより速い。はじめの並びと、いちばん速い並びに戻したあとは、いまの人
+  test('板の「おすすめ」は、いまの並びから替えて、全体がいちばん速くなる人。替えて速くなる人がいなければ、いまの人', once(kit.restoring(function (ctx) {
+    var seen = { all: 0, moved: 0, notBest: 0, stay: 0 };
+    for (var seed = 1; seed <= 12; seed++) {
+      ui.sample.reach({ seed: seed, ai: ui.sample.STRONG, until: function (v) { return v.phase === 'entry' && v.year === 1 + seed % 3; } });
+      var v = ui.view();
+      var first = firstOf(v);
+      var bases = [first];
+      for (var n = 0; n < 6; n++) { // 1回ずつ、ちがう所を替えていく
+        var from = (seed + n * 3) % count();
+        bases.push(put(bases[n], from, first[(from + 1 + (seed * 5 + n * 7) % (first.length - 1)) % first.length]));
+      }
+      for (var b = 0; b < bases.length; b++) {
+        for (var i = 0; i < count(); i++) {
+          ui.show('entry', { slots: bases[b], at: i, base: bases[b] });
+          var tips = kit.all(ctx, '.sheet .opt').filter(function (n) { return n.querySelector('.opt-best'); }).map(function (n) { return n.getAttribute('data-person'); });
+          var where = 'シード' + seed + 'の' + b + '回替えた並びの、' + (i + 1) + '区の板：';
+          if (tips.length !== 1) return where + 'おすすめが ' + tips.length + '人';
+          var now = sum(bases[b].slice(0, count()));
+          var secs = first.map(function (id) { return sum(put(bases[b], i, id).slice(0, count())); });
+          var got = sum(put(bases[b], i, tips[0]).slice(0, count()));
+          if (!b) {
+            if (tips[0] !== first[i]) return where + 'いちばん速い並びなのに、おすすめが、いまの人でない';
+          } else if (got !== Math.min.apply(null, secs)) return where + 'おすすめより速くなる人がいる';
+          else if (tips[0] !== bases[b][i] && got >= now) return where + '速くならない人が、おすすめ';
+          seen.all++;
+          if (tips[0] !== bases[b][i]) seen.moved++; else if (b) seen.stay++;
+          if (tips[0] !== v.entry.best[i]) seen.notBest++;
+        }
+      }
+    }
+    return { ok: seen.moved > 0 && seen.stay > 0 && seen.notBest > 0, detail: '板' + seen.all + '枚。替えるほうがおすすめ ' + seen.moved + '、いまの人のまま ' + seen.stay + '（はじめの並びをのぞく）、いちばん速い並びの人でない ' + seen.notBest };
   })));
 
   // sec は整数にした目安なので、まれに、替えたほうの足し算が小さくなる。そのときも「速い」とは言わない

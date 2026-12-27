@@ -1,6 +1,7 @@
 // 勧誘の画面（局面 recruit。D-057・D-076）。3人を、1人ずつ選ぶ。問いは2つ：「どの区間を補強する？」→「6区に、だれを取る？」。
 // おすすめの区間とおすすめの1人が、はじめから選ばれているので、主ボタンを3回押すだけでもよい。
 //   区間のカード：おすすめの1人が走る区間 → 「抜け」（来年いない区間）→ 補強したい区間、の順に2つと「ほか」（押すと、全部の区間）。
+//                 おすすめの区間には、いつも「おすすめ」の札（ほかを選んでも残る。D-077）。
 //                 おすすめの理由に区間がないとき（先の伸びがいちばん）は、区間の代わりに「先の楽しみ」。
 //   人のカード：おすすめの区間なら、おすすめの1人がいつもいちばん上。続けて、その区間の力が強い順に、合わせて3人（「ほかの○人」で残りも）。数は、その区間の力1つだけ。顔を押すと詳細の板。
 //   緑の帯：選んでいる子を取ると、その区間がどう変わるか（前 → 後）と、残る穴。
@@ -181,7 +182,7 @@
     if (shown.indexOf(o.section) < 0) shown = shown.concat(o.section); // 「ほか」や表から選んだ区間
     function card(no) {
       var cell = no === FUTURE ? null : o.now.next[no - 1];
-      return { key: String(no), title: sectionName(view, no), sub: !cell ? (view.recruit.grid.isLastYear ? 'この正月' : endGrade(view) + '年で強い') : cell.id === null ? '来年いない' : (view.recruit.grid.isLastYear ? '正月 ' : '来年 ') + cell.rank + ' ' + cell.value, bad: !!cell && cell.id === null };
+      return { key: String(no), title: sectionName(view, no), best: no === o.best.section, sub: !cell ? (view.recruit.grid.isLastYear ? 'この正月' : endGrade(view) + '年で強い') : cell.id === null ? '来年いない' : (view.recruit.grid.isLastYear ? '正月 ' : '来年 ') + cell.rank + ' ' + cell.value, bad: !!cell && cell.id === null };
     }
     return parts.choose({
       group: 'section', label: '補強する区間', size: 'mini', value: String(o.section),
