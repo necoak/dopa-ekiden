@@ -58,12 +58,14 @@
 
 /* ---- 開くカード「›」 ---- */
 .openers { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.screen .opener { gap: 8px; width: 100%; min-height: 50px; padding: 4px 9px 4px 7px; border-radius: 12px; text-align: left; }
+.screen .opener { position: relative; gap: 8px; width: 100%; min-height: 50px; padding: 4px 9px 4px 7px; border-radius: 12px; text-align: left; }
 .opener .face-pic { flex: none; }
 .opener .opt-title { font-size: var(--fs-body); line-height: 20px; }
+.opener-low { display: flex; align-items: center; gap: 5px; }
 .opener-value { flex: none; margin-left: auto; color: var(--accent); font-size: var(--fs-lead); font-weight: 800; }
 .opener[data-own] .opener-value { margin-right: 1px; padding: 0 6px; border-radius: 6px; background: var(--own); color: #ffffff; font-size: var(--fs-body); line-height: 24px; }
 :root { --own: #7a2fb0; } /* 自分で替えた */
+.opener-flag { position: absolute; top: -6px; right: 8px; padding: 0 6px; border-radius: 5px; background: #1c2f57; color: #ffffff; font-size: var(--fs-min); font-weight: 700; line-height: 17px; }
 .opener-more { flex: none; width: 8px; height: 8px; margin-left: -2px; border: solid var(--accent); border-width: 2.5px 2.5px 0 0; transform: rotate(45deg); }
 
 /* ---- 下線の字 ---- */
@@ -92,7 +94,10 @@
 @media (max-width: 389px) {
   .choose[data-size="mini"] .opt-title[data-long] { font-size: var(--fs-label); letter-spacing: -.5px; }
   .choose[data-size="mini"] .opt-sub { letter-spacing: -.3px; }
+  .screen .opener { gap: 5px; padding-inline: 5px; }
   .opener .opt-sub { letter-spacing: -.6px; }
+  .opener[data-own] .opener-value { padding: 0 3px; letter-spacing: -.4px; }
+  .choose[data-size="big"] .opt-sub { letter-spacing: -.4px; }
 }
 @media (max-width: 359px) {
   .ask h2 { font-size: 18px; }
@@ -114,6 +119,7 @@
   .opener-value { font-size: var(--fs-body); }
   .opener[data-own] .opener-value { padding: 0 3px; font-size: 14px; }
   .opener-more { width: 7px; height: 7px; }
+  .opener-flag { top: -9px; }
   .change-row { gap: 4px; }
   .change-main { gap: 5px; }
   .change-main > strong { font-size: 20px; }

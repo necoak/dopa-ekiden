@@ -98,9 +98,14 @@
 .growth-tag[data-tone="heal"] { background: #1c6b3c; color: #ffffff; }
 .growth-cell { margin: 0 1px; border-radius: 5px; line-height: 20px; text-align: center; letter-spacing: -.3px; }
 .growth-cell .rank { font-size: inherit; }
+/* 大きな伸び（緑の板）のほかは、灰色に寄せて細く。読めるが、沈む */
+.growth-cell:not([data-top]), .growth-aim { color: #5a6b85; font-weight: 400; }
+.growth-cell:not([data-top]) strong, .growth-aim .rank strong { color: inherit; font-weight: 600; }
+.growth-cell:not([data-top]) b, .growth-line .growth-aim b { color: #3f7257; font-weight: 600; }
 .growth-cell b { margin-left: 1px; color: #0a6b35; font-weight: 800; }
-.growth-cell[data-top] { background: #0a6b35; color: #ffffff; }
+.growth-cell[data-top] { background: #0a6b35; color: #ffffff; font-weight: 800; }
 .growth-cell[data-top] :is(b, strong) { color: inherit; }
+@media (max-width: 401px) { .growth-cell { margin: 0; letter-spacing: -.6px; } }
 .growth-line [data-long] { font-size: var(--fs-min); letter-spacing: -1px; }
 .growth-line [data-long="2"] { letter-spacing: -1.6px; }
 .growth-line [data-long="2"] b { margin-left: 0; }
