@@ -283,10 +283,11 @@ const career = (races) => ({
   years: races.map(([out, back, rank, power], i) => ({ year: i + 1, exempt: true, passed: null, ran: true, rank, power, weather: { out, back }, spins: 11, income: 100 })),
   moneyLeft: 0,
 });
-async function snowOf(rows) {
+// 測るのは、声の札と朝の2択を使わない人（silent）。おすすめのままの人（advised）は、値に入らない
+async function snowOf(rows, advised = many(5, [['sunny', 'sunny', 1, 1], ['snow', 'snow', 16, 1]])) {
   const D = loadEngineEven();
   const { judge } = await import(pathToFileURL(path.join(ROOT, 'tools', 'sim.mjs')).href);
-  return judge({ advised: rows }, { advised: D.sim.summary(rows) }).results.find((r) => r.id === 'I13');
+  return judge({ advised, silent: rows }, { advised: D.sim.summary(advised), silent: D.sim.summary(rows) }).results.find((r) => r.id === 'I13');
 }
 const many = (n, races) => Array.from({ length: n }, (_, i) => career(typeof races === 'function' ? races(i) : races));
 
