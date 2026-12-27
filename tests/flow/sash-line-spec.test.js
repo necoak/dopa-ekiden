@@ -17,7 +17,7 @@ const vm = require('node:vm');
 const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'face.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 const LOST_TEXT = '襷がつながらない（繰り上げスタート）';
 const PAIRS = [[600, 1200], [300, 600], [300, 480]]; // [一斉スタート, 繰り上げ]（秒）
 const BASE = [3750, 4080, 3690, 4350, 3600, 3780, 4380, 4140];
@@ -177,7 +177,7 @@ test('T-647 の3：中継所の境目。1199秒はつながり、1200秒は途�
 test('T-647 の3：途切れた回数は、年の記録（契約の終わり「繰り上げ○回」）にも、決まりのとおりに入る', () => {
   const D = loadEngineFast();
   Object.assign(D.config.race.handoff, { massStartSec: 300, limitSec: 600 });
-  const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+  const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
   const counts = new Set();
   for (let seed = 1; seed <= 40; seed += 1) {
     let state = D.engine.create({ seed, mode: 'normal', school: D.engine.suggestSchool(seed) });
@@ -252,7 +252,7 @@ const byKey = (node, key) => find(node, (n) => n.attrs['data-key'] === key)[0];
 // 次に走る区間が next（1〜8。9 は全部走り終えた）の大会の state を、本当に遊んで作る
 function statesByNext(D) {
   const out = {};
-  const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+  const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
   let state = D.engine.create({ seed: 1, mode: 'normal', school: D.engine.suggestSchool(1) });
   for (let guard = 0; D.engine.actions(state).length && Object.keys(out).length < 9; guard += 1) {
     assert.ok(guard < 1000);

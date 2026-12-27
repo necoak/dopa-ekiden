@@ -37,7 +37,7 @@ function legal(state, v, a) {
   if (!a || typeof a !== 'object') return false;
   const distinct = (list, n) => Array.isArray(list) && Array.from(list).length === n && new Set(list).size === n;
   const now = { recruit: 'recruit', entry: 'enter', result: 'next' }[v.phase]
-    || (v.phase === 'train' ? (v.train.done ? 'next' : 'train') : v.phase === 'qualifier' ? (v.qualifier.done ? 'next' : 'qualify') : v.phase === 'race' ? (v.race.done ? 'next' : 'run') : null);
+    || (v.phase === 'review' ? 'next' : v.phase === 'train' ? (v.train.done ? 'next' : 'train') : v.phase === 'qualifier' ? (v.qualifier.done ? 'next' : 'qualify') : v.phase === 'race' ? (v.race.done ? 'next' : 'run') : null);
   // 引き直し（T-649）：本番の途中で、残りがあるときだけ
   if (a.type === 'deal') return v.phase === 'race' && !v.race.done && v.race.dealsLeft > 0;
   if (typeof a.type !== 'string' || a.type !== now) return false;
@@ -50,7 +50,7 @@ function legal(state, v, a) {
 }
 
 // 行き先と個人メニュー（docs/api.md 11.6節「操作」と断る条件の表）。menus・keep は省ける
-const COSTS = { home: 0, cross: 80, altitude: 80, abroad: 200, sales: 0 };
+const COSTS = { home: 0, cross: 100, altitude: 100, abroad: 330, sales: 0 };
 function legalTrain(state, v, a) {
   if (typeof a.place !== 'string' || !Object.hasOwn(COSTS, a.place)) return false;
   if (a.place !== 'home' && v.season !== 'summer') return false;
@@ -122,7 +122,8 @@ test(`でたらめな操作で ${RUNS} 回：例外なく契約の終わりに�
       state = freeze(out.state);
       steps += 1;
       // 上限は、朝の入れ替え（最大8手）と引き直し（大会ごとに3手、最大12手）を足した数
-      assert.ok(steps <= 92, `seed ${seed}：終わらない`);
+      // 10年ぶん（1年は多くて23手＋引き直しと入れ替え）
+      assert.ok(steps <= 260, `seed ${seed}：終わらない`);
       if (['train', 'qualify', 'run'].includes(action.type)) spins += 1;
 
       const v = g.view(state);
@@ -134,7 +135,7 @@ test(`でたらめな操作で ${RUNS} 回：例外なく契約の終わりに�
       assert.deepEqual(grades, v.phase === 'recruit' ? [0, 3, 3, 3] : [3, 3, 3, 3], `seed ${seed} ${v.phase}`);
       assert.equal(new Set(v.members.map((m) => m.id)).size, v.members.length);
       assert.equal(new Set(v.members.map((m) => m.name)).size, v.members.length);
-      assert.ok(v.year >= 1 && v.year <= 4 && v.failStreak >= 0 && v.failStreak <= 2);
+      assert.ok(v.year >= 1 && v.year <= 10 && v.failStreak >= 0 && v.failStreak <= 10);
       assert.ok(v.members.filter((m) => m.canRun).length >= 8, `seed ${seed}：走れる部員が8人を割った`);
       if (action.type === 'run') {
         const run = out.events[0].run;
@@ -168,7 +169,7 @@ test(`でたらめな操作で ${RUNS} 回：例外なく契約の終わりに�
     assert.ok(p.after >= 0 && p.after <= 100 && p.after === p.before + p.delta);
     endings.add(v.contract.ending);
   }
-  assert.equal(endings.size, 4);
+  assert.deepEqual([...endings].sort(), ['dismissed', 'legend', 'retired']);
 });
 
 // 配列の穴は「穴」と書く（JSON では null と見分けがつかないため）
@@ -213,7 +214,7 @@ test('壊れた操作：例外が出ない。出せない操作は rejected で 
       state = freeze(game.apply(state, next).state);
     }
   }
-  assert.equal(phases.size, 7);
+  assert.equal(phases.size, 8);
   assert.ok(rejected > 10000);
   assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length}件が約束と違う`);
 });
@@ -307,7 +308,7 @@ test('見せてはいけない値：候補の能力、これからの出来・�
       state = game.apply(state, action).state;
     }
   }
-  assert.equal(phases.size, 7);
+  assert.equal(phases.size, 8);
 });
 
 // ほかの通しのテストは速い読み込み（loadEngineFast）を使うので、Node の道具が見えてしまう。
@@ -318,7 +319,7 @@ test('エンジンは画面・Node・Math.random・Date に頼らずに、1契�
   for (const file of engineFiles()) vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
   const bare = load(() => context.Dopa).game;
   let state = bare.create({ seed: 1 });
-  for (let guard = 0; guard < 200 && bare.actions(state).length; guard += 1) {
+  for (let guard = 0; guard < 500 && bare.actions(state).length; guard += 1) {
     const out = bare.apply(state, bare.actions(state)[0]);
     assert.notEqual(out.events[0]?.type, 'rejected');
     state = out.state;

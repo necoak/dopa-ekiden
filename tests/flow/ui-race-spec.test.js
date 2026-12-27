@@ -4,6 +4,7 @@
 // 順位・秒差・区間順位・繰り上げ・残りの回数は、view を写さず、大会の中の値（state.day のライバルの秒）から自分で数え直し、
 // 画面の文字の全部を、こちらで組み立てた1本の文字と比べる（余計な文字があれば落ちる）。
 
+const { hudText } = require('./hud-text');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,8 +15,8 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
 const { teamsAt, windowOf, shortName, pinsText, boardText, road, allTimes, leftOf, lineAt, withLine } = require('./relay-expected.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
-const SEEDS = 1200; // 朝の入れ替えや首位・最下位などの場面が出る数
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'face.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const SEEDS = 400; // 10年の契約で大会が約3000回（前の4年・1200本と同じくらい）。朝の入れ替えや首位・最下位などの場面が出る数
 
 // 企画書5・6節から写した値
 const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '朝の峠の下り。凍りやすい', '海風の平地', 'いちばん長い区間', 'アンカー。シード権争い'];
@@ -153,8 +154,7 @@ function expected(D, state, view, pressed, rule) {
   const outRank = legRankOf(0);
   const backRank = legRankOf(4);
 
-  const hud = `${view.school.name}正月${view.year}年目（全4年）` +
-    (view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '');
+  const hud = hudText(view, '正月');
   const teams = teamsAt(state, view.school.name, times, n);
   const at = teams ? teams.findIndex((t) => t.mine) : -1;
   const rank = n ? at + 1 : null;
@@ -188,17 +188,22 @@ function expected(D, state, view, pressed, rule) {
     const counts = new Map();
     for (const a of others) counts.set(fallName(a.sec), (counts.get(fallName(a.sec)) || 0) + 1);
     const head = (n === 4 ? `往路${outRank === 1 ? '優勝' : `${outRank}位`}` : '') + `${n}区${who.name}`;
+    // 天候に強い人が走ったあとは、「雨に強い：1分速く走った」（D-068：60秒。run.like の中身は like-spec が数え直す）
+    if (x.like) assert.equal(x.like.sec, 60);
+    const liked = x.like ? `${x.like.label}：${span(x.like.sec)}速く走った` : '';
     if (day.calls[i]) {
       // 声をかけた区間（T-641 の5）：1行目は区間の順位（区間賞・区間新はその印、足を止めたら秒）とタイム、2行目は声が効いた秒。callSec の値は race-spec が数え直す
       const label = `「${CALLS.find((c) => c.key === day.calls[i]).label}」`;
       const sec = x.callSec;
-      const effect = !sec ? '声がなくても同じだった' : sec < 0 ? `${label}で ${span(sec)}速くなった` : `${label}が裏目。${span(sec)}おそくなった`;
-      report = head + (slipped ? `${fallName(slipped)} ${diff(slipped)}` : record ? '区間新' : prize ? '区間賞' : `区間${sectionRank}位`) + clock(times[i]) + effect;
+      const effect = !sec ? '声がなくても同じだった'
+        : sec < 0 ? `${label}で ${span(sec)}${x.like ? '速い' : '速くなった'}`
+          : x.like ? `${label}が裏目 ${diff(sec)}` : `${label}が裏目。${span(sec)}おそくなった`;
+      report = head + (slipped ? `${fallName(slipped)} ${diff(slipped)}` : record ? '区間新' : prize ? '区間賞' : `区間${sectionRank}位`) + clock(times[i]) + liked + effect;
     } else {
       report = head + clock(times[i]) +
         (slipped && prize ? '' : `区間${sectionRank}位`) + (prize ? '区間賞' : '') + (record ? '区間新' : '') +
         (slipped ? `${fallName(slipped)} ${diff(slipped)}` : '') +
-        (others.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '');
+        (liked && !slipped ? liked : others.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '');
     }
   }
 
@@ -223,7 +228,6 @@ function expected(D, state, view, pressed, rule) {
   let mass = '';
   let best = null;
   let reasonKey = null;
-  let offer = false;
   let slipShown = false;
   if (done) {
     lower = `8区間を走り終えた総合${rank}位合計 ${clock(sum(times))}`;
@@ -237,7 +241,6 @@ function expected(D, state, view, pressed, rule) {
     // T-627：その日にした入れ替えは「入れ替えた：姓→姓」（その日の最初の区間の前だけ）。ボタンは、すすめのある朝だけ（T-642 の4）
     const done1 = day.swaps.find((w) => w.leg === legOf(next));
     note = done1 && (next === 1 || next === 5) ? `入れ替えた：${surname(state.members.find((x) => x.id === done1.out).name)}→${surname(state.members.find((x) => x.id === done1.in).name)}` : '';
-    offer = Boolean(r.advice);
     const near = (word, team, gap) => `${word} ${shortName(team.name)} ${rankText(field.find((t) => t.name === team.name).value)}${gap}`;
     const gapOf = (team) => ` ${span(Math.abs(team.total - teams[at].total))}`;
     const strongest = field[0].mine ? field[1] : field[0];
@@ -267,10 +270,9 @@ function expected(D, state, view, pressed, rule) {
     const sentence = reasonKey === 'sure' ? SURE[best] : (!n && FIRST_REASONS[reasonKey]) || REASONS[reasonKey];
     // ほかの札を選んでいるあいだは、理由の代わりに、その札の効き方
     const under = chosen === best ? `おすすめ${sentence}` : `「${KINDS[chosen][0]}」${D.config.call.kinds.find((k) => k.key === chosen).note}`;
-    const honor = titlesOf(m.prizes)[0]; // T-628 の1：称号は1つだけ
     const left3 = DEALS - day.deals.reduce((a, b) => a + b, 0);
-    lower = `${next}区${m.name}${m.grade}年${rankText(me.value)}16校で${me.order}番目${honor && !offer ? honor.label : ''}` +
-      `${lost ? '襷がつながらない（繰り上げスタート）' : note || mass || neighbors}${cards}${under}${offer ? '入れ替え' : ''}${left3 ? `引き直すあと${left3}回` : ''}`;
+    lower = `${m.name}${m.grade}年${rankText(me.value)}16校で${me.order}番目` +
+      `${lost ? '襷がつながらない（繰り上げスタート）' : note || mass || neighbors}${cards}${under}${left3 ? `引き直すあと${left3}回` : ''}`;
     primary = `「${KINDS[chosen][0]}」でスピン`;
   }
   const text = hud + band + pinsText(teams) + report + machine + board + lower + primary;
@@ -281,7 +283,7 @@ function expected(D, state, view, pressed, rule) {
     asks,
     chosen,
     facts: {
-      n, rank, sectionRank, lost, outRank, backRank, record, reasonKey, offer, mass: !!mass, massOthers: massCount > 0 && !mass,
+      n, rank, sectionRank, lost, outRank, backRank, record, reasonKey, mass: !!mass, massOthers: massCount > 0 && !mass,
       line: !!line, past: !!line && teams.some((t) => t.total - teams[0].total >= line.sec), shifted: !!line && line.sec !== rule.limitSec,
       slipped: !!slipped, rivalSlips: others.length, slipCards: slipShown, swapped: !done && !!note,
       titled: !done && titlesOf(state.members.find((x) => x.id === day.lineup[n]).prizes).length > 0,
@@ -296,8 +298,7 @@ function expectedLog(state, view, rule = undefined) {
   const n = day.calls.length;
   const times = view.race.runs.map((x) => x.time);
   const rivalSum = (from, to) => day.rivals.map((t) => sum(t.times.slice(from, to)));
-  const hud = `${view.school.name}正月${view.year}年目（全4年）` +
-    (view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '');
+  const hud = hudText(view, '正月');
   const half = (label, from) => {
     const rank = n >= from + 4 ? rankOf(sum(times.slice(from, from + 4)), rivalSum(from, from + 4)) : null;
     const cells = [0, 1, 2, 3].map((k) => `${from + k + 1}区${from + k < n ? `${rankOf(sum(times.slice(0, from + k + 1)), rivalSum(0, from + k + 1))}位` : '—'}`).join('');
@@ -312,6 +313,53 @@ function expectedLog(state, view, rule = undefined) {
   // 完了条件4（T-640）：「これまで」の全16校にも、いま走る区間の襷渡しで数えるときは線が入る（全部終わったら出さない）
   const rows = withLine(teams.map((t) => `${t.rank}${t.name}${fell.has(t.name) ? `${fallName(fell.get(t.name))} ${diff(fell.get(t.name))}` : ''}${span(t.total - teams[0].total)}`), teams, lineAt(teams, n < 8 ? leftOf(state, times, n, rule) : null, { rule }));
   return { text: `${hud}${half('往路', 0)}${half('復路', 4)}${rows}本番にもどる`, fell: fell.size };
+}
+
+// 朝の2択（企画書6節・D-062）。聞かれている朝なら中身を確かめて、答える（keep なら「そのまま」を選んでから）。聞かれていなければ null
+// 出るのは 1区の前か5区の前で、その日の4区間と補欠の組から1組。15秒以上よくなる朝だけ。速いほうがはじめから選ばれている。声の札は、答えるまで見せない
+function answerMorning(D, ui, keep, where) {
+  const state = ui.app.state;
+  const view = D.engine.view(state);
+  const a = view.race.advice;
+  const n = state.day.calls.length;
+  if (!a) return null;
+  const local = {};
+  const render = () => ui.findScreen('race').render(local);
+  let tree = render();
+  if (!find(tree, (x) => (x.className || '').split(' ').includes('morning')).length) return null;
+  const leg = n < 4 ? 0 : 1;
+  assert.ok(n === 0 || n === 4, `${where}：朝でない（${n}区のあと）に2択`);
+  assert.ok(a.section > leg * 4 && a.section <= leg * 4 + 4, `${where}：${a.section}区はその日の区間でない`);
+  const lineup = state.day.lineup;
+  assert.equal(a.out.id, lineup[a.section - 1], `${where}：外れる人がその区間の走者でない`);
+  assert.ok(!lineup.includes(a.in.id), `${where}：入る人が走者の中にいる`);
+  assert.ok(view.members.find((m) => m.id === a.in.id).canRun, `${where}：入る人が走れない`);
+  assert.ok(a.sec >= 15, `${where}：${a.sec}秒しかよくならない朝に聞いた`);
+  const into = view.members.find((m) => m.id === a.in.id);
+  const out = view.members.find((m) => m.id === a.out.id);
+  const sur = (x) => x.name.split(' ')[0];
+  const text = byClass(tree, 'morning')[0].textContent;
+  assert.ok(text.startsWith(`${leg + 1}日目の朝`), `${where}：${text}`);
+  assert.ok(text.includes(`補欠の${into.grade}年`), `${where}：${text}`);
+  assert.ok(text.includes(`${sur(into)}を、${a.section}区に入れる？`), `${where}：${text}`);
+  assert.ok(text.includes(`約${span(a.sec)}速い`), `${where}：${text}`);
+  assert.ok(text.includes(`いまの${a.section}区・${out.grade}年`), `${where}：${text}`);
+  const radios = () => find(tree, (x) => x.tag === 'input');
+  assert.deepEqual(radios().map((x) => [x.value, x.checked === true]), [['swap', true], ['keep', false]], `${where}：札`);
+  const go = () => byKey(tree, 'go').textContent;
+  assert.equal(go(), `${sur(into)}に替える`, where);
+  if (keep) {
+    radios()[1].on.change();
+    tree = render();
+    assert.equal(go(), `${sur(out)}のまま`, where);
+  }
+  assert.equal(JSON.stringify(ui.app.state), JSON.stringify(state), `${where}：見ただけで state が変わった`);
+  byKey(tree, 'go').on.click();
+  const after = ui.app.state.day;
+  assert.equal(after.calls.length, n, `${where}：答えただけで走った`);
+  assert.deepEqual(after.lineup, lineup.map((id, i) => (!keep && i === a.section - 1 ? a.in.id : id)), `${where}：並び`);
+  assert.equal(find(render(), (x) => (x.className || '').split(' ').includes('morning')).length, 0, `${where}：同じ朝にもう一度聞いた`);
+  return keep ? 'kept' : 'swappedInMorning';
 }
 
 // 声の札（radio）。聞かない区間・走り終えたあとは、1枚もない
@@ -338,10 +386,10 @@ function check(D, state, tree, pressed, where, rule) {
 
 test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は、中の値から数え直した順位・秒差・区間賞・強さ・おすすめ・線と一斉スタートと合い、選んだ声がその区間に渡る', () => {
   const { D, ui } = loadUi();
-  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, prize: 0, record: 0, outWin: 0, backWin: 0, easy: 0, underHour: 0, overHour: 0, slipped: 0, rivalSlips: 0, slipCards: 0, swapped: 0, titled: 0, line: 0, lineBottom: 0, lineAmong: 0, shifted: 0, mass: 0, massOthers: 0, offer: 0, redeal: 0, spent: 0, other: 0 };
+  const seen = { screens: 0, races: 0, first: 0, last: 0, lost: 0, lostNo: {}, prize: 0, record: 0, outWin: 0, backWin: 0, easy: 0, underHour: 0, overHour: 0, slipped: 0, rivalSlips: 0, slipCards: 0, swapped: 0, titled: 0, line: 0, lineBottom: 0, lineAmong: 0, shifted: 0, mass: 0, massOthers: 0, morning: 0, kept: 0, swappedInMorning: 0, redeal: 0, spent: 0, other: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const pick = rngOf(seed);
-    const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
+    const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
     const mode = seed % 3 ? 'normal' : 'easy';
     // ふつうの分の数（10分・20分）では、繰り上げはまず起きない。5契約に1つは小さくして、その場面を作る（画面の分の字も config から出る）
     const rule = seed % 5 ? { massSec: 600, limitSec: 1200 } : { massSec: 120, limitSec: 240 };
@@ -356,12 +404,15 @@ test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は�
       // 大会は、画面の札と主ボタンだけで進める
       seen.races += 1;
       const local = {};
+      ui.app.answered = null; // 画面は、契約を作るときに消す（flow.js）
       const render = () => ui.findScreen('race').render(local);
       for (let n = 0; n < 8; n += 1) {
         const where = `seed ${seed}・${ui.app.state.year}年目・${n + 1}区の前`;
         // 朝の入れ替えは、3回に1回だけしておく（画面の操作は ui-stage2-spec が見る）
         const offer = D.engine.view(ui.app.state).race.swap;
         if (offer && seed % 3 === 0) ui.app.state = D.engine.apply(ui.app.state, { type: 'swap', section: offer.sections[pick(4)], memberId: offer.bench[0] }).state;
+        const asked = answerMorning(D, ui, (seed + ui.app.state.year) % 2 === 0, where);
+        if (asked) { seen.morning += 1; seen[asked] += 1; }
         let tree = render();
         let want = check(D, ui.app.state, tree, undefined, where, rule);
         // 4回に1回は引き直す。同じ3枚にはならず、区間は進まない
@@ -385,7 +436,7 @@ test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は�
         if (facts.lost) { seen.lost += 1; seen.lostNo[n + 1] = true; }
         if (facts.sectionRank === 1) seen.prize += 1;
         if (facts.outRank === 1) seen.outWin += 1;
-        for (const k of ['record', 'slipped', 'rivalSlips', 'slipCards', 'swapped', 'titled', 'mass', 'massOthers', 'offer', 'shifted']) if (facts[k]) seen[k] += 1;
+        for (const k of ['record', 'slipped', 'rivalSlips', 'slipCards', 'swapped', 'titled', 'mass', 'massOthers', 'shifted']) if (facts[k]) seen[k] += 1;
         if (facts.line) seen[facts.past ? 'lineAmong' : 'lineBottom'] += 1;
         if (facts.line) seen.line += 1;
         if (mode === 'easy') seen.easy += 1;
@@ -416,7 +467,7 @@ test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は�
       assert.equal(ui.app.state.phase, 'result', `seed ${seed}：「結果へ」`);
     }
   }
-  assert.ok(seen.races > 700, `大会が ${seen.races} 件しかない`);
+  assert.ok(seen.races > 2500, `大会が ${seen.races} 件しかない`);
   // 繰り上げは復路の中継所だけ：6・7・8区。往路と5区は、決まりで起きない
   for (const no of [6, 7, 8]) assert.ok(seen.lostNo[no], `${no}区の繰り上げの場面がない`);
   for (const no of [1, 2, 3, 4, 5]) assert.ok(!seen.lostNo[no], `${no}区で繰り上げ`);
@@ -434,7 +485,7 @@ test('T-204 の3：走る前の画面は、当日の出来・ライバルのこ�
   for (let seed = 1; seed <= 80; seed += 1) {
     const pick = rngOf(seed + 9000);
     let state = D.engine.create({ seed, mode: 'normal', school: D.engine.suggestSchool(seed) });
-    const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'advised' };
+    const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'advised' };
     while (D.engine.actions(state).length) {
       if (state.phase === 'race') {
         const n = state.day.calls.length;
@@ -444,12 +495,19 @@ test('T-204 の3：走る前の画面は、当日の出来・ライバルのこ�
         for (const r of changed.day.rivals) for (let i = n; i < 8; i += 1) r.times[i] += pick(1200) - 600;
         changed.seed = seed + 123456;
         // ライバルの区間ごとの強さ（晴れの値）は見せてよい値で、seed から決まる（D-047）。そこだけ元の seed に固定して、ほかが seed に左右されないことを見る
+        // 次の走者の顔と得意な天候も、seed と id で決まる見せてよい値（api.md 11.5・11.8節）。同じく元の seed に固定する
         const real = D.race.rivalFits;
+        const face = D.profiles.face;
+        const like = D.member.likeOf;
         D.race.rivalFits = (_, year) => real(state.seed, year);
+        D.profiles.face = (_, id) => face(state.seed, id);
+        D.member.likeOf = (_, id) => like(state.seed, id);
         try {
           assert.equal(render(changed), render(state), `seed ${seed}・${n + 1}区の前`);
         } finally {
           D.race.rivalFits = real;
+          D.profiles.face = face;
+          D.member.likeOf = like;
         }
         screens += 1;
         // 書き換えが効くものであること（走ると違いが出る）
@@ -510,7 +568,7 @@ test('T-637 の2・3：窓の4校の名前（目印）は順位の順で、自�
   const seen = { pack: 0, four: 0, first: 0, second: 0, last: 0 };
   for (let seed = 1; seed <= 250; seed += 1) {
     let state = D.engine.create({ seed, mode: 'normal', school: D.engine.suggestSchool(seed) });
-    const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
+    const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
     while (D.engine.actions(state).length) {
       if (state.phase === 'race') {
         ui.app.state = state;
@@ -557,10 +615,12 @@ test('T-637 の9・10・21：順位表を押すと「これまで」が出て、
   for (let seed = 1; seed <= 250; seed += 1) {
     const pick = rngOf(seed + 4000);
     let state = D.engine.create({ seed, mode: 'normal', school: D.engine.suggestSchool(seed) });
-    const ai = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+    const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
     while (D.engine.actions(state).length) {
       if (state.phase === 'race') {
         ui.app.state = state;
+        if (!state.day.calls.length) ui.app.answered = null;
+        if (answerMorning(D, ui, seed % 2 === 0, `seed ${seed}・朝`)) state = ui.app.state;
         const view = D.engine.view(state);
         const local = {};
         const render = () => ui.findScreen('race').render(local);

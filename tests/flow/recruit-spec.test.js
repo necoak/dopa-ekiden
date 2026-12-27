@@ -138,7 +138,7 @@ test('T-611 の2：弱点は、手で計算した例のとおり（同点は番�
   assert.deepEqual(weakOfSquad(nine(flat({ mountain: 100 })), 1), [7, 2]);
 });
 
-test('T-611 の2・3：実際の春（1〜4年目）の弱点が、置き方を全部試す解き方と同じ。1年目の春から出る', () => {
+test('T-611 の2・3：実際の春（1〜10年目）の弱点が、置き方を全部試す解き方と同じ。1年目の春から出る', () => {
   let springs = 0;
   const years = new Set();
   const counts = [0, 0, 0];
@@ -153,7 +153,7 @@ test('T-611 の2・3：実際の春（1〜4年目）の弱点が、置き方を�
       counts[shown.length] += 1;
     });
   }
-  assert.equal(years.size, 4);
+  assert.ok(years.size >= 9, `${[...years]}`);
   assert.ok(counts[1] > 0 && counts[2] > 0, `弱点の数 ${counts}`);
 });
 

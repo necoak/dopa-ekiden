@@ -165,7 +165,7 @@ function frames(one, state, keys = []) {
 }
 
 // 契約を自動で進め、state を1つずつ fn に渡す。fn が 'stop' を返したら、その契約はそこまで
-const AI = { recruit: 'total', policy: 'random', lineup: 'fit', call: 'none' };
+const AI = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
 function walk(D, seeds, fn, ai = AI) {
   for (const seed of seeds) {
     let state = D.engine.create({ seed, mode: seed % 3 ? 'normal' : 'easy', school: D.engine.suggestSchool(seed) });
@@ -191,6 +191,8 @@ function collect(D, seeds, perKind, accept = () => true) {
   return out;
 }
 
+const D0 = (one) => one.D.engine;
+const answeredAs = (one, s) => { one.ui.app.answered = `${s.year}${s.day.calls.length < 4 ? 'out' : 'back'}`; };
 const skyed = (state, out, back) => {
   const s = plain(state);
   s.sky.out.weather = out;
@@ -208,6 +210,7 @@ test('T-626 の2：まだ来ていない天候は、区間エントリーでも�
   const got = collect(one.D, range(1, 40), 6);
   assert.ok(got.entry.length === 6 && got.race.every((list) => list.length === 6));
   let compared = 0;
+  const seenAsk = { entry: 0, back: 0, plain: 0 };
   // 区間エントリー：2日ぶんの天候を25通りに替えても同じ（行を選んでいるあいだも）
   for (const state of got.entry) {
     for (const keys of [[], ['slot-3'], ['slot-4'], ['slot-8']]) {
@@ -219,9 +222,13 @@ test('T-626 の2：まだ来ていない天候は、区間エントリーでも�
     // 押したあと：1日目の天候は発表の段で出る。2日目は替えても、どの段も同じ
     for (const out of WEATHERS) {
       const all = WEATHERS.map((back) => frames(one, skyed(state, out, back)));
-      // T-649：天候の発表のあと、1区の札が配られる（ドパ級なら、一拍が入る）
+      // T-649：天候の発表のあと、1区の札が配られる（ドパ級なら、一拍が入る）。朝の2択がある朝は、答えるまで配らない（D-070）
+      const s0 = skyed(state, out, 'sunny');
+      const advice = one.D.engine.view(one.D.engine.apply(s0, { type: 'enter', lineup: one.D.engine.view(s0).entry.best }).state).race.advice;
       const beats = all[0].map((f) => f.beat).filter((b) => b !== 'charge');
-      assert.deepEqual(beats, ['sky', 'deal', 'deal', 'deal', 'deal', 'deal', null]);
+      assert.deepEqual(beats, advice ? ['sky', null] : ['sky', 'deal', 'deal', 'deal', 'deal', 'deal', null]);
+      assert.equal(byClass(all[0][all[0].length - 1].tree, 'morning').length, advice ? 1 : 0, `enter ${out}`);
+      if (advice) seenAsk.entry += 1; else seenAsk.plain += 1;
       for (let i = 0; i < all[0].length; i += 1) assert.equal(new Set(all.map((f) => f[i].dump)).size, 1, `enter ${out} ${i}`);
     }
     // 1日目の天候を替えると、発表の段では違う（見分けられていることの確かめ）
@@ -232,18 +239,30 @@ test('T-626 の2：まだ来ていない天候は、区間エントリーでも�
     for (const state of got.race[n]) {
       const out = state.day.weather.out;
       assert.equal(new Set(WEATHERS.map((back) => show(one, dayed(state, out, back)))).size, 1, `${n + 1}区の前`);
+      answeredAs(one, state);
       const all = WEATHERS.map((back) => frames(one, dayed(state, out, back)));
       const beats = all[0].map((f) => f.beat);
-      beats.forEach((beat, i) => {
-        const size = new Set(all.map((f) => f[i].dump)).size;
-        const open = n === 3 && (beat === 'sky' || beat === 'charge' || beat === 'deal' || beat === null); // 発表の段から先は、2日目の天候で違う
-        assert.equal(size, open ? 5 : 1, `${n + 1}区・${beat}${all[0][i].step}`);
+      // 4区のあとだけ、2日目の天候の発表がある。発表の段より前は、どの天候でも同じ
+      const cut = n === 3 ? beats.indexOf('sky') : beats.length;
+      assert.ok(cut > 0, `${n + 1}区：${beats}`);
+      for (let i = 0; i < cut; i += 1) {
+        assert.equal(new Set(all.map((f) => f[i].dump)).size, 1, `${n + 1}区・${beats[i]}${all[0][i].step}`);
         compared += 1;
-      });
-      if (n === 3) assert.deepEqual([...new Set(beats.slice(beats.indexOf('sky')))].filter((b) => b !== 'charge'), ['sky', 'deal', null]);
+      }
+      if (n === 3) {
+        assert.equal(new Set(all.map((f) => f[cut].dump)).size, 5, '発表の段は、天候ごとに違う');
+        all.forEach((f, w) => {
+          const s0 = dayed(state, out, WEATHERS[w]);
+          const call = D0(one).view(s0).race.choices.find((c) => c.best).call;
+          const advice = D0(one).view(D0(one).apply(s0, { type: 'run', call }).state).race.advice;
+          assert.deepEqual([...new Set(f.slice(cut).map((x) => x.beat))].filter((b) => b !== 'charge'), advice ? ['sky', null] : ['sky', 'deal', null], `5区の前（${WEATHERS[w]}）`);
+          assert.equal(byClass(f[f.length - 1].tree, 'morning').length, advice ? 1 : 0, `5区の前（${WEATHERS[w]}）`);
+          if (advice) seenAsk.back += 1; else seenAsk.plain += 1;
+        });
+      }
     }
   }
-  assert.ok(compared > 100);
+  assert.ok(compared > 100 && seenAsk.entry > 0 && seenAsk.back > 0 && seenAsk.plain > 0, JSON.stringify({ compared, seenAsk }));
 });
 
 // その区間のアクシデントの数だけを替える。kind：[自校に起きるか, ほかの校に起きるか]
@@ -270,6 +289,7 @@ test('T-626 の5：雪の4区・5区で、起きるかどうかと長さは、�
   for (const n of [3, 4]) {
     for (const base of got.race[n]) {
       const state = dayed(base, 'snow', 'snow');
+      answeredAs(one, state); // 朝の2択には「そのまま」と答えたことにする
       const variants = [];
       for (const mine of [false, true]) for (const others of [false, true]) for (const luck of [0, 0.999]) variants.push(slipped(one.D, state, n + 1, mine, others, luck));
       assert.equal(new Set(variants.map((v) => show(one, v))).size, 1, `${n + 1}区の前`);
@@ -317,15 +337,14 @@ test('T-626 の5・T-628：リールが止まるまで、その区間のタイ�
     assert.equal(views[0].race.runs[n].isRecord, true);
     assert.equal(views[2].race.runs[n].isPrize, false);
     const snow = !!D.engine.view(state).race.nextSlip;
+    answeredAs(one, state); // 朝の2択には「そのまま」と答えたことにする
     const all = variants.map((v) => frames(one, v));
     const upto = snow ? 3 : 2; // 転倒が起きうる区間は、止まった区切りでもタイムを出さない
     for (let step = 0; step < upto; step += 1) assert.equal(new Set(all.map((f) => f[step].dump)).size, 1, `${no}区・reel${step}`);
     if (snow) assert.equal(texts(all[0][2].tree, 'run-time').length, 0);
     const before = D.engine.view(state);
     const runner = before.members.find((m) => m.id === state.day.lineup[n]);
-    // 声を聞く区間（4区・5区・8区）の次の走者の札は、画面の案 (D) のとおり「区・名前・強さ・何番目」と3枚の札で、称号の札がない（D-050、T-641）
-    // T-649：8区間の全部が札の形。称号は、入れ替えのすすめがある朝のほかは、1つ目が出る（走る前のもの）
-    const want = before.race.advice ? [] : runner.titles.slice(0, 1).map((t) => t.label);
+    const want = []; // D-070(3)：次の走者には顔を出し、称号は省く
     for (const list of all) {
       for (const f of list) {
         if (!['reel', 'slip', 'gap', 'rank'].includes(f.beat)) continue;
@@ -343,178 +362,23 @@ test('T-626 の5・T-628：リールが止まるまで、その区間のタイ�
 
 // ---- 朝の入れ替え ----
 
-function swapStates(D, seeds, limit) {
-  const list = [];
-  walk(D, seeds, (state) => {
-    if (list.length >= limit) return 'stop';
-    if (state.phase === 'race' && D.engine.view(state).race.swap) list.push(state);
-  });
-  return list;
-}
 const member = (state, id) => state.members.find((m) => m.id === id);
-function withAdvice(D) {
-  const view = D.engine.view;
-  D.engine.view = (state) => {
-    const v = view(state);
-    const r = v.race;
-    if (v.phase !== 'race' || !r || !r.swap || r.advice) return v;
-    const out = r.lineup[r.swap.sections[0] - 1];
-    const sub = v.members.find((m) => m.id === r.swap.bench[0]);
-    return Object.assign({}, v, { race: Object.assign({}, r, { advice: { section: r.swap.sections[0], out: { id: out.memberId, name: out.name }, in: { id: sub.id, name: sub.name }, sec: 20, slip: null, reason: { key: 'fast', section: r.sections[r.swap.sections[0] - 1] } } }) });
-  };
-}
-const suitsText = (view, id) => {
-  const nos = view.members.find((m) => m.id === id).sections.map((s) => s.no);
-  return `${nos.join('・')}区向き`;
-};
-
-test('T-627 の1・2：朝の入れ替えの札の秒と転倒の見込みは、企画書6節の表で手で計算した値と合う。「いまより」は2人の秒の差', () => {
+test('T-627 の1・6・T-642 の4（朝の2択。D-062）：聞くのは、すすめ（view.race.advice）がある朝（1区・5区の前）だけ。演出のあいだは出ない', () => {
   const one = load();
-  const { D, env, ui } = one;
-  withAdvice(D);
-  const states = [];
-  for (const [i, weather] of WEATHERS.entries()) {
-    for (const base of swapStates(D, range(1 + i * 20, 20 + i * 20), 40)) states.push(dayed(base, weather, weather));
-  }
-  assert.ok(states.length >= 150);
-  const seen = { cells: 0, faster: 0, slower: 0, same: 0, slip: 0, back: 0, out: 0 };
-  for (const state of states) {
-    const view = D.engine.view(state);
-    const swap = view.race.swap;
-    const weather = state.day.weather[swap.leg];
-    const bench = state.members.filter((m) => !state.day.lineup.includes(m.id) && m.rest === 0).map((m) => m.id);
-    assert.deepEqual(swap.bench, bench);
-    assert.deepEqual(swap.sections, swap.leg === 'out' ? [1, 2, 3, 4] : [5, 6, 7, 8]);
-    seen[swap.leg] += 1;
-    show(one, state, ['swap-open']);
-    const cellText = (key) => byKey(env.root, key).textContent;
-    const cell = (head, id, no) => {
-      const m = member(state, id);
-      const slip = slipUnder(m.abilities, no, weather);
-      return `${head}${diff(secUnder(m.abilities, no, weather))}${m.name}${m.grade}年${slip === null ? '' : `転倒 ${slip}%`}`;
-    };
-    // すすめの組が選ばれた形で開く。外すと、何も選んでいない形
-    const advice = view.race.advice;
-    for (const key of [`swap-out-${advice.section}`, `swap-in-${advice.in.id}`]) assert.equal(byKey(env.root, key).attrs['aria-pressed'], 'true', `すすめの組が選ばれていない ${key}`);
-    assert.ok(!('disabled' in byKey(env.root, 'swap').attrs), 'すぐ「入れ替える」を押せない');
-    click(env, byKey(env.root, `swap-in-${advice.in.id}`), true);
-    click(env, byKey(env.root, `swap-out-${advice.section}`), true);
-    assert.deepEqual(texts(env.root, 'swap-guide'), ['走者を選ぶ']);
-    for (const no of swap.sections) assert.equal(cellText(`swap-out-${no}`), cell(`${no}区`, state.day.lineup[no - 1], no));
-    for (const id of bench) assert.equal(cellText(`swap-in-${id}`), `${suitsText(view, id)}${member(state, id).name}${member(state, id).grade}年`);
-    assert.ok('disabled' in byKey(env.root, 'swap').attrs);
-    for (const no of swap.sections) {
-      click(env, byKey(env.root, `swap-out-${no}`), true);
-      assert.deepEqual(texts(env.root, 'swap-guide'), ['補欠を選ぶ']);
-      assert.ok('disabled' in byKey(env.root, 'swap').attrs, '走者だけでは決められない');
-      const now = secUnder(member(state, state.day.lineup[no - 1]).abilities, no, weather);
-      for (const id of bench) {
-        assert.equal(cellText(`swap-in-${id}`), cell(`${no}区なら`, id, no), `${weather} ${no}区`);
-        const d = secUnder(member(state, id).abilities, no, weather) - now;
-        const way = d < 0 ? 'faster' : d > 0 ? 'slower' : 'same';
-        // 補欠の秒に、速い・遅いの色の印がない（PO、2026-12-24：「−9秒」が赤いと読み違える）。走者の秒と同じ class と属性だけ
-        const secOf = (key) => byClass(byKey(env.root, key), 'swap-sec');
-        assert.equal(secOf(`swap-in-${id}`).length, 1);
-        assert.deepEqual([secOf(`swap-in-${id}`)[0].className, secOf(`swap-in-${id}`)[0].attrs], ['swap-sec', secOf(`swap-out-${no}`)[0].attrs]);
-        assert.deepEqual(Object.keys(secOf(`swap-in-${id}`)[0].attrs), ['data-nowrap']);
-        click(env, byKey(env.root, `swap-in-${id}`), true);
-        // すすめの組だけは、転倒の見込みも入れた秒（advice.sec）で言う
-        const isAdvised = no === advice.section && id === advice.in.id;
-        assert.deepEqual(texts(env.root, 'swap-guide'), [isAdvised ? `約${span(advice.sec)}速くなる見込み` : d ? `いまより ${span(d)}${d < 0 ? '速い' : '遅い'}` : 'いまと同じ速さ']);
-        assert.ok(!('disabled' in byKey(env.root, 'swap').attrs));
-        click(env, byKey(env.root, `swap-in-${id}`), true); // 選び外す
-        seen[way] += 1;
-        seen.cells += 1;
-        if (slipUnder(member(state, id).abilities, no, weather) !== null) seen.slip += 1;
-      }
-      click(env, byKey(env.root, `swap-out-${no}`), true);
-    }
-    ui.app.state = null;
-  }
-  assert.ok(seen.cells > 1000 && seen.faster > 0 && seen.slower > 0 && seen.slip > 50 && seen.back > 0 && seen.out > 0, JSON.stringify(seen));
-});
-
-test('T-627 の2：CSS は、入れ替えの秒に色を付けない（走者も補欠も、札の字の色のまま。速い・遅いは見出しの言葉だけ）', () => {
-  const dir = path.join(ROOT, 'src', 'styles');
-  const rules = fs.readdirSync(dir).filter((f) => f.endsWith('.css'))
-    .flatMap((f) => [...fs.readFileSync(path.join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)])
-    .filter((m) => /\.swap-sec(?![\w-])/.test(m[1]));
-  assert.ok(rules.length > 0, '.swap-sec の決まりが見つからない');
-  for (const m of rules) assert.doesNotMatch(m[2], /(^|[;\s])(color|-webkit-text-fill-color|background(-color)?|filter|opacity)\s*:/, m[1].trim());
-});
-
-test('T-627 の2・3・4：4タップで決まる。「やめる」は何も変えない。決めたあと「入れ替えた：」が残り、その部員が走る。二度押しで走らない', () => {
-  for (const calm of [false, true]) {
-    const one = load();
-    const { D, env, ui } = one;
-    env.calm = calm;
-    withAdvice(D);
-    const states = swapStates(D, range(1, 30), 30);
-    for (const [i, state] of states.entries()) {
-      const view = D.engine.view(state);
-      const swap = view.race.swap;
-      const no = swap.sections[i % 4];
-      const id = swap.bench[i % swap.bench.length];
-      const before = show(one, state);
-      const kept = JSON.stringify(state);
-      for (const keys of [[], [`swap-out-${no}`], [`swap-in-${id}`], [`swap-out-${no}`, `swap-in-${id}`]]) {
-        for (const key of ['swap-open', ...keys, 'swap-close']) click(env, byKey(env.root, key), true);
-        assert.equal(dump(env.root), before, 'やめると元のまま');
-        assert.equal(JSON.stringify(ui.app.state), kept);
-      }
-      // すすめの組を外して、好きな組を選ぶ
-      click(env, byKey(env.root, 'swap-open'), true);
-      const { advice } = D.engine.view(state).race;
-      click(env, byKey(env.root, `swap-in-${advice.in.id}`), true);
-      click(env, byKey(env.root, `swap-out-${advice.section}`), true);
-      for (const key of [`swap-out-${no}`, `swap-in-${id}`]) click(env, byKey(env.root, key), true);
-      advance(env, GUARD);
-      click(env, byKey(env.root, 'swap'), true);
-      assert.equal(ui.app.cue, null, '入れ替えに演出はない');
-      const after = ui.app.state;
-      assert.equal(after.day.lineup[no - 1], id);
-      assert.equal(after.day.calls.length, state.day.calls.length);
-      assert.equal(after.day.swaps.length, state.day.swaps.length + 1);
-      // すぐもう一度（同じ場所の主ボタン）：走らない。0.4秒のあとは走る
-      // T-649：どの区間も、おすすめの札の名前が主ボタンに出る
-      const asked = D.engine.view(after).race.choices.find((c) => c.best);
-      assert.equal(primary(env.root)[0].textContent, `「${asked.label}」でスピン`);
-      click(env, primary(env.root)[0], true);
-      advance(env, GUARD - 1);
-      click(env, primary(env.root)[0], true);
-      assert.equal(ui.app.state.day.calls.length, state.day.calls.length, '二度押しで走った');
-      assert.equal(byKey(env.root, 'swap-open'), undefined, '1日1回');
-      const surname = (memberId) => member(state, memberId).name.split(' ')[0];
-      assert.deepEqual(texts(env.root, 'swap-note'), [`入れ替えた：${surname(state.day.lineup[no - 1])}→${surname(id)}`]);
-      advance(env, 1);
-      // その区間まで走ると、入れ替えた部員が走っている
-      while (ui.app.state.day.calls.length < no) {
-        advance(env, GUARD);
-        click(env, primary(env.root)[0], false);
-      }
-      assert.equal(D.engine.view(ui.app.state).race.runs[no - 1].memberId, id);
-    }
-  }
-});
-
-test('T-627 の1・6・T-642 の4：入れ替えのボタンは、すすめ（view.race.advice）がある朝だけ。演出のあいだは出ない', () => {
-  const plainly = load(); // すすめを足さない、そのままの view
-  const one = load(); // すすめのない朝にも、すすめを足した view
-  withAdvice(one.D);
+  const { D } = one;
   const seen = { shown: 0, hidden: 0 };
-  walk(one.D, range(1, 12), (state) => {
+  walk(D, range(1, 40), (state) => {
     if (state.phase !== 'race') return;
-    const race = plainly.D.engine.view(state).race;
-    show(plainly, state);
-    assert.equal(!!byKey(plainly.env.root, 'swap-open'), !!race.advice && !!race.swap, 'すすめのない朝にボタンがある（か、ある朝にない）');
+    const race = D.engine.view(state).race;
     const n = state.day.calls.length;
+    one.ui.app.answered = null;
     show(one, state);
-    assert.equal(!!byKey(one.env.root, 'swap-open'), !!race.swap);
-    if (race.swap) { seen.shown += 1; assert.ok(n === 0 || n === 4); } else seen.hidden += 1;
-    // 走っている段には出ない。札を配る段（charge・deal。次の区間の前の画面）には出てよい（そこの押しは、飛ばすだけ）
-    if (n < 8) for (const f of frames(one, state)) if (f.beat && f.beat !== 'charge' && f.beat !== 'deal') assert.equal(byKey(f.tree, 'swap-open'), undefined);
+    assert.equal(byClass(one.env.root, 'morning').length, race.advice && n < 8 ? 1 : 0, `${n + 1}区の前`);
+    if (race.advice) { seen.shown += 1; assert.ok(n === 0 || n === 4); } else seen.hidden += 1;
+    // 走っている段には出ない（2択は、演出が終わった画面にだけ）
+    if (n < 8 && !race.advice) for (const f of frames(one, state)) if (f.beat) assert.equal(byClass(f.tree, 'morning').length, 0, `${n + 1}区・${f.beat}`);
   });
-  assert.ok(seen.shown > 20 && seen.hidden > 100);
+  assert.ok(seen.shown > 20 && seen.hidden > 100, JSON.stringify(seen));
 });
 
 test('T-627：入れ替えたあとで閉じても、続きから（その年の春）で終わりまで遊べる', () => {
@@ -563,10 +427,10 @@ test('T-628 の2・3・4・7：結果の札・区間の行・翌年の一覧・�
           const now = had.concat({ year: view.year, section: run.section, isRecord: run.isRecord, weather: run.weather });
           prizes.set(run.memberId, now);
           const grade = view.members.find((m) => m.id === run.memberId).grade;
-          const gain = had.length === 0 && grade < 4 && view.year < 4;
+          const gain = had.length === 0 && grade < 4 && view.year < 10; // 企画書8節：10年目は、だれも増えない
           if (had.length) seen.again += 1;
           if (!had.length && grade === 4) seen.senior += 1;
-          if (!had.length && view.year === 4 && grade < 4) seen.last += 1;
+          if (!had.length && view.year === 10 && grade < 4) seen.last += 1;
           if (gain) seen.gain += 1;
           list.push({ id: run.memberId, name: run.name, section: run.section, titles: titlesOf(now).filter((t) => !oldKeys.includes(t.key)).map((t) => t.label), gain });
         }
@@ -620,8 +484,10 @@ test('T-628 の2・3・4・7：結果の札・区間の行・翌年の一覧・�
           const rows = find(env.root, (x) => (x.className || '').split(' ').includes('person'));
           const name = view.members.find((m) => m.id === lineup[i]).name;
           const at = rows.findIndex((r) => r.textContent.includes(name));
-          if (at >= 0 && 'data-key' in rows[at].attrs) {
-            click(env, rows[at], true);
+          // 共通の行の中の、押す所（data-key が slot-N のボタン）を押す
+          const press = at < 0 ? null : find(rows[at], (x) => /^slot-/.test(x.attrs['data-key'] || ''))[0];
+          if (press) {
+            click(env, press, true);
             const desk = byClass(byClass(env.root, 'foot')[0], 'desk')[0]; // 下の帯（本文にも、高さを空けるための写しがある）
             const person = view.members.find((m) => m.name === name);
             assert.deepEqual(texts(desk, 'honor'), titlesOf(prizes.get(person.id)).map((t) => t.label));
@@ -632,9 +498,8 @@ test('T-628 の2・3・4・7：結果の札・区間の行・翌年の一覧・�
       if (view.phase === 'race' && state.day.calls.length < 8) {
         show(one, state);
         const id = state.day.lineup[state.day.calls.length];
-        // 称号は1つ目が出る。入れ替えのすすめがある朝（右上にボタン）は出さない
-        const advised = Boolean(view.race.advice);
-        assert.deepEqual(texts(byClass(env.root, 'relay')[0], 'honor'), advised ? [] : titlesOf(prizes.get(id) || []).slice(0, 1).map((t) => t.label), '次の走者');
+        // D-070(3)：次の走者には顔を出し、称号は省く（朝の2択の札にも出ない）
+        assert.deepEqual(texts(byClass(env.root, 'relay')[0], 'honor'), [], `次の走者 ${id}`);
       }
       const done = D.engine.apply(state, D.sim.choose(state, AI));
       state = done.state;
@@ -675,6 +540,7 @@ test('T-625 の4・T-628 の3：天候・予報・アクシデント・称号の
     const cfg = D.config;
     cfg.race.weathers.forEach((w, i) => { mark(w, 'label', `W${i}`); mark(w, 'note', `N${i}`); });
     cfg.race.forecasts.forEach((f, i) => mark(f, 'label', `F${i}`));
+    cfg.race.likes.kinds.forEach((k, i) => { mark(k, 'label', `L${i}`); mark(k, 'mark', `M${i}`); });
     cfg.race.accident.kinds.forEach((k, i) => mark(k, 'label', `A${i}`));
     cfg.title.kinds.forEach((kind, i) => {
       if (kind.labels) kind.labels = kind.labels.map((label, j) => { swapped.push(label); return `T${j}`; });
@@ -702,7 +568,7 @@ test('T-625 の4・T-628 の3：天候・予報・アクシデント・称号の
     if (state.phase === 'entry') { show(one, state, ['slot-3']); check(); for (const f of frames(one, state)) { assert.ok(f); } show(one, state); }
     if (state.phase === 'race' && state.day.calls.length < 8) {
       for (const f of frames(one, state)) { ui.app.cue = null; env.root.childNodes = [f.tree]; check(); }
-      if (D.engine.view(state).race.swap) { show(one, state, ['swap-open', 'swap-out-' + D.engine.view(state).race.swap.sections[3]]); check(); }
+      if (D.engine.view(state).race.advice) { ui.app.answered = null; show(one, state); check(); } // 朝の2択の画面
     }
   });
   assert.ok(screens > 500 && marked > 200);

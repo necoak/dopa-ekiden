@@ -38,7 +38,7 @@ const MENU_WAYS = ['advised', 'none', 'suit', 'next'];
 function walk(seed, visit, mode = seed % 3 ? 'normal' : 'easy') {
   let state = game.create({ seed, mode });
   const ai = AI(RECRUITS[seed % RECRUITS.length], PLACE_WAYS[seed % PLACE_WAYS.length], MENU_WAYS[seed % MENU_WAYS.length]);
-  for (let i = 0; i < 200 && state.phase !== 'contract'; i += 1) {
+  for (let i = 0; i < 600 && state.phase !== 'contract'; i += 1) {
     const action = D.sim.choose(state, ai);
     const out = game.apply(state, action);
     assert.notEqual(out.state, state, '断られない');
@@ -73,7 +73,7 @@ function hide(state, how) {
 test('漏れない：候補の能力と素質だけを替えても、勧誘の view と自動の選びが1文字も変わらない', () => {
   const hows = [{ pace: 0 }, { pace: 1 }, { pace: 2 }, { pace: 3 }, { pace: 4 }, { turn: 1 }, { turn: 2 }, { turn: 3 }, { turn: 4 }, { flat: true }];
   let count = 0;
-  for (let seed = 1; seed <= 120; seed += 1) {
+  for (let seed = 1; seed <= 50; seed += 1) {
     walk(seed, (state) => {
       if (state.phase !== 'recruit') return;
       const base = json(game.view(state));
@@ -86,12 +86,12 @@ test('漏れない：候補の能力と素質だけを替えても、勧誘の v
       count += 1;
     });
   }
-  assert.ok(count > 200);
+  assert.ok(count > 350, String(count));
 });
 
 test('漏れない：まだ開いていない新入生の素質を替えても、練習の見込み・表・おすすめが変わらない', () => {
   let count = 0;
-  for (let seed = 1; seed <= 150; seed += 1) {
+  for (let seed = 1; seed <= 60; seed += 1) {
     walk(seed, (state) => {
       if (state.phase !== 'train' || state.train.done !== 0) return;
       const base = json(game.view(state));
@@ -103,7 +103,7 @@ test('漏れない：まだ開いていない新入生の素質を替えても�
       count += 1;
     });
   }
-  assert.ok(count > 200);
+  assert.ok(count > 350, String(count));
 });
 
 // ===========================================================================
@@ -150,16 +150,16 @@ function checkResult(before, after, action, where, seen) {
   seen.actual[key] = (seen.actual[key] || 0) + last.sec;
 }
 
-test('練習：結果の秒と能力を数え直し、「見込み」は回す前に見せた数（400契約の全部の練習。行き先と個人メニューの決め方はいろいろ）', () => {
+test('練習：結果の秒と能力を数え直し、「見込み」は回す前に見せた数（200契約の全部の練習。行き先と個人メニューの決め方はいろいろ）', () => {
   const seen = { expected: {}, actual: {}, spins: 0 };
-  for (let seed = 1001; seed <= 1400; seed += 1) {
+  for (let seed = 1001; seed <= 1200; seed += 1) {
     walk(seed, (state, action, out) => {
       if (action.type !== 'train') return;
       checkResult(state, out.state, action, `seed ${seed} year ${state.year} ${state.train.done + 1}回目`, seen);
       seen.spins += 1;
     });
   }
-  assert.ok(seen.spins > 2000, `回した数 ${seen.spins}`);
+  assert.ok(seen.spins > 4000, `回した数 ${seen.spins}`);
   assert.deepEqual(Object.keys(seen.expected).sort(), ['abroad', 'altitude', 'cross', 'home', 'sales']);
   const ratio = Object.fromEntries(Object.keys(seen.expected).map((k) => [k, +(seen.actual[k] / seen.expected[k] - 1).toFixed(3)]));
   console.log('  練習の記録', JSON.stringify({ spins: seen.spins, ratio }));
@@ -180,7 +180,7 @@ function continueFrom(text, where) {
   assert.ok(state && state.phase === 'recruit', `${where}: 春の保存`);
   const ai = AI('advised', 'advised', 'advised');
   let spins = 0;
-  for (let i = 0; i < 200 && state.phase !== 'contract'; i += 1) {
+  for (let i = 0; i < 600 && state.phase !== 'contract'; i += 1) {
     const view = game.view(state);
     if (state.phase === 'recruit') {
       assert.equal(view.recruit.grid.candidates.length, 6, where);

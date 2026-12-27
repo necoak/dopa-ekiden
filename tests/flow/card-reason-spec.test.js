@@ -15,7 +15,7 @@ test('T-649 の2：おすすめは1枚。理由の一言は、3枚の％と食�
   const n = (x) => x || 0; // いない相手の％（null）は 0
   for (let seed = 1; seed <= 60; seed += 1) {
     let state = D.engine.create({ seed, mode: D.config.modes[0].key, school: D.engine.suggestSchool(seed) });
-    const ai = { recruit: 'advised', policy: 'advised', lineup: 'advised', call: ['advised', 'dealer', 'random'][seed % 3], swap: 'advised' };
+    const ai = { recruit: 'advised', place: 'advised', menu: 'advised', lineup: 'advised', call: ['advised', 'dealer', 'random'][seed % 3], swap: 'advised' };
     for (let guard = 0; guard < 500; guard += 1) {
       const view = D.engine.view(state);
       if (view.phase === 'race' && !view.race.done) {

@@ -1,22 +1,26 @@
 'use strict';
-// 部費・スポンサー・夏の行き先の費用（企画書7節「部費とスポンサー」、docs/api.md 11.3節・11.6節、backlog T-631・T-632）。
-// 費用はクロカン・高所 80、海外 200、営業 ＋60（11.6節。企画書5節の表の 50・50・100 は前の版の数）。
+// 部費・スポンサー・夏の行き先の費用（企画書5節「夏の予算」と7節「部費とスポンサー」、docs/api.md 11.3節・11.6節・11.7節、backlog T-631・T-632）。
+// 費用はクロカン・高所 100、海外 330、営業 ＋80。予算には評判 × 0.5（端数は切り捨て）が入る。
+// 続投・解任と評判の数え方は contract-spec。ここは、金額の内訳と、行き先の費用と収入、画面どうしが同じ額かを見る。
 // 金額はここに書く（config は読まない）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { loadEngineFast } = require('../helpers/engine.js');
 const C = require('./spec-calc.js');
 const { walk } = require('./spec-play.js');
 
 const D = loadEngineFast();
-const YEARS = 4;
+const YEARS = C.YEARS;
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const create = (seed, mode = 'normal') => D.engine.create({ seed, mode, school: { name: '遠野', color: 'white' } });
 const clamp = (x) => Math.min(5, Math.max(0, x));
+const clamp2 = (x) => Math.min(100, Math.max(0, x)); // 評判
 
-// 企画書7節：今年の成績（終わった年の記録の1行）から、来年の部費
-function budgetOf(sponsors, row) {
+// 企画書7節：今年の成績（終わった年の記録の1行）と、動いたあとの評判から、来年の部費
+function budgetOf(sponsors, row, reputation = 0) {
   let result = 0;
   let change = 0;
   if (row) {
@@ -30,29 +34,33 @@ function budgetOf(sponsors, row) {
   const after = clamp(sponsors + change);
   const items = [
     { key: 'base', label: '大学から', amount: 100 },
+    { key: 'reputation', label: '評判', amount: Math.floor(reputation * 0.5) },
     { key: 'result', label: '今年の成績', amount: result },
     { key: 'sponsor', label: 'スポンサー', amount: 20 * after },
   ];
-  return { income: 100 + result + 20 * after, items, sponsors: { before: sponsors, after, max: 5 } };
+  return { income: items.reduce((n, i) => n + i.amount, 0), items, sponsors: { before: sponsors, after, max: 5 } };
 }
 
 test('企画書7節：成績ごとの収入とスポンサーの増減。境目（優勝と2位、3位と4位、8位と9位）と、0社・5社で止まる', () => {
   for (let sponsors = 0; sponsors <= 5; sponsors += 1) {
     for (const rank of [null, 1, 2, 3, 4, 8, 9, 16]) {
       const row = rank === null ? { ran: false, rank: null, seeded: false, won: false } : { ran: true, rank, seeded: rank <= 8, won: rank === 1 };
-      assert.deepStrictEqual(plain(D.money.budget(sponsors, row)), budgetOf(sponsors, row), `${sponsors}社 ${rank}位`);
+      for (const reputation of [0, 1, 2, 39, 40, 99, 100]) {
+        assert.deepStrictEqual(plain(D.money.budget(sponsors, row, reputation)), budgetOf(sponsors, row, reputation), `${sponsors}社 ${rank}位 評判${reputation}`);
+      }
     }
   }
   const first = create(1);
   assert.deepStrictEqual([first.money, first.sponsors], [120, 1], '1年目の春は 120万円（成績なし。社数は減らない）');
 });
 
-test('T-631の2・3、T-632の4・5：1200契約。行き先の費用と収入、営業、画面に出す来年の部費と実際に入る額、残りの持ち越し', () => {
+test('T-631の2・3、T-632の4・5：600契約（10年まで）。行き先の費用と収入、営業、画面に出す来年の部費と実際に入る額、残りの持ち越し', () => {
   const rng = D.rng.stream(1, 'qa-money');
   const seen = { years: 0, sales: 0, capped: 0, qualifierBudget: 0, dismissed: 0, places: {}, results: {}, carried: 0, zero: 0 };
-  for (let seed = 1; seed <= 1200; seed += 1) {
+  for (let seed = 1; seed <= 600; seed += 1) {
     let state = create(seed, seed % 3 === 0 ? 'easy' : 'normal');
     let shownBudget = null; // この年の、画面に出した来年の部費
+    let shownEarly = null; // 結果・予選会の view のもの
     while (state.phase !== 'contract') {
       const view = D.engine.view(state, { lazy: true });
       const actions = D.engine.actions(state);
@@ -75,7 +83,7 @@ test('T-631の2・3、T-632の4・5：1200契約。行き先の費用と収入�
         if (action.place === 'sales') {
           seen.sales += 1;
           if (next.sponsors === state.sponsors) seen.capped += 1;
-          assert.deepStrictEqual(plain(sponsored), [{ type: 'sponsored', before: state.sponsors, after: next.sponsors, income: 60 }], at);
+          assert.deepStrictEqual(plain(sponsored), [{ type: 'sponsored', before: state.sponsors, after: next.sponsors, income: 80 }], at);
           assert.deepStrictEqual(plain(D.engine.view(next).train.last.sponsor), { before: state.sponsors, after: next.sponsors }, at);
           const types = out.events.map((e) => e.type);
           assert.ok(types.lastIndexOf('reelStopped') < types.indexOf('sponsored') && (types.indexOf('opened') < 0 || types.indexOf('sponsored') < types.indexOf('opened')), `${at} ${types}`);
@@ -84,18 +92,23 @@ test('T-631の2・3、T-632の4・5：1200契約。行き先の費用と収入�
         assert.deepStrictEqual([next.money, next.sponsors], [state.money, state.sponsors], `${at} ${action.type} で部費が動いた`);
       }
       if (state.phase === 'recruit') assert.equal(view.qualifyChance, null, at);
-      if (next.phase === 'result' || (next.phase === 'qualifier' && next.qualifier && state.phase === 'qualifier' && action.type === 'qualify')) {
-        const after = D.engine.view(next);
-        const row = next.phase === 'result' ? { ran: true, rank: after.result.rank } : { ran: false };
-        const failed = next.phase === 'qualifier' && !next.qualifier.passed;
-        const dismissed = failed && state.failStreak + 1 >= 2;
-        const screen = next.phase === 'result' ? after.result.budget : after.qualifier.budget;
-        const want = next.year === YEARS || dismissed || (next.phase === 'qualifier' && !failed) ? null : budgetOf(next.sponsors, row);
-        assert.deepStrictEqual(plain(screen), want, `${at} 画面の来年の部費`);
-        if (want) shownBudget = want;
-        if (want && !row.ran) seen.qualifierBudget += 1;
-        if (dismissed) seen.dismissed += 1;
+      // 結果・予選会の view の来年の部費と、契約更新の画面の予算は同じ。内訳は、動いたあとの評判で数え直す
+      if (next.phase === 'result') shownEarly = plain(D.engine.view(next).result.budget);
+      if (next.phase === 'qualifier' && action.type === 'qualify') {
+        shownEarly = plain(D.engine.view(next).qualifier.budget);
+        if (next.qualifier.passed) assert.equal(shownEarly, null, at);
       }
+      if (next.phase === 'review') {
+        const { review } = D.engine.view(next);
+        const row = review.result === 'failed' ? { ran: false } : { ran: true, rank: review.rank };
+        const want = review.verdict === 'dismissed' ? null : budgetOf(next.sponsors, row, review.reputation.after);
+        assert.deepStrictEqual(plain(review.budget), want, `${at} 契約更新の予算`);
+        assert.deepStrictEqual(shownEarly, want, `${at} 結果・予選会の view の予算`);
+        shownBudget = want;
+        if (want && !row.ran) seen.qualifierBudget += 1;
+        if (review.verdict === 'dismissed') seen.dismissed += 1;
+      }
+      if (next.phase === 'result' && next.year === YEARS) assert.equal(shownEarly, null, `${at} 最後の年`);
       const started = out.events.find((e) => e.type === 'yearStarted');
       if (started) {
         seen.years += 1;
@@ -103,7 +116,7 @@ test('T-631の2・3、T-632の4・5：1200契約。行き先の費用と収入�
         assert.equal(next.money, state.money + shownBudget.income, `${at} 残り＋収入`);
         assert.equal(next.sponsors, shownBudget.sponsors.after, at);
         assert.deepStrictEqual([started.income, started.money], [shownBudget.income, next.money], at);
-        const result = shownBudget.items[1].amount;
+        const result = shownBudget.items.find((i) => i.key === 'result').amount;
         seen.results[result] = (seen.results[result] || 0) + 1;
         if (state.money > 0) seen.carried += 1;
         else seen.zero += 1;
@@ -123,7 +136,7 @@ test('行き先の札の中身（費用・倍率・故障・大当たりの％�
     state = D.engine.apply(state, D.engine.actions(state)[0]).state;
     state = D.engine.apply(state, D.engine.actions(state)[0]).state;
     for (const sponsors of [0, 4, 5]) {
-      const places = D.engine.view({ ...state, money: 200, sponsors }).train.places;
+      const places = D.engine.view({ ...state, money: 500, sponsors }).train.places;
       assert.deepStrictEqual(plain(places.map((p) => p.key)), C.PLACE_ORDER);
       for (const p of places) {
         const want = C.PLACES[p.key];
@@ -167,46 +180,33 @@ test('T-631の5：行き先で、引く数と順は変わらない。自校・�
   assert.ok(Math.abs(injuries[1] / injuries[0] - 2) < 0.3, `高所の故障 ${injuries[1]}/${injuries[0]}`);
 });
 
-test('T-631の7（版4の読み替え）：社数は終わった年の成績を順に当てて数え直し、部費はその春の収入だけ。menus・lastRanks・base はない形から始まる', () => {
+test('T-631の7（版4の読み替え。手元の200通り）：社数と評判は終わった年の成績を順に当てて数え直し、部費はその春の収入だけ。menus・lastRanks・base はない形から始まる', () => {
+  const { format, profile, runs } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'helpers', 'save-stage2.json'), 'utf8'));
+  const BY_YEAR = { failed: -8, ran: 1, seeded: 4, top3: 7, won: 12 };
+  const key = (r) => (!r.ran ? 'failed' : r.rank === 1 ? 'won' : r.rank <= 3 ? 'top3' : r.rank <= 8 ? 'seeded' : 'ran');
   let checked = 0;
-  const profile = D.save.emptyProfile();
-  for (let seed = 1; seed <= 150; seed += 1) {
-    walk(D, {
-      seed,
-      onState(state) {
-        if (state.phase !== 'recruit') return;
-        let sponsors = 1;
-        let budget = budgetOf(sponsors, null);
-        for (const row of state.history) {
-          budget = budgetOf(sponsors, row);
-          sponsors = budget.sponsors.after;
-        }
-        const old = JSON.parse(JSON.stringify(state));
-        old.v = 4;
-        for (const key of ['money', 'sponsors', 'menus', 'lastRanks']) delete old[key];
-        old.train = { done: 0, policy: 'speed', last: null, teamDelta: state.train.teamDelta };
-        const read = D.save.unpack(D.save.pack({ profile, run: old }));
-        assert.equal(read.broken, false, `seed ${seed} ${state.year}年目`);
-        assert.deepStrictEqual([read.run.v, read.run.money, read.run.sponsors, plain(read.run.menus), read.run.lastRanks, read.run.train.base], [5, budget.income, sponsors, {}, null, null], `seed ${seed} ${state.year}年目`);
-        const view = D.engine.view(read.run);
-        assert.ok(view.members.every((m) => !m.last || !m.last.ran || m.last.rank === null), '版4からは区間順位が出ない');
-        walkOn(read.run);
-        checked += 1;
-      },
-    });
-  }
-  assert.ok(checked > 400, String(checked));
+  runs.forEach((old, i) => {
+    let sponsors = 1;
+    let reputation = old.prestige;
+    let budget = budgetOf(sponsors, null, reputation);
+    for (const row of old.history) {
+      reputation = clamp2(reputation + BY_YEAR[key(row)]);
+      budget = budgetOf(sponsors, row, reputation);
+      sponsors = budget.sponsors.after;
+    }
+    const read = D.save.unpack(JSON.stringify({ format, profile, run: old }));
+    assert.equal(read.broken, false, `版4 ${i}`);
+    assert.deepStrictEqual(
+      [read.run.v, read.run.money, read.run.sponsors, read.run.prestige, plain(read.run.menus), read.run.lastRanks, read.run.train.base],
+      [5, budget.income, sponsors, reputation, {}, null, null],
+      `版4 ${i}`,
+    );
+    const view = D.engine.view(read.run);
+    assert.ok(view.members.every((m) => !m.last || !m.last.ran || m.last.rank === null), '版4からは区間順位が出ない');
+    checked += 1;
+  });
+  assert.ok(checked >= 200, String(checked));
 });
-
-function walkOn(state) {
-  let s = state;
-  for (let n = 0; s.phase !== 'contract'; n += 1) {
-    assert.ok(n < 100);
-    const out = D.engine.apply(s, D.engine.actions(s)[0]);
-    assert.notStrictEqual(out.state, s);
-    s = out.state;
-  }
-}
 
 test('T-631の7：おかしな money・sponsors の保存は、run を捨てて broken。名鑑・記録・名門度は残る', () => {
   const state = create(3);
@@ -222,6 +222,7 @@ test('D-063・T-643b の10：去年の区間と区間順位。1年生・1年目�
   const seen = { ran: 0, bench: 0, none: 0, failedYear: 0 };
   for (let seed = 1; seed <= 150; seed += 1) {
     let lineup = null; // 去年の正月の [memberId, 区間順位]
+    let pending = null;
     walk(D, {
       seed,
       onState(state) {
@@ -241,10 +242,13 @@ test('D-063・T-643b の10：去年の区間と区間順位。1年生・1年目�
         }
       },
       onStep(before, action, after) {
+        // 結果（か、落ちた予選会）で次へ。去年の並びは、翌年の春から
+        if (action.type === 'next' && (before.phase === 'result' || (before.phase === 'qualifier' && !before.qualifier.passed))) {
+          pending = before.phase === 'result' ? D.engine.view(before).race.runs.map((r) => [r.memberId, r.sectionRank]) : null;
+          if (before.phase !== 'result') seen.failedYear += 1;
+        }
         if (after.year === before.year) return;
-        const ran = before.phase === 'result';
-        lineup = ran ? D.engine.view(before).race.runs.map((r) => [r.memberId, r.sectionRank]) : null;
-        if (!ran) seen.failedYear += 1;
+        lineup = pending;
         const read = D.save.unpack(D.save.pack({ profile: D.save.emptyProfile(), run: after }));
         assert.deepStrictEqual(plain(read.run), plain(after), `seed ${seed}`);
       },

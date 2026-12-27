@@ -4,6 +4,7 @@
 // 段ごとの画面の文字は、イベントや view を写さず、大会の中の値（state.day の秒）から自分で数え直して、全部の文字を比べる。
 // 時間は偽の時計で進める（実際のブラウザでの押し方と見え方は tests/e2e/motion.e2e.mjs が見る）。
 
+const { hudText } = require('./hud-text');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,7 +15,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
 const { teamsAt, mineIndex, windowOf, shortName, pinsText, boardText, road, allTimes, countsLine, leftOf, lineAt, RULE } = require('./relay-expected.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'face.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 
 // 企画書5・6節、api.md 9節、backlog の M4 から写した値
 const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '朝の峠の下り。凍りやすい', '海風の平地', 'いちばん長い区間', 'アンカー。シード権争い'];
@@ -211,8 +212,7 @@ function expectedStage(D, state, view, call, beat, step, pre, rule, shown) {
   const i = n - 1;
   const member = (k) => state.members.find((m) => m.id === day.lineup[k]);
   const settled = beat === 'charge' || beat === 'deal'; // 次の区間の札を配る段。順位表の線と帯は、次の区間のもの
-  const hud = `${view.school.name}正月${view.year}年目（全4年）` +
-    (view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '');
+  const hud = hudText(view, '正月');
   const spin = beat === 'reel' && step < 2;
   const acc = accidentsAt(state, n);
   const sky = day.weather[legOf(n)];
@@ -261,7 +261,12 @@ function expectedStage(D, state, view, call, beat, step, pre, rule, shown) {
   const callText = call ? `「${labelOf(call)}」` : '';
   const head = `${n}区${member(i).name}${callText}`;
   const callSec = view.race.runs[i].callSec; // 値は race-spec が数え直す
-  const effect = !call ? '' : !callSec ? '声がなくても同じだった' : callSec < 0 ? `${callText}で ${span(callSec)}速くなった` : `${callText}が裏目。${span(callSec)}おそくなった`;
+  const like = view.race.runs[i].like;
+  if (like) assert.equal(like.sec, 60);
+  const liked = like && (beat === 'rank' || beat === 'sash' || settled) ? `${like.label}：${span(like.sec)}速く走った` : '';
+  const effect = !call ? '' : !callSec ? '声がなくても同じだった'
+    : callSec < 0 ? `${callText}で ${span(callSec)}${like ? '速い' : '速くなった'}`
+      : like ? `${callText}が裏目 ${diff(callSec)}` : `${callText}が裏目。${span(callSec)}おそくなった`;
   const counts = new Map();
   for (const a of acc.others) counts.set(fallName(a.sec), (counts.get(fallName(a.sec)) || 0) + 1);
   const others = acc.others.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '';
@@ -281,8 +286,8 @@ function expectedStage(D, state, view, call, beat, step, pre, rule, shown) {
     const outward = n === 4 && placed === after ? `往路${outRank === 1 ? '優勝' : `${outRank}位`}` : '';
     // 声をかけた区間（T-641 の5）：順位の段からは、順位（区間賞・区間新はその印、足を止めたら秒）とタイム、その下に効いた秒。gap の段より前には出ない
     report = call && (beat === 'rank' || beat === 'sash' || settled)
-      ? outward + `${n}区${member(i).name}` + (mineFall || (record ? '区間新' : prize ? '区間賞' : `区間${sectionRank}位`)) + clock(times[i]) + effect
-      : outward + head + clock(times[i]) + (acc.mine && prize ? '' : `区間${sectionRank}位`) + (prize ? '区間賞' : '') + (record ? '区間新' : '') + mineFall + others;
+      ? outward + `${n}区${member(i).name}` + (mineFall || (record ? '区間新' : prize ? '区間賞' : `区間${sectionRank}位`)) + clock(times[i]) + liked + effect
+      : outward + head + clock(times[i]) + (acc.mine && prize ? '' : `区間${sectionRank}位`) + (prize ? '区間賞' : '') + (record ? '区間新' : '') + mineFall + (liked && !acc.mine ? liked : others);
   }
 
   const machine = `${n}区の走り` + (spin ? '' : `${label}${diff(sec)}`);
@@ -387,7 +392,7 @@ const copyAttrs = (node) => Object.assign({}, node.attrs);
 function eachSection(D, ui, env, seeds, fn, ruleOf = () => RULE) {
   for (const seed of seeds) {
     const pick = rngOf(seed + 77);
-    const ai = { recruit: 'total', policy: 'random', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
+    const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: seed % 4 === 0 ? 'random' : 'fit', call: 'none' };
     const mode = seed % 3 ? 'normal' : 'easy';
     const rule = ruleOf(seed);
     Object.assign(D.config.race.handoff, { massStartSec: rule.massSec, limitSec: rule.limitSec });
@@ -401,6 +406,9 @@ function eachSection(D, ui, env, seeds, fn, ruleOf = () => RULE) {
       // 3回に1回は、引き直してから選ぶ
       if (D.engine.actions(ui.app.state).some((a) => a.type === 'deal') && pick(3) === 0) ui.app.state = D.engine.apply(ui.app.state, { type: 'deal' }).state;
       const call = D.engine.view(ui.app.state).race.choices[pick(3)].call;
+      // 朝の2択には「そのまま」と答えたことにする（2択の画面と、答えるまで札を配らないことは ui-race-spec・ui-stage2-spec が見る）。
+      // 4区の前から「復路」にしておくと、4区を走ったあとの画面は、札を配る段まで通る
+      ui.app.answered = `${ui.app.state.year}${ui.app.state.day.calls.length < 3 ? 'out' : 'back'}`;
       env.now += 5000;
       ui.show('race');
       advance(env, GUARD);
@@ -408,6 +416,7 @@ function eachSection(D, ui, env, seeds, fn, ruleOf = () => RULE) {
     }
   }
 }
+// 契約が10年になったので、本数は前の4割（区間の数は前と同じくらい）
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
 
 test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順と長さで進み、画面の文字はその段までの値だけ、終わると演出のない画面と同じ', () => {
@@ -415,7 +424,7 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
   const seen = { dopa: 0, sections: 0, noRank: 0, up: 0, down: 0, lost: 0, close: 0, wide: 0, same: 0, lead: 0, after4: 0, last: 0, first: 0, record: 0, call: 0, slipMine: 0, slipOthers: 0, slipMany: 0, veiled: 0, overEarly: 0, lineMoves: 0 };
   // ふつうの分の数（10分・20分）では、繰り上げはまず起きない。4契約に1つは小さくして、線を超える場面・線が動く場面を作る
   const small = { massSec: 120, limitSec: 240 };
-  eachSection(D, ui, env, range(1, 120), ({ call, where, rule }) => {
+  eachSection(D, ui, env, range(1, 50), ({ call, where, rule }) => {
     const n = ui.app.state.day.calls.length + 1;
     const got = watch(D, ui, env, call, n % 2 === 1 || n === 4); // 番号の書き換えは、奇数の区間と4区で
     assert.equal(find(got.pre, (x) => x.tag === 'input').length, 3, `${where}：8区間の全部で、札が3枚`);
@@ -524,7 +533,7 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
 test('T-401 の E7：あとの段の結果をどう変えても、前の段の画面は1文字も1属性も変わらない', () => {
   const { D, ui, env } = load();
   const count = { spin: 0, spinDiff: 0, stop: 0, stopDiff: 0, gap: 0, gapDiff: 0, slip: 0, snow: 0 };
-  eachSection(D, ui, env, range(1001, 1050), ({ call, where, pick }) => {
+  eachSection(D, ui, env, range(1001, 1020), ({ call, where, pick }) => {
     const start = copy(ui.app.state);
     const i = start.day.calls.length;
     const base = watch(D, ui, env, call);
@@ -612,7 +621,7 @@ test('T-401 の E3・E4：押したときの決まり（始まって0.4秒は何
   const { D, ui, env } = load();
   const seen = { toDeal: 0, early: 0, skip: 0, edge: 0, wait: 0, untrusted: 0, call: 0, hidden: 0 };
   let turn = 0;
-  eachSection(D, ui, env, range(2001, 2024), ({ call, where, pick }) => {
+  eachSection(D, ui, env, range(2001, 2010), ({ call, where, pick }) => {
     const start = copy(ui.app.state);
     const n = start.day.calls.length + 1;
     const runs = () => ui.app.state.day.calls.length;
@@ -652,7 +661,8 @@ test('T-401 の E3・E4：押したときの決まり（始まって0.4秒は何
     advance(env, mid);
     // 札をめくる段（charge・deal）がまだ先なら、そこへ飛んで続ける。なければ、最後の見た目
     const now = ui.app.cue.name;
-    const ahead = ui.app.cue.beats.slice(ui.app.cue.beats.indexOf(now) + 1).find((b) => b === 'charge' || b === 'deal');
+    // H-030（押すのは多くて2回）：札の段（charge・deal）にいるあいだの押しは、最後の見た目へ
+    const ahead = now === 'charge' || now === 'deal' ? undefined : ui.app.cue.beats.slice(ui.app.cue.beats.indexOf(now) + 1).find((b) => b === 'charge' || b === 'deal');
     press(KEY);
     if (ahead) {
       const stage = whole.stages.find((x) => x.beat === ahead);
@@ -667,8 +677,7 @@ test('T-401 の E3・E4：押したときの決まり（始まって0.4秒は何
       press('go');
       assert.equal(dump(env.root), held, `${where}：飛んだ直後の押しで変わった`);
       advance(env, 1);
-      if (ahead === 'charge') { press('go'); assert.equal(ui.app.cue.name, 'deal', where); advance(env, GUARD); }
-      press('go'); // めくれている途中の押しは、めくり終わりへ
+      press('go'); // 2回目の押しは、最後の見た目へ（ドパ級の一拍の途中でも。H-030）
     }
     assert.equal(ui.app.cue, null, `${where}：${mid}ms の押しで飛ばない`);
     assert.equal(dump(env.root), plain, `${where}：飛ばしたあとの見た目`);
@@ -740,7 +749,7 @@ test('T-401 の E6：動きを減らす設定と、click() で進むときは、
   const { D, ui, env } = load();
   let calm = 0;
   let script = 0;
-  eachSection(D, ui, env, range(3001, 3020), ({ call, where }) => {
+  eachSection(D, ui, env, range(3001, 3008), ({ call, where }) => {
     const start = copy(ui.app.state);
     env.calm = true;
     choose(env, call);
@@ -770,6 +779,7 @@ test('T-401：段の長さは1か所にだけ書かれ、どの画面の合計�
     qualifier: { wait: 800 },
     race: { reel: 600, slip: 700, gap: 400, rank: 360, sash: 360, sky: 700, charge: 600, deal: 600 },
     result: { regret: 800 },
+    review: { rise: 600 }, // api.md 11.7節
     contract: { cheer: 1200 },
   });
   // 企画書10節：本番 1.8秒。アクシデントと天候の発表は、それぞれ +0.7秒まで（雪の4区で 3.2秒）
@@ -808,7 +818,7 @@ test('qa T-649 の3・4・8：引き直すと配る段だけが通り、裏の�
     try { ui.redraw(); return dump(env.root); } finally { D.engine.view = view; ui.redraw(); }
   };
   const run = () => { ui.app.state = D.engine.apply(ui.app.state, { type: 'run', call: ui.app.state.day.hand[0] }).state; };
-  eachSection(D, ui, env, range(4001, 4030), ({ where }) => {
+  eachSection(D, ui, env, range(4001, 4012), ({ where }) => {
     if (!D.engine.actions(ui.app.state).some((a) => a.type === 'deal')) {
       assert.ok(!byKey(env.root, 'deal'), `${where}：残り0なのに「引き直す」がある`);
       seen.zero += 1;

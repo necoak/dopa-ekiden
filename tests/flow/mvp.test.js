@@ -93,7 +93,10 @@ test('MVP 予選会：秒の差が出て、突破すれば区間エントリー�
     if (result.passed) assert.equal(next.phase, 'entry');
     else {
       assert.equal(graduates.length, 3);
-      assert.deepEqual([next.phase, next.year, next.history[0].ran], ['recruit', 2, false]);
+      // 落ちた年も、契約更新の画面を通って翌年の春（1年目の落選は、続投）
+      assert.equal(next.phase, 'review');
+      const spring = engine.view(step(step(out.state, { type: 'next' }).state, { type: 'next' }).state);
+      assert.deepEqual([spring.phase, spring.year, spring.history[0].ran], ['recruit', 2, false]);
     }
     seen.add(result.passed);
   }
@@ -176,53 +179,58 @@ test('MVP 悔いの1区間：言われたとおりに入れ替えて走り直す
   assert.ok(seen.swap > 0 && seen.bench > 0, JSON.stringify(seen));
 });
 
-test('MVP 契約の判定：4つの終わり方がどれも出て、年の記録と合う', () => {
+// 企画書7節（D-061）：評判は毎年の成績で動く
+const BY_YEAR = { failed: -8, ran: 1, seeded: 4, top3: 7, won: 12 };
+const reputationOf = (years, start = 0) =>
+  years.reduce((r, y) => Math.max(0, Math.min(100, r + BY_YEAR[!y.ran ? 'failed' : y.rank === 1 ? 'won' : y.rank <= 3 ? 'top3' : y.rank <= 8 ? 'seeded' : 'ran'] - (y.spared ? 20 : 0))), start);
+
+test('MVP 契約の判定：3つの終わり方（名将・勇退・解任）がどれも出て、年の記録と合う', () => {
   const seen = new Set();
-  for (let seed = 1; seed <= 3000 && seen.size < 4; seed += 1) {
-    const s = drive(create(seed));
+  for (let seed = 1; seed <= 3000 && seen.size < 3; seed += 1) {
+    const s = drive(create(seed, { mode: seed % 2 ? 'normal' : 'easy' }));
     const c = engine.view(s).contract;
     const fails = c.years.map((y) => y.qualifier !== null && !y.qualifier.passed);
-    const dismissed = fails.some((f, i) => f && fails[i + 1]);
-    const want = dismissed ? 'dismissed' : c.wins > 0 ? 'legend' : c.seeds > 0 ? 'renewal' : 'expired';
+    // 続けて落ちて、評判（その年に画面に出ていた数）が40に届かなければ解任。10年目は勇退
+    const dismissed = fails.some((f, i) => i > 0 && i < 9 && f && fails[i - 1] && c.years[i].prestige.before < 40);
+    const want = dismissed ? 'dismissed' : c.wins > 0 ? 'legend' : 'retired';
     assert.equal(c.ending, want, `seed ${seed}`);
-    if (!dismissed) assert.equal(c.years.length, 4);
+    if (!dismissed) assert.equal(c.years.length, 10);
     seen.add(c.ending);
   }
-  assert.equal(seen.size, 4, [...seen].join(','));
+  assert.equal(seen.size, 3, [...seen].join(','));
 });
 
 // 1番目の候補が入ったときの総合
 const firstJoined = (over) => step(create(77, over), { type: 'recruit', picks: [0, 1, 2] }).events.find((e) => e.type === 'joined').members.map((m) => m.total);
 
-test('MVP 名門度：契約の終わりに保存へ足され、次の契約の新入生に乗る', () => {
+test('MVP 評判：毎年の成績で動き、契約の終わりに保存へ入り、次の契約の新入生に乗る', () => {
   const done = drive(create(5));
-  const delta = { legend: 20, renewal: 8, expired: 3, dismissed: -5 }[engine.view(done).contract.ending];
   const profile = save.settle(save.emptyProfile(), done);
-  assert.equal(profile.prestige, Math.max(0, delta));
+  assert.equal(profile.prestige, reputationOf(engine.view(done).contract.years));
   assert.equal(engine.view(create(6, { carry: save.carry(profile) })).prestige, profile.prestige);
   const plain = firstJoined();
-  assert.deepEqual(firstJoined({ carry: { prestige: 100 } }), plain.map((t) => t + 8)); // 企画書7節：名門度 ÷ 100 × 8
+  assert.deepEqual(firstJoined({ carry: { prestige: 100 } }), plain.map((t) => t + 8)); // 企画書7節：評判 ÷ 100 × 8
 });
 
-test('MVP 名鑑と記録：契約を重ねると、卒業生の名鑑（20人まで）と区間の記録が残り、読み戻せる', () => {
+test('MVP 名鑑と記録：契約を重ねると、卒業生の名鑑（40人まで）と区間の記録が残り、読み戻せる', () => {
   let profile = save.emptyProfile();
   for (let seed = 1; seed <= 60; seed += 1) profile = save.settle(profile, drive(create(seed, { mode: 'easy', carry: save.carry(profile) })));
   const read = save.unpack(save.pack({ profile, run: null }));
   assert.equal(read.broken, false);
   const view = save.profileView(read.profile);
-  assert.deepEqual([view.contracts, view.alumni.length, view.sections.length], [60, 20, 8]);
+  assert.deepEqual([view.contracts, view.alumni.length, view.sections.length], [60, 40, 8]);
   assert.ok(view.wins > 0 && view.bestRank === 1);
   assert.ok(view.alumni.every((a) => a.prizes.length > 0 && a.school.name === '遠野'));
   assert.ok(view.sections.some((s) => s.holder && s.holder.school === '遠野'), '区間新が1つも残っていない');
 });
 
 test('MVP 続きから：春に保存した文字列から読んで遊ぶと、そのまま遊んだのと同じ結果になる', () => {
-  for (const year of [1, 2, 3]) {
-    const spring = drive(create(8), (s) => phase(s) === 'recruit' && engine.view(s).year === year);
+  for (const year of [1, 2, 3, 7]) {
+    const spring = drive(create(8, { mode: 'easy' }), (s) => phase(s) === 'recruit' && engine.view(s).year === year);
     assert.equal(engine.view(spring).year, year);
     const read = save.unpack(save.pack({ profile: save.emptyProfile(), run: save.checkpoint(spring) }));
     assert.equal(read.broken, false);
-    assert.deepEqual(save.runView(read.run), { school: { name: '遠野', color: 'gold' }, mode: { key: 'normal', label: '通常' }, year, years: 4, exempt: engine.view(spring).exempt });
+    assert.deepEqual(save.runView(read.run), { school: { name: '遠野', color: 'gold' }, mode: { key: 'easy', label: '接待' }, year, years: 10, exempt: engine.view(spring).exempt });
     assert.deepEqual(drive(read.run), drive(spring));
   }
   assert.equal(save.checkpoint(until(8, 'train')), null);
