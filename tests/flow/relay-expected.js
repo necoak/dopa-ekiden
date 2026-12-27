@@ -94,11 +94,11 @@ function marginText(next, left, lost) {
   if (!countsLine(next) || next === 5 || left === null || left <= 0 || lost) return '';
   return `線まであと ${span(left)}`;
 }
-// 順位表の文字（16校ぶんが、高さに関係なく画面の中にある。どれを見せるかは CSS。e2e と自己テストが見る）。
+// 本番の順位表の文字（結果を見る時に出る。押せない。16校ぶんが、高さに関係なく画面の中にある。どれを見せるかは CSS。e2e と自己テストが見る）。
 // secs：差の代わりに秒を出す校（slip の段）。move：自分の行に差の代わりに出す「▲2」。line：襷がつながらない線を出すか
 function boardText(teams, { secs = new Map(), move = '', line, mass = 0 } = {}) {
   assert.notEqual(line, undefined); // 線の有無は、呼ぶ側が必ず決める（lineAt の戻り値か null）
-  return `${mass ? `${mass}校が一斉スタート` : '8位までシード権'}これまで` + withLine(teams.map((t) => {
+  return `${mass ? `${mass}校が一斉スタート` : '8位までシード権'}` + withLine(teams.map((t) => {
     const right = secs.has(t.name) ? diff(secs.get(t.name)) : t.mine && move ? move : span(t.total - teams[0].total);
     return `${t.rank}${t.name}${right}`;
   }), teams, line);

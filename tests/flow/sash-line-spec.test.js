@@ -17,7 +17,7 @@ const vm = require('node:vm');
 const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'face.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'parts-choose.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 const LOST_TEXT = '襷がつながらない（繰り上げスタート）';
 const PAIRS = [[600, 1200], [300, 600], [300, 480]]; // [一斉スタート, 繰り上げ]（秒）
 const BASE = [3750, 4080, 3690, 4350, 3600, 3780, 4380, 4140];
@@ -347,35 +347,38 @@ test('T-647 の1〜5・T-640：順位表の線・1分を切ったときの「あ
           const where = `${massSec}・${limitSec}：${next}区の前・差${gap}秒（${at}区で）`;
           const { state, view } = withGap(D, states[next], gap, { others: [massSec, limitSec - 1, limitSec, limitSec + 1], at });
           const want = wantScreen(view, state, next, massSec, limitSec);
-          const { tree, render } = screen(ui, state);
-          const got = lineOf(byClass(tree, 'rows')[0]);
+          const { tree } = screen(ui, state);
           const body = tree.textContent;
-          if (want.cut === null) {
-            assert.deepEqual([got.lines, got.marked, marginOf(tree)], [0, [], null], where);
-            assert.doesNotMatch(body, /線まで|先頭から[0-9]+分|ここから襷がつながらない/, where);
-          } else {
+          // D-076：選ぶ時（2〜8区の前）は順位表を出さない（線は板の中）。走り終えたあと（9）は、順位表が画面に出る（線は数えない）
+          assert.equal(byClass(tree, 'rows').length, next <= 8 ? 0 : 1, `${where}：画面の順位表`);
+          assert.equal(marginOf(tree), null, where);
+          assert.doesNotMatch(body, /線まで|先頭から[0-9]+分|ここから襷がつながらない/, where);
+          // 次に走る人の上の知らせ：襷がつながらない ＞ 1分を切った ＞ 一斉スタート
+          const lost = want.lost && next <= 8;
+          const near = !lost && want.cut !== null && want.cut.startsWith('あと');
+          assert.equal(body.includes(LOST_TEXT), lost, where);
+          assert.equal(body.includes('おくれると、襷がつながらない'), near, where);
+          if (near) assert.ok(body.includes(`あと${want.cut.match(/^あと(.*)で襷/)[1]}おくれると、襷がつながらない`), `${where}：${want.cut}`);
+          if (lost) seen.lost += 1;
+          if (near) seen.near += 1;
+          assert.equal(body.includes(`一斉スタート（先頭の${span(massSec)}あと）`), want.mine && !lost && !near, where);
+          if (want.mine) seen.mine += 1;
+          // 板（順位表と、これまでの走り）の全16校に、線
+          const sheet = ui.findScreen('race').sheet({ log: true });
+          const parts = sheet.body.filter(Boolean);
+          const past = parts.find((x) => (x.className || '') === 'past');
+          const log = lineOf(byClass(past, 'past-rows')[0]);
+          if (want.cut === null) assert.deepEqual([log.lines, log.marked, byClass(past, 'cutoff').length], [0, [], 0], `${where}・板`);
+          else {
             seen.line += 1;
-            assert.deepEqual([got.lines, got.below, got.marked, got.cut], [1, want.below, want.below, want.cut], where);
-            assert.equal(got.above.length + got.below.length, 16, where);
-            assert.equal(marginOf(tree), null, where);
-            assert.equal(byClass(tree, 'cutoff').every((node) => ('data-hurry' in node.attrs) === want.hurry), true, `${where}：線の一言の強さ`);
+            assert.deepEqual([log.lines, log.below, log.marked, log.cut], [1, want.below, want.below, want.cut], `${where}・板`);
+            assert.equal(log.above.length + log.below.length, 16, where);
+            assert.equal(byClass(past, 'cutoff').every((node) => ('data-hurry' in node.attrs) === want.hurry), true, `${where}：線の一言の強さ`);
             if (want.hurry) seen.hurry += 1;
-            if (want.cut.startsWith('あと')) seen.near += 1;
             if (want.cut.startsWith('ここから')) seen.shifted += 1;
           }
-          const chips = byClass(tree, 'lost-chip').length;
-          assert.equal(body.includes(LOST_TEXT) || chips > 0, want.lost && next <= 8, where);
-          if (want.lost && next <= 8) seen.lost += 1;
-          const head = byClass(tree, 'teams-head')[0].textContent;
-          assert.equal(head.startsWith(want.head ?? '8位までシード権'), true, `${where}：見出し ${head}`);
-          if (want.head) seen.mass += 1;
-          assert.equal(body.includes(`一斉スタート（先頭の${span(massSec)}あと）`), want.mine, where);
-          if (want.mine) seen.mine += 1;
-          // 「これまで」の全16校にも、同じ線
-          byKey(tree, 'log-open').on.click();
-          const log = lineOf(byClass(render(), 'past-rows')[0]);
-          if (want.cut === null) assert.deepEqual([log.lines, log.marked], [0, []], `${where}・これまで`);
-          else assert.deepEqual([log.lines, log.below, log.marked], [1, want.below, want.below], `${where}・これまで`);
+          assert.equal(past.textContent.includes(`${want.head ?? ''}`) && byClass(past, 'past-mass').length, want.head ? 1 : 0, `${where}：一斉スタートの知らせ`);
+          if (want.head) { seen.mass += 1; assert.equal(byClass(past, 'past-mass')[0].textContent, `2日目の朝に、${want.head}`, where); }
         }
       }
     }

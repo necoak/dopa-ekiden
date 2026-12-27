@@ -15,7 +15,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
 const { teamsAt, mineIndex, windowOf, shortName, pinsText, boardText, road, allTimes, countsLine, leftOf, lineAt, RULE } = require('./relay-expected.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'face.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'parts-choose.js', 'flow.js', 'motion.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 
 // 企画書5・6節、api.md 9節、backlog の M4 から写した値
 const TRAITS = ['集団走。出遅れなければよい', 'エース区間', '海風のつなぎ', '峠の上り。いちばん差がつく', '朝の峠の下り。凍りやすい', '海風の平地', 'いちばん長い区間', 'アンカー。シード権争い'];
@@ -23,6 +23,8 @@ const TIERS = { brake: ['ブレーキ', 90], hold: ['粘り', 20], good: ['好�
 // 声の札（D-060）。8区間の全部で3枚。名前と、いちばん高いレア度（ドパ級）の札
 const CALLS = [['push', '行け！'], ['calm', '落ち着け'], ['water', '給水'], ['cheer', '大声援'], ['front', '前に付け'], ['secret', '秘策'], ['zone', 'ゾーン']].map(([key, label]) => ({ key, label }));
 const labelOf = (key) => CALLS.find((c) => c.key === key).label;
+const rareOf = (key) => ({ cheer: 'レア', front: 'レア', secret: '激レア', zone: 'ドパ級' }[key] || ''); // D-060
+const DEALS = 3; // 引き直しは1大会に3回
 const DOPA = 'zone';
 const RANKS = [['S', 80], ['A', 70], ['B', 60], ['C', 50], ['D', 40], ['E', 30], ['F', 20], ['G', 0]];
 const MIX = [{ nerve: 0.6, speed: 0.4 }, { speed: 0.5, stamina: 0.5 }, { speed: 0.6, rough: 0.4 }, { mountain: 1 }, { mountain: 0.5, rough: 0.5 }, { speed: 0.6, rough: 0.4 }, { stamina: 1 }, { nerve: 0.5, stamina: 0.5 }];
@@ -167,36 +169,27 @@ function facts(state) {
   return { day, n };
 }
 
-// 走っているあいだの次の走者の札は、押す前の画面の札と同じ物（押す前の字は ui-race-spec が全部確かめる）。
-// 変わるのは、入れ替えのボタンが消えることと、「襷がつながらない」の行が、前後の校の行（か知らせ）に替わることだけ
-const relayText = (node, skip) => ('text' in node ? node.text : (node.className || '').split(' ').some((c) => skip.includes(c)) ? '' : node.childNodes.map((c) => relayText(c, skip)).join(''));
-function relayDuring(pre, shown, at) {
-  const lost = byClass(pre, 'lost-chip').length > 0;
-  const skip = ['swap-open', ...(lost ? ['lost-chip', 'neighbors', 'mass'] : [])];
-  assert.equal(relayText(shown, skip), relayText(pre, skip), `${at}：走っているあいだの札が、押す前と違う`);
-  assert.equal(byClass(shown, 'swap-open').length, 0, at);
-  return shown.textContent;
-}
-// めくれている途中の札（T-649 の4・8）：turn 枚目までは名前が出て、残りは裏（文字も属性も中身がない）。理由・おすすめは出ない
+// めくれている途中の札（T-649 の4・8）：turn 枚目までは名前が出て、残りは裏（文字も属性も中身がない）。理由・おすすめ・数は出ない
 function dealtRelay(shown, hand, turn, member, at) {
-  const cards = byClass(shown, 'pick');
+  const cards = byClass(shown, 'opt');
   assert.equal(cards.length, 3, `${at}：札が3枚でない`);
   cards.forEach((card, k) => {
-    if (k < turn) assert.equal(byClass(card, 'pick-name')[0].textContent, labelOf(hand[k]), `${at}：${k + 1}枚目の名前`);
+    if (k < turn) assert.equal(byClass(card, 'opt-title')[0].textContent, labelOf(hand[k]), `${at}：${k + 1}枚目の名前`);
     else {
       assert.equal(card.textContent, '', `${at}：裏の札に文字がある`);
-      assert.doesNotMatch(dump(card), new RegExp(`call-|data-rare|data-best|${CALLS.map((c) => `${c.key}\\b|${c.label}`).join('|')}|[0-9]+%`), `${at}：裏の札の属性に中身がある`);
+      assert.doesNotMatch(dump(card), new RegExp(`call-|data-rare|${CALLS.map((c) => `${c.key}\\b|${c.label}`).join('|')}|[0-9]+%`), `${at}：裏の札の属性に中身がある`);
     }
   });
-  assert.deepEqual([shown.textContent.includes('おすすめ'), byClass(shown, 'pick-reason').map((x) => x.textContent).join('')], [false, ''], `${at}：めくれ終わる前に、くらべた結果が出ている`);
-  assert.equal(find(shown, (x) => 'data-best' in x.attrs && x.attrs['data-best'] !== 'false').length, 0, at);
-  assert.equal(byClass(shown, 'relay-name')[0].textContent, member, at);
+  assert.deepEqual([shown.textContent.includes('おすすめ'), byClass(shown, 'look').length], [false, 0], `${at}：めくれ終わる前に、くらべた結果が出ている`);
+  assert.doesNotMatch(shown.textContent.replace(/引き直す（あと[0-9]回）/, ''), /%/, `${at}：めくれ終わる前に、％が出ている`);
+  assert.equal(find(shown, (x) => x.tag === 'input' && x.checked === true).length, 0, `${at}：めくれ終わる前に、選んでいる`);
+  assert.equal(byClass(shown, 'next-name')[0].textContent, member, at);
   return shown.textContent;
 }
 
 // 段ごとに出るはずの文字の全部（完了条件14の表）。state・view は1区間走ったあとのもの。
 // 番号・順位表・往路の順位は rank の段から、走者の場所と先頭との差は gap の段から新しい値。それより前は、走る前の値
-function expectedStage(D, state, view, call, beat, step, pre, rule, shown) {
+function expectedStage(D, state, view, call, beat, step, rule, shown) {
   const { day, n } = facts(state);
   const times = view.race.runs.map((x) => x.time);
   const rivalSum = (from, to) => day.rivals.map((t) => sum(t.times.slice(from, to)));
@@ -227,8 +220,10 @@ function expectedStage(D, state, view, call, beat, step, pre, rule, shown) {
   const lineBefore = leftBefore === null ? null : lineAt(before.teams, leftBefore, { rule });
   const massBefore = n === 5 ? road(allTimes(state, times, 4), 4, rule).mass.filter(Boolean).length : 0;
   const leftAfter = countsLine(n + 1) ? leftOf(state, times.slice(0, n), n, rule) : null;
-  const lineShown = !settled ? lineBefore : leftAfter === null ? null : lineAt(after.teams, leftAfter, { asks: !lost, rule });
-  const massShown = !settled ? massBefore : n === 4 ? road(allTimes(state, times, 4), 4, rule).mass.filter(Boolean).length : 0;
+  const lineShown = settled ? null : lineBefore;
+  const massShown = massBefore;
+  const massAfter = n === 4 ? road(allTimes(state, times, 4), 4, rule).mass.filter(Boolean).length : 0;
+  assert.ok(leftAfter === null || Number.isFinite(leftAfter));
   const rankLetter = (v) => RANKS.find(([, min]) => v >= min)[0];
   const fieldText = () => {
     const mine = member(i);
@@ -306,18 +301,48 @@ function expectedStage(D, state, view, call, beat, step, pre, rule, shown) {
   }
 
   let lower;
+  let screenText;
   if (beat === 'sash') {
     lower = `${lost ? '襷がつながらない（繰り上げスタート）' : `襷をつなぐ${n + 1 === 5 ? '（ここから2日目の復路）' : ''}`}` +
       `${n}区${member(i).name}${n < 8 ? `${n + 1}区${member(i + 1).name}` : ''}`;
+    screenText = hud + band + pins + report + machine + board + lower + SKIP;
   } else if (settled) {
-    lower = shown ? dealtRelay(shown, state.day.hand, beat === 'deal' ? Math.min(step, 3) : 0, member(i + 1).name, `${n}区のあと・${beat}${step}`) : '';
+    // 次の区間の札を配る段（D-076：台と順位表はしまって、選ぶ形に替わる）：直前の結果の1行・次に走る人・問い・札・順位表の板へ・空の緑の帯
+    const up = before.rank === null ? 0 : before.rank - after.rank;
+    const outRank = n === 4 ? rankOf(sum(times.slice(0, 4)), rivalSum(0, 4)) : null;
+    const brief = `${n}区${member(i).name.split(' ')[0]}` + (acc.mine ? mineFall : `${label} ${diff(sec)}`) +
+      (record ? '区間新' : prize ? '区間賞' : `区間${sectionRank}位`) + (up ? `${up > 0 ? '▲' : '▼'}${Math.abs(up)}` : '') +
+      (outRank ? (outRank === 1 ? '往路優勝' : `往路${outRank}位`) : '') +
+      (call && callSec ? `${callText}${diff(callSec)}` : '') + (like ? `${like.label} −${span(like.sec)}` : '');
+    const next = n + 1;
+    const nextMember = member(i + 1);
+    const fitAfter = (abilities) => Math.floor(Math.min(100, Math.max(1, Object.entries(MIX[n]).reduce((a, [k, w]) => a + abilities[k] * w, 0))));
+    const rows = [{ name: view.school.name, mine: true, value: fitAfter(nextMember.abilities) }, ...D.race.rivalFits(state.seed, state.year).map((f, k) => ({ name: day.rivals[k].name, mine: false, value: Math.floor(Math.min(100, Math.max(1, f[n]))) }))];
+    const sorted = rows.slice().sort((a, b) => b.value - a.value);
+    const me = sorted.find((t) => t.mine);
+    const swap = day.swaps.find((w) => w.leg === legOf(next));
+    const note = swap && (next === 1 || next === 5) ? `入れ替えた：${state.members.find((x) => x.id === swap.out).name.split(' ')[0]}→${state.members.find((x) => x.id === swap.in).name.split(' ')[0]}` : '';
+    const way4 = n >= 4 ? road(allTimes(state, times, n), n, rule) : null;
+    const mass = !note && way4 && n === 4 && way4.mass[0] ? `一斉スタート（先頭の${span(rule.massSec)}あと）` : '';
+    const nextUp = `${note || mass || `${next}区を走る`}${nextMember.name}力 ${rankLetter(me.value)} ${me.value}16校で ${sorted.indexOf(me) + 1}番目`;
+    const left3 = DEALS - day.deals.reduce((a, b) => a + b, 0);
+    const turn = beat === 'deal' ? Math.min(step, 3) : 0;
+    const cards = state.day.hand.slice(0, turn).map((k) => `${rareOf(k)}${labelOf(k)}  `).join('');
+    lower = shown ? dealtRelay(shown, state.day.hand, turn, nextMember.name, `${n}区のあと・${beat}${step}`) : '';
+    const hand = `${nextUp}どう声をかける？${left3 ? `引き直す（あと${left3}回）` : ''}${cards}順位表を見る`;
+    if (shown) assert.equal(lower, hand, `${n}区のあと・${beat}${step}：次の区間の欄`);
+    screenText = hud + band + pins + brief + hand + '  ' + SKIP;
   } else {
-    lower = shown ? relayDuring(pre, shown, `${n}区・${beat}${step}`) : '';
+    // 走っているあいだは、走っている人と、かけた声だけ（札はない。D-076）
+    lower = `${n}区を走る${member(i).name}${callText}`;
+    if (shown) assert.equal(shown.textContent, lower, `${n}区・${beat}${step}`);
+    screenText = hud + band + pins + report + machine + board + lower + SKIP;
   }
+  assert.ok(massAfter >= 0);
   // 線を超えた行の印（data-over）も、表に出している並び（rank より前は、走る前の並び）のもの（T-640 の6。文字に出ない属性）
-  const over = placed.teams && lineShown ? placed.teams.filter((t) => t.total - placed.teams[0].total >= lineShown.sec).map((t) => t.name) : [];
+  const over = !settled && placed.teams && lineShown ? placed.teams.filter((t) => t.total - placed.teams[0].total >= lineShown.sec).map((t) => t.name) : [];
   return {
-    text: hud + band + pins + report + machine + board + lower + SKIP,
+    text: screenText,
     over,
     lineSec: lineBefore && lineBefore.sec,
     lost,
@@ -377,7 +402,7 @@ function watch(D, ui, env, call, probe) {
     stages.push({ beat: cue.name, step: cue.step, at: env.now - t0, tree: env.root.childNodes[0], dump: dump(env.root), root: copyAttrs(env.root), renumbered: probe ? renumbered(D, ui, env, cue) : null });
   };
   choose(env, call);
-  const pre = byClass(env.root, 'relay')[0];
+  const pre = env.root.childNodes[0];
   click(env, byKey(env.root, 'go'), true);
   while (ui.app.cue) {
     take();
@@ -432,7 +457,7 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
     assert.equal(state.day.calls.length, n, where);
     assert.equal(state.day.calls[n - 1], call, `${where}：渡った声`);
     const view = D.engine.view(state);
-    const probe = expectedStage(D, state, view, call, 'reel', 2, got.pre, rule);
+    const probe = expectedStage(D, state, view, call, 'reel', 2, rule);
     const great = n < 8 && state.day.hand.includes(DOPA);
     const moved = probe.before.rank !== probe.after.rank;
     const acc = accidentsAt(state, n);
@@ -450,8 +475,9 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
 
     for (const s of got.stages) {
       const at = `${where}・${s.beat}${s.step}`;
-      const relay = s.beat === 'sash' || s.beat === 'sky' ? null : byClass(s.tree, 'relay')[0];
-      const want = expectedStage(D, state, view, call, s.beat, s.step, got.pre, rule, relay);
+      const settledBeat = s.beat === 'charge' || s.beat === 'deal';
+      const relay = s.beat === 'sash' || s.beat === 'sky' ? null : byClass(s.tree, settledBeat ? 'calling' : 'relay')[0];
+      const want = expectedStage(D, state, view, call, s.beat, s.step, rule, relay);
       assert.equal(s.tree.textContent, want.text, at);
       const overRows = byClass(s.tree, 'row').filter((x) => 'data-over' in x.attrs).map((x) => byClass(x, 'row-name')[0].textContent);
       assert.deepEqual(overRows, want.over, `${at}：線を超えた行の印`);
@@ -467,14 +493,13 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
         assert.deepEqual([byClass(s.tree, 'reel').length, find(s.tree, (x) => x.tag === 'input').length], [0, 0], at);
         continue;
       }
-      // 走っているあいだは、押した札が選ばれたまま・選べない見た目。sash の段は札がない。配る段は、めくれた札だけで、どれも選ばれていない
+      // 走っているあいだと襷の段は、札がない（D-076）。配る段は、めくれた札だけで、どれも選ばれていない
       const radios = find(s.tree, (x) => x.tag === 'input');
-      const preKeys = find(got.pre, (x) => x.tag === 'input').map((x) => x.attrs['data-key']);
-      const wantRadios = s.beat === 'sash' || s.beat === 'charge' ? []
-        : s.beat === 'deal' ? state.day.hand.slice(0, Math.min(s.step, 3)).map((k) => [`call-${k}`, undefined, false])
-          : preKeys.map((k) => [k, 'true', k === `call-${call}`]);
+      const wantRadios = s.beat === 'deal' ? state.day.hand.slice(0, Math.min(s.step, 3)).map((k) => [`call-${k}`, undefined, false]) : [];
       assert.deepEqual(radios.map((x) => [x.attrs['data-key'], x.attrs['aria-disabled'], x.checked === true]), wantRadios, at);
-      const hit = byClass(s.tree, 'reel')[0].attrs['data-hit'];
+      // 配る段は、台をしまって選ぶ形（D-076）。台の光りの印は、走っているあいだだけ
+      assert.equal(byClass(s.tree, 'reel').length, settledBeat ? 0 : 1, at);
+      const hit = settledBeat ? undefined : byClass(s.tree, 'reel')[0].attrs['data-hit'];
       const stopped = (s.beat === 'reel' && s.step === 2) || s.beat === 'slip' || s.beat === 'gap';
       assert.equal(hit, stopped ? want.tier : undefined, at);
       assert.equal(byClass(s.tree, 'spin').length, s.beat === 'reel' && s.step < 2 ? 1 : 0, at);
@@ -509,7 +534,7 @@ test('T-401 の E1・E2・E5・1〜7：どの区間も、段は決まりの順�
     assert.equal(find(env.root, (x) => 'data-over' in x.attrs && !(x.className || '').split(' ').includes('row')).length, 0, `${where}：行のほかに data-over が残っている`);
 
     seen.sections += 1;
-    const sash = expectedStage(D, state, view, call, 'sash', 0, got.pre, rule);
+    const sash = expectedStage(D, state, view, call, 'sash', 0, rule);
     if (!moved) seen.noRank += 1;
     else if (probe.before.rank !== null) seen[probe.after.rank < probe.before.rank ? 'up' : 'down'] += 1;
     if (sash.lost) seen.lost += 1;
@@ -836,7 +861,7 @@ test('qa T-649 の3・4・8：引き直すと配る段だけが通り、裏の�
     while (ui.app.cue) {
       const { name, step } = ui.app.cue;
       const turn = name === 'deal' ? Math.min(step, 3) : 0;
-      dealtRelay(byClass(env.root, 'relay')[0], hand, turn, byClass(env.root, 'relay-name')[0].textContent, `${where}・引き直し・${name}${step}`);
+      dealtRelay(byClass(env.root, 'calling')[0], hand, turn, byClass(env.root, 'next-name')[0].textContent, `${where}・引き直し・${name}${step}`);
       if (turn < 3) {
         const shown = dump(env.root);
         // ドパ級の一拍（台の光り）は、約束どおり、めくれる前に分かってよい（T-649 の4）
@@ -845,8 +870,8 @@ test('qa T-649 の3・4・8：引き直すと配る段だけが通り、裏の�
       }
       advance(env, env.timers[0].at - env.now);
     }
-    assert.equal(byClass(env.root, 'pick').length, 3, where);
-    assert.equal(byClass(env.root, 'pick').filter((x) => byClass(x, 'pick-name').length === 1).length, 3, where);
+    assert.equal(byClass(env.root, 'opt').length, 3, where);
+    assert.equal(byClass(env.root, 'opt').filter((x) => byClass(x, 'opt-title').length === 1).length, 3, where);
     assert.equal(find(env.root, (x) => x.tag === 'input' && x.checked === true).length, 1, `${where}：おすすめが選ばれていない`);
     const final = dump(env.root);
     ui.show('race');
