@@ -151,6 +151,7 @@ const GROUPS = {
   chance: { label: 'でたらめ（並びはいちばん速いもの）', part: 1, ai: { recruit: 'random', place: 'random', menu: 'random', lineup: 'advised', call: 'random', swap: 'random' } },
   left: { label: '声の札は、いつも左', part: 1, ai: { ...ADVISED, call: 'left' } },
   plain: { label: 'メニューなし', part: 1, ai: { ...ADVISED, menu: 'none' } },
+  silent: { label: '声の札と朝の2択を使わない', part: 1, ai: { ...ADVISED, call: 'none', swap: 'none' } }, // 雪の番狂わせを測る人（docs/decisions.md D-075）
   sales: { label: 'いつも営業', part: 2, ai: { ...ADVISED, place: 'sellAlways' } },
   gamble: { label: 'いつも賭けの大きい候補', part: 2, ai: { ...ADVISED, recruit: 'gamble' } },
   push: cardGroup('行け！', 'push'),
@@ -249,6 +250,13 @@ function racesMean(rows, test, valueOf) {
 // 平均の比（a ÷ b）。どちらかが0件なら null
 const meanTimes = (a, b) => (a.n && b.sum ? { value: a.mean / b.mean, se: seOf(a.pull.map((v, i) => (v - (a.mean / b.mean) * b.pull[i]) / b.mean)) } : null);
 
+// 雪の番狂わせ：順位のずれの平均の、雪の大会 ÷ 2日とも晴れの大会 → { times（どちらかが0件なら null）, snowy, sunny }
+function upsetOf(rows) {
+  const [snowy, sunny] = [isSnowy, isSunny].map((test) => racesMean(rows, test, shiftOf));
+  return { times: meanTimes(snowy, sunny), snowy, sunny };
+}
+const upsetText = ({ times, snowy, sunny }) => (times ? times.value.toFixed(2) + '倍（±' + times.se.toFixed(3) + '）（' + place(snowy.mean) + ' と ' + place(sunny.mean) + '）' : '0件');
+
 // ---------------------------------------------------------------------------
 // 不変条件（企画書「バランス設計」の表と同じ番号・同じ目標）
 // rows：組ごとの Dopa.sim.careers の結果（回した組だけ）。stats：組ごとの Dopa.sim.summary
@@ -313,12 +321,11 @@ export function judge(rows, stats) {
     const times = winTimes(rows.easy, rows.advised);
     return { ok: times.mean >= 3 - TINY, actual: timesText(times) };
   });
-  check('I13', '雪は番狂わせ：順位のずれの平均（雪の大会 ÷ 2日とも晴れの大会）', '1.4倍以上', ['advised'], () => {
-    const [snowy, sunny] = [isSnowy, isSunny].map((test) => racesMean(rows.advised, test, shiftOf));
-    const times = meanTimes(snowy, sunny);
+  check('I13', '雪は番狂わせ：声の札と朝の2択を使わない人の、順位のずれの平均（雪の大会 ÷ 2日とも晴れの大会）', '1.4倍以上', ['advised', 'silent'], () => {
+    const { times, snowy, sunny } = upsetOf(rows.silent);
     if (!times) return { ok: false, actual: '0件' };
     const isSure = enough(times, MAX_SE_TIMES);
-    return { ok: isSure && times.value >= 1.4 - TINY, actual: times.value.toFixed(2) + '倍（±' + times.se.toFixed(3) + '）（' + place(snowy.mean) + ' と ' + place(sunny.mean) + '）' };
+    return { ok: isSure && times.value >= 1.4 - TINY, actual: upsetText({ times, snowy, sunny }) };
   });
   check('I14', 'お金が余らない：契約の終わりの残り ÷ 最後の年の収入', '半分以下', ['advised'], () => {
     const left = rows.advised.reduce((sum, r) => sum + r.moneyLeft, 0);
@@ -432,6 +439,8 @@ async function measure(opts, Dopa) {
       ['天候', '正月の数', '平均順位', '実力順位', 'ずれ', '優勝', '自校の事故', '朝の入れ替え', '繰り上げ'],
     ),
   );
+  print('## 参考：雪の番狂わせ（順位のずれの平均。雪の大会 ÷ 2日とも晴れの大会）。声の札と朝の2択を使う人は、晴れの日も実力より上に来るので、その分もずれに入り、比が小さく出る');
+  print(table(['silent', 'advised'].filter((key) => rows[key]).map((key) => [GROUPS[key].label, upsetText(upsetOf(rows[key]))]), ['組', '倍']));
   return finish(results);
 }
 

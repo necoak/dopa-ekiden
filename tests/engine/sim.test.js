@@ -778,13 +778,15 @@ test('tools/sim.mjs：I1〜I15 を1行ずつ出し、最後の行は「結果: �
   // 分けて回したものを合わせると、全部になる。値も同じ（スピンの数だけは、回した組の全部で数える）
   const parts = ['1', '2', '3'].map((part) => run('--n', '22', '--part', part));
   assert.deepEqual([...new Set(parts.flatMap((p) => idsOf(p).map((r) => r[1])))].sort(), all.slice().sort());
-  const only = { 1: ['I7', 'I8', 'I9'], 2: ['I10'], 3: ['I11', 'I12'] };
+  const only = { 1: ['I7', 'I8', 'I9', 'I13'], 2: ['I10'], 3: ['I11', 'I12'] };
   parts.forEach((p, i) => {
     const got = idsOf(p);
-    assert.deepEqual(['I7', 'I8', 'I9', 'I10', 'I11', 'I12'].filter((id) => got.some((r) => r[1] === id)), only[i + 1]);
+    assert.deepEqual(['I7', 'I8', 'I9', 'I10', 'I11', 'I12', 'I13'].filter((id) => got.some((r) => r[1] === id)), only[i + 1]);
     for (const row of got) if (row[1] !== 'I15') assert.deepEqual(row, rows.find((r) => r[1] === row[1]));
     assert.match(p.out, new RegExp(`結果: \\d+/${got.length} 合格\\n$`));
   });
+  assert.match(parts[0].out, /\| 声の札と朝の2択を使わない +\| [\d.]+倍/);
+  assert.match(parts[0].out, /\| おすすめのまま +\| [\d.]+倍/, 'おすすめのままの人の値も、参考に残す');
   assert.equal(run('--n', '10', '--part', '4').code, 2);
 });
 
