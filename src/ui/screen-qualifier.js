@@ -116,7 +116,7 @@
       },
       {
         preset: 'dismissed',
-        sample: { what: '2年続けて落選し、解任', seed: 19, until: done, want: function (v) { return v.qualifier.dismissed; } },
+        sample: { what: '2年続けて落選し、解任', seed: 59, until: done, want: function (v) { return v.qualifier.dismissed; } },
       },
       {
         // 結果を待っている所で止めたもの（見本 passed の途中）

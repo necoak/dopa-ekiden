@@ -97,7 +97,7 @@
       });
     },
     sample: {
-      what: '契約を2回終え、優勝・区間の記録・名鑑の卒業生がある', seeds: [19, 20],
+      what: '契約を2回終え、優勝・区間の記録・名鑑の卒業生がある', seeds: [205, 206],
       want: function (v, before, kept) { return kept.wins > 0 && broken(kept) > 0 && kept.alumni.length > 0; },
     },
     // ?seed=N なら、そのシードの契約を1回終えたあと
@@ -107,7 +107,7 @@
       {
         preset: 'new',
         sample: {
-          what: '正月を一度も走らずに契約が終わり、記録も名鑑も評判も、まだない', seeds: [19],
+          what: '正月を一度も走らずに契約が終わり、記録も名鑑も評判も、まだない', seeds: [59],
           want: function (v, before, kept) { return kept.bestRank === null && !kept.prestige && !broken(kept) && !kept.alumni.length; },
         },
         open: leave,

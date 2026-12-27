@@ -19,10 +19,10 @@
 
   // ---- 続投か、解任か ----
 
-  var SEEDED = ['seeded', 'top3', 'won']; // シード権を取った成績（来年は予選会がない）
+  // 今年の成績の言葉（view.review.result の key ごと）。来年、予選会があるかは、ここでは決めない（view.review.next.exempt を読む）
+  var RESULTS = { ran: 'シード権に届かず', seeded: 'シード権', top3: 'シード権', won: '優勝' };
   function resultLine(r) {
-    if (r.result === 'failed') return '予選会で落選';
-    return '総合' + r.rank + '位　' + (r.result === 'won' ? '優勝' : SEEDED.indexOf(r.result) >= 0 ? 'シード権' : 'シード権に届かず');
+    return r.result === 'failed' ? '予選会で落選' : '総合' + r.rank + '位　' + RESULTS[r.result];
   }
 
   function verdict(view) {
@@ -84,7 +84,7 @@
   // 来年の契約の見通し。来年がシード権の年（予選会がない）か、最後の年（落ちても勇退）なら、そのことを言う
   function ahead(view) {
     if (view.review.next.left === 1) return { text: '来年が、監督の最後の年' };
-    if (SEEDED.indexOf(view.review.result) >= 0) return { text: '来年はシード権で、予選会なし' };
+    if (view.review.next.exempt) return { text: '来年はシード権で、予選会なし' };
     return {
       free: { text: '来年、予選会に落ちても続投' },
       spare: { text: '来年落ちたら、評判を' + Dopa.config.contract.spare.cost + '使って続投', tone: 'spare' },
@@ -138,13 +138,13 @@
       },
     },
     presets: [
-      { preset: 'spared', sample: { what: '2年続けて落ちたが、評判で続投', seeds: [73, 74], past: ui.sample.STRONG, ai: ui.sample.WEAK, until: here, want: is('spared') } },
-      { preset: 'dismissed', sample: { what: '2年続けて落ちて、解任', seed: 16, until: here, want: is('dismissed') } },
+      { preset: 'spared', sample: { what: '2年続けて落ちたが、評判で続投', seeds: [45, 46], past: ui.sample.STRONG, ai: ui.sample.WEAK, until: here, want: is('spared') } },
+      { preset: 'dismissed', sample: { what: '2年続けて落ちて、解任', seed: 59, until: here, want: is('dismissed') } },
       {
         // 評判が上がり、スポンサーが増える
         preset: 'won',
         sample: {
-          what: '優勝して、スポンサーが増える', seed: 90, ai: ui.sample.STRONG, until: here,
+          what: '優勝して、スポンサーが増える', seed: 333, ai: ui.sample.STRONG, until: here,
           want: function (v) {
             return v.review.result === 'won' && v.review.budget.sponsors.after > v.review.budget.sponsors.before;
           },

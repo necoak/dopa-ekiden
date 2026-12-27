@@ -580,7 +580,7 @@
   }
 
   var RISE = {
-    what: '3区が快走と区間賞で、順位が上がる', seed: 123, press: true, until: ran(2),
+    what: '3区が快走と区間賞で、順位が上がる', seed: 2, press: true, until: ran(2),
     want: function (v, before) { return lastRun(v).tier === 'fast' && lastRun(v).isPrize && v.race.rank < before.race.rank; },
   };
 
@@ -673,7 +673,7 @@
         // 「行け！」がおすすめで、はじめから選ばれている
         preset: 'mid',
         sample: {
-          what: '4区の前で、前と後ろに校がいて、おすすめが「行け！」', seed: 1, until: ran(3),
+          what: '4区の前で、前と後ろに校がいて、おすすめが「行け！」', seed: 25, until: ran(3),
           want: function (v) { return advises(v, 'push') && between(v) && !isSnow(v.race.weather.out); },
         },
       },
@@ -703,12 +703,12 @@
       {
         // 声が裏目に出た。2日目の朝なので、往路の順位も並ぶ（下の帯の文字がいちばん多い）
         preset: 'backfire',
-        sample: { what: '4区で声をかけて、裏目に出た', seed: 145, ai: { call: 'advised' }, until: overnight, want: function (v) { return called(v, -1); } },
+        sample: { what: '4区で声をかけて、裏目に出た', seed: 186, ai: { call: 'advised' }, until: overnight, want: function (v) { return called(v, -1); } },
       },
       {
         // 首位で、最後の区間の前。前の校がいないので、札の中は「抜かれる」だけ
         preset: 'anchor',
-        sample: { what: '最後の区間の前で、首位', seed: 174, until: ran(7), want: function (v) { return v.race.rank === 1; } },
+        sample: { what: '最後の区間の前で、首位', seed: 112, until: ran(7), want: function (v) { return v.race.rank === 1; } },
       },
       {
         preset: 'top',
@@ -768,7 +768,7 @@
         // 雪の5区の前。札の中に、転倒の見込みもある。「落ち着け」がおすすめ
         preset: 'snow',
         sample: {
-          what: '2日目が雪で、前と後ろに校がいて、おすすめが「落ち着け」', seed: 9, until: overnight,
+          what: '2日目が雪で、前と後ろに校がいて、おすすめが「落ち着け」', seed: 38, until: overnight,
           want: function (v) { return isSnow(v.race.weather.back) && advises(v, 'calm') && !!v.race.ahead && !!v.race.behind; },
         },
       },
@@ -825,7 +825,7 @@
         // 襷が、3区から4区へ渡る途中
         preset: 'sash',
         sample: {
-          what: RISE.what + '。4区へ襷がつながる', seed: 123, press: true, until: ran(2),
+          what: RISE.what + '。4区へ襷がつながる', seed: 2, press: true, until: ran(2),
           want: function (v, before) { return RISE.want(v, before) && !v.race.nextHandoffLost; },
         },
         hold: { beat: 'sash' },

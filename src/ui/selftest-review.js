@@ -11,7 +11,6 @@
   function one(ctx, selector) {
     return kit.texts(ctx, selector).join('｜');
   }
-  var SEEDED = ['seeded', 'top3', 'won'];
   function family(name) { return name.split(' ')[0]; }
 
   // 見通しの1行
@@ -19,7 +18,7 @@
     var r = v.review;
     if (!r.next) return '';
     if (r.next.year === v.years) return '来年が、監督の最後の年';
-    if (SEEDED.indexOf(r.result) >= 0) return '来年はシード権で、予選会なし';
+    if (r.next.exempt) return '来年はシード権で、予選会なし';
     return { free: '来年、予選会に落ちても続投', spare: '来年落ちたら、評判を20使って続投', must: '来年、予選会に落ちたら解任' }[v.stake.key];
   }
 
@@ -94,7 +93,7 @@
     if (v.prestige !== r.reputation.after) return '評判が ' + v.prestige + '（' + r.reputation.after + ' のはず）';
     if (v.money.amount !== before.money.amount + r.budget.income || v.money.sponsors !== r.budget.sponsors.after) return '部費が ' + v.money.amount + '、スポンサーが ' + v.money.sponsors + '社';
     if (v.stake.key !== before.stake.key) return '見通しが ' + before.stake.key + ' → ' + v.stake.key;
-    if (v.exempt !== (SEEDED.indexOf(r.result) >= 0)) return 'シード権が違う';
+    if (v.exempt !== r.next.exempt) return 'シード権が違う';
     return v.members.some(function (m) { return left.indexOf(m.id) >= 0; }) ? '抜けるはずの4年生が残っている' : '';
   }
 
@@ -182,6 +181,7 @@
         r.rank = r.result === 'failed' ? null : r.result === 'won' ? 1 : 16;
         r.reputation = [{ before: 100, delta: 0, after: 100 }, { before: 100, delta: -28, after: 72 }, { before: 0, delta: 12, after: 12 }][i % 3];
         v.year = i % 8 ? 8 : 9;
+        r.next.exempt = ['seeded', 'top3', 'won'].indexOf(r.result) >= 0;
         r.next.year = v.year + 1;
         r.next.left = v.years - v.year;
         r.next.leaves.forEach(function (l, n) { l.section = r.result === 'failed' || n === i % 4 ? null : 8; });

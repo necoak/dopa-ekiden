@@ -108,7 +108,7 @@
     return v.phase === 'qualifier' && v.qualifier.done && !v.qualifier.result.passed && v.qualifier.isLastYear;
   }
   // 終わり方・控えのシード・決め方（書き方は samples.js）。3つの終わり方を順に開き、押してタイトルに戻り、続けて次の契約を始める
-  var ENDINGS = [['legend', 1, ui.sample.STRONG], ['retired', 1], ['dismissed', 16]].map(function (x) {
+  var ENDINGS = [['legend', 1, ui.sample.STRONG], ['retired', 16], ['dismissed', 59]].map(function (x) {
     return { what: '終わり方が ' + x[0], ending: x[0], seed: x[1], ai: x[2], press: true, until: beforeEnd, want: function (v) { return v.contract.ending === x[0]; } };
   });
   // この画面へ進む前まで進め、そのときの view を返す

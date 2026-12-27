@@ -827,7 +827,7 @@
   }
   var RACES = [
     { what: '順位が上がりも下がりもする大会', seed: 1, until: done, want: function (v) { return moves(v.race, true) && moves(v.race, false); } },
-    { what: '往路優勝と区間新のある大会', seed: 15, until: done, want: function (v) { return v.race.legs.out.won && v.race.runs.some(function (x) { return x.isRecord; }); } },
+    { what: '往路優勝と区間新のある大会', seed: 28, until: done, want: function (v) { return v.race.legs.out.won && v.race.runs.some(function (x) { return x.isRecord; }); } },
     {
       what: '最下位になり、最後の区間が繰り上げになる大会', seed: 37, ai: Object.assign({}, ui.sample.WEAK, { call: 'random' }), until: done,
       want: function (v) { return v.race.rankHistory.indexOf(v.race.standings.length) >= 0 && v.race.handoffsLost.indexOf(v.race.sections.length) >= 0; },
@@ -1215,7 +1215,7 @@
       },
     };
   }
-  var OUTSIDES = [[outside(1, true, false), true], [outside(1, false, false), false], [outside(11, true, true), true], [outside(27, false, true), false]];
+  var OUTSIDES = [[outside(2, true, false), true], [outside(2, false, false), false], [outside(11, true, true), true], [outside(30, false, true), false]];
   // 走者と、前の場所（from）・行き先（x）。1区を走り終えるまでの横並びは含まない
   function tracks(ctx) {
     return kit.all(ctx, '.racers:not(.pack) .racer').map(function (n) {
@@ -1561,12 +1561,17 @@
   function lineupIds() {
     return ui.view().race.lineup.map(function (x) { return x.memberId; }).join();
   }
+  // 前と後ろの両方に校がいて、次の走者の札に知らせがない所
+  var BETWEEN = {
+    what: '3区の前で、前と後ろに校がいる', seed: 1, until: function (v) { return v.phase === 'race' && v.race.next === 3; },
+    want: function (v) { return !!v.race.ahead && !!v.race.behind && !v.race.nextHandoffLost; },
+  };
   // 顔は、次に走る本人のもの。幅360 から見え、名前の長さによらず、名前にも前後の校にも重ならない。称号は書かない（一覧と詳細で見る）
   test('次の走者に、顔と学年が出ていて、名前が長くても重ならない。称号は出ない', kit.restoring(function (ctx) {
     var original = ui.view;
-    reach(RACES[0], 8);
+    ui.sample.find(BETWEEN);
     var v = JSON.parse(JSON.stringify(original()));
-    var who = v.race.lineup[7];
+    var who = v.race.lineup[v.race.next - 1];
     var m = memberOf(v, who.memberId);
     m.titles = kit.longTitles;
     ui.view = function () { return v; };

@@ -72,8 +72,8 @@
   var PATHS = [
     ['突破', 3, 'entry'],
     ['落選', 2, 'review'],
-    ['解任', 19, 'review'],
-    ['最後の年の落選', 7, 'contract', { recruit: 'random' }],
+    ['解任', 59, 'review'],
+    ['最後の年の落選', 2, 'contract', { recruit: 'random' }],
   ].map(function (x) {
     return {
       what: '予選会で' + x[0], kind: x[0], next: x[2], seed: x[1], ai: x[3], press: true,

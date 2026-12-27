@@ -286,7 +286,7 @@
         // いまの部員の一覧まで送った所
         preset: 'members',
         sample: {
-          what: '称号のある部員が2人以上いて、一覧のはじめのほうに称号が3つ以上の部員がいる', seed: 76, until: spring,
+          what: '称号のある部員が2人以上いて、一覧のはじめのほうに称号が3つ以上の部員がいる', seed: 95, until: spring,
           want: function (v) {
             return v.members.filter(function (m) { return m.titles.length; }).length >= 2 && v.members.indexOf(mostTitled(v.members)) < 3 && mostTitled(v.members).titles.length >= 3;
           },

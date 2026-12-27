@@ -136,7 +136,7 @@
     ['swap-seed', 'review', 4, { lineup: 'auto' }],
     ['none', 'review', 11, {}],
     ['bench-seed', 'contract', 110, { call: 'random' }],
-    ['bench-same', 'contract', 5, {}],
+    ['bench-same', 'contract', 6, {}],
   ].map(function (x) {
     return {
       what: '悔いが ' + x[0] + ' で、次が ' + x[1], kind: x[0], next: x[1], seed: x[2], ai: x[3], press: true,

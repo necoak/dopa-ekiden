@@ -118,7 +118,7 @@
       });
     },
     beats: function (cue) { return cue.before.phase !== 'contract' && ui.view().contract.cleared ? ['cheer'] : []; },
-    sample: { what: '勇退。10年務めて、走った年と予選落ちの年がある', seed: 1, until: ended, want: function (v) { return v.contract.ending === 'retired' && v.contract.years.some(function (y) { return !y.ran; }) && v.contract.seeds > 0; } },
+    sample: { what: '勇退。10年務めて、走った年と予選落ちの年がある', seed: 16, until: ended, want: function (v) { return v.contract.ending === 'retired' && v.contract.years.some(function (y) { return !y.ran; }) && v.contract.seeds > 0; } },
     presets: [
       {
         preset: 'legend',
@@ -128,7 +128,7 @@
         // 解任。いちばん短い契約に近いもの
         preset: 'end',
         sample: {
-          what: '解任。正月を一度も走らず、名鑑に入る卒業生もいない', seed: 16, until: ended,
+          what: '解任。正月を一度も走らず、名鑑に入る卒業生もいない', seed: 59, until: ended,
           want: function (v) { return v.contract.ending === 'dismissed' && v.contract.bestRank === null && !v.contract.alumni.length; },
         },
       },
@@ -136,7 +136,7 @@
         // 名鑑に入る卒業生の、いちばん下まで送った
         preset: 'alumni',
         sample: {
-          what: '名鑑に入る卒業生が5人以上で、最後の1人の称号が3つ以上', seed: 2, ai: ui.sample.STRONG, until: ended,
+          what: '名鑑に入る卒業生が5人以上で、最後の1人の称号が3つ以上', seed: 14, ai: ui.sample.STRONG, until: ended,
           want: function (v) {
             var list = v.contract.alumni;
             return list.length >= 5 && list[list.length - 1].titles.length >= 3;

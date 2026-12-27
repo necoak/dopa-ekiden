@@ -291,7 +291,7 @@
     presets: [
       {
         preset: 'win',
-        sample: { what: '最後の年に総合優勝', seed: 24, ai: ui.sample.STRONG, until: ended, want: function (v) { return v.result.won && v.result.isLastYear; } },
+        sample: { what: '最後の年に総合優勝', seed: 125, ai: ui.sample.STRONG, until: ended, want: function (v) { return v.result.won && v.result.isLastYear; } },
       },
       {
         preset: 'perfect',

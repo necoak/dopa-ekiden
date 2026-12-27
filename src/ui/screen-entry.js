@@ -168,10 +168,10 @@
           leg('1日目（往路）', 'out', el('p', { class: 'legend' }, [el('span', { 'data-nowrap': true }, [el('i', { 'aria-hidden': 'true' }), '＝区間に効く']), text('', '秒は−が速い')])),
           leg('2日目（復路）', 'back'),
           rest.length ? group('走らない部員', roster(rest)) : null,
-          // 下の帯が重なるぶんの空き。いちばん高い帯と同じ高さにして、いつも空けておく（選ぶたびに足し引きすると、行が飛ぶ）
+          // 下の帯が重なるぶんの空き。いちばん高い帯（best が 0 の文と、転倒の印。せまいと2行になる）と同じ高さにして、いつも空けておく（選ぶたびに足し引きすると、行が飛ぶ）
           el('div', { class: 'desk-room' }, [
             el('p', { class: 'hint', text: '替えたいときは、行を2つ、順に押す' }),
-          ].concat(view.members.map(function (m) { return el('div', { class: 'desk-size', 'aria-hidden': 'true' }, [picking({ member: m, place: entry.sections[0].name, best: 1, slips: true })]); }))),
+          ].concat(view.members.map(function (m) { return el('div', { class: 'desk-size', 'aria-hidden': 'true' }, [picking({ member: m, place: entry.sections[0].name, best: 0, slips: true })]); }))),
         ],
         foot: [
           picked !== null
@@ -232,7 +232,7 @@
         // 1区を走る部員の顔を押したところ（詳細の板）
         preset: 'profile',
         sample: {
-          what: '1区を走る部員が、去年も走っていて、称号がある', seed: 33, until: function (v) { return v.phase === 'entry'; },
+          what: '1区を走る部員が、去年も走っていて、称号がある', seed: 2, until: function (v) { return v.phase === 'entry'; },
           want: function (v) { var m = v.members.filter(function (x) { return x.id === v.entry.best[0]; })[0]; return !!m.last && m.last.ran && m.titles.length > 0; },
         },
         open: function () { return { profile: ui.view().entry.best[0] }; },
