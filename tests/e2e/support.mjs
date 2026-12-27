@@ -318,8 +318,9 @@ export async function installLine(browser) {
         cut: !counts ? null : `${near ? `あと${span(left)}で` : at === limitSec ? `先頭から${span(limitSec)}で` : 'ここから'}襷がつながらない`,
         hurry: near,
         late,
-        head: n === 4 && mass.some(Boolean) ? `${mass.filter(Boolean).length}校が一斉スタート` : n > 0 ? '8位までシード権' : null,
-        mass: inMass ? `一斉スタート（先頭の${span(massStartSec)}あと）` : null,
+        warn: near ? `あと${span(left)}おくれると、襷がつながらない` : null, // 次に走る人の上の、赤い字
+        head: n === 4 && mass.some(Boolean) ? `${mass.filter(Boolean).length}校が一斉スタート` : null,
+        mass: inMass && !near ? `一斉スタート（先頭の${span(massStartSec)}あと）` : null, // 同じ場所なので、赤い字があれば出ない
         lost,
       };
     };
@@ -327,21 +328,31 @@ export async function installLine(browser) {
 }
 export const wantLine = (browser) => browser.evaluate(() => { const { lost, ...rest } = window.__line(globalThis.Dopa.ui.app.state); return rest; });
 
-// いま画面に出ているもの（wantLine と同じ形）
+// いま画面に出ているもの（wantLine と同じ形）。順位表は、結果を見る時は画面に、選ぶ時は「順位表を見る」の板の中にある（D-076）。
+// 選ぶ時は、板の中身を作って読む（画面も、連打よけも動かさない。本物の押しでの開け閉めは motion.e2e.mjs と tapguard.e2e.mjs が見る）
 export const readLine = (browser) => browser.evaluate(() => {
-  const all = (s) => [...document.querySelectorAll(`#app ${s}`)];
   const text = (s) => document.querySelector(`#app ${s}`)?.textContent ?? null;
-  const list = all('.rows > :is(.row, .cutoff)'); // 飛ばした順位を示す「…」の行は、数えない
+  if (!document.querySelector('#app .live')) return { rows: [], at: null, over: 0, cut: null, hurry: false, late: null, warn: null, head: null, mass: null }; // 天候の発表の段には、窓も順位表もない
+  let board = document.querySelector('#app .live .teams');
+  const inSheet = !board;
+  if (inSheet) {
+    const box = document.createElement('div');
+    box.append(...globalThis.Dopa.ui.findScreen('race').sheet({ log: true }).body.filter(Boolean));
+    board = box.querySelector('.past') ?? box.querySelector('.teams');
+  }
+  const list = [...board.querySelector('.rows, .past-rows').querySelectorAll(':scope > :is(.row, .cutoff)')]; // 飛ばした順位を示す「…」の行は、数えない
   const at = list.findIndex((n) => n.classList.contains('cutoff'));
-  const lines = all('.cutoff').length;
+  const cuts = list.filter((n) => n.classList.contains('cutoff'));
+  const head = inSheet ? board.querySelector('.past-mass')?.textContent.replace('2日目の朝に、', '') ?? null : board.matches('.field') ? null : board.querySelector('.teams-head > :first-child').textContent;
   return {
     rows: list.filter((n) => n.classList.contains('row')).map((n) => ['.row-rank', '.row-name'].map((s) => n.querySelector(s).textContent).join(' ')),
-    at: at < 0 ? null : lines > 1 ? `線が${lines}本` : at,
-    over: all('.rows .row[data-over]').length,
-    cut: text('.cutoff'),
-    hurry: all('.cutoff[data-hurry]').length > 0,
-    late: text('.relay-title.lost') ?? text('.lost-chip'),
-    head: document.querySelector('#app .teams.field') ? null : text('.teams-head > :first-child'),
+    at: at < 0 ? null : cuts.length > 1 ? `線が${cuts.length}本` : at,
+    over: board.querySelectorAll('.row[data-over]').length,
+    cut: cuts[0]?.textContent ?? null,
+    hurry: cuts.some((n) => n.hasAttribute('data-hurry')),
+    late: text('.relay-title.lost') ?? text('.lost-chip:not(.near)'),
+    warn: text('.lost-chip.near'),
+    head: head === '8位までシード権' ? null : head,
     mass: text('.mass'),
   };
 });

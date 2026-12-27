@@ -11,7 +11,7 @@ const KEY = 'dopaekiden.v1';
 const BROKEN = '前の記録の一部が読めませんでした';
 const CONFIRM = 'はじめると、いまの続きは消えます';
 const UNSAVED = 'この端末では保存できません。遊べますが、閉じると消えます';
-const SAVED = 'この年の春まで保存しました。途中で閉じても、ここから続けられます';
+const SAVED = 'この年の春まで、保存してある';
 
 async function prepare(browser) {
   const net = await guard(browser);
@@ -127,10 +127,10 @@ test('save resume', async ({ app, browser }) => {
 
   // 「タイトルへ」と「続きから」。どちらも書かない
   expect.soft(await browser.evaluate(() => {
-    const [members, title, go] = ['[data-roster="members"] > [data-person]', '[data-key="title"]', '[data-primary]'].map((css) => [...document.querySelectorAll(`#app ${css}`)].at(-1));
+    const [members, title, go] = ['.choose[data-size="big"]', '[data-key="title"]', '[data-primary]'].map((css) => [...document.querySelectorAll(`#app ${css}`)].at(-1));
     const after = (x, y) => Boolean(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING);
     return [after(members, title), after(title, go)];
-  })).toEqual([true, true]); // いまの部員のあと、主ボタンより上
+  })).toEqual([true, true]); // 選ぶカードのあと、主ボタンより上
   await press(browser, 'title');
   r = await read(browser);
   expect.soft([r.screen, r.at, r.primary, r.writes]).toEqual(['title', null, '続きから', 2]);
@@ -173,11 +173,13 @@ test('save train reopen', async ({ app, browser }) => {
     const looks = [];
     for (let i = 0; i < 3; i++) await go(); // 3人を取る
     for (let i = 1; i <= n; i++) {
+      if (i > 1) await go(); // 前の回の結果 → 次の選びへ
       if (i === 2) {
-        await browser.locator('#app .pick:nth-child(3) input').tap();
-        await press(browser, 'tab-menu');
+        await browser.locator('#app .opt:nth-child(3) input').tap();
+        await go(); // 予算を決めて、個人メニューへ
         await browser.locator('#app [data-key^="member-"]').first().tap();
-        await browser.locator('#app .aim[aria-pressed="false"]').first().tap();
+        await browser.locator('#app .aims input:not(:checked)').first().tap();
+        await press(browser, 'sheet-close');
       }
       await go();
       looks.push((await read(browser)).html);
@@ -229,7 +231,7 @@ for (const [name, file] of OLD) test(`save old version ${name}`, async ({ app, b
     const look = () => browser.evaluate(() => {
       const v = globalThis.Dopa.ui.view();
       const root = document.getElementById('app');
-      return { phase: v.phase, year: v.year, morning: Boolean(root.querySelector('.morning')), cards: root.querySelectorAll('.pick input[data-key^="call-"]').length, bad: /undefined|null|NaN/.exec(root.textContent)?.[0] ?? null };
+      return { phase: v.phase, year: v.year, morning: Boolean(root.querySelector('.morning')), cards: root.querySelectorAll('.opt input[data-key^="call-"]').length, bad: /undefined|null|NaN/.exec(root.textContent)?.[0] ?? null };
     });
     let now = null;
     for (let i = 0; i < 40; i++) {
@@ -457,10 +459,10 @@ for (const u of UNUSABLE) {
       const spring = await read(browser);
       expect.soft([year, spring.unsaved, spring.saved]).toEqual([year, !u.saves, u.saves]);
       if (!u.saves) {
-        // 知らせは、選ぶ表のすぐ下（表は、送らずに見える所に置く）。いまの部員の一覧より上
+        // 知らせは、選ぶカードと、その下の字（表へ）のすぐ下。「タイトルへ」より上
         expect.soft(await browser.evaluate((t) => {
           const p = [...document.querySelectorAll('#app .notice')].find((n) => n.textContent === t);
-          return [p.previousElementSibling.matches('.matrix'), p.nextElementSibling.matches('.mates')];
+          return [p.previousElementSibling.matches('.links'), p.nextElementSibling.matches('.leave')];
         }, UNSAVED)).toEqual([true, true]);
       }
       // 「タイトルへ」で戻っても、続きは手元に残っている

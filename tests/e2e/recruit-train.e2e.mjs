@@ -1,4 +1,4 @@
-// 【動き】の完了条件のテスト：勧誘（1人ずつ。D-057）・個人メニューと夏の予算（D-058）・選手の詳細の板（D-064）と、上の帯の大学名（持ち主：e2e）
+// 【動き】の完了条件のテスト：勧誘（1人ずつ。D-057）・個人メニューと夏の予算（D-058）を「1つずつ選ぶ」形（D-076）で・・選手の詳細の板（D-064）と、上の帯の大学名（持ち主：e2e）
 // タイトルから入り、本物の操作（tap）で進める。環境は動きを減らす設定なので、演出は出ない（演出のあいだのことは motion.e2e.mjs）
 // 表に出ているはずの数は、view.recruit.grid・view.train と、エンジンの問い合わせ（recruitBoard・trainBoard）から組み立てる
 import { test } from '@e2e-dev/web';
@@ -12,7 +12,7 @@ const PICK = 3; // 春に取る人数
 const LAST = 10; // 契約の最後の年
 
 const press = (browser, key) => browser.locator(`#app [data-key="${key}"]`).tap();
-const go = (browser) => browser.locator(PRIMARY).tap();
+const go = (browser) => browser.locator(PRIMARY).first().tap();
 
 // タイトルから勧誘の画面に入る。name：大学名（なければおまかせのまま）。road：この条件に合う道（support.mjs の findRoad）のシードで始める。o：findRoad に渡すもの
 async function enter({ app, screen, browser }, { name, road, ...o } = {}) {
@@ -71,8 +71,16 @@ const readMatrix = (browser) => browser.evaluate(() => {
   };
 });
 const primaryText = (browser) => browser.evaluate((s) => document.querySelector(s).textContent, PRIMARY);
-// 選手の一覧：人ごとの字。札（.show）に隠れていても読む
-const readRoster = (browser, name) => browser.evaluate((n) => [...document.querySelectorAll(`#app .roster[data-roster="${n}"] > [data-person]`)].map((row) => {
+// 選手の一覧：人ごとの字。画面になければ、「全員の表」「部員の一覧」の板の中身を作って読む（画面は動かさない）
+const readRoster = (browser, name) => browser.evaluate((n) => (() => {
+  const css = `.roster[data-roster="${n}"] > [data-person]`;
+  const shown = [...document.querySelectorAll(`#app ${css}`)];
+  if (shown.length) return shown;
+  const { ui } = globalThis.Dopa;
+  const box = document.createElement('div');
+  box.append(...ui.findScreen(ui.app.screen).sheet({ ...ui.app.local, table: true, open: undefined }).body);
+  return [...box.querySelectorAll(css)];
+})().map((row) => {
   const known = ['tag', 'name', 'grade', 'talent', 'total', 'last', 'honor', 'side'];
   return {
     id: row.getAttribute('data-person'), ...Object.fromEntries(known.map((f) => [f, row.querySelector(`[data-field="${f}"]`)?.textContent ?? null])),
@@ -91,8 +99,41 @@ const same = (list) => list.map(flat);
 
 // ---- 勧誘（D-057） ----
 
-// 表が、いまの選び（取った picks と、選んでいる chosen）のとおりか
+// 選ぶ所に出ているもの：問い2つ、区間と人のカード { key, on, title, sub, best, figure }、緑の帯
+const readChoose = (browser) => browser.evaluate(() => {
+  const all = (css, root = document) => [...root.querySelectorAll(css)];
+  const cards = (group) => all(`#app .screen:last-child .opt:has(input[data-key^="${group}-"])`).map((n) => {
+    const text = (css) => n.querySelector(css)?.textContent ?? null;
+    return { key: n.querySelector('input').value, on: n.querySelector('input').checked, title: n.querySelector('.opt-title').firstChild.textContent, sub: text('.opt-sub'), best: Boolean(n.querySelector('.opt-best')), figure: text('.opt-figure strong') };
+  });
+  return { asks: all('#app .ask h2').map((n) => n.textContent), side: document.querySelector('#app .ask-side')?.textContent ?? null, sections: cards('section'), people: cards('candidate'), lead: document.querySelector('#app .change-lead')?.textContent ?? null, scrolls: scrollY };
+});
+// 勧誘の画面が、いまの選び（取った picks と、選んでいる chosen）のとおりか。カードと、「全員の表で見る」の板の中の表
 async function checkBoard(browser, v, picks, chosen) {
+  const c = await readChoose(browser);
+  const { suggest } = await boardOf(browser, picks);
+  const people = v.recruit.candidates;
+  const at = c.sections.find((x) => x.on);
+  expect.soft([c.side, c.asks[0], c.asks.length]).toEqual([`${picks.length + 1}人目／${PICK}人`, 'どの区間を補強する？', 2]);
+  expect.soft(c.people.filter((x) => x.on).map((x) => x.key)).toEqual([String(chosen)]); // 選んでいるのは1人だけ
+  expect.soft(c.people.every((x) => !picks.includes(Number(x.key)))).toBe(true); // 取った子は、もう出ない
+  expect.soft(c.people.filter((x) => x.best).map((x) => x.key)).toEqual(c.people.some((x) => x.key === String(suggest.index)) ? [String(suggest.index)] : []);
+  expect.soft(c.lead).toMatch(new RegExp(`^${surname(people[chosen].name)}を取ると、`));
+  expect.soft(await primaryText(browser)).toBe(`${surname(people[chosen].name)}を取る`);
+  // カードの数：その区間の、本人の力。おすすめの人がほかを走ってその区間を埋めるときは、取ったあとのその区間の力。「先の楽しみ」なら、4年の正月の見込み
+  const section = at.key === 'future' ? null : Number(at.key);
+  const want = await browser.evaluate(([list, taken, no, tip]) => {
+    const { engine, ui } = globalThis.Dopa;
+    const board = (x) => engine.recruitBoard(ui.app.state, x);
+    const { grid, candidates } = ui.view().recruit;
+    const runs = board([...taken, tip.index]).next.find((n) => n.id === candidates[tip.index].id)?.no ?? null;
+    const team = no !== null && tip.no === no && runs !== no;
+    return list.map((i) => (no === null ? grid.candidates[i].grown : team ? board([...taken, i]).next[no - 1] : grid.candidates[i].next[no - 1]));
+  }, [c.people.map((x) => Number(x.key)), picks, section, { index: suggest.index, no: suggest.reason.section?.no ?? null }]);
+  expect.soft(c.people.map((x) => [x.title, x.sub, flat(x.figure)])).toEqual(c.people.map((x, i) => { const m = people[Number(x.key)]; return [surname(m.name), m.read.label + (m.like ? `・${m.like.label}` : ''), want[i].value === null ? 'いない' : flat(fit(want[i]))]; }));
+  if (section) expect.soft(c.asks[1]).toBe(`${section}区に、だれを取る？`);
+
+  await press(browser, 'table');
   const t = await readMatrix(browser);
   const now = await boardOf(browser, picks);
   const then = await boardOf(browser, [...picks, chosen]);
@@ -103,7 +144,7 @@ async function checkBoard(browser, v, picks, chosen) {
   // ＋の段：取ると変わる区間だけ
   const plus = then.next.map((n, i) => (n.value === now.next[i].value ? '' : fit(n)));
   if (plus.some(Boolean)) expect.soft(same(t.bands.plus)).toEqual(same(plus));
-  else expect.soft(t.bands.plus).toMatch(/控えの見込み$/);
+  else expect.soft(t.bands.plus).toMatch(/控えの見込み$|^数は変わらない$/);
   // 候補の6行
   expect.soft(t.rows.candidates.map((r) => [r.id, same(r.cells)])).toEqual(grid.candidates.map((g) => [String(g.index), same(g.next.map(fit))]));
   expect.soft(t.rows.candidates.filter((r) => r.on).map((r) => r.id)).toEqual([String(chosen)]);
@@ -111,7 +152,7 @@ async function checkBoard(browser, v, picks, chosen) {
   // いまの部員の9行
   expect.soft(t.rows.mates.map((r) => [r.id, same(r.cells)])).toEqual(grid.members.map((g) => [String(g.memberId), same(g.now.map(fit))]));
   expect.soft([t.rows.mates.length, t.off <= 1]).toEqual([9, true]);
-  expect.soft(await primaryText(browser)).toBe(`${surname(candidates[chosen].name)}を取る（${picks.length + 1}人目）`);
+  await press(browser, 'sheet-close');
   return now;
 }
 
@@ -143,28 +184,74 @@ test('recruit choose', async ({ app, screen, browser }) => {
   const all = v.recruit.candidates.map((c) => c.index);
   const raw = await browser.evaluate(() => JSON.stringify(globalThis.Dopa.ui.app.state));
   const looks = new Set();
+  await press(browser, 'more'); // 6人とも出す
+  expect.soft((await readChoose(browser)).people.length).toBe(all.length);
   for (const i of all) {
     await press(browser, `candidate-${i}`);
     await checkBoard(browser, v, [], i);
-    looks.add(JSON.stringify((await readMatrix(browser)).bands.plus));
+    looks.add(await browser.evaluate(() => document.querySelector('#app .change').textContent));
   }
   expect(looks.size).toBeGreaterThan(1); // 替わらなくても合格、にならない
   const first = (await boardOf(browser, [])).suggest.index;
   const [a, b, c] = all.filter((i) => i !== first); // どれも、はじめのおすすめでない子
-  await press(browser, `candidate-${a}`);
+  const pick = async (i) => { if (await browser.evaluate(() => Boolean(document.querySelector('#app [data-key="more"]')))) await press(browser, 'more'); await press(browser, `candidate-${i}`); };
+  await pick(a);
   await go(browser);
-  await checkBoard(browser, v, [a], (await boardOf(browser, [a])).suggest.index); // 次のおすすめが選ばれている
-  await press(browser, `candidate-${b}`);
+  await checkBoard(browser, v, [a], Number((await readChoose(browser)).people.find((x) => x.on).key)); // おすすめが選ばれているかは recruit default が見る
+  // 区間を替える：問いと、カードの数と、選んでいる人が、その区間のものに。「ほか」で、8区間と「先の楽しみ」が全部出る
+  await press(browser, 'section-other');
+  expect.soft((await readChoose(browser)).sections.map((x) => x.key).sort()).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', 'future']);
+  for (const key of ['4', '7', 'future']) {
+    await press(browser, `section-${key}`);
+    const { people, sections } = await readChoose(browser);
+    expect.soft([sections.find((x) => x.on).key, people[0].on]).toEqual([key, true]); // その区間でいちばん強い人が、先頭で、選ばれている
+    await checkBoard(browser, v, [a], Number(people[0].key));
+  }
+  await pick(b);
   await go(browser);
-  await press(browser, `candidate-${a}`); // 1人目を取り消す
+  await press(browser, 'table');
+  await press(browser, `row-${a}`); // 1人目を、表で取り消す
+  await press(browser, 'sheet-close');
   await checkBoard(browser, v, [b], a);
-  await press(browser, `candidate-${c}`);
+  await press(browser, 'table');
+  await press(browser, `row-${c}`); // 表からも選べる
+  await press(browser, 'sheet-close');
+  await checkBoard(browser, v, [b], c);
   await go(browser);
-  await press(browser, `candidate-${a}`);
+  await pick(a);
   await checkBoard(browser, v, [b, c], a);
   expect.soft(await browser.evaluate(() => JSON.stringify(globalThis.Dopa.ui.app.state))).toBe(raw); // 3人そろうまで、エンジンは動かない
   await go(browser);
   expect.soft([await screenOf(browser), await rookies(browser)]).toEqual(['train', named(v, [a, b, c])]);
+  await noProblems(browser, net);
+});
+
+// D-076 の (6)：どの春の、何人目でも、おすすめ（recruitBoard の suggest）の1人が、はじめから選ばれている。だから、主ボタンだけで進めば、おすすめのとおりになる。
+// 1契約ずつ、シード1から20まで（600回の選び）を、画面を出して見る
+test('recruit default', async ({ app, screen, browser }) => {
+  const net = await enter({ app, screen, browser });
+  const r = await browser.evaluate(() => {
+    const { ui, engine, season } = globalThis.Dopa;
+    const out = { count: 0, wrong: [] };
+    for (let seed = 1; seed <= 20; seed++) {
+      let state = engine.create({ seed, mode: 'normal', school: engine.suggestSchool(seed) });
+      for (let a; (a = window.__next(state)); state = season.apply(state, a, { brief: true }).state) {
+        if (a.type !== 'recruit') continue;
+        ui.app.state = state;
+        const { year, recruit } = ui.view();
+        a.picks.forEach((index, n) => {
+          ui.show('recruit', { picks: a.picks.slice(0, n) });
+          const on = Number(document.querySelector('#app input[data-key^="candidate-"]:checked').value);
+          out.count += 1;
+          if (on !== index) out.wrong.push(`シード${seed} ${year}年目 ${n + 1}人目：おすすめは${recruit.candidates[index].name}、選ばれているのは${recruit.candidates[on].name}`);
+        });
+      }
+    }
+    return out;
+  });
+  console.log(`recruit default: ${r.count}回の選びのうち、おすすめでない人が選ばれている ${r.wrong.length}回`);
+  expect(r.count).toBeGreaterThan(300);
+  expect.soft(r.wrong).toEqual([]);
   await noProblems(browser, net);
 });
 
@@ -192,15 +279,18 @@ test('recruit secret', async ({ app, screen, browser }) => {
   const list = v.recruit.candidates;
   expect.soft(TIERS.map((labels) => list.filter((c) => labels.includes(c.read.label)).length)).toEqual([2, 2, 2]);
   for (const c of list) expect.soft(SUITS).toContain(`${c.sections.map((s) => s.no).join('・')}区`);
+  await press(browser, 'table');
   const heads = (await readMatrix(browser)).rows.candidates.map((r) => r.head.split('｜').filter(Boolean));
   expect.soft(heads.map((h) => [h.includes(surname(list[heads.indexOf(h)].name)), h.at(-1)])).toEqual(list.map((c) => [true, c.read.label]));
   expect.soft(TALENTS.filter((t) => heads.flat().includes(t))).toEqual([]);
+
+  await press(browser, 'sheet-close');
 
   const looks = await browser.evaluate(() => {
     const { ui, config, member } = globalThis.Dopa;
     const own = ui.app.state;
     const app = document.getElementById('app');
-    const all = () => ui.view().recruit.candidates.flatMap((c) => [{ chosen: c.index }, { picks: [c.index] }, { profile: c.id }].map((local) => { ui.show('recruit', local); const html = app.outerHTML; ui.profile.close(); return html; })).join('\n');
+    const all = () => ui.view().recruit.candidates.flatMap((c) => [{ chosen: c.index }, { chosen: c.index, wide: true, more: true }, { chosen: c.index, table: true }, { picks: [c.index] }, { profile: c.id }].map((local) => { ui.show('recruit', local); const html = app.outerHTML; ui.profile.close(); return html; })).join('\n');
     const kept = ui.app.local;
     const out = [all()];
     for (const pace of config.member.paces.map((p) => p.key)) {
@@ -220,17 +310,19 @@ test('recruit secret', async ({ app, screen, browser }) => {
   });
   expect.soft(looks).toEqual([6, 1]);
 
-  const { suggest } = await boardOf(browser, []);
+  const chosen = Number((await readChoose(browser)).people.find((x) => x.on).key);
   const names = [];
   for (let n = 0; n < PICK; n++) await go(browser);
   expect.soft(await screenOf(browser)).toBe('train');
   names.push(...(await rookies(browser)));
-  expect.soft(names).toContain(list[suggest.index].name);
+  expect.soft(names).toContain(list[chosen].name);
   const rows = (await readRoster(browser, 'train')).filter((r) => names.includes(r.name));
   expect.soft(rows.map((r) => [r.name, r.talent, flat(r.total)].join('｜')).sort()).toEqual(list.filter((c) => names.includes(c.name)).map((c) => [c.name, c.read.label, flat(`総合${fit({ rank: c.rank, value: c.total })}`)].join('｜')).sort());
   // 新しく入った3人の素質は、まだどこにもない（ほかの部員の行を除いた全部で見る）
   const train = await browser.evaluate((mine) => {
     const root = document.getElementById('app').cloneNode(true);
+    const { ui } = globalThis.Dopa;
+    root.append(...ui.findScreen('train').sheet({ table: true }).body); // 「全員の表」の板の中も
     for (const n of root.querySelectorAll('.person[data-person]')) if (!mine.includes(n.querySelector('[data-field="name"]').textContent)) n.remove();
     return root.outerHTML;
   }, names);
@@ -271,10 +363,11 @@ const readTrain = (browser) => browser.evaluate((primary) => {
   const text = (css) => app.querySelector(css)?.textContent ?? null;
   return {
     primary: document.querySelector(primary).textContent, outcome: text('.train-outcome'), y: scrollY,
-    places: [...app.querySelectorAll('.pick input[data-key^="place-"]')].map((n) => [n.value, n.checked, Boolean(n.closest('.pick').querySelector('.pick-best')), Number(/約(\d+)秒/.exec(n.closest('.pick').textContent)[1])]),
-    tabs: [...app.querySelectorAll('.tab')].map((n) => `${n.getAttribute('data-key')} ${n.getAttribute('aria-pressed')}`),
-    keys: ['menu-close', 'menu-back', 'reset'].filter((k) => app.querySelector(`[data-key="${k}"]`)),
-    aims: [...app.querySelectorAll('.aim')].map((n) => [n.getAttribute('data-key'), n.getAttribute('aria-pressed') === 'true', n.querySelector('.aim-grow').textContent, Boolean(n.querySelector('.aim-best'))]),
+    places: [...app.querySelectorAll('.opt:has(input[data-key^="place-"])')].map((n) => [n.querySelector('input').value, n.querySelector('input').checked, Boolean(n.querySelector('.opt-tag')), Number(/^(\d+)秒$/.exec(n.querySelector('.opt-figure strong').textContent)[1])]),
+    members: [...app.querySelectorAll('[data-key^="member-"]')].map((n) => [n.getAttribute('data-key').slice(7), n.querySelector('.opener-value').textContent, n.hasAttribute('data-own') && n.getAttribute('data-own') !== 'false']),
+    change: [...app.querySelectorAll('.change')].map((n) => n.querySelector('.change-main').textContent), // 板が開いていれば、先頭は板の中のもの
+    keys: ['sheet-close', 'menu-back', 'reset', 'budget'].filter((k) => app.querySelector(`[data-key="${k}"]`)),
+    aims: [...app.querySelectorAll('.aims .opt')].map((n) => [n.querySelector('input').getAttribute('data-key'), n.querySelector('input').checked, n.querySelector('.opt-sub').textContent, Boolean(n.querySelector('.opt-best'))]),
     growth: [...app.querySelectorAll('[data-roster="growth"] > [data-person]')].map((r) => [r.getAttribute('data-person'), ...[...r.querySelectorAll('.growth-cell')].map((n) => n.textContent)]),
     windows: app.querySelectorAll('.window').length,
   };
@@ -283,28 +376,45 @@ const trainBoard = (browser, o) => browser.evaluate((x) => globalThis.Dopa.engin
 const menusOf = (v, own) => Object.fromEntries(v.train.menus.map((m) => [m.memberId, own[m.memberId] ?? m.suggested.no]));
 const secOf = (board) => board.places.find((p) => p.key === board.place).sec;
 
-// 個人メニューの表と札が、選び（own：自分で替えた人、place：行き先）のとおりか
+const faster = (board) => `約 ${secOf(board)}秒 速くなる`;
+// 個人メニューのカードと表と板が、選び（own：自分で替えた人、place：行き先）のとおりか。open：板を開いている人
 async function checkMenus(browser, v, own, place, open = null) {
   const board = await trainBoard(browser, { menus: menusOf(v, own), ...(place ? { place } : {}) });
-  const t = await readMatrix(browser);
   const now = await readTrain(browser);
+  const planOf = (id) => board.members.find((x) => x.memberId === id);
+  expect.soft(now.members).toEqual(v.train.grid.map((g) => [String(g.memberId), `${planOf(g.memberId).section}区`, Boolean(own[g.memberId])]));
+  expect.soft(now.change.at(-1)).toBe(faster(board));
+  const changed = Object.keys(own).length > 0;
+  expect.soft(now.keys).toEqual([...(open ? ['sheet-close'] : []), ...(open && own[open] ? ['menu-back'] : []), ...(changed ? ['reset'] : v.train.index === 2 ? ['budget'] : [])]);
+  if (open) {
+    const m = planOf(open);
+    const g = v.train.grid.find((x) => x.memberId === open);
+    const tip = v.train.menus.find((x) => x.memberId === open).suggested.no;
+    expect.soft(now.aims.map(([k, on, then, best]) => [k, on, flat(then), best])).toEqual(m.options.map((x) => [`aim-${x.no}`, x.no === m.section, flat(fit(x.then)), x.no === tip]));
+    expect.soft(flat(now.change[0])).toBe(flat(`${fit(g.now[m.section - 1])}→${fit(m.then)}`)); // 緑の帯：いま → 正月
+    return board;
+  }
+  expect.soft(now.aims).toEqual([]);
+  // 「全員の表で見る」の板
+  await press(browser, 'table');
+  const t = await readMatrix(browser);
   expect.soft([same(t.bands.now), same(t.bands.then)]).toEqual([same(v.train.sections.map((s) => fit(s.runner))), same(board.team.map((x) => fit(x.then)))]);
   expect.soft(t.rows.menus.map((r) => [r.id, same(r.cells)])).toEqual(v.train.grid.map((g) => [String(g.memberId), same(g.now.map(fit))]));
   expect.soft(t.rows.menus.map((r) => [r.looks.map((x, i) => (x === 'aim' || x === 'own' ? `${i + 1}${x}` : '')).join(''), r.low.map(flat).join(''), r.frame])).toEqual(v.train.grid.map((g) => {
-    const m = board.members.find((x) => x.memberId === g.memberId);
+    const m = planOf(g.memberId);
     return [`${m.section}${own[g.memberId] ? 'own' : 'aim'}`, flat(fit(m.then)), m.runs ? String(m.runs) : ''];
   }));
-  expect.soft([t.off <= 1, now.outcome.includes(`約${secOf(board)}秒速くなる`)]).toEqual([true, true]);
-  expect.soft(now.keys).toEqual([...(open ? ['menu-close'] : []), ...(open && own[open] ? ['menu-back'] : []), ...(Object.keys(own).length ? ['reset'] : [])]);
-  if (open) {
-    const m = board.members.find((x) => x.memberId === open);
-    const g = v.train.grid.find((x) => x.memberId === open);
-    const tip = v.train.menus.find((x) => x.memberId === open).suggested.no;
-    expect.soft(now.aims.map(([k, on, grow, best]) => [k, on, flat(grow), best])).toEqual(m.options.map((x, i) => [`aim-${x.no}`, x.no === m.section, flat(`${fit(g.now[i])}→${fit(x.then)}`), x.no === tip]));
-  } else expect.soft(now.aims).toEqual([]);
-  // 夏の札（おすすめから順）
-  expect.soft(now.places).toEqual(board.places.filter((p) => p.order).sort((a, b) => a.order - b.order).map((p) => [p.key, p.key === board.place, p.best, p.sec]));
+  expect.soft([t.off <= 1, (await readRoster(browser, 'train')).length]).toEqual([true, 12]);
+  await press(browser, 'sheet-close');
   return board;
+}
+// 夏の予算の札（おすすめから順）と、緑の帯
+async function checkBudget(browser, v, own, place) {
+  const board = await trainBoard(browser, { menus: menusOf(v, own), ...(place ? { place } : {}) });
+  const now = await readTrain(browser);
+  expect.soft(now.places).toEqual(board.places.filter((p) => p.order).sort((a, b) => a.order - b.order).map((p) => [p.key, p.key === board.place, p.best, p.sec]));
+  expect.soft([now.change, now.members, now.windows]).toEqual([[faster(board)], [], 0]); // 1画面に、問いは1つ
+  expect.soft(now.primary).toMatch(/に決める$/);
 }
 
 // 何も触らずに回せる → 2人のメニューを替える → 1人を戻す → 夏は予算の札も替える → 回す → 見込みと実際の秒・伸びた数 → 自分で替えた人は、次の回も来年も残る。「全員をおすすめに戻す」で、元に戻る
@@ -318,12 +428,18 @@ test('train menus', async ({ app, screen, browser }) => {
       const v = await view(browser);
       expect([v.year, v.train.index]).toEqual([year, index]);
       own = Object.fromEntries(v.train.menus.filter((m) => m.own !== null).map((m) => [m.memberId, m.own]));
-      let now = await readTrain(browser);
-      expect.soft(now.tabs).toEqual(index === 1 ? [] : ['tab-result true', 'tab-menu false']); // 回したあとは、結果が先
-      if (index > 1) await press(browser, 'tab-menu');
-      let board = await checkMenus(browser, v, own, null);
-      expect.soft(now.places.length > 0).toBe(index === 2); // 夏だけ、予算の札
+      let now = null;
       let place = null;
+      if (index === 2) { // 夏だけ、先に予算
+        await checkBudget(browser, v, own, null);
+        for (const p of (await readTrain(browser)).places.filter((x) => !x[1]).map((x) => x[0])) {
+          await press(browser, `place-${p}`);
+          place = p;
+          await checkBudget(browser, v, own, place);
+        }
+        await go(browser);
+      }
+      let board = await checkMenus(browser, v, own, place);
 
       if (!(year === 1 && index === 1)) { // 1年目の1回目は、何も触らずに回す
         const pickOther = async (id) => {
@@ -338,31 +454,24 @@ test('train menus', async ({ app, screen, browser }) => {
         };
         const free = v.train.grid.map((g) => g.memberId).filter((id) => !own[id]);
         await pickOther(free[0]);
-        await press(browser, 'menu-close');
+        await press(browser, 'sheet-close');
         await pickOther(free.at(-1));
         await press(browser, 'menu-back'); // 1人は、おすすめに戻す
         delete own[free.at(-1)];
         await checkMenus(browser, v, own, place, free.at(-1));
-        await press(browser, `member-${free.at(-1)}`); // 同じ人をもう一度押すと、とじる
-        if (index === 2) {
-          for (const p of (await readTrain(browser)).places.filter((x) => !x[1]).map((x) => x[0])) {
-            await press(browser, `place-${p}`);
-            place = p;
-            await checkMenus(browser, v, own, place);
-          }
-        }
+        await press(browser, 'sheet-close');
         expect.soft((await view(browser)).train.index).toBe(index); // 選ぶだけでは回らない
       }
 
       board = await checkMenus(browser, v, own, place);
       const before = Object.fromEntries(v.members.map((m) => [String(m.id), m.abilities.map((a) => a.value)]));
       const money = v.money.amount;
-      await browser.evaluate(() => document.querySelector('#app [data-roster="train"] > [data-person]:last-child').scrollIntoView());
       await go(browser);
       now = await readTrain(browser);
       const after = await view(browser);
       const { last, done } = after.train;
-      expect.soft([last.index, last.place, now.y, now.windows]).toEqual([index, board.place, 0, 5]); // 選んだ行き先で1回だけ回り、上に戻る
+      expect.soft([last.index, last.place, now.y, now.windows, now.places, now.members]).toEqual([index, board.place, 0, 5, [], []]); // 結果だけ。次の選びは、まだ出ない
+      // 上： // 選んだ行き先で1回だけ回り、上に戻る
       expect.soft(Object.fromEntries(last.members.map((m) => [m.memberId, m.menu?.section.no]))).toEqual(menusOf(v, own));
       expect.soft(now.outcome).toBe(`見込み ${secOf(board)}秒→実際 ${last.sec}秒速くなった`);
       const spent = v.train.places.find((p) => p.key === board.place);
@@ -382,6 +491,7 @@ test('train menus', async ({ app, screen, browser }) => {
       expect.soft(roster.filter((r) => r.mood).map((r) => r.id).sort()).toEqual(last.opened.map((m) => String(m.memberId)).sort());
       expect.soft([last.opened.length, roster.filter((r) => !TALENTS.includes(r.talent)).length, done]).toEqual([index === 1 ? 3 : 0, 0, index === 3]);
       if (!done) expect.soft(Object.fromEntries(after.train.menus.filter((m) => m.own !== null).map((m) => [m.memberId, m.own]))).toEqual(own); // 自分で替えた人は、残る
+      if (!done) await go(browser); // 次の選びへ
       console.log(`train menus: ${year}年目 ${index}回目 ${board.place} 自分で替えた ${Object.keys(own).length}人 ${now.outcome}`);
     }
     expect.soft(await primaryText(browser)).toBe((await view(browser)).exempt ? '区間エントリーへ' : '予選会へ');
@@ -402,14 +512,13 @@ test('train reset', async ({ app, screen, browser }) => {
     const no = m.suggested.no === 1 ? 2 : 1;
     await press(browser, `member-${m.memberId}`);
     await press(browser, `aim-${no}`);
-    await press(browser, 'menu-close');
+    await press(browser, 'sheet-close');
     own[m.memberId] = no;
     await checkMenus(browser, v, own, null);
   }
   await press(browser, 'reset');
   await checkMenus(browser, v, {}, null);
-  const back = (t) => t.replace(/ data-fresh="[^"]*"/g, ''); // いま替わった数を光らせる印だけは、違ってよい
-  expect.soft(back(await browser.evaluate(() => document.getElementById('app').innerHTML)) === back(html)).toBe(true);
+  expect.soft((await browser.evaluate(() => document.getElementById('app').innerHTML)) === html).toBe(true);
   await noProblems(browser, net);
 });
 
@@ -418,14 +527,15 @@ test('train reset', async ({ app, screen, browser }) => {
 // 勧誘の「くわしく」・部員の一覧・練習・区間エントリー・本番の前の年までのどこから開いても、とじると、選びかけも、見ている位置も、エンジンの state も、そのまま
 test('profile open close', async ({ app, screen, browser }) => {
   const net = await enter({ app, screen, browser }, { road: (r) => r.entries.length > 0 && r.entries[0].year === 1, years: 1 });
-  const look = () => browser.evaluate(() => ({ html: document.querySelector('#app > .screen:last-child').innerHTML, y: scrollY, state: JSON.stringify(globalThis.Dopa.ui.app.state), sheets: document.querySelectorAll('#app .sheet').length }));
+  // under：開く前に、もう開いていた板の数（「全員の表」の中の人を押すと、板の上に、もう1枚）
+  const look = () => browser.evaluate(() => ({ html: document.querySelector('#app > .screen:last-child').innerHTML, y: scrollY, inner: document.querySelector('#app .sheet-body')?.scrollTop ?? null, state: JSON.stringify(globalThis.Dopa.ui.app.state), sheets: document.querySelectorAll('#app .sheet').length, inert: [...document.getElementById('app').children].map((n) => n.hasAttribute('inert')).join() })); // inert：押せなくしてある画面（板が残っているあいだは、後ろの画面は押せないまま）
   let opened = 0;
   const person = (n) => browser.evaluate((i) => `#app [data-key="${[...document.querySelectorAll('#app .person-open')].at(-i).getAttribute('data-key')}"]`, n); // 一覧の、下から n 人目
   const visit = async (css, close) => {
     await browser.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), css);
     const before = await look();
-    expect.soft(before.sheets).toBe(0);
     await browser.locator(css).tap();
+    expect.soft((await look()).sheets).toBe(before.sheets + 1);
     const sheet = await browser.evaluate(() => { const n = document.querySelector('#app .sheet'); return n && { name: n.querySelector('.sheet-name').textContent, text: n.textContent, inert: document.querySelector('#app > .screen:last-child').hasAttribute('inert') }; });
     expect(sheet).not.toBe(null);
     const about = await browser.evaluate((name) => {
@@ -442,15 +552,24 @@ test('profile open close', async ({ app, screen, browser }) => {
     opened += 1;
   };
   const other = (await view(browser)).recruit.candidates.find((c) => c.index !== 0).index;
+  await press(browser, 'more');
   await press(browser, `candidate-${other}`); // 選びかけ
-  await visit('#app [data-key="more"]', 'button');
+  await visit(`#app [data-key="face-${other}"]`, 'button');
+  await press(browser, 'table');
   await visit(await person(1), 'escape');
+  await press(browser, 'sheet-close');
   await skipTo(browser, 'train', 1);
   const first = (await view(browser)).train.grid[0].memberId;
   await press(browser, `member-${first}`);
+  await browser.locator('#app .aims input:not(:checked)').first().tap(); // 選びかけ
+  await press(browser, 'sheet-close');
+  await press(browser, 'table');
   await visit(await person(2), 'button');
+  await press(browser, 'sheet-close');
   await go(browser);
+  await press(browser, 'table'); // 結果のあとの、部員の一覧
   await visit(await person(1), 'outside');
+  await press(browser, 'sheet-close');
   await skipTo(browser, 'entry', 1);
   await visit(await person(1), 'button');
   expect(opened).toBe(5);

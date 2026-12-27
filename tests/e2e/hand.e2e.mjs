@@ -3,14 +3,14 @@
 // 札そのもの（選ぶ・％・おすすめ・キーボード）は race.e2e.mjs、段ごとの飛ばし方は motion.e2e.mjs の motion skip
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { COUNT, MS, SHOWN, SLOW, STILL, back, beatNow, beats, calm, expected, forget, holdAt, lively, noProblems, open, page, passGuard, press, setGuard, stopAt, taps, waitBeat, waitEnd, waitStep, where } from './motion-kit.mjs';
+import { COUNT, MS, SHOWN, SLOW, STILL, back, beatNow, beats, calm, expected, forget, holdAt, lively, noProblems, open, page, passGuard, press, setGuard, shorten, stopAt, taps, waitBeat, waitEnd, waitStep, where } from './motion-kit.mjs';
 import { readInsets, setDevice, setHandoff } from './support.mjs';
 
 const STEPS = 5; // めくれる段の区切り：裏3枚 → 1枚目 → 2枚目 → 3枚目 → そのまま見せる
 const ran = (browser) => browser.evaluate(() => globalThis.Dopa.ui.view().race.runs.length);
 const left = (browser) => browser.evaluate(() => globalThis.Dopa.ui.view().race.dealsLeft);
 const hand = (browser) => browser.evaluate(() => globalThis.Dopa.ui.view().race.choices.map((c) => c.call).join('・'));
-const turned = (browser) => browser.evaluate(() => [...document.querySelectorAll('#app .pick')].map((n) => (n.matches('.turned') ? '裏' : '表')).join(''));
+const turned = (browser) => browser.evaluate(() => [...document.querySelectorAll('#app .calling .opt')].map((n) => (n.matches('.turned') ? '裏' : '表')).join(''));
 const primary = (browser) => browser.evaluate(() => document.querySelector('#app [data-primary]').textContent);
 
 // 押す前に、次の区間に配られる札だけを替えた state を作る。引き直した回数の合計（残り）は同じまま、「次の区間で、もう何回引き直したことになっているか」だけを替えると、
@@ -79,7 +79,7 @@ for (const [part, only] of PARTS.entries()) test(`hand secret ${part + 1}`, asyn
     for (const beat of list) for (const at of beat === 'reel' ? [0, 1, 2] : [0]) expect.soft([name, beat, at, await looks(beat, at)]).toEqual([name, beat, at, 1]);
     if (name === 'ドパ級') { // 台が光るのは charge から。どの札かは、裏のあいだ、どこにもない
       await stopAt(browser, `${name} 1`, 'charge');
-      const glow = await browser.evaluate(() => ({ turned: document.querySelectorAll('#app .pick.turned').length, glow: document.querySelector('#app .relay').getAttribute('data-glow'), word: /ドパ級|ゾーン|zone|激走が|data-rare/.exec(document.querySelector('#app .relay').outerHTML)?.[0] ?? null }));
+      const glow = await browser.evaluate(() => ({ turned: document.querySelectorAll('#app .opt.turned').length, glow: document.querySelector('#app .calling').getAttribute('data-glow'), word: /ドパ級|ゾーン|zone|激走が|data-rare/.exec(document.querySelector('#app .calling').outerHTML)?.[0] ?? null }));
       expect.soft(glow).toEqual({ turned: 3, glow: 'dopa', word: null });
       continue;
     }
@@ -93,7 +93,7 @@ for (const [part, only] of PARTS.entries()) test(`hand secret ${part + 1}`, asyn
 
 // T-649 の4・8・11：1年ぶんの本番（区間エントリー → 8区間 ＋ 引き直し3回）を、演出のまま流して、描き直すたびに全部のコマを見る。
 // 札は左から1枚ずつめくれる。裏の札の key・名前・説明・レア度が、画面のどこにもない。めくれ終わるまで、おすすめ・理由・選んだ印・主ボタンの声の名前がない。
-// 走っているあいだに出ている札は、いま走っている区間のもの（押す前と同じ）
+// 走っているあいだと襷を渡すあいだは、札も緑の帯も、どこにもない（D-076）
 test('hand frames', async ({ app, browser }) => {
   const net = await open({ app, browser });
   await browser.evaluate(() => {
@@ -109,7 +109,7 @@ test('hand frames', async ({ app, browser }) => {
       const root = document.getElementById('app');
       const beat = root.getAttribute('data-beat');
       if (!beat) return;
-      const cards = [...root.querySelectorAll('.pick')];
+      const cards = [...root.querySelectorAll('.calling .opt')];
       const shown = cards.map((n) => n.querySelector('input')?.value ?? null);
       const say = `${beat} ${cards.map((n, i) => (shown[i] ? '表' : '裏')).join('')}`;
       if (window.__walk.at(-1) !== say) window.__walk.push(say);
@@ -117,8 +117,8 @@ test('hand frames', async ({ app, browser }) => {
       const now = ui.view().race.choices.map((c) => c.call);
       const may = dealing ? shown.filter(Boolean) : was; // 出ていてよい札
       if (dealing && may.some((k, i) => k !== now[i])) window.__bad.push(`${beat} 札の順が違う ${may}`);
-      if (!dealing && cards.length && shown.join() !== was.join()) window.__bad.push(`${beat} 走っている区間の札でない ${shown}`);
-      const box = root.querySelector('.relay')?.outerHTML ?? '';
+      if (!dealing && (cards.length || root.querySelector('.change, [data-key="deal"], [data-key="log-open"]'))) window.__bad.push(`${beat} 結果を見る時に、選ぶ物が出ている`); // D-076
+      const box = (root.querySelector('.calling')?.outerHTML ?? '') + root.querySelector('.foot').outerHTML;
       // 札の置き場：裏の札の、key・名前・説明・レア度の名前
       for (const k of config.call.kinds.filter((x) => now.includes(x.key) && !may.includes(x.key))) {
         const words = [`call-${k.key}`, `"${k.key}"`, k.label, k.note];
@@ -126,11 +126,11 @@ test('hand frames', async ({ app, browser }) => {
         for (const w of words) if (box.includes(w)) window.__bad.push(`${beat} 裏の札の「${w}」が出ている`);
       }
       if (dealing) {
-        for (const w of ['おすすめ', 'data-best', 'data-good', 'checked', 'でスピン', 'いちばん']) if ((root.querySelector('.picks')?.outerHTML ?? '').includes(w) || root.querySelector('.foot').outerHTML.includes(w)) window.__bad.push(`${beat} くらべた結果「${w}」が出ている`);
+        for (const w of ['おすすめ', 'checked', 'で走る', 'いちばん', '%', 'なら']) if (box.includes(w)) window.__bad.push(`${beat} くらべた結果「${w}」が出ている`);
         if (root.querySelector('.screen').hasAttribute('data-call')) window.__bad.push(`${beat} 主ボタンの色`);
-        if (root.querySelector('.pick input:checked')) window.__bad.push(`${beat} 選んだ印`);
+        if (root.querySelector('.opt input:checked')) window.__bad.push(`${beat} 選んだ印`);
       }
-      const glow = root.querySelector('.relay')?.getAttribute('data-glow');
+      const glow = root.querySelector('.calling')?.getAttribute('data-glow');
       const rares = config.call.kinds.filter((x) => may.includes(x.key)).map((x) => x.rare);
       if (glow === 'super' && !rares.includes('super')) window.__bad.push(`${beat} 激レアの光`);
       if (glow === 'dopa' && !rares.includes('dopa') && !(dealing && config.call.kinds.some((x) => now.includes(x.key) && x.rare === 'dopa'))) window.__bad.push(`${beat} ドパ級の光`);
@@ -170,7 +170,7 @@ test('hand frames', async ({ app, browser }) => {
 });
 
 // T-649 の3・11：引き直しを、続けて押しても（2度押し・5連打）、1回しか減らない。区間も進まない。めくれ終わってから押せば、もう1回。3回で、ボタンが消え、同じ場所を押しても何も起きない。
-// 引き直しているあいだも、あとも、窓・順位表・台・前後の校は、1文字も・1px も動かない
+// 引き直しているあいだも、あとも、窓と、次に走る人は、1文字も・1px も動かない。札・問い・緑の帯・主ボタンの場所も同じ
 for (const [name, media] of [['', lively], [' calm', calm]]) {
   test(`hand redeal mash${name}`, async ({ app, browser }) => {
     const net = await open({ app, browser });
@@ -178,7 +178,7 @@ for (const [name, media] of [['', lively], [' calm', calm]]) {
       window.__kept = { from: window.__raceOf('clear').states[3] };
       const box = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(' '); };
       // タグの1つずつと、場所。読み上げの知らせの印（role=status。演出のあいだは付かない）は除く
-      window.__around = () => ['.view', '.middle', '.relay-runner', '.neighbors', '[data-primary]'].flatMap((s) => { const n = document.querySelector(`#app ${s}`); return [...(s.startsWith('[') ? [] : n.outerHTML.replaceAll(' role="status"', '').split('<')), `${s} ${/runner|neighbors/.test(s) ? n.getBoundingClientRect().top : box(n)}`]; });
+      window.__around = () => ['.view', '.next-up', '.choose', '.calling .ask h2', '.change', '[data-primary]'].flatMap((s) => { const n = document.querySelector(`#app ${s}`); return [...(['.view', '.next-up'].includes(s) ? n.outerHTML.replaceAll(' role="status"', '').split('<') : []), `${s} ${/h2/.test(s) ? n.getBoundingClientRect().top : box(n)}`]; });
     });
     await browser.emulateMedia(media);
     await back(browser, 'from');
@@ -258,7 +258,7 @@ test('hand skip', async ({ app, browser }) => {
   await press(browser, 'primary');
   await setGuard(browser, SLOW);
   const best = await browser.evaluate(() => globalThis.Dopa.ui.view().race.choices.find((c) => c.best));
-  expect.soft([await beatNow(browser), await turned(browser), await ran(browser), await primary(browser)]).toEqual([null, '表表表', 3, `「${best.label}」でスピン`]);
+  expect.soft([await beatNow(browser), await turned(browser), await ran(browser), await primary(browser)]).toEqual([null, '表表表', 3, `「${best.label}」で走る`]);
   await press(browser, 'primary'); // すぐは効かない
   expect.soft(await ran(browser)).toBe(3);
   await passGuard(browser);
@@ -332,7 +332,7 @@ for (const [name, device] of Object.entries(STILL)) {
       const { states } = window.__findRace((y) => lost(y.states[7]) && engine.view(y.states[5]).race.massStart?.mine);
       window.__kept = { plain: states[2], mass: states[5], lost: states[7] };
       const spot = (n) => { let [x, y] = [0, 0]; for (let k = n; k; k = k.offsetParent) { x += k.offsetLeft; y += k.offsetTop; } return [x, y, n.offsetWidth, n.offsetHeight].join(' '); };
-      window.__spots = () => Object.fromEntries(['.pick', '.relay', '.road', '.teams', '[data-primary]'].map((s) => [s, [...document.querySelectorAll(`#app ${s}`)].map(spot).join('｜')]));
+      window.__spots = () => Object.fromEntries(['.opt', '.choose', '.next-up', '.change', '.road', '[data-primary]'].map((s) => [s, [...document.querySelectorAll(`#app ${s}`)].map(spot).join('｜')]));
     });
     await browser.emulateMedia(lively);
     for (const from of ['plain', 'mass', 'lost']) {
@@ -345,14 +345,15 @@ for (const [name, device] of Object.entries(STILL)) {
             if (!window.__moved) return;
             const beat = document.getElementById('app').getAttribute('data-beat');
             const now = window.__spots();
-            // 襷が渡る段と、天候の発表の段には、札がない（天候の発表には、窓もない）。次の区間の知らせで、上の行の高さが変わる分は、race.e2e.mjs（2px まで）が見る
-            if (beat && !['sash', 'sky'].includes(beat)) for (const [k, v] of Object.entries(now)) if (v !== first[k]) window.__moved.push(`${beat} ${k} ${first[k]}→${v}`);
+            // 天候の発表の段には、窓もない
+            const always = ['.road', '[data-primary]']; // 窓の道と主ボタンは、選ぶ時も、結果を見る時も同じ場所。ほかは、選ぶ時（札がめくれるあいだも）どうしで同じ
+            if (beat && beat !== 'sky') for (const [k, v] of Object.entries(now)) if ((always.includes(k) || ['charge', 'deal'].includes(beat)) && v !== first[k]) window.__moved.push(`${beat} ${k} ${first[k]}→${v}`);
             requestAnimationFrame(look);
           };
           look();
           return first;
         });
-        expect(was['.pick'].split('｜').length).toBe(3);
+        expect(was['.opt'].split('｜').length).toBe(3);
         await press(browser, place);
         await waitEnd(browser);
         const moved = await browser.evaluate(() => { const list = [...new Set(window.__moved)]; window.__moved = null; return list; });
@@ -361,7 +362,7 @@ for (const [name, device] of Object.entries(STILL)) {
     }
     // 引き直すボタンも、札も、主ボタンも、送らずに見える
     await back(browser, 'lost');
-    expect.soft(await browser.evaluate((bottom) => [...document.querySelectorAll('#app :is([data-key="deal"], .pick, [data-primary])')].filter((n) => { const r = n.getBoundingClientRect(); return r.top < 0 || r.bottom > innerHeight - bottom; }).length, device.bottom ?? 0)).toBe(0);
+    expect.soft(await browser.evaluate((bottom) => [...document.querySelectorAll('#app :is([data-key="deal"], .opt, .change, [data-primary])')].filter((n) => { const r = n.getBoundingClientRect(); return r.top < 0 || r.bottom > innerHeight - bottom; }).length, device.bottom ?? 0)).toBe(0);
     await noProblems(browser, net);
   });
 }
@@ -393,10 +394,96 @@ for (const answer of ['swap', 'keep']) {
           }
           await passGuard(browser);
           expect.soft([name, from, await readBoard(browser)]).toEqual([name, from, { ...before, morning: 0, swaps: before.swaps + (answer === 'swap' ? 1 : 0) }]);
-          expect.soft(await primary(browser)).toMatch(/^「.+」でスピン$/);
+          expect.soft(await primary(browser)).toMatch(/^「.+」で走る$/);
         }
       }
     }
     await noProblems(browser, net);
   });
 }
+
+// 「見終わると、自分で選ぶ時に替わる」所（D-076）。長さは短くするが、連打よけは既定の 0.4秒 のまま、本物の押しで。押した時刻は、替わり終えた時刻からの差を、ページの時計で測って判定する。
+// - 0.4秒までの押しは、主ボタン（「○○」で走る）にも「引き直す」にも効かない。過ぎた押しは、1回で効き、走るのは、主ボタンに名前の出ている札
+// - 札の場所を押したら、その札が選ばれて、主ボタンの名前も替わる。すぐ続けて主ボタンを押しても、走らない
+for (const [name, from] of [['clear', 3], ['next day', 4]]) test(`hand turn ${name}`, async ({ app, browser }) => {
+  const net = await open({ app, browser });
+  await browser.evaluate((n) => {
+    window.__kept = { from: window.__raceOf('clear').states[n] };
+    new MutationObserver(() => { const beat = document.getElementById('app').getAttribute('data-beat'); if (!beat) window.__turnedAt ??= performance.now(); }).observe(document.getElementById('app'), { attributes: true, attributeFilter: ['data-beat'] });
+  }, from);
+  // 次の選ぶ時の、物の場所
+  await browser.emulateMedia(calm);
+  await back(browser, 'from');
+  await press(browser, 'primary');
+  const spots = await browser.evaluate(() => {
+    const at = (n) => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const { choices } = globalThis.Dopa.ui.view().race;
+    const other = choices.findIndex((c) => !c.best);
+    return { go: at(document.querySelector('#app [data-primary]')), card: at(document.querySelectorAll('#app .calling .opt')[other]), deal: at(document.querySelector('#app [data-key="deal"]')), other: choices[other].call, best: choices.find((c) => c.best).call };
+  });
+  await browser.emulateMedia(lively);
+  await shorten(browser, 6);
+  const now = () => browser.evaluate(() => { const { race } = globalThis.Dopa.ui.view(); return { ran: race.runs.length, left: race.dealsLeft, last: race.runs.at(-1)?.call ?? null, picked: document.querySelector('#app .calling .opt input:checked')?.value ?? null, primary: document.querySelector('#app [data-primary]').textContent }; });
+  const label = (key) => browser.evaluate((k) => `「${globalThis.Dopa.config.call.kinds.find((x) => x.key === k).label}」で走る`, key);
+  const start = async () => {
+    await back(browser, 'from');
+    await setGuard(browser, MS);
+    await passGuard(browser);
+    await browser.evaluate(() => { delete window.__turnedAt; });
+    await press(browser, 'primary');
+    await browser.evaluate(() => { delete window.__turnedAt; });
+  };
+  const tap = async ([x, y]) => { await browser.mouse.move(x, y); await browser.mouse.down(); await browser.mouse.up(); };
+  const since = async (at) => (await taps(browser)).at(at).from - (await browser.evaluate(() => window.__turnedAt)); // 替わり終えてからの、押した時刻
+  const wait = (ms) => browser.evaluate((t) => new Promise((done) => { const look = () => (window.__turnedAt !== undefined && performance.now() >= window.__turnedAt + t ? done(true) : setTimeout(look, 1)); look(); }), ms);
+  const told = [];
+  for (const place of ['go', 'deal', 'card']) for (const delay of [0, 100, 250, 350, 430, 600]) {
+    await start();
+    await wait(delay);
+    await tap(spots[place]);
+    const ms = await since(-1);
+    const got = await now();
+    const at = [place, delay, Math.round(ms)];
+    told.push(at.join(' '));
+    if (place === 'card') {
+      expect.soft([...at, got.ran, got.picked, got.primary]).toEqual([...at, from, spots.other, await label(spots.other)]); // 選ばれるだけ。主ボタンの名前も替わる
+      if (ms < MS - 100) {
+        await tap(spots.go);
+        if ((await since(-1)) < MS) expect.soft([...at, 'すぐ主ボタン', (await now()).ran]).toEqual([...at, 'すぐ主ボタン', from]);
+      }
+      continue;
+    }
+    if (ms > MS - 5 && ms < MS + 15) continue; // ちょうど境目は、どちらでもよい
+    const works = ms >= MS;
+    if (place === 'go') expect.soft([...at, got.ran, got.last === spots.best]).toEqual([...at, from + (works ? 1 : 0), works ? true : got.last === spots.best]);
+    else expect.soft([...at, got.ran, got.left]).toEqual([...at, from, works ? 2 : 3]);
+  }
+  // 替わる前に押し込んで、替わったあとに離す：走らず、選ばれず、引き直さない
+  for (const place of ['go', 'deal', 'card']) {
+    await start();
+    await browser.mouse.move(...spots[place]);
+    await waitBeat(browser, 'deal');
+    await browser.mouse.down();
+    await wait(MS + 60); // よける間が過ぎてから離す
+    await browser.mouse.up();
+    const got = await now();
+    expect.soft(['またいで押す', place, got.ran, got.left, got.picked]).toEqual(['またいで押す', place, from, 3, spots.best]);
+  }
+  // 結果を見ているあいだから、同じ所を続けて押す（0.15秒おき）。飛ばし終わったら、1区間も先へ行かない
+  for (const place of ['go', 'card']) {
+    await start();
+    for (let i = 0; i < 12 && (await now()).ran === from; i++) {
+      await tap(spots[place]);
+      if (await browser.evaluate(() => window.__turnedAt !== undefined)) break;
+      await browser.evaluate(() => new Promise((done) => { setTimeout(done, 150); }));
+    }
+    await browser.evaluate(() => new Promise((done) => { setTimeout(done, 150); }));
+    await tap(spots[place]);
+    const ms = await since(-1);
+    const got = await now();
+    if (ms < MS) expect.soft([place, got.ran]).toEqual([place, from]);
+    console.log(`hand turn ${name}: ${place === 'go' ? '主ボタン' : '札'}の場所を続けて押すと、替わって ${Math.round(ms)}ミリ秒の押しで、選ばれているのは ${got.picked}（おすすめは ${spots.best}）、走った区間 ${got.ran}`);
+  }
+  console.log(`hand turn ${name}: ${told.join('、')}`);
+  await noProblems(browser, net);
+});
