@@ -33,7 +33,7 @@ async function open({ app, browser }, path = RACE) {
     w.__taps = [];
     addEventListener('click', (e) => {
       if (!e.isTrusted) return;
-      const on = e.target.closest('button, input') ?? e.target.closest('label.pick')?.querySelector('input') ?? null;
+      const on = e.target.closest('button, input') ?? e.target.closest('.opt')?.querySelector('input') ?? null;
       w.__taps.push({ from: performance.now(), on: on && on.getAttribute('data-key') });
     }, true);
     // data-beat の移り変わり。付けてすぐ消しても、書き換えがあれば残る。段の名前に、data-live と aria-busy を添える。同じ段の描き直しは1つに
@@ -303,20 +303,40 @@ const waitStep = async (browser, beat, step) => {
 };
 
 // 次の1回で通るはずの段
-const expected = (browser, pick = null) => browser.evaluate((p) => window.__expected(globalThis.Dopa.ui.app.state, p), pick);
+// （練習は、個人メニューの所で押したときだけ回る。予算を決める押しと、結果から次へ行く押しには、段がない）
+const expected = (browser, pick = null) => browser.evaluate((p) => {
+  const { ui } = globalThis.Dopa;
+  if (ui.app.state && ui.view().phase === 'train' && !ui.view().train.done && !ui.app.cue && !document.querySelector('#app [data-key^="member-"]')) return [];
+  return window.__expected(ui.app.state, p);
+}, pick);
+// 練習を回せる所（個人メニュー）まで進む。結果が出ていれば次へ、夏は予算を決めて。pick：先に選ぶ予算の札
+async function ready(browser, pick = null) {
+  const at = () => browser.evaluate(() => { const { ui } = globalThis.Dopa; const v = ui.app.state && ui.view(); return !v || v.phase !== 'train' || v.train.done ? null : document.querySelector('#app .reels') ? 'result' : document.querySelector('#app [data-key^="place-"]') ? 'budget' : null; });
+  const go = () => browser.evaluate(() => document.querySelector('#app [data-primary]').click());
+  if ((await at()) === 'result') await go();
+  if ((await at()) === 'budget') {
+    if (pick === 'place2') await press(browser, pick);
+    await go();
+  }
+}
 const log = (list) => [...list.map((b) => `${b} true true`), 'なし'];
 
 // 押す場所と、当たるはずのボタン。どれも本物の押し
 const PLACES = {
   primary: { css: PRIMARY, on: 'go' },
-  hand1: { css: '#app .pick:nth-child(1)', on: /^call-/ }, // 本番の声の札（左から）。めくれる前の札は、ボタンではない
-  hand2: { css: '#app .pick:nth-child(2)', on: /^call-/ },
-  hand3: { css: '#app .pick:nth-child(3)', on: /^call-/ },
-  back3: { css: '#app .pick.turned:nth-child(3)', on: null }, // まだめくれていない札
+  hand1: { css: '#app .calling .opt:nth-child(1)', on: /^call-/ }, // 本番の声の札（左から）。めくれる前の札は、ボタンではない
+  hand2: { css: '#app .calling .opt:nth-child(2)', on: /^call-/ },
+  hand3: { css: '#app .calling .opt:nth-child(3)', on: /^call-/ },
+  back3: { css: '#app .calling .opt.turned:nth-child(3)', on: null }, // まだめくれていない札
+  // 結果を見る時は、選ぶ物がない（D-076）。押す前にあった場所（次の選ぶ時にも、同じ場所に出る）を押す
+  at1: { spot: '#app .calling .opt:nth-child(1)', on: null },
+  at2: { spot: '#app .calling .opt:nth-child(2)', on: null },
+  at3: { spot: '#app .calling .opt:nth-child(3)', on: null },
+  atDeal: { spot: '#app [data-key="deal"]', on: null },
+  atLog: { spot: '#app [data-key="log-open"]', on: null },
+  atMember: { spot: '#app [data-key^="member-"]', on: null }, // 練習の、部員のカード
   deal: { css: '#app [data-key="deal"]', on: 'deal' }, // 引き直す
-  place2: { css: '#app .pick:nth-child(2) input', on: /^place-/ }, // 夏の予算の、2枚目の札（1つを選ぶボタンが、札いっぱいに広がっている）
-  arrow: { css: '#app .pick:nth-child(2) input', on: /^place-/, key: 'ArrowRight' }, // 矢印キーで、となりの札を選ぶ
-  tab: { css: '#app [data-key="tab-menu"]', on: 'tab-menu' }, // 「個人メニュー」への切り替え
+  place2: { css: '#app .opt:nth-child(2) input', on: /^place-/ }, // 夏の予算の、2枚目の札（1つを選ぶボタンが、札いっぱいに広がっている）
   show: { css: '#app .show', on: null }, // 練習の見せ場（札と一覧の上に重なっている）
   table: { css: '#app .growth-top', on: null }, // 結果の表の見出し
   other: { css: '#app .strip', on: null }, // ボタンではない所
@@ -330,12 +350,25 @@ const PLACES = {
   morningSwap: { css: '#app [data-key="morning-swap"]', on: 'morning-swap' },
   sky: { css: '#app .sky', on: null }, // 天候の発表
   window: { css: '#app .road', on: null }, // 中継の窓
-  relay: { css: '#app .relay-runner', on: null }, // 次の走者の行（声の札の上）
+  runner: { css: '#app .next-up', on: null }, // 走っている人・次に走る人の行
   report: { css: '#app .report', on: null }, // 窓の下の帯（アクシデントの秒と数が出る）
-  teams: { css: '#app .teams', on: 'log-open' }, // 順位表（押すと「これまで」が開くボタン）
+  teams: { css: '#app .teams', on: null }, // 結果を見る時の順位表（押せない）
+  log: { css: '#app [data-key="log-open"]', on: 'log-open' }, // 「順位表を見る」（選ぶ時と、走り終えたあと）
 };
+// 場所を覚える（spot の付いた場所を、あとで物がなくなってから押すため）
+const remember = (browser) => browser.evaluate((list) => {
+  window.__spots ??= {};
+  for (const [name, css] of list) { const r = document.querySelector(css)?.getBoundingClientRect(); if (r) window.__spots[name] = [r.left + r.width / 2, r.top + r.height / 2]; }
+}, Object.entries(PLACES).filter(([, p]) => p.spot).map(([name, p]) => [name, p.spot]));
 async function press(browser, name) {
-  const { css, key } = PLACES[name];
+  const { css, key, spot } = PLACES[name];
+  if (spot) {
+    const at = await browser.evaluate((n) => window.__spots[n], name);
+    await browser.mouse.move(...at);
+    await browser.mouse.down();
+    await browser.mouse.up();
+    return;
+  }
   if (key) {
     await browser.evaluate((s) => document.querySelector(s).focus(), css);
     await browser.keyboard.press(key);
@@ -353,7 +386,9 @@ async function press(browser, name) {
 async function interrupt(browser, { from, beat, step, place, call, want }) {
   await back(browser, from);
   await holdAt(browser, beat, step);
-  if (call) await press(browser, call);
+  await ready(browser, call);
+  if (call && call !== 'place2') await press(browser, call);
+  await remember(browser);
   const before = await where(browser);
   const list = await expected(browser, call);
   expect(list).toContain(beat);
@@ -381,7 +416,7 @@ async function interrupt(browser, { from, beat, step, place, call, want }) {
     expect.soft([await beatNow(browser), await where(browser)]).toEqual([target, after]);
     const now = await html(browser);
     expect.soft(now).not.toBe(want);
-    expect.soft(await browser.evaluate(() => document.querySelectorAll('#app .pick.turned').length)).toBe(3); // 1枚目から
+    expect.soft(await browser.evaluate(() => document.querySelectorAll('#app .opt.turned').length)).toBe(3); // 1枚目から
     await press(browser, 'primary');
     await passGuard(browser);
     expect.soft(await html(browser)).toBe(now);
@@ -400,7 +435,7 @@ async function interrupt(browser, { from, beat, step, place, call, want }) {
 
   // 過ぎれば、1タップで進む
   await press(browser, 'primary');
-  expect.soft(await where(browser)).not.toBe(after);
+  expect.soft([await where(browser), await html(browser)]).not.toEqual([after, want]); // 練習の結果からは、同じ回数のまま、次の選びへ
 
   // 押しは5つ（札がめくれる所を通れば、1段ごとに2つずつ増える）。狙った所に当たっていて、「すぐ」の2つは間の中（ここで落ちたら、機械が遅い）
   const t = await taps(browser);
@@ -415,7 +450,9 @@ async function skipAll(browser, { call, tries }) {
   // 動きを減らす設定の見た目を、先に取っておく（演出が何かを残しても、比べる側に混ざらない）
   await browser.emulateMedia(calm);
   await back(browser, 'from');
-  if (call) await press(browser, call);
+  await ready(browser, call);
+  if (call && call !== 'place2') await press(browser, call);
+  await forget(browser);
   await press(browser, 'primary');
   const want = await html(browser);
   const at = await where(browser);
@@ -505,6 +542,7 @@ const page = (browser, without = null) => browser.evaluate((css) => {
 async function stopAt(browser, name, beat, step = 0) {
   await back(browser, name);
   await holdAt(browser, beat, step);
+  await ready(browser);
   await press(browser, 'primary');
   await waitStep(browser, beat, step);
 }
@@ -512,4 +550,4 @@ async function stopAt(browser, name, beat, step = 0) {
 // 場所が動かないことを見る端末
 const STILL = { notched: NOTCHED, low: { width: 360, height: 560 } };
 
-export { COUNT, DEAL_LIMIT, DOPA_LIMIT, KEY, LIMIT, LONG, MOODS, MS, OPENS, OPEN_LIMIT, PLACES, PRIMARY, RACE, REELS, SHOWN, SKY_LIMIT, SLIP_LIMIT, SLOW, STILL, STOPS, TRAIN, TRAIN_LIMIT, back, beatNow, beats, bothWays, calm, expected, forget, holdAt, html, interrupt, keep, keepSpot, lively, log, noProblems, open, page, passGuard, press, setGuard, shorten, skipAll, skipTo, stopAt, taps, waitBeat, waitEnd, waitStep, where };
+export { COUNT, DEAL_LIMIT, DOPA_LIMIT, KEY, LIMIT, LONG, MOODS, MS, OPENS, OPEN_LIMIT, PLACES, PRIMARY, RACE, REELS, SHOWN, SKY_LIMIT, SLIP_LIMIT, SLOW, STILL, STOPS, TRAIN, TRAIN_LIMIT, back, beatNow, beats, bothWays, calm, expected, forget, holdAt, html, interrupt, keep, keepSpot, lively, log, noProblems, open, page, passGuard, press, ready, remember, setGuard, shorten, skipAll, skipTo, stopAt, taps, waitBeat, waitEnd, waitStep, where };

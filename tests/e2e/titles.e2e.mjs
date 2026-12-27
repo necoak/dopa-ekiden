@@ -30,7 +30,7 @@ const readHonors = (browser) => browser.evaluate(() => {
 });
 // 春の一覧の1行：称号の先頭の1つと「+残りの数」（なければ「—」）、本番力。称号の全部の名前は、もう春の画面には出ない（T-639 の共通の選手の行）
 const readMember = (browser, id) => browser.evaluate((k) => {
-  const row = document.querySelector(`#app [data-roster="members"] > [data-person="${k}"]`);
+  const row = globalThis.Dopa.ui.findScreen('recruit').sheet({ table: true }).body.map((n) => n.querySelector(`[data-roster="members"] > [data-person="${k}"]`)).find(Boolean); // 「全員の表で見る」の板の中
   return { honor: row.querySelector('[data-field="honor"]').textContent, nerve: Number(/^[A-Z]+ (\d+)/.exec(row.querySelector('[data-field="nerve"]').textContent)[1]) };
 }, id);
 

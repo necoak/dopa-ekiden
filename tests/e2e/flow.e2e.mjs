@@ -11,9 +11,9 @@ import { PAGE, guard, noTapGuard, findRoad, useSeed, waitReady, watchStorage } f
 const KEY = 'dopaekiden.v1'; // 使ってよい保存のキー。config の値が変わったら、ここで気づけるように書いておく
 const MAX_PRESSES = 400; // この回数までに終わる約束（docs/backlog.md の T-006 の5）
 const PHASES = ['recruit', 'train', 'qualifier', 'entry', 'race', 'result', 'review', 'contract']; // 8つの局面（契約更新は D-061）
-const GOAL = 22; // おすすめのまま進めたときの、1年のタップの目標
-// 1つの局面で、主ボタンを押す数（勧誘は1人ずつ3回。D-057）。本番は、朝の2択が出た朝だけ1回増える（D-062）
-const TAPS = { recruit: 3, train: 4, qualifier: 2, entry: 1, race: 9, result: 1, review: 1, contract: 1 };
+const GOAL = 25; // おすすめのまま進めたときの、1年のタップの目標（22。「1つずつ選ぶ」で、3回まで増えてよい。D-076）
+// 1つの局面で、主ボタンを押す数（勧誘は1人ずつ3回。D-057。練習は、春と秋が「回す・次へ」、夏は「予算・回す・次へ」。D-076）。本番は、朝の2択が出た朝だけ1回増える（D-062）
+const TAPS = { recruit: 3, train: 7, qualifier: 2, entry: 1, race: 9, result: 1, review: 1, contract: 1 };
 const START = { normal: '通常ではじめる', easy: '接待ではじめる' };
 
 const pairs = (list) => list.slice(1).map((to, i) => [list[i], to]);
