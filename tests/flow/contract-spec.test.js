@@ -57,7 +57,7 @@ function career(E, seed, { plan = () => 'T', carry, seen, deep = true } = {}) {
   let state = create(E, seed, carry, seed % 3 === 0 ? 'easy' : 'normal');
   const start = state.prestige;
   let reputation = start;
-  let sponsors = 1;
+  let sponsors = 2; // 企画書7節：はじめ2社
   let fails = 0;
   const rows = [];
   for (let n = 0; state.phase !== 'contract'; n += 1) {
@@ -132,6 +132,7 @@ function career(E, seed, { plan = () => 'T', carry, seen, deep = true } = {}) {
             ? {
                 year: year + 1,
                 left: YEARS - year,
+                exempt: ran && rank <= 8, // 今年シード権（8位以内）なら、来年は予選会なし（H-031）
                 leaves: leaving.map((m) => {
                   const i = ran ? state.day.lineup.indexOf(m.id) : -1;
                   return { memberId: m.id, name: m.name, section: i < 0 ? null : i + 1 };

@@ -51,7 +51,7 @@ test('企画書7節：成績ごとの収入とスポンサーの増減。境目�
     }
   }
   const first = create(1);
-  assert.deepStrictEqual([first.money, first.sponsors], [120, 1], '1年目の春は 120万円（成績なし。社数は減らない）');
+  assert.deepStrictEqual([first.money, first.sponsors], [140, 2], '1年目の春は 140万円・2社（成績なし。社数は減らない）');
 });
 
 test('T-631の2・3、T-632の4・5：600契約（10年まで）。行き先の費用と収入、営業、画面に出す来年の部費と実際に入る額、残りの持ち越し', () => {
@@ -186,7 +186,7 @@ test('T-631の7（版4の読み替え。手元の200通り）：社数と評判�
   const key = (r) => (!r.ran ? 'failed' : r.rank === 1 ? 'won' : r.rank <= 3 ? 'top3' : r.rank <= 8 ? 'seeded' : 'ran');
   let checked = 0;
   runs.forEach((old, i) => {
-    let sponsors = 1;
+    let sponsors = 2; // 企画書7節：はじめ2社から、終わった年の成績を順に当てる
     let reputation = old.prestige;
     let budget = budgetOf(sponsors, null, reputation);
     for (const row of old.history) {

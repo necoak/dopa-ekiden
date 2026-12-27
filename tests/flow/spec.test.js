@@ -260,7 +260,7 @@ test('docs/api.md 7節：季節、走れるか、故障中、新入生、増え�
       // 秋の練習が終わったら、見込みは、走れる部員だけの上位8人で数える（終わる前は、残りを自校で回したときの見込み。menu-spec と money-spec）
       if (v.qualifyChance !== null && trained) {
         const top = state.members.filter((m) => m.rest === 0).map(totalOf).sort((a, b) => b - a).slice(0, 8);
-        const z = (avg(top) - 55.2) / 3;
+        const z = (avg(top) - 53.5) / 3;
         assert.ok(Math.abs(v.qualifyChance - Math.min(99, Math.max(1, cdf(z) * 100))) <= 0.6, `seed ${c.seed}：見込み ${v.qualifyChance}`);
         if (state.members.some((m) => m.rest > 0) && Math.abs(z) < 1) early += 1;
       }
@@ -476,13 +476,13 @@ test('6節：おまかせの並びは、1区から順に、残っている走れ
   assert.ok(held > 0, '秋の故障で走れない部員がいる例がある');
 });
 
-test('6節：予選会は、走れる部員の総合の上位8人の平均＋ぶれが55.2を超えたら突破。差は秒（0秒なし）、回す前は見込みの%', () => {
+test('6節：予選会は、走れる部員の総合の上位8人の平均＋ぶれが53.5を超えたら突破。差は秒（0秒なし）、回す前は見込みの%', () => {
   let n = 0;
   for (const c of CAREERS.slice(0, 40)) {
     for (const s of c.steps) {
       if (s.action.type !== 'qualify') continue;
       const top = s.before.members.filter((m) => m.rest === 0).map(totalOf).sort((a, b) => b - a).slice(0, 8);
-      const chance = Math.min(99, Math.max(1, cdf((avg(top) - 55.2) / 3) * 100));
+      const chance = Math.min(99, Math.max(1, cdf((avg(top) - 53.5) / 3) * 100));
       assert.ok(Math.abs(game.view(s.before).qualifyChance - chance) <= 0.6, `seed ${c.seed}`);
       const { passed, marginSec } = s.view.qualifier.result;
       assert.ok(passed ? marginSec >= 1 : marginSec <= -1);
