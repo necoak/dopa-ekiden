@@ -103,11 +103,9 @@ for (const [name, want] of [
         await tap(other, '夏の予算を替える');
         const place = await browser.evaluate(() => document.querySelector('#app .opt input[data-key^="place-"]:checked').value);
         await go('予算を決める');
-        if (await has('[data-key="budget"]')) { // 自分で替えた人がいると、この場所は「全員をおすすめに戻す」になり、予算へ戻る道がない
-          await key('budget', '予算を選び直す');
-          expect.soft(await browser.evaluate(() => document.querySelector('#app .opt input[data-key^="place-"]:checked').value)).toBe(place);
-          await go('もう一度決める');
-        }
+        await key('budget', '予算を選び直す'); // 春に替えた人がいても、戻れる
+        expect.soft(await browser.evaluate(() => document.querySelector('#app .opt input[data-key^="place-"]:checked').value)).toBe(place);
+        await go('もう一度決める');
       }
       if (index < 3) { // 春と夏に、1人ずつ替える（年に2人）
         const ids = await browser.evaluate(() => globalThis.Dopa.ui.view().train.menus.filter((m) => m.own === null).map((m) => m.memberId));

@@ -385,7 +385,7 @@ async function checkMenus(browser, v, own, place, open = null) {
   expect.soft(now.members).toEqual(v.train.grid.map((g) => [String(g.memberId), `${planOf(g.memberId).section}区`, Boolean(own[g.memberId])]));
   expect.soft(now.change.at(-1)).toBe(faster(board));
   const changed = Object.keys(own).length > 0;
-  expect.soft(now.keys).toEqual([...(open ? ['sheet-close'] : []), ...(open && own[open] ? ['menu-back'] : []), ...(changed ? ['reset'] : v.train.index === 2 ? ['budget'] : [])]);
+  expect.soft(now.keys).toEqual([...(open ? ['sheet-close'] : []), ...(open && own[open] ? ['menu-back'] : []), ...(changed ? ['reset'] : []), ...(v.train.index === 2 ? ['budget'] : [])]); // 夏は、替えた人がいても、予算へ戻れる
   if (open) {
     const m = planOf(open);
     const g = v.train.grid.find((x) => x.memberId === open);

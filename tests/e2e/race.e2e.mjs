@@ -220,15 +220,17 @@ test('race redeal', async ({ app, screen, browser }) => {
 });
 
 // T-641 の10・T-649：キーボードの矢印でも、札を替えられる。フォーカスは札に残るので、続けて替えられる（端から反対の端へ回るかは、ブラウザで違うので見ない：WebKit は回らない）。
-// 引き直すボタンも Enter で押せる。読み上げの名前：札は、名前とおすすめ（D-076 の形では、レア度と％は入っていない）、まとまりは「声の札」、ボタンは「引き直す あと○回」
+// 引き直すボタンも Enter で押せる。読み上げの名前：札は、名前・レア度・見込みの全部・おすすめ、まとまりは「声の札」、ボタンは「引き直す あと○回」
 test('race call keys', async ({ app, screen, browser }) => {
   const { net, start } = await enter({ app, screen, browser }, (e) => e.hands[0].findIndex((x) => x.startsWith(e.advised[0])) === 0); // おすすめが、左の端の札
   const focused = () => browser.evaluate(() => document.activeElement?.getAttribute('data-key') ?? null);
   // 読み上げの名前（ブラウザが作るもの）で、札とボタンを選べる
   await expect(screen.getByRole('radiogroup', { name: '声の札' })).toBeVisible();
   const named = async (now) => {
-    for (const key of now.cards) {
-      const radio = screen.getByRole('radio', { name: new RegExp(`^${NAMES[key]}${key === now.best[1] ? '、おすすめ' : ''}$`) });
+    for (const [i, key] of now.cards.entries()) {
+      const odds = now.odds[i];
+      const said = [NAMES[key], RARES[key], ...Object.keys(KINDS).filter((k) => odds[k] !== null).map((k) => `${KINDS[k]} ${odds[k]}%`), key === now.best[1] ? 'おすすめ' : ''].filter(Boolean).join('、'); // 前に付け、レア、前を抜く 39%、抜かれる 20%、おすすめ
+      const radio = screen.getByRole('radio', { name: new RegExp(`^${said}$`) });
       await expect(radio).toHaveCount(1);
     }
   };

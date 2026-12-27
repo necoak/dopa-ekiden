@@ -507,7 +507,10 @@ for (const leg of ['out', 'back']) test(`motion morning ${leg}`, async ({ app, b
   await passGuard(browser);
   await tapAt(places); // 飛ばす。2択の札の場所に当たっても、選びは替わらない
   expect.soft([await beatNow(browser), await now()]).toEqual([null, start]);
-  await tapAt(places); // もう一度押すと、選べる
+  await tapAt(places); // すぐは、選ばれない
+  expect.soft(await now()).toEqual(start);
+  await passGuard(browser);
+  await tapAt(places); // 過ぎれば、選べる
   expect.soft(await now()).toEqual({ ...start, picked: 'keep' });
   await press(browser, 'morningSwap');
   await passGuard(browser);
