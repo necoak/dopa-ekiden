@@ -1,11 +1,14 @@
-// 勧誘の画面（局面 recruit。D-057）。1つの表を見て、1人ずつ、3回選ぶ。
-// 表（parts.matrix）は上から：区の見出し → いま（今年走る人の強さ。4年の所は色）→ 来年（4年が抜けて、ここまでに取った子を入れた並び。いない区間は「抜け」）
-// → ＋○○（選んでいる子を取ると、変わる区間だけ）→ 候補6人（押すと選ぶ）→ いまの部員9人。おすすめの1人が、はじめから選ばれている。
-// 主ボタンの上の2行：選んでいる子を取る理由と、4年の正月の見込み（賭けなら、当たりとはずれ）。「くわしく」で詳細の板。
-// 候補を部員より上に置くのは、「抜け」のすぐ下で、その列の数をくらべるため（高さ560 では、部員の行だけが、送らないと見えない）。
-// 毎年の春に保存した直後の画面なので、ここにだけ「タイトルへ」を置く（docs/backlog.md M3-2）。保存できなかったら、表のすぐ下で知らせる。
-// local：{ picks: [取った候補の番号。取った順], chosen: 選んでいる候補の番号（押していなければ、おすすめ） }
-// 並び・「抜け」・おすすめ・理由の種・見込みは、view.recruit.grid と Dopa.engine.recruitBoard のまま。画面がするのは、2つの並びの見えている数をくらべることだけ。
+// 勧誘の画面（局面 recruit。D-057・D-076）。3人を、1人ずつ選ぶ。問いは2つ：「どの区間を補強する？」→「6区に、だれを取る？」。
+// おすすめの区間とおすすめの1人が、はじめから選ばれているので、主ボタンを3回押すだけでもよい。
+//   区間のカード：おすすめの1人が走る区間 → 「抜け」（来年いない区間）→ 補強したい区間、の順に2つと「ほか」（押すと、全部の区間）。
+//                 おすすめの理由に区間がないとき（先の伸びがいちばん）は、区間の代わりに「先の楽しみ」。
+//   人のカード：その区間の力が強い順に3人（「ほかの○人」で残りも）。数は、その区間の力1つだけ。顔を押すと詳細の板。
+//   緑の帯：選んでいる子を取ると、その区間がどう変わるか（前 → 後）と、残る穴。
+//   「全員の表で見る」：部員と候補 × 1〜8区の表（parts.matrix）を、下から出す板で。表からも選べて、取った子を押すと取り消せる。
+// 毎年の春に保存した直後の画面なので、ここにだけ「タイトルへ」を置く（docs/backlog.md M3-2）。
+// local：{ picks: [取った候補の番号。取った順], section: 選んでいる区間の番号か 'future'（押していなければ、おすすめ）, chosen: 選んでいる候補の番号（押していなければ、その区間でいちばん強い人）,
+//          wide: 全部の区間を出しているか, more: 全部の候補を出しているか, table: 表の板を開いているか }
+// 並び・「抜け」・おすすめ・理由の種・見込みは、view.recruit.grid と Dopa.engine.recruitBoard のまま。画面がするのは、並べ替えと、2つの並びの見えている数をくらべることだけ。
 // 候補の5つの能力と本当の素質は view になく、どこにも出ない
 (function () {
   'use strict';
@@ -30,29 +33,53 @@
     }).filter(Boolean);
   }
 
-  // ---- 選んでいる子を取る理由（主ボタンの上の1行目） ----
+  // ---- いまの選び ----
 
-  function benchText(view) {
-    return (view.recruit.grid.isLastYear ? 'この正月' : '来年') + 'は控えの見込み';
+  var FUTURE = 'future'; // 区間の代わりの、「先の楽しみ」
+  function runsAt(board, id) { // その人が走る区間（なければ null）
+    var cell = board.next.filter(function (n) { return n.id === id; })[0];
+    return cell ? cell.no : null;
   }
-  // おすすめの理由（recruitBoard の suggest.reason の key ごとに1つ）。区間は、本人が走る所とは限らない（前の走者が動いて埋まることがある）ので、「○○が走る」とは言わない
-  var REASONS = {
-    empty: '{区}の抜けが埋まる',
-    leave: '4年が抜ける{区}に効く',
-    faster: '{区}が強くなる',
-    grow: '先の伸びがいちばん',
-    bench: '見込みがいちばん高い', // grow も bench も、まれに並びに入る人なので、控えとは言わない
-  };
-  function reasonOf(reason) {
-    return REASONS[reason.key].replace('{区}', reason.section && reason.section.name);
+  // 見込みの正月に走らない人か。走るのに数が変わらないだけの人には、控えと言わない（H-033）
+  function season(view) { return view.recruit.grid.isLastYear ? 'この正月' : '来年'; }
+
+  // 選んでいるものを、画面が使う形に：{ picks, now: いまの並び, best: おすすめの { index, section, moves: その人は、おすすめの区間でなく、ほかを走るか（前の走者が動いて、そこが埋まる） },
+  //   section, chosen, then: chosen も取ったときの並び, list: 変わる区間 }
+  function stateOf(view, local) {
+    var picks = local.picks || [];
+    var now = boardOf(picks);
+    var tip = now.suggest.index;
+    var at = now.suggest.reason.section;
+    var o = { picks: picks, now: now, best: { index: tip, section: at ? at.no : FUTURE, moves: !!at && runsAt(boardOf(picks.concat(tip)), view.recruit.candidates[tip].id) !== at.no } };
+    o.section = local.section === undefined ? o.best.section : local.section;
+    o.chosen = local.chosen === undefined ? ranked(view, o)[0].index : local.chosen;
+    o.then = boardOf(picks.concat(o.chosen));
+    o.list = changes(view, now, o.then);
+    return o;
   }
-  // おすすめでない子は、表の変わる所を、そのまま言葉に
-  function effectOf(view, list) {
-    var filled = list.filter(function (c) { return c.filled; });
-    var up = list.filter(function (c) { return c.up; });
-    if (!list.length) return benchText(view);
-    if (filled.length) return filled.map(function (c) { return c.name; }).join('・') + 'の抜けが埋まる';
-    return up.length ? up.slice(0, 3).map(function (c) { return c.name; }).join('・') + 'が強くなる' : '走る区間が入れ替わる';
+  // いまの問いに効く、1人の数：
+  //   その区間の、本人の力。「先の楽しみ」なら、4年の正月の見込み。
+  //   おすすめの人が、ほかを走ってその区間を埋めるときは、取ったあとのその区間の力（team。本人の力でくらべると、おすすめが強く見えない）
+  function powerOf(view, o, index) {
+    var g = view.recruit.grid.candidates[index];
+    if (o.section === FUTURE) return g.grown;
+    return isTeam(o) ? boardOf(o.picks.concat(index)).next[o.section - 1] : g.next[o.section - 1];
+  }
+  function isTeam(o) { return o.section === o.best.section && o.best.moves; }
+  // まだ取っていない候補を、その数の大きい順に → [{ index, power }]（同じなら、おすすめ → 一覧の順。「先の楽しみ」は、小数まで見たおすすめが先頭）
+  function ranked(view, o) {
+    var tip = o.best.index;
+    return view.recruit.candidates.filter(function (c) { return o.picks.indexOf(c.index) < 0; }).map(function (c) { return { index: c.index, power: powerOf(view, o, c.index) }; })
+      .sort(function (a, b) {
+        var first = (b.index === tip) - (a.index === tip);
+        return (o.section === FUTURE ? first : 0) || b.power.value - a.power.value || first || a.index - b.index;
+      });
+  }
+  // 区間のカードの順：おすすめ → 抜け → 補強したい区間（伸びしろの大きい順）→ 残り。最後に「先の楽しみ」
+  function sectionOrder(view, o) {
+    var gaps = o.now.next.filter(function (n) { return n.id === null; }).map(function (n) { return n.no; });
+    var weak = view.recruit.sections.filter(function (s) { return s.weak; }).sort(function (a, b) { return b.gain - a.gain; }).map(function (s) { return s.no; });
+    return [o.best.section].concat(gaps, weak, view.recruit.sections.map(function (s) { return s.no; }), FUTURE).filter(function (x, i, all) { return all.indexOf(x) === i; });
   }
 
   // ---- 表 ----
@@ -104,7 +131,7 @@
       bands: [
         { key: 'now', label: 'いま', cells: cellsOf(grid.now, function (n) { return n.leaves && !last ? 'leave' : null; }) },
         { key: 'next', label: (last ? '正月' : '来年') + ' 約', cells: cellsOf(o.now.next, function (n) { return !last && n.value < nowAt[n.no] ? 'down' : null; }) }, // 上の「いま」の数より低い所（view の down は、4年が抜けた所だけ）
-        { key: 'plus', label: '＋' + ui.surname(recruit.candidates[o.chosen].name), cells: plus, whole: o.list.length ? null : benchText(view) },
+        { key: 'plus', label: '＋' + ui.surname(recruit.candidates[o.chosen].name), cells: plus, whole: o.list.length ? null : runsAt(o.then, recruit.candidates[o.chosen].id) === null ? season(view) + 'は控えの見込み' : '数は変わらない' },
       ],
       groups: [
         {
@@ -117,7 +144,7 @@
             var runs = (taken ? o.now : chosen ? o.then : { next: [] }).next.filter(function (n) { return n.id === c.id; }).map(function (n) { return n.no; })[0];
             var suits = c.sections.map(function (s) { return s.no; });
             return {
-              id: c.index, key: 'candidate-' + c.index, head: comer(c), pressed: chosen, tone: taken ? 'taken' : null,
+              id: c.index, key: 'row-' + c.index, head: comer(c), pressed: chosen, tone: taken ? 'taken' : null,
               cells: g.next.map(function (x, i) {
                 var no = recruit.sections[i].no;
                 return { rank: x.rank, value: x.value, look: no === runs ? 'run' : suits.indexOf(no) >= 0 ? 'suit' : null };
@@ -142,20 +169,88 @@
     });
   }
 
-  function question(view, left) {
-    return el('div', { class: 'question' }, [
-      el('h2', { 'data-nowrap': true }, ['だれを取る？', el('small', { text: 'あと' + left + '人' })]),
-      view.recruit.grid.isLastYear
-        ? el('p', { class: 'legend', 'data-nowrap': true, text: '最後の年。来年はない' })
-        : el('p', { class: 'legend', 'data-nowrap': true }, [el('i', { 'aria-hidden': 'true' }), '＝4年。来年はいない']),
-    ]);
+  // ---- 問い1：どの区間を補強する？ ----
+
+  function sectionName(view, no) {
+    return no !== FUTURE ? view.recruit.sections[no - 1].name : view.recruit.grid.isLastYear ? '総合の力' : '先の楽しみ';
+  }
+  function sectionCards(view, o, wide, onpick, onwide) {
+    var order = sectionOrder(view, o);
+    var shown = wide ? order : order.slice(0, 2);
+    if (shown.indexOf(o.section) < 0) shown = shown.concat(o.section); // 「ほか」や表から選んだ区間
+    function card(no) {
+      var cell = no === FUTURE ? null : o.now.next[no - 1];
+      return { key: String(no), title: sectionName(view, no), sub: !cell ? (view.recruit.grid.isLastYear ? 'この正月' : endGrade(view) + '年で強い') : cell.id === null ? '来年いない' : (view.recruit.grid.isLastYear ? '正月 ' : '来年 ') + cell.rank + ' ' + cell.value, bad: !!cell && cell.id === null };
+    }
+    return parts.choose({
+      group: 'section', label: '補強する区間', size: 'mini', value: String(o.section),
+      onchange: function (key) { if (key === 'other') onwide(); else onpick(key === FUTURE ? FUTURE : Number(key)); },
+      options: shown.map(card).concat(shown.length < 3 ? { key: 'other', title: 'ほか', sub: '全部の区間' } : []),
+    });
   }
 
-  // ---- 主ボタンの上の2行：理由と、4年の正月の見込み ----
+  // ---- 問い2：6区に、だれを取る？ ----
+
+  var SHOWN = 3;
+  function peopleCards(view, o, more, onpick) {
+    var list = ranked(view, o);
+    var shown = more ? list : list.slice(0, SHOWN);
+    if (!shown.some(function (x) { return x.index === o.chosen; })) shown = shown.slice(0, SHOWN - 1).concat(list.filter(function (x) { return x.index === o.chosen; })); // 表から選んだ人
+    var label = o.section === FUTURE ? (endGrade(view) > 1 ? endGrade(view) + '年の力' : '正月の力') : isTeam(o) ? '取ると' + sectionName(view, o.section) + 'は' : sectionName(view, o.section) + 'の力';
+    return parts.choose({
+      group: 'candidate', label: '取る候補', size: 'big', value: String(o.chosen), onchange: function (key) { onpick(Number(key)); },
+      options: shown.map(function (x) {
+        var c = view.recruit.candidates[x.index];
+        return {
+          key: String(c.index), title: ui.surname(c.name), sub: c.read.label + (c.like ? '・' + c.like.label : ''), best: c.index === o.best.index, face: c.face,
+          onface: function () { ui.profile.open(c.id); },
+          figure: { label: label, value: cellText(x.power) },
+        };
+      }),
+    });
+  }
+
+  // ---- 緑の帯：選んでいる子を取ると ----
+
+  function cellText(cell) { return cell.value === null ? 'いない' : parts.rank(cell.rank, cell.value); }
+  // 見せる区間：問いの区間がよくなるなら、そこ。ならなければ、いちばんよくなる区間（埋まる「抜け」→ 数の上がりが大きい所）。どこもよくならなければ、問いの区間のまま
+  function changeOf(view, o) {
+    var c = view.recruit.candidates[o.chosen];
+    var name = ui.surname(c.name);
+    var runs = runsAt(o.then, c.id);
+    var gaps = o.then.next.filter(function (n) { return n.id === null; }).map(function (n) { return n.no; });
+    var had = o.now.next.some(function (n) { return n.id === null; });
+    var up = o.list.filter(function (x) { return x.up; });
+    function rise(x) { return x.filled ? 1000 + x.cell.value : x.cell.value - o.now.next[x.no - 1].value; }
+    var shown = up.filter(function (x) { return x.no === o.section; })[0] || (o.section === FUTURE ? null : up.sort(function (a, b) { return rise(b) - rise(a); })[0]);
+    var no = shown ? shown.no : o.section;
+    var notes = [
+      runs === null ? season(view) + 'は控え' : runs === no ? null : name + 'は ' + runs + '区',
+      gaps.length ? '残る穴は ' + gaps.join('・') + '区' : had ? '穴は、全部埋まる' : null,
+    ].filter(Boolean);
+    if (no === FUTURE) {
+      return { lead: name + 'を取ると、' + endName(view) + 'の力は', to: [el('small', { text: '約 ' }), cellText(powerOf(view, o, o.chosen))], note: notes };
+    }
+    var before = o.now.next[no - 1];
+    var after = o.then.next[no - 1];
+    var same = before.value === after.value;
+    return {
+      lead: name + 'を取ると、' + season(view) + 'の' + sectionName(view, no) + 'は',
+      from: same ? null : cellText(before), to: same ? [cellText(after), el('small', { text: ' のまま' })] : cellText(after), note: notes,
+    };
+  }
+
+  // ---- 表の板の、選んでいる子の見込み（賭けなら、当たりとはずれ） ----
 
   // 見込みの数の学年：4年の正月。契約の終わりが先なら、最後の正月
+  function endGrade(view) {
+    return Math.min(Dopa.config.member.grades, view.years - view.year + 1);
+  }
+  function endName(view) {
+    return endGrade(view) > 1 ? endGrade(view) + '年の正月' : 'この正月';
+  }
   function grownText(view, c, g) {
-    var grade = Math.min(Dopa.config.member.grades, view.years - view.year + 1);
+    var grade = endGrade(view);
     var s = g.spread;
     return [grade > 1 ? grade + '年生で ' : '総合 '].concat(s
       ? [parts.rank(s.hit.rank, s.hit.value), ' か ', parts.rank(s.miss.rank, s.miss.value), s.percent === 50 ? '（半々）' : '（当たり' + s.percent + '%）']
@@ -163,15 +258,7 @@
   }
   function say(view, o) {
     var c = view.recruit.candidates[o.chosen];
-    var tip = o.now.suggest;
-    var best = tip.index === o.chosen;
-    return el('div', { class: 'say' }, [
-      el('div', {}, [
-        el('p', { class: 'say-why', role: 'status' }, [best ? text('pick-best', 'おすすめ') : null, text('', best ? reasonOf(tip.reason) : effectOf(view, o.list))]),
-        el('p', { class: 'say-grown' }, [el('span', { 'data-nowrap': true }, grownText(view, c, view.recruit.grid.candidates[o.chosen])), c.like ? text('say-like', c.like.label) : null]),
-      ]),
-      el('button', { type: 'button', class: 'say-more', 'data-key': 'more', 'aria-label': c.name + 'の詳細', text: 'くわしく', onclick: function () { ui.profile.open(c.id); } }),
-    ]);
+    return el('p', { class: 'say' }, [el('strong', { 'data-name': true, text: ui.surname(c.name) }), el('span', { 'data-nowrap': true }, grownText(view, c, view.recruit.grid.candidates[o.chosen]))]);
   }
 
   // ---- 表の下：いまの部員の、全部の能力（共通の選手の行） ----
@@ -196,8 +283,13 @@
     ]);
   }
 
+  // 人を取るか、取り消したあと：選びを、おすすめに戻す
+  function reset(local, picks) {
+    Object.assign(local, { picks: picks, section: undefined, chosen: undefined, wide: false, more: false });
+  }
+
   var UNSAVED_TEXT = 'この端末では保存できません。遊べますが、閉じると消えます';
-  var SAVED_TEXT = ['この年の春まで保存しました。', '途中で閉じても、ここから続けられます'];
+  var SAVED_TEXT = 'この年の春まで、保存してある';
 
   // ---- 見本 ----
 
@@ -225,44 +317,72 @@
     render: function (local) {
       var view = ui.view();
       var recruit = view.recruit;
-      var picks = local.picks || [];
-      var now = boardOf(picks);
-      var chosen = local.chosen === undefined ? now.suggest.index : local.chosen;
-      var then = boardOf(picks.concat(chosen));
-      var o = { picks: picks, chosen: chosen, now: now, then: then, list: changes(view, now, then) };
-
-      function press(index) { // 取った子を押すと、取り消して、選んだ所に戻る（主ボタンで、また取れる）
-        local.picks = picks.filter(function (i) { return i !== index; });
-        local.chosen = index;
-        ui.redraw();
-      }
+      var o = stateOf(view, local);
       function take() {
-        var next = picks.concat(chosen);
+        var next = o.picks.concat(o.chosen);
         if (next.length === recruit.pick) {
           ui.act({ type: 'recruit', picks: next });
           return;
         }
-        local.picks = next;
-        local.chosen = undefined; // 次のおすすめへ
+        reset(local, next); // 次のおすすめへ
         ui.redraw();
+        globalThis.scrollTo(0, 0);
         ui.tapGuard.start(); // 2度押しで、次の子まで取らない
       }
+      var left = recruit.candidates.length - o.picks.length - SHOWN;
       return parts.screen({
         name: 'recruit',
         scroll: true,
         head: parts.hud(view),
         body: [
-          question(view, recruit.pick - picks.length),
-          table(view, o, press),
+          parts.ask('どの区間を補強する？', (o.picks.length + 1) + '人目／' + recruit.pick + '人'),
+          sectionCards(view, o, !!local.wide, function (no) {
+            Object.assign(local, { section: no, chosen: undefined, more: false });
+            ui.redraw();
+          }, function () {
+            local.wide = true;
+            ui.redraw();
+          }),
+          parts.ask(o.section === FUTURE ? (recruit.grid.isLastYear ? 'だれを取る？' : '先の楽しみに、だれを取る？') : sectionName(view, o.section) + 'に、だれを取る？'),
+          peopleCards(view, o, !!local.more, function (i) {
+            Object.assign(local, { section: o.section, chosen: i });
+            ui.redraw();
+          }),
+          parts.links([
+            local.more || left < 1 ? null : parts.link('ほかの' + left + '人', 'more', function () { local.more = true; ui.redraw(); }),
+            parts.link('全員の表で見る', 'table', function () { local.table = true; ui.redraw(); }),
+          ]),
           ui.app.unsaved ? parts.notice(UNSAVED_TEXT) : null,
-          squad(view),
-          parts.button({ label: 'タイトルへ', key: 'title', note: ui.app.unsaved ? null : parts.phrases(SAVED_TEXT), onclick: function () { ui.toTitle(); } }),
+          el('div', { class: 'leave' }, [ui.app.unsaved ? null : parts.look(SAVED_TEXT), parts.link('タイトルへ', 'title', function () { ui.toTitle(); })]),
         ],
         foot: [
-          say(view, o),
-          parts.button({ label: ui.surname(recruit.candidates[chosen].name) + 'を取る（' + (picks.length + 1) + '人目）', key: 'go', primary: true, onclick: take }),
+          parts.change(changeOf(view, o)),
+          parts.button({ label: ui.surname(recruit.candidates[o.chosen].name) + 'を取る', key: 'go', primary: true, onclick: take }),
         ],
       });
+    },
+    // 全員の表
+    sheet: function (local) {
+      if (!local.table) return null;
+      var view = ui.view();
+      var o = stateOf(view, local);
+      return {
+        title: '全員の表',
+        body: [
+          el('p', { class: 'legend' }, view.recruit.grid.isLastYear ? ['最後の年。来年はない'] : ['候補を押すと選べる', el('span', { 'data-nowrap': true }, [el('i', { 'aria-hidden': 'true' }), '＝4年。来年はいない'])]),
+          table(view, o, function (index) { // 取った子を押すと、取り消して、選んだ所に戻る
+            var taken = o.picks.indexOf(index) >= 0;
+            if (taken) reset(local, o.picks.filter(function (i) { return i !== index; }));
+            var picks = local.picks || [];
+            // 問いの区間も、その人が走る所に合わせる（走らないなら、「先の楽しみ」）
+            Object.assign(local, { chosen: index, section: runsAt(boardOf(picks.concat(index)), view.recruit.candidates[index].id) || FUTURE });
+            ui.redraw();
+          }),
+          squad(view),
+        ],
+        foot: [say(view, o)],
+        onclose: function () { local.table = false; ui.redraw(); },
+      };
     },
     sample: FIRST_SPRING,
     presets: [
@@ -271,9 +391,29 @@
         preset: 'other',
         sample: FIRST_SPRING,
         open: function () {
-          var tip = boardOf([]).suggest.index;
-          return { chosen: ui.view().recruit.grid.candidates.filter(function (c) { return c.index !== tip && c.spread; })[0].index };
+          return { chosen: ranked(ui.view(), stateOf(ui.view(), {}))[1].index };
         },
+      },
+      {
+        // 「ほか」と「ほかの3人」を押した所。区間も人も、全部出ている
+        preset: 'wide',
+        sample: FIRST_SPRING,
+        open: function () { return { wide: true, more: true }; },
+      },
+      {
+        // 「全員の表で見る」を押した所
+        preset: 'table',
+        sample: FIRST_SPRING,
+        open: function () { return { picks: advised(1), table: true }; },
+      },
+      {
+        // おすすめの理由に、区間がない（先の伸びがいちばん）
+        preset: 'future',
+        sample: {
+          what: '3人目のおすすめが、先の伸びがいちばんの候補', seed: 2, until: spring,
+          want: function (v) { return !v.recruit.grid.isLastYear && v.recruit.grid.now.filter(function (n) { return n.leaves; }).length > 1; },
+        },
+        open: function () { return { picks: advised(2) }; },
       },
       { preset: 'second', sample: FIRST_SPRING, open: function () { return { picks: advised(1) }; } },
       { preset: 'third', sample: FIRST_SPRING, open: function () { return { picks: advised(2) }; } },
@@ -283,7 +423,7 @@
         sample: { what: '契約の最後の年', seed: 8, until: function (v) { return spring(v) && v.year === v.years; } },
       },
       {
-        // いまの部員の一覧まで送った所
+        // 「全員の表」の板を、いまの部員の一覧まで送った所
         preset: 'members',
         sample: {
           what: '称号のある部員が2人以上いて、一覧のはじめのほうに称号が3つ以上の部員がいる', seed: 95, until: spring,
@@ -291,6 +431,7 @@
             return v.members.filter(function (m) { return m.titles.length; }).length >= 2 && v.members.indexOf(mostTitled(v.members)) < 3 && mostTitled(v.members).titles.length >= 3;
           },
         },
+        open: function () { return { table: true }; },
         after: function (root) { root.querySelector('.mates').scrollIntoView(); },
       },
       {
@@ -305,7 +446,7 @@
         open: function () { ui.app.unsaved = true; },
       },
       {
-        // おすすめの候補の「くわしく」を押した所。素質は見立てのまま、能力は出ない
+        // おすすめの候補の顔を押した所。素質は見立てのまま、能力は出ない
         preset: 'profile',
         sample: FIRST_SPRING,
         open: function () { return { profile: ui.view().recruit.candidates[advised(1)[0]].id }; },

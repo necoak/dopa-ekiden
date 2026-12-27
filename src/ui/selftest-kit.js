@@ -11,10 +11,14 @@
       var app = Object.assign({}, ui.app);
       var local = Object.assign({}, ui.app.local);
       var y = globalThis.scrollY;
+      var box = document.querySelector('[data-keep-scroll]'); // 下から出す板の、送った位置
+      var inner = box && box.scrollTop;
       function back() {
         Object.assign(ui.app, app);
         ui.show(app.screen, local, app.cue);
         globalThis.scrollTo(0, y);
+        box = document.querySelector('[data-keep-scroll]');
+        if (box) box.scrollTop = inner || 0;
       }
       var result;
       try {

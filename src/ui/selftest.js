@@ -163,7 +163,7 @@
     window.scrollTo(0, 0);
     Array.prototype.forEach.call(ctx.root.querySelectorAll('*'), function (node) {
       var own = node.tagName === 'BUTTON' || Array.prototype.some.call(node.childNodes, function (c) { return c.nodeType === 3 && c.nodeValue.trim(); });
-      if (own && isVisible(node) && !node.closest('[data-allow-overflow]') && node.getBoundingClientRect().top < usable.top - EPSILON_PX) bad.push(describe(node) + ' が上の使えない場所にある');
+      if (own && isVisible(node) && !node.closest('[data-allow-overflow]') && !(node.parentElement && node.parentElement.closest('.scroll')) && node.getBoundingClientRect().top < usable.top - EPSILON_PX) bad.push(describe(node) + ' が上の使えない場所にある');
     });
     var button = ctx.root.querySelector('[data-primary]');
     if (button) {

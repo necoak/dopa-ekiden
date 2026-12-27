@@ -1,0 +1,116 @@
+/* 「1つずつ選ぶ」画面に共通の部品（src/ui/parts-choose.js。D-076）の見た目。
+   青＝選ぶ、緑＝変わる、黄＝おすすめ、赤＝困っていること。白いカードに丸印は、押せるものだけ */
+
+/* ---- 問いと、見るだけの字 ---- */
+.ask { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ask h2 { color: var(--ink); font-size: 21px; font-weight: 800; line-height: 28px; }
+.ask-side { flex: none; color: var(--ink-weak); font-size: var(--fs-label); }
+.look { color: var(--ink-weak); font-size: var(--fs-label); line-height: 20px; }
+
+/* ---- 選ぶカード。ラジオボタンはカードいっぱいに広げて、見えなくする ---- */
+.choose { flex: none; display: grid; gap: 10px; }
+.opt { position: relative; min-width: 0; }
+.opt input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; touch-action: manipulation; cursor: pointer; }
+.opt-face, .screen .opener {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  border: 2px solid #c5d3e6;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 2px 0 #c5d3e6;
+  color: var(--ink);
+}
+.opt input:checked + .opt-face { border-color: var(--accent); background: #eaf2ff; box-shadow: 0 2px 0 var(--accent); }
+.opt input:focus-visible + .opt-face, .screen .opener:focus-visible, .screen .link:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.opt-dot { flex: none; width: 22px; height: 22px; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--card); }
+.opt input:checked + .opt-face .opt-dot { border: 7px solid var(--accent); }
+.opt-words { min-width: 0; display: flex; flex-direction: column; }
+.opt-title { display: flex; align-items: center; gap: 6px; font-size: var(--fs-lead); font-weight: 800; line-height: 24px; white-space: nowrap; }
+.opt-best { padding: 0 6px; border-radius: 5px; background: #ffd34d; color: #10233f; font-size: var(--fs-min); line-height: 18px; }
+.opt-sub { color: var(--ink-weak); font-size: var(--fs-min); line-height: 18px; white-space: nowrap; }
+.opt-sub[data-bad] { color: var(--danger); font-weight: 700; }
+.opt-figure { margin-left: auto; text-align: right; white-space: nowrap; }
+.opt-label { display: block; color: var(--ink-weak); font-size: var(--fs-min); line-height: 16px; }
+.opt-figure strong { font-size: 26px; line-height: 30px; font-variant-numeric: tabular-nums; }
+.opt-figure .rank strong { color: inherit; font-size: inherit; }
+/* 大：縦に積む */
+.choose[data-size="big"] .opt-face { gap: 12px; min-height: 66px; padding: 6px 14px 6px 12px; }
+.screen .opt-who { position: absolute; z-index: 2; top: 50%; left: 40px; width: 60px; height: 60px; margin-top: -30px; padding: 0; border: 0; border-radius: 10px; background: none; }
+.screen .opt-who:focus-visible { outline: 3px solid var(--ink); }
+/* 小：横に並ぶ */
+.choose[data-size="mini"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.choose[data-size="mini"] .opt-face { gap: 6px; min-height: 52px; padding: 4px 3px 4px 8px; border-radius: 12px; }
+.choose[data-size="mini"] .opt-dot { width: 16px; height: 16px; }
+.choose[data-size="mini"] input:checked + .opt-face .opt-dot { border-width: 5px; }
+.choose[data-size="mini"] .opt-title { font-size: 16px; line-height: 21px; }
+.choose[data-size="mini"] .opt-title[data-long] { font-size: 14px; letter-spacing: -.3px; }
+/* 3枚並び：丸印が下 */
+.choose[data-size="card"] { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.choose[data-size="card"] .opt-face { flex-direction: column; gap: 5px; padding: 10px 4px; text-align: center; }
+.choose[data-size="card"] .opt-words { align-items: center; order: 1; }
+.choose[data-size="card"] .opt-figure { order: 2; margin: 0; text-align: center; }
+.choose[data-size="card"] .opt-dot { order: 3; margin-top: auto; }
+.opt-tag { padding: 0 6px; border-radius: 5px; background: #ffd34d; color: #10233f; font-size: var(--fs-min); font-weight: 800; line-height: 18px; }
+.opt-tag[data-rare] { background: #6b35d9; color: #ffffff; }
+.choose[data-size="card"] .opt-face:not(:has(.opt-tag))::before { content: ""; height: 18px; }
+
+/* ---- 開くカード「›」 ---- */
+.openers { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.screen .opener { gap: 8px; width: 100%; min-height: 50px; padding: 4px 9px 4px 7px; border-radius: 12px; text-align: left; }
+.opener .face-pic { flex: none; }
+.opener .opt-title { font-size: var(--fs-body); line-height: 20px; }
+.opener-value { margin-left: auto; color: var(--accent); font-size: var(--fs-lead); font-weight: 800; }
+.opener-more { flex: none; width: 8px; height: 8px; margin-left: -2px; border: solid var(--accent); border-width: 2.5px 2.5px 0 0; transform: rotate(45deg); }
+
+/* ---- 下線の字 ---- */
+.links { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -6px 0; }
+.screen .link { padding: 0 4px; border: 0; background: none; color: var(--accent); font-size: var(--fs-label); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---- 緑の帯：主ボタンのすぐ上。帯があるときは、ボタンのまわりも同じ色にして、ひとまとまりに見せる ---- */
+.foot:has(> .change) { gap: 8px; padding-top: 0; background: #e2f5e8; border-radius: 14px 14px 0 0; }
+.screen[data-allow-scroll] .foot:has(> .change) { box-shadow: 0 -5px 7px var(--canvas); }
+.change { padding-top: 9px; color: #0b5a2a; }
+.change-lead { font-size: var(--fs-label); font-weight: 700; line-height: 18px; }
+.change-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; }
+.change-main { display: flex; align-items: baseline; gap: 9px; font-size: var(--fs-body); font-weight: 700; white-space: nowrap; }
+.change-main > strong { font-size: 22px; font-weight: 800; line-height: 30px; }
+.change-main .rank strong { color: inherit; }
+.change-main small { font-size: var(--fs-body); }
+.change-main i { font-style: normal; }
+.change-from { color: #4d6a58; font-size: var(--fs-lead); }
+.change-note { display: flex; flex-direction: column; align-items: flex-end; font-size: var(--fs-label); line-height: 17px; white-space: nowrap; }
+
+/* ---- 下から出す板（全員の表） ---- */
+.sheet-title { padding: 12px var(--gap) 4px; color: var(--ink); font-size: var(--fs-lead); }
+.table-sheet .sheet-body { padding: 0 8px 8px; }
+.sheet .matrix-top { top: 0; }
+
+@media (max-width: 389px) {
+  .choose[data-size="mini"] .opt-title[data-long] { font-size: var(--fs-label); letter-spacing: -.5px; }
+  .choose[data-size="mini"] .opt-sub { letter-spacing: -.3px; }
+}
+@media (max-width: 359px) {
+  .ask h2 { font-size: 18px; }
+  .choose[data-size="big"] .opt-face { gap: 9px; padding-left: 9px; }
+  .screen .opt-who { left: 34px; }
+  .choose[data-size="mini"] .opt-face { gap: 4px; padding: 4px 1px 4px 4px; }
+  .choose[data-size="mini"] .opt-sub { letter-spacing: -.5px; }
+  .choose[data-size="mini"] .opt-dot { width: 14px; height: 14px; }
+  .choose[data-size="mini"] .opt-title { font-size: 14px; letter-spacing: -.3px; }
+  .choose[data-size="mini"] .opt-title[data-long] { font-size: var(--fs-min); letter-spacing: -.8px; }
+  .choose[data-size="big"] .opt-title { gap: 3px; font-size: var(--fs-body); }
+  .choose[data-size="big"] .opt-best { padding: 0 3px; letter-spacing: -.5px; }
+  .choose[data-size="big"] .opt-sub, .opt-label { letter-spacing: -.6px; }
+  .choose[data-size="big"] .opt-face { gap: 7px; padding-right: 8px; }
+  .opt-figure strong { font-size: 20px; }
+  .screen .opener { gap: 5px; padding-left: 5px; }
+  .change-note { font-size: var(--fs-min); }
+}
+@media (max-height: 620px) {
+  .ask h2 { font-size: 18px; line-height: 24px; }
+  .choose { gap: 7px; }
+  .choose[data-size="big"] .opt-face { min-height: 58px; padding-block: 3px; }
+  .choose[data-size="mini"] .opt-face { min-height: 46px; }
+  .change { padding-top: 6px; }
+}

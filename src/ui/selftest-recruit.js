@@ -68,6 +68,10 @@
       }
     });
   }
+  // どの見本から始めても、まったく同じことをする項目：見本なしの画面でだけ走らせる（大きさごとには、いつも走る）
+  function once(fn) {
+    return function (ctx) { return ctx.params.preset ? { ok: true, detail: '見本なしの画面で見る' } : fn(ctx); };
+  }
   function click(ctx, key) {
     ctx.root.querySelector('[data-key="' + key + '"]').click();
   }
@@ -83,14 +87,12 @@
   function board(picks) {
     return Dopa.engine.recruitBoard(ui.app.state, picks);
   }
-  function chosenOf(ctx) { // 選んでいる候補の番号（ちょうど1人でなければ例外）
-    var on = rows(ctx).filter(function (n) { return n.getAttribute('aria-pressed') === 'true'; });
-    if (on.length !== 1) throw new Error('選んでいる候補が ' + on.length + ' 人');
-    return Number(on[0].getAttribute('data-person'));
+  function radio(ctx, group) { // 選んでいるカード（ちょうど1つでなければ例外）
+    var on = kit.all(ctx, 'input[name="' + group + '"]:checked');
+    if (on.length !== 1) throw new Error(group + ' の選びが ' + on.length + ' 個');
+    return on[0].value;
   }
-  function takenOf(ctx) {
-    return rows(ctx).filter(function (n) { return n.getAttribute('data-tone') === 'taken'; }).map(function (n) { return Number(n.getAttribute('data-person')); });
-  }
+  function chosenOf(ctx) { return Number(radio(ctx, 'candidate')); }
   function joined() {
     return ui.view().members.filter(function (m) { return m.isNew; }).map(function (m) { return m.id; }).sort().join();
   }
@@ -107,31 +109,138 @@
     return kit.hudProblem(ctx) || true;
   });
 
-  test('「弱い」の字も、案・補強の字も、画面にも読み上げの文にもない。4年の色の見本と意味が出ている', function (ctx) {
-    var hit = kit.spoken(ctx.root).match(/.{0,12}(?:弱[い点]|補強|3人組|1人ずつ選ぶ).{0,12}/);
-    if (hit) return '残っている: ' + hit[0];
-    var legend = ctx.root.querySelector('.legend');
-    if (ui.view().recruit.grid.isLastYear) return legend.textContent === '最後の年。来年はない' && !kit.all(ctx, '[data-look="leave"], [data-look="gap"], [data-tone="leave"]').length || '最後の年なのに、来年いない人の色か「抜け」がある';
-    if (legend.textContent !== '＝4年。来年はいない') return '意味が「' + legend.textContent + '」';
-    var cell = ctx.root.querySelector('[data-look="leave"] > .rank');
-    return !cell || getComputedStyle(legend.firstChild).backgroundColor === getComputedStyle(cell).backgroundColor || '見本の色が、表の色と違う';
+  // 画面のうち、選ぶところ（板をのぞく）
+  function main(ctx) { return ctx.root.querySelector('.screen.recruit'); }
+  test('「弱い」の字も、前の案の字も、画面にも読み上げの文にもない', function (ctx) {
+    var hit = kit.spoken(ctx.root).match(/.{0,12}(?:弱[い点]|3人組|1人ずつ選ぶ).{0,12}/);
+    return !hit || '残っている: ' + hit[0];
   });
 
   test('見本の条件', function (ctx) {
     if (kit.sampleProblem(ctx)) return kit.sampleProblem(ctx);
-    if (ctx.params.preset === 'members') {
-      var top = ctx.root.querySelector('.mates').getBoundingClientRect().top - ui.usable().top;
-      return (top >= -1 && top < 12) || '部員の一覧が、使える場所の上端から ' + top + 'px';
+    var preset = ctx.params.preset;
+    if (preset === 'members') {
+      var box = ctx.root.querySelector('.sheet-body').getBoundingClientRect();
+      var top = ctx.root.querySelector('.mates').getBoundingClientRect().top - box.top;
+      return (top >= -1 && top < 16) || '部員の一覧が、板の上端から ' + top + 'px';
     }
     if (globalThis.scrollY) return '送ってある: ' + globalThis.scrollY;
-    var count = { second: 1, third: 2 }[ctx.params.preset] || 0;
-    if (takenOf(ctx).slice().sort().join() !== best3().slice(0, count).sort().join()) return '取ってある候補が ' + takenOf(ctx);
-    var isBest = chosenOf(ctx) === board(takenOf(ctx)).suggest.index;
-    if (isBest !== (ctx.params.preset !== 'other')) return '選んでいる候補が ' + chosenOf(ctx);
+    var count = { second: 1, third: 2, table: 1, future: 2 }[preset] || 0;
+    var o = model({ picks: best3().slice(0, count), wide: preset === 'wide', more: preset === 'wide', table: preset === 'table' || preset === 'members' });
+    if (preset === 'other') o.chosen = ranking(o)[1].index;
+    if (preset === 'future' && (o.section !== 'future' || kit.texts(ctx, '.ask').join().indexOf('先の楽しみに、だれを取る？') < 0)) return '先の楽しみをすすめる所でない';
     var sheet = ctx.root.querySelector('.sheet');
-    if (ctx.params.preset !== 'profile') return !sheet || '詳細が開いている';
-    return !!sheet && !sheet.querySelector('.sheet-abilities') && sheet.textContent.indexOf('候補') >= 0 || '候補の詳細が出ていないか、能力が出ている';
+    if (preset === 'profile') return !!sheet && !sheet.querySelector('.sheet-abilities') && sheet.textContent.indexOf('候補') >= 0 || '候補の詳細が出ていないか、能力が出ている';
+    return stateProblem(ctx, ui.view(), o) || true;
   });
+
+  // ---- いまの選びから、出るはずのもの。画面のファイルとは別に、ここで決まりから組み立てる ----
+
+  function season() { return ui.view().recruit.grid.isLastYear ? 'この正月' : '来年'; }
+  function cellAt(list, no) { return list[no - 1]; }
+  function runsAt(list, id) { var c = list.filter(function (n) { return n.id === id; })[0]; return c ? c.no : null; }
+  // o：{ picks, section, chosen, wide, more, table }。書いていない所は、はじめの選び
+  function model(o) {
+    var v = ui.view();
+    o = Object.assign({ picks: [] }, o);
+    var now = board(o.picks);
+    var tip = now.suggest;
+    o.now = now;
+    o.tip = tip.index;
+    o.best = tip.reason.section ? tip.reason.section.no : 'future';
+    if (o.section === undefined) o.section = o.best;
+    // おすすめの人が、おすすめの区間でなく、ほかを走るときは、取ったあとの区間の力でくらべる
+    o.team = o.section === o.best && o.best !== 'future' && runsAt(board(o.picks.concat(tip.index)).next, v.recruit.candidates[tip.index].id) !== o.best;
+    if (o.chosen === undefined) o.chosen = ranking(o)[0].index;
+    return o;
+  }
+  function ranking(o) {
+    return ui.view().recruit.grid.candidates.filter(function (g) { return o.picks.indexOf(g.index) < 0; }).map(function (g) {
+      return { index: g.index, power: o.section === 'future' ? g.grown : o.team ? cellAt(board(o.picks.concat(g.index)).next, o.section) : cellAt(g.next, o.section) };
+    }).sort(function (a, b) {
+      var tip = (b.index === o.tip) - (a.index === o.tip);
+      return (o.section === 'future' ? tip : 0) || b.power.value - a.power.value || tip || a.index - b.index;
+    });
+  }
+  function power(cell) { return cell.value === null ? 'いない' : figure(cell); }
+  function grade(v) { return Math.min(4, v.years - v.year + 1); }
+  function endName(v) { return grade(v) > 1 ? grade(v) + '年の正月' : 'この正月'; }
+
+  function cardsProblem(ctx, v, o) {
+    var last = v.recruit.grid.isLastYear;
+    var gaps = o.now.next.filter(function (n) { return n.id === null; }).map(function (n) { return n.no; });
+    var weak = v.recruit.sections.filter(function (x) { return x.weak; }).sort(function (a, b) { return b.gain - a.gain; }).map(function (x) { return x.no; });
+    var order = [o.best].concat(gaps, weak, [1, 2, 3, 4, 5, 6, 7, 8, 'future']).filter(function (x, i, all) { return all.indexOf(x) === i; });
+    var list = o.wide ? order : order.slice(0, 2);
+    if (list.indexOf(o.section) < 0) list.push(o.section);
+    var want = list.map(function (no) {
+      var c = no === 'future' ? null : cellAt(o.now.next, no);
+      return !c ? (last ? '総合の力この正月' : '先の楽しみ' + grade(v) + '年で強い') : no + '区' + (c.id === null ? '来年いない' : (last ? '正月 ' : '来年 ') + figure(c));
+    }).concat(list.length < 3 ? 'ほか全部の区間' : []).join('／');
+    var got = kit.texts(ctx, '.choose[data-size="mini"] .opt').join('／');
+    if (got !== want) return '区間のカードが「' + got + '」（「' + want + '」のはず）';
+    if (radio(ctx, 'section') !== String(o.section)) return '選んでいる区間が ' + radio(ctx, 'section');
+    // 赤い字は、いない区間だけ
+    if (kit.all(ctx, '.opt-sub[data-bad]').length !== list.filter(function (no) { return no !== 'future' && cellAt(o.now.next, no).id === null; }).length) return '赤い字の数が違う';
+
+    var people = ranking(o);
+    var shown = o.more ? people : people.slice(0, 3);
+    if (!shown.some(function (x) { return x.index === o.chosen; })) shown = shown.slice(0, 2).concat(people.filter(function (x) { return x.index === o.chosen; }));
+    var label = o.section === 'future' ? (grade(v) > 1 ? grade(v) + '年の力' : '正月の力') : o.team ? '取ると' + o.section + '区は' : o.section + '区の力';
+    want = shown.map(function (x) {
+      var c = v.recruit.candidates[x.index];
+      return family(c.name) + (x.index === o.tip ? 'おすすめ' : '') + c.read.label + (c.like ? '・' + c.like.label : '') + label + power(x.power);
+    }).join('／');
+    got = kit.texts(ctx, '.choose[data-size="big"] .opt').join('／');
+    if (got !== want) return '人のカードが「' + got + '」（「' + want + '」のはず）';
+    if (chosenOf(ctx) !== o.chosen) return '選んでいるのが ' + chosenOf(ctx) + '（' + o.chosen + ' のはず）';
+    var more = people.length > 3 && !o.more ? 'ほかの' + (people.length - 3) + '人' : '';
+    if (kit.texts(ctx, '.links').join() !== more + '全員の表で見る') return '下線の字が「' + kit.texts(ctx, '.links').join() + '」';
+    var ask = 'どの区間を補強する？' + (o.picks.length + 1) + '人目／3人｜' + (o.section !== 'future' ? o.section + '区に、だれを取る？' : last ? 'だれを取る？' : '先の楽しみに、だれを取る？');
+    return kit.texts(ctx, '.ask').join('｜') === ask ? '' : '問いが「' + kit.texts(ctx, '.ask').join('｜') + '」（「' + ask + '」のはず）';
+  }
+
+  // 緑の帯：問いの区間がよくなるなら、そこ。ならなければ、いちばんよくなる区間。どこもよくならなければ、問いの区間のまま
+  function bandProblem(ctx, v, o) {
+    var c = v.recruit.candidates[o.chosen];
+    var name = family(c.name);
+    var then = board(o.picks.concat(o.chosen)).next;
+    var now = o.now.next;
+    var ups = then.filter(function (n, i) { return n.id !== null && (now[i].id === null || n.value > now[i].value); });
+    var runs = runsAt(then, c.id);
+    var no = o.section;
+    if (no !== 'future' && ups.length && !ups.some(function (n) { return n.no === no; })) {
+      var filled = ups.filter(function (n) { return cellAt(now, n.no).id === null; });
+      no = (filled.length ? filled.sort(function (a, b) { return b.value - a.value; }) : ups.sort(function (a, b) { return b.value - cellAt(now, b.no).value - a.value + cellAt(now, a.no).value; }))[0].no;
+    }
+    var gaps = then.filter(function (n) { return n.id === null; }).map(function (n) { return n.no; });
+    var note = (runs === null ? season() + 'は控え' : runs === no ? '' : name + 'は ' + runs + '区') +
+      (gaps.length ? '残る穴は ' + gaps.join('・') + '区' : now.some(function (n) { return n.id === null; }) ? '穴は、全部埋まる' : '');
+    var want;
+    if (no === 'future') want = name + 'を取ると、' + endName(v) + 'の力は約 ' + figure(v.recruit.grid.candidates[o.chosen].grown);
+    else {
+      var a = cellAt(now, no);
+      var b = cellAt(then, no);
+      want = name + 'を取ると、' + season() + 'の' + no + '区は' + (a.value === b.value ? power(b) + ' のまま' : power(a) + '→' + power(b));
+    }
+    var got = kit.texts(ctx, '.change').join();
+    return got === want + note ? '' : '緑の帯が「' + got + '」（「' + want + note + '」のはず）';
+  }
+
+  // カード・帯・主ボタン・表が、そろって合っているか
+  function stateProblem(ctx, v, o) {
+    o = model(o);
+    var bad = cardsProblem(ctx, v, o) || bandProblem(ctx, v, o);
+    if (bad) return bad;
+    if (!o.table) return kit.all(ctx, '.sheet').length ? '板が開いている' : kit.primaryProblem(ctx, family(v.recruit.candidates[o.chosen].name) + 'を取る');
+    var words = kit.texts(ctx, '.say').join();
+    if (words !== family(v.recruit.candidates[o.chosen].name) + grown(v, o.chosen)) return '見込みが「' + words + '」';
+    var legend = ctx.root.querySelector('.legend');
+    if (legend.textContent !== (v.recruit.grid.isLastYear ? '最後の年。来年はない' : '候補を押すと選べる＝4年。来年はいない')) return '意味が「' + legend.textContent + '」';
+    var cell = ctx.root.querySelector('[data-look="leave"] > .rank');
+    if (cell && getComputedStyle(legend.querySelector('i')).backgroundColor !== getComputedStyle(cell).backgroundColor) return '見本の色が、表の色と違う';
+    return tableProblem(ctx, v, o.picks, o.chosen);
+  }
 
   // ---- 表 ----
 
@@ -151,7 +260,7 @@
     if (band(ctx, 'next') !== now.next.map(function (n) { return n.no + ':' + (n.id === null ? '抜け' : figure(n)); }).join()) return '「来年」が違う: ' + band(ctx, 'next');
     var moved = then.next.filter(function (n, i) { return n.value !== now.next[i].value; });
     if (band(ctx, 'plus') !== moved.map(function (n) { return n.no + ':' + figure(n); }).join()) return '「＋」の段が違う: ' + band(ctx, 'plus');
-    if (kit.texts(ctx, '.matrix-whole').join() !== (moved.length ? '' : (last ? 'この正月' : '来年') + 'は控えの見込み')) return '「＋」の1文が違う';
+    if (kit.texts(ctx, '.matrix-whole').join() !== (moved.length ? '' : runsAt(then.next, v.recruit.candidates[chosen].id) !== null ? '数は変わらない' : season() + 'は控えの見込み')) return '「＋」の1文が違う';
     function look(sel) { return kit.all(ctx, sel).map(function (n) { return n.getAttribute('data-section'); }).join(); }
     if (look('[data-band="now"] [data-look="leave"]') !== grid.now.filter(function (n) { return n.leaves && !last; }).map(function (n) { return n.no; }).join()) return '「いま」の、4年の色が違う';
     if (look('[data-band="next"] [data-look="gap"]') !== now.next.filter(function (n) { return n.id === null; }).map(function (n) { return n.no; }).join()) return '「抜け」の色が違う';
@@ -188,59 +297,99 @@
     return at === grid.members.map(function (g) { return g.at || ''; }).join('／') ? '' : '部員の、走る区間の印が違う: ' + at;
   }
 
-  // 主ボタンの上の2行の、1行目（理由）
-  function why(ctx, v, picks, chosen) {
-    var now = board(picks);
-    var tip = now.suggest;
-    if (tip.index === chosen) {
-      var s = tip.reason.section;
-      return 'おすすめ' + { empty: s && s.name + 'の抜けが埋まる', leave: s && '4年が抜ける' + s.name + 'に効く', faster: s && s.name + 'が強くなる', grow: '先の伸びがいちばん', bench: '見込みがいちばん高い' }[tip.reason.key];
-    }
-    var then = board(picks.concat(chosen)).next;
-    var filled = then.filter(function (n, i) { return n.id !== null && now.next[i].id === null; });
-    var up = then.filter(function (n, i) { return n.value > now.next[i].value; });
-    function names(list) { return list.map(function (n) { return n.no + '区'; }).join('・'); }
-    if (then.every(function (n, i) { return n.value === now.next[i].value; })) return (v.recruit.grid.isLastYear ? 'この正月' : '来年') + 'は控えの見込み';
-    return filled.length ? names(filled) + 'の抜けが埋まる' : up.length ? names(up.slice(0, 3)) + 'が強くなる' : '走る区間が入れ替わる';
-  }
   function grown(v, chosen) {
     var g = v.recruit.grid.candidates[chosen];
     var grade = Math.min(4, v.years - v.year + 1);
     var s = g.spread;
     return (grade > 1 ? grade + '年生で ' : '総合 ') + (s ? figure(s.hit) + ' か ' + figure(s.miss) + (s.percent === 50 ? '（半々）' : '（当たり' + s.percent + '%）') : '約' + figure(g.grown));
   }
-  // 表・理由・主ボタンが、そろって合っているか
-  function stateProblem(ctx, v, picks, chosen) {
-    if (chosenOf(ctx) !== chosen) return '選んでいるのが ' + chosenOf(ctx);
-    if (takenOf(ctx).sort().join() !== picks.slice().sort().join()) return '取ったのが ' + takenOf(ctx);
-    var c = v.recruit.candidates[chosen];
-    var bad = tableProblem(ctx, v, picks, chosen) || kit.primaryProblem(ctx, family(c.name) + 'を取る（' + (picks.length + 1) + '人目）');
-    if (bad) return bad;
-    var said = kit.texts(ctx, '.say-why').join();
-    if (said !== why(ctx, v, picks, chosen)) return '理由が「' + said + '」（「' + why(ctx, v, picks, chosen) + '」のはず）';
-    // 理由の区間は、表の「＋」の段で確かめられる
-    var section = board(picks).suggest.reason.section;
-    if (board(picks).suggest.index === chosen && section && band(ctx, 'plus').indexOf(section.no + ':') < 0) return '理由の' + section.name + 'が、「＋」の段にない';
-    var words = kit.texts(ctx, '.say-grown').join();
-    return words === grown(v, chosen) + (c.like ? c.like.label : '') ? '' : '見込みが「' + words + '」';
-  }
-
-  test('表の数は view と recruitBoard のとおり。おすすめがはじめから選ばれ、押すと「＋」の段と理由と主ボタンが替わる', fresh(function (ctx) {
+  test('おすすめの区間と人がはじめから選ばれ、区間を押すと人が、人を押すと緑の帯と主ボタンが替わる。どの区間の、だれでも', once(fresh(function (ctx) {
     var v = ui.view();
-    var tip = board([]).suggest.index;
-    var bad = stateProblem(ctx, v, [], tip);
+    var bad = stateProblem(ctx, v, {});
     if (bad) return bad;
+    if (chosenOf(ctx) !== board([]).suggest.index) return 'おすすめの人が選ばれていない';
+    click(ctx, 'section-other');
     var seen = {};
-    for (var i = 0; i < v.recruit.candidates.length; i++) {
-      click(ctx, 'candidate-' + i);
-      bad = stateProblem(ctx, v, [], i);
-      if (bad) return v.recruit.candidates[i].name + '：' + bad;
-      seen[band(ctx, 'plus')] = true;
+    for (var n = 1; n <= 9; n++) {
+      var section = n > 8 ? 'future' : n;
+      click(ctx, 'section-' + section);
+      bad = stateProblem(ctx, v, { section: section, wide: true });
+      if (bad) return section + '：' + bad;
+      click(ctx, 'more');
+      for (var i = 0; i < v.recruit.candidates.length; i++) {
+        click(ctx, 'candidate-' + i);
+        bad = stateProblem(ctx, v, { section: section, chosen: i, wide: true, more: true });
+        if (bad) return section + ' の ' + v.recruit.candidates[i].name + '：' + bad;
+        seen[kit.texts(ctx, '.change').join()] = true;
+      }
     }
-    return Object.keys(seen).length > 1 || v.recruit.grid.isLastYear || 'だれを押しても、「＋」の段が同じ';
+    return Object.keys(seen).length > 6 || v.recruit.grid.isLastYear || 'だれを押しても、帯が同じ';
+  })));
+
+  // seed をいくつか通して、3人とも：おすすめが先頭にいて（まれに、力が2番目以下のことはある）、走る人に「控え」と言わない（H-033）
+  test('何年分の春でも、カードと帯と表が合う。走る見込みの人に、控えと言わない', once(kit.restoring(function (ctx) {
+    for (var seed = 1; seed <= 3; seed++) {
+      ui.sample.reach({ seed: seed, ai: ui.sample.STRONG, until: function (v) { return v.phase === 'recruit'; } });
+      for (var step = 0; step < 400 && ui.view().phase !== 'contract'; step++) {
+        if (ui.view().phase === 'recruit') {
+          ui.show('recruit');
+          var v = ui.view();
+          var picks = [];
+          for (var n = 0; n < 3; n++) {
+            var bad = stateProblem(ctx, v, { picks: picks });
+            if (bad) return 'シード' + seed + 'の' + v.year + '年目の' + (n + 1) + '人目：' + bad;
+            for (var i = 0; i < 6; i++) {
+              if (picks.indexOf(i) >= 0) continue;
+              ui.show('recruit', { picks: picks, chosen: i, table: true });
+              bad = stateProblem(ctx, v, { picks: picks, chosen: i, table: true });
+              if (bad) return 'シード' + seed + 'の' + v.year + '年目に ' + i + '：' + bad;
+            }
+            picks = picks.concat(board(picks).suggest.index);
+            if (n < 2) ui.show('recruit', { picks: picks });
+          }
+        }
+        ui.step(Dopa.sim.choose(ui.app.state, ui.sample.STRONG));
+        if (ui.view().year > 4) break;
+      }
+    }
+    return true;
+  })));
+
+  test('全員の表：候補を押すと、板を閉じずに選べて、問いの区間が、その人の走る所に替わる。取った子を押すと取り消し。板の外・とじるで、選びが残る', fresh(function (ctx) {
+    var v = ui.view();
+    kit.primary(ctx).click();
+    var first = best3()[0];
+    click(ctx, 'table');
+    var body = ctx.root.querySelector('.sheet-body');
+    body.scrollTop = 40;
+    var kept = body.scrollTop;
+    for (var i = 0; i < 6; i++) {
+      if (i === first) continue;
+      click(ctx, 'row-' + i);
+      var section = runsAt(board([first, i]).next, v.recruit.candidates[i].id) || 'future';
+      var bad = stateProblem(ctx, v, { picks: [first], section: section, chosen: i, table: true });
+      if (bad) return i + '：' + bad;
+      if (ctx.root.querySelector('.sheet-body').scrollTop !== kept) return '押すと、板の中の送った位置が動く';
+    }
+    click(ctx, 'row-' + first); // 取り消す
+    section = runsAt(board([first]).next, v.recruit.candidates[first].id) || 'future';
+    bad = stateProblem(ctx, v, { section: section, chosen: first, table: true });
+    if (bad) return '取り消したあと：' + bad;
+    ctx.root.querySelector('.sheet-back').click(); // 板の外
+    if (stateProblem(ctx, v, { section: section, chosen: first })) return '閉じたあと：' + stateProblem(ctx, v, { section: section, chosen: first });
+    click(ctx, 'table');
+    click(ctx, 'sheet-close');
+    return stateProblem(ctx, v, { section: section, chosen: first }) || true;
   }));
 
-  test('列の左右は、見出し・段・候補・部員で 1px 以内でそろう', function (ctx) {
+  // 板を開いて試す
+  function opened(fn) {
+    return kit.restoring(function (ctx) {
+      if (!ctx.root.querySelector('.matrix') || ui.app.local.profile) { ui.show('recruit', { picks: ui.app.local.picks, table: true }); }
+      return fn(ctx);
+    });
+  }
+  test('列の左右は、見出し・段・候補・部員で 1px 以内でそろう', opened(function (ctx) {
     var columns = kit.all(ctx, '.matrix-no').map(function (n) { return n.getBoundingClientRect(); });
     var lines = kit.all(ctx, '.matrix-band, .matrix-row').map(function (n) { return Array.prototype.slice.call(n.querySelectorAll('.matrix-cell')); }).filter(function (l) { return l.length; });
     if (lines.length < 17) return '段と行が ' + lines.length;
@@ -252,29 +401,30 @@
       }
     }
     return true;
-  });
+  }));
 
-  // いちばん上から見たとき、帯と主ボタンのあいだに、全部が見えるか。使える高さ560 以上は、部員の行を除いた全部。700 以上は、表の全部
+  // いちばん上から見たとき、帯と緑の帯のあいだに、問い2つ・区間のカード・人のカード3枚・下線の字が、全部見えるか（使える高さ560 以上で。「ほか」を開いているときは、見ない）
   function firstLook(ctx) {
-    if (kit.room() < 560) return '';
+    if (kit.room() < 560 || kit.all(ctx, '.opt').length > 6) return '';
     globalThis.scrollTo(0, 0);
     var top = ctx.root.querySelector('.hud').getBoundingClientRect().bottom;
-    var foot = ctx.root.querySelector('.foot').getBoundingClientRect().top;
-    var hidden = kit.all(ctx, '.question, .matrix-top, [data-roster="candidates"] > *' + (kit.room() >= 700 ? ', .matrix' : '')).filter(function (n) {
+    var foot = main(ctx).querySelector('.foot').getBoundingClientRect().top;
+    var hidden = kit.all(ctx, '.ask, .opt').filter(function (n) {
       var r = n.getBoundingClientRect();
       return r.top < top - 1 || r.bottom > foot + 1;
     });
     return hidden.length ? hidden[0].className + ' が ' + Math.round(hidden[0].getBoundingClientRect().bottom) + 'px まであり、送らないと見えない（見えるのは ' + Math.round(foot) + 'px まで）' : '';
   }
-  test('問い・段・候補6人・主ボタンが、送らずに見える（大きい画面では、部員の行まで）', fresh(function (ctx) {
+  test('問いと、選ぶカードと、緑の帯と、主ボタンが、送らずに見える', fresh(function (ctx) {
     return firstLook(ctx) || true;
   }));
 
-  test('送っても、区の見出しと段が、使える場所の上に残る', kit.restoring(function (ctx) {
-    var box = ctx.root.querySelector('.matrix').getBoundingClientRect();
-    globalThis.scrollTo(0, globalThis.scrollY + box.top - ui.usable().top + 60);
-    var top = ctx.root.querySelector('.matrix-top').getBoundingClientRect().top - ui.usable().top;
-    return Math.abs(top) <= 1 || '見出しが、使える場所の上端から ' + top + 'px';
+  test('板の中で送っても、区の見出しと段が、上に残る', opened(function (ctx) {
+    var box = ctx.root.querySelector('.sheet-body');
+    box.scrollTop = ctx.root.querySelector('.matrix').offsetTop + 120;
+    var top = ctx.root.querySelector('.matrix-top').getBoundingClientRect().top - box.getBoundingClientRect().top;
+    box.scrollTop = 0;
+    return Math.abs(top) <= 1 || '見出しが、板の上端から ' + top + 'px';
   }));
 
   // ---- 選ぶ ----
@@ -283,46 +433,52 @@
     var v = ui.view();
     var want = best3();
     for (var i = 0; i < 3; i++) {
-      var bad = stateProblem(ctx, v, want.slice(0, i), want[i]);
+      var bad = stateProblem(ctx, v, { picks: want.slice(0, i) });
       if (bad) return (i + 1) + '人目：' + bad;
+      if (chosenOf(ctx) !== want[i]) return (i + 1) + '人目に、おすすめの人が選ばれていない';
       kit.primary(ctx).click();
     }
     if (joined() !== idsOf(v, want)) return '入部した部員が違う: ' + joined();
     return ui.app.screen === 'train' || '画面が ' + ui.app.screen;
   }));
 
-  test('別の候補を取る → 取った子を押すと取り消し（その子が選ばれている）→ 取り直す → 進む', fresh(function (ctx) {
+  test('別の候補を取る → 表で取り消し（その子が選ばれている）→ 取り直す → 進む', fresh(function (ctx) {
     var v = ui.view();
     var tip = board([]).suggest.index;
     var other = v.recruit.candidates.map(function (c) { return c.index; }).filter(function (i) { return i !== tip; });
-    click(ctx, 'candidate-' + other[0]);
+    function at(picks, i) { return { picks: picks, chosen: i, section: runsAt(board(picks.concat(i)).next, v.recruit.candidates[i].id) || 'future' }; }
+    function take(i) { click(ctx, 'table'); click(ctx, 'row-' + i); click(ctx, 'sheet-close'); }
+    take(other[0]);
     kit.primary(ctx).click();
-    var bad = stateProblem(ctx, v, [other[0]], board([other[0]]).suggest.index);
+    var bad = stateProblem(ctx, v, { picks: [other[0]] });
     if (bad) return '1人目のあと：' + bad;
-    click(ctx, 'candidate-' + other[1]);
+    take(other[1]);
     kit.primary(ctx).click();
-    click(ctx, 'candidate-' + other[0]); // 1人目を取り消す
-    bad = stateProblem(ctx, v, [other[1]], other[0]);
+    take(other[0]); // 1人目を取り消す
+    bad = stateProblem(ctx, v, at([other[1]], other[0]));
     if (bad) return '取り消したあと：' + bad;
     kit.primary(ctx).click();
-    click(ctx, 'candidate-' + other[2]);
-    bad = stateProblem(ctx, v, [other[1], other[0]], other[2]);
+    take(other[2]);
+    bad = stateProblem(ctx, v, at([other[1], other[0]], other[2]));
     if (bad) return '取り直したあと：' + bad;
     kit.primary(ctx).click();
     return joined() === idsOf(v, other.slice(0, 3)) || '入部した部員が違う: ' + joined();
   }));
 
-  test('「くわしく」で、選んでいる候補の詳細が開く。閉じても、取った子と選びかけはそのまま', fresh(function (ctx) {
+  test('顔を押すと、その候補の詳細が開く。閉じても、取った子と選びかけはそのまま', fresh(function (ctx) {
     var v = ui.view();
     kit.primary(ctx).click();
-    var free = v.recruit.candidates.filter(function (c) { return takenOf(ctx).indexOf(c.index) < 0 && c.index !== chosenOf(ctx); })[0].index;
-    click(ctx, 'candidate-' + free);
     var plain = ctx.root.cloneNode(true);
-    click(ctx, 'more');
-    var name = kit.texts(ctx, '.sheet-name').join();
-    click(ctx, 'profile-close');
-    if (name !== v.recruit.candidates[free].name) return '開いたのが「' + name + '」';
-    return ctx.root.isEqualNode(plain) || '閉じると、画面が変わっている';
+    var on = kit.all(ctx, '.opt-who').map(function (n) { return Number(n.getAttribute('data-key').slice(5)); });
+    if (on.length !== 3) return '押せる顔が ' + on.length;
+    for (var i = 0; i < on.length; i++) {
+      click(ctx, 'face-' + on[i]);
+      var name = kit.texts(ctx, '.sheet-name').join();
+      click(ctx, 'profile-close');
+      if (name !== v.recruit.candidates[on[i]].name) return '開いたのが「' + name + '」';
+      if (!ctx.root.isEqualNode(plain)) return '閉じると、画面が変わっている';
+    }
+    return true;
   }));
 
   // 見せていない5つの能力（合計は同じ）と本当の素質だけを替えた state でも、文字も属性も1つも変わらない
@@ -341,11 +497,12 @@
       ui.app.state = other;
       ui.show('recruit');
       var list = [ctx.root.cloneNode(true)];
-      click(ctx, 'more');
+      kit.all(ctx, '.opt-who')[0].click();
       list.push(ctx.root.cloneNode(true));
       click(ctx, 'profile-close');
       kit.primary(ctx).click();
-      other.candidates.forEach(function (_, i) { click(ctx, 'candidate-' + i); list.push(ctx.root.cloneNode(true)); });
+      click(ctx, 'table');
+      other.candidates.forEach(function (_, i) { click(ctx, 'row-' + i); list.push(ctx.root.cloneNode(true)); });
       return list;
     });
     return looks.every(function (x) { return x.every(function (n, i) { return n.isEqualNode(looks[0][i]); }); }) || '替えると、画面のどこかが変わる';
@@ -353,7 +510,7 @@
 
   // ---- 送ると見えるもの ----
 
-  test('いまの部員は、全員が共通の行で、押さなくても5つの能力まで見える。左の札と適性は、上の表のとおり', function (ctx) {
+  test('板の下のいまの部員は、全員が共通の行で、5つの能力まで見える。左の札と適性は、上の表のとおり', opened(function (ctx) {
     var v = ui.view();
     var want = v.members.map(function (m) {
       var s = v.recruit.sections.filter(function (x) { return x.runner.memberId === m.id; })[0];
@@ -363,14 +520,14 @@
     if (got !== want) return '違う: ' + got;
     var first = kit.all(ctx, '.mates')[0].getBoundingClientRect().top;
     return first > ctx.root.querySelector('.matrix').getBoundingClientRect().bottom || '表より上にある';
-  });
+  }));
 
   var UNSAVED = 'この端末では保存できません。遊べますが、閉じると消えます';
-  test('保存できなかった知らせは、書けなかったときだけ、表のすぐ下に出る', function (ctx) {
+  test('保存できなかった知らせは、書けなかったときだけ、下線の字のすぐ下に出る', function (ctx) {
     var got = kit.texts(ctx, '.notice').join('｜');
     if (got !== (ctx.params.preset === 'unsaved' ? UNSAVED : '')) return '知らせが「' + got + '」';
     var notice = ctx.root.querySelector('.notice');
-    return !notice || notice.previousElementSibling.classList.contains('matrix') || '表のすぐ下にない';
+    return !notice || notice.previousElementSibling.classList.contains('links') || '下線の字のすぐ下にない';
   });
 
   test('下の「タイトルへ」：書けたときだけ保存の一言が付く。押すとタイトルに戻り、「続きから」で同じ勧誘に戻れる', kit.restoring(function (ctx) {
@@ -383,10 +540,9 @@
         ui.showState();
         var state = ui.app.state;
         var button = ctx.root.querySelector('[data-key="title"]');
-        var note = kit.texts(ctx, '#note-title').join();
-        if (button.textContent !== 'タイトルへ' || note !== (ok ? 'この年の春まで保存しました。途中で閉じても、ここから続けられます' : '')) return button.textContent + '：' + note;
+        var note = kit.texts(ctx, '.leave .look').join();
+        if (button.textContent !== 'タイトルへ' || note !== (ok ? 'この年の春まで、保存してある' : '')) return button.textContent + '：' + note;
         if (kit.texts(ctx, '.notice').join() !== (ok ? '' : UNSAVED)) return '保存できない知らせが違う';
-        if (button.getBoundingClientRect().top < ctx.root.querySelector('.mates').getBoundingClientRect().bottom) return 'いまの部員より上にある';
         button.click();
         if (ui.app.screen !== 'title') return 'タイトルに戻らない';
         kit.primary(ctx).click();
@@ -425,7 +581,7 @@
     });
     return v;
   }
-  test('名前・数・理由・称号がいちばん長くても、崩れず、候補の全部が送らずに見える', withView(function (ctx, original) {
+  test('名前・数・理由・称号がいちばん長くても、崩れず、選ぶカードが送らずに見える', withView(function (ctx, original) {
     var base = JSON.parse(JSON.stringify(original()));
     if (!ui.longName.on()) base = ui.longName.apply(base);
     var real = Dopa.engine.recruitBoard;
@@ -449,8 +605,12 @@
           if (bad) return n + ' の ' + step + '：' + bad;
           if (step < 2) kit.primary(ctx).click();
         }
-        click(ctx, 'candidate-' + [0, 1, 2, 3, 4, 5].filter(function (i) { return takenOf(ctx).indexOf(i) < 0 && i !== chosenOf(ctx); })[0]);
-        if (kit.layoutProblem(ctx)) return n + ' のほかの候補：' + kit.layoutProblem(ctx);
+        // 2人取ったあとの、全部の区間・全部の候補と、全員の表
+        click(ctx, 'section-other');
+        click(ctx, 'more');
+        if (kit.layoutProblem(ctx)) return n + ' の全部：' + kit.layoutProblem(ctx);
+        click(ctx, 'table');
+        if (kit.layoutProblem(ctx) || ui.rosterProblems(ctx.root)[0]) return n + ' の表：' + (kit.layoutProblem(ctx) || ui.rosterProblems(ctx.root)[0]);
       }
       return true;
     } finally {
@@ -462,7 +622,7 @@
   test('共通の選手の行は、伸びた数・故障の札・色の板・押せる行が付いても、崩れず、項目の場所が動かない', withView(function (ctx, original) {
     var base = longView(ui.longName.on() ? original() : ui.longName.apply(original()), 0);
     ui.view = function () { return base; };
-    ui.show('recruit');
+    ui.show('recruit', { table: true });
     var tags = [{ text: '4区', tone: 'section' }, { text: '覚醒', tone: 'good' }, { text: '故障', tone: 'bad' }, { text: '補欠', tone: 'rest' }];
     [false, true].forEach(function (press) {
       var box = ctx.root.querySelector('.roster');
@@ -484,9 +644,9 @@
 
   test('いちばん下まで送ると、「タイトルへ」が主ボタンに隠れない', kit.restoring(function (ctx) {
     globalThis.scrollTo(0, document.documentElement.scrollHeight);
-    var end = ctx.root.querySelector('.body').lastChild.getBoundingClientRect().bottom;
-    var foot = ctx.root.querySelector('.foot').getBoundingClientRect();
-    if (end > foot.top + 1) return '一覧の下端 ' + end + ' がボタンの帯 ' + foot.top + ' に隠れる';
+    var end = main(ctx).querySelector('.body').lastChild.getBoundingClientRect().bottom;
+    var foot = main(ctx).querySelector('.foot').getBoundingClientRect();
+    if (end > foot.top + 1) return '下端 ' + end + ' がボタンの帯 ' + foot.top + ' に隠れる';
     return Math.abs(foot.bottom - globalThis.innerHeight) <= 1 || 'ボタンの帯が下に付いていない';
   }));
 })();

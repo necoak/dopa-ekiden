@@ -6,6 +6,7 @@
 //     sample,                       // ?screen=名前 で開くとき、ui.app に用意するもの（samples.js）。?seed=N が付いていたら、そのシードで、この局面に最初に着いた所
 //     seeded(seed),                 // ?seed=N のとき、代わりに呼ぶもの（局面でない画面だけ）
 //     open(seed) → local,           // 用意ができたあと、この画面だけの途中の状態を決める（なくてよい）
+//     sheet(local) → 下から出す板,   // 開いているときだけ中身を返す（parts-choose.js。なくてよい）
 //     presets: [{ preset: '見本の名前', sample, open(seed) → local, after(root) }],  // after：描いたあとにすること（下まで送るなど。なくてよい）
 //   })
 // 演出が終わっても動き続けるものがある画面（本番の走者の足）は、running: true を足す（#app[data-running] が付く）。
@@ -71,6 +72,9 @@
   function draw() {
     var root = document.getElementById('app');
     var focused = document.activeElement && root.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
+    // 中だけが動く箱の、送った位置（下から出す板など）。描き直したあと、同じ名前の箱に戻す
+    var kept = {};
+    Array.prototype.forEach.call(root.querySelectorAll('[data-keep-scroll]'), function (n) { kept[n.getAttribute('data-keep-scroll')] = n.scrollTop; });
     root.textContent = '';
     root.setAttribute('data-screen', app.screen);
     mark(root, 'data-beat', app.cue && app.cue.name);
@@ -78,6 +82,9 @@
     mark(root, 'aria-busy', app.cue && 'true'); // 読み上げは、演出が終わってから1回だけ
     keepRunning(root);
     root.appendChild(screens[app.screen].render(app.local, app.cue));
+    var sheet = !app.cue && screens[app.screen].sheet && screens[app.screen].sheet(app.local); // 下から出す板（parts-choose.js）
+    if (sheet) ui.sheet.attach(root, sheet);
+    Array.prototype.forEach.call(root.querySelectorAll('[data-keep-scroll]'), function (n) { n.scrollTop = kept[n.getAttribute('data-keep-scroll')] || 0; });
     if (app.local.profile) ui.profile.attach(root, app.local.profile); // 選手の詳細の板（screen-profile.js）。描き直しても開いたまま
     if (focused === null) return;
     Array.prototype.some.call(root.querySelectorAll('[data-key]'), function (node) {

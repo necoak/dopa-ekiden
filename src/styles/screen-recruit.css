@@ -1,20 +1,21 @@
-/* 勧誘の画面：問い、人 × 1〜8区の表（parts-people.css の .matrix）、主ボタンの上の2行、いまの部員。
-   問い・見出し・3つの段・候補6人・2行・主ボタンは、高さ560 でも送らずに見える。使える高さ724（402×874 のアプリの中）では、部員の行まで見える */
+/* 勧誘の画面：問い2つとカードは parts-choose.css、全員の表は parts-people.css の .matrix。
+   402×874（使える724）では、カードのまわりを空けておく。360×560 でも、区間のカードと3人と主ボタンが送らずに見える */
 
-.recruit .body { gap: 0; padding: 2px var(--gap) 10px; --lack: clamp(0px, calc(718px - 100vh + var(--inset-top) + var(--inset-bottom)), 18px); }
-@supports (height: 100dvh) {
-  .recruit .body { --lack: clamp(0px, calc(718px - 100dvh + var(--inset-top) + var(--inset-bottom)), 18px); }
-}
-/* --lack：使える高さ718 に足りない分（18px まで）。問い・3つの段・部員9人の行から、少しずつ詰めて、使える高さ700 でも表の全部を見せる */
-.recruit .question { height: calc(22px - var(--lack) / 6); }
-.recruit .matrix-band { min-height: calc(22px - var(--lack) / 9); }
-.recruit div.matrix-row { height: calc(17px - var(--lack) / 18); }
-.question { display: flex; align-items: center; justify-content: space-between; height: 22px; }
-.question h2 { color: var(--accent-deep); font-size: var(--fs-lead); }
-.question small { margin-left: 6px; font-size: var(--fs-label); }
-.legend { color: var(--ink-weak); font-size: var(--fs-min); }
+.recruit .body { gap: 12px; padding: 14px var(--gap) 20px; }
+.recruit .ask + .choose { margin-top: -4px; }
+.recruit .choose + .ask { margin-top: 8px; }
+.leave { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.table-sheet [data-roster="candidates"] > :first-child .matrix-flag { top: 0; } /* いちばん上の行の札は、見出しの下に隠れない所に */
+
+/* ---- 板の中 ---- */
+.legend { display: flex; justify-content: space-between; margin: 0 4px 4px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 18px; }
 .legend i { display: inline-block; width: 16px; height: 13px; margin-right: 2px; border-radius: 4px; vertical-align: -2px; }
-.recruit .legend i { border: 1px solid #c25e00; background: #ffcfa6; }
+.table-sheet .legend i { border: 1px solid #c25e00; background: #ffcfa6; }
+.table-sheet div.matrix-row { height: 24px; }
+.say { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: var(--fs-label); line-height: 20px; white-space: nowrap; }
+.say strong { font-size: var(--fs-body); }
+.mates { margin-top: 14px; }
+.mates h2 { margin-bottom: 4px; color: var(--accent-deep); font-size: var(--fs-body); }
 
 /* 候補の行の左：顔、名前と印、見立て */
 .comer-face, .comer-like, .mate-like { flex: none; display: flex; }
@@ -30,33 +31,17 @@
 
 .matrix-row[data-tone="leave"] .mate-grade { color: #a33c00; font-weight: 800; }
 
-/* 主ボタンの上の2行 */
-.recruit .foot { gap: 4px; padding-top: 3px; }
-.screen.recruit[data-allow-scroll] .foot { box-shadow: 0 -2px 4px var(--canvas); }
-.say { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 44px; }
-.say > div { min-width: 0; white-space: nowrap; }
-.say-why { display: flex; align-items: center; gap: 6px; font-size: var(--fs-body); font-weight: 800; line-height: 23px; }
-.say-why .pick-best { padding: 0 5px; border-radius: 4px; line-height: 17px; }
-.say-grown { display: flex; flex-wrap: wrap; column-gap: 10px; height: 19px; overflow: hidden; /* 入らなければ「雨に強い」が次の行に折れて、隠れる（詳細の板には、いつもある） */ font-size: var(--fs-label); line-height: 19px; }
-.say-grown .rank { font-weight: 700; word-spacing: -2px; }
-.say-like { color: var(--ink-weak); }
-.screen .say-more { flex: none; padding: 0 8px; border: 1.5px solid var(--line-strong); border-radius: 9px; background: var(--card); color: var(--accent-deep); font-size: var(--fs-label); font-weight: 700; }
-
-.recruit .notice { margin-top: 8px; }
-.mates { margin-top: 14px; scroll-margin-top: calc(var(--inset-top) + 6px); }
-.mates h2 { margin-bottom: 4px; color: var(--accent-deep); font-size: var(--fs-body); }
-.recruit .action { margin-top: 12px; }
-
 @media (max-width: 359px) {
-  .question h2 { font-size: var(--fs-body); }
-  .legend { letter-spacing: -.3px; }
   .matrix .comer-face .face-pic { --face: 24px !important; }
   .comer-name { width: 36px; font-size: var(--fs-min); }
   .comer-read { letter-spacing: -.3px; }
   .mate-name { width: 36px; font-size: var(--fs-min); }
   .mate-grade { width: 21px; letter-spacing: -.5px; }
-  .say-why { gap: 4px; font-size: var(--fs-label); }
-  .say-grown { font-size: var(--fs-min); letter-spacing: -.5px; }
-  .screen .say-more { padding: 0 4px; }
   .comer-who { padding-left: 2px; }
+  .say { gap: 6px; font-size: var(--fs-min); letter-spacing: -.5px; }
+}
+@media (max-height: 620px) {
+  .recruit .body { gap: 7px; padding-top: 7px; }
+  .recruit .ask + .choose { margin-top: 0; }
+  .recruit .choose + .ask { margin-top: 2px; }
 }
