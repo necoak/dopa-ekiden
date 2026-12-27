@@ -44,6 +44,7 @@
 .choose[data-size="mini"] .opt-dot { width: 16px; height: 16px; }
 .choose[data-size="mini"] input:checked + .opt-face .opt-dot { border-width: 5px; }
 .choose[data-size="mini"] .opt-title { font-size: 16px; line-height: 21px; }
+.choose[data-size="mini"] .opt-best { position: absolute; top: -8px; right: 5px; padding: 0 5px; line-height: 16px; }
 .choose[data-size="mini"] .opt-title[data-long] { font-size: 14px; letter-spacing: -.3px; }
 /* 3枚並び：丸印が下 */
 .choose[data-size="card"] { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
@@ -60,7 +61,9 @@
 .screen .opener { gap: 8px; width: 100%; min-height: 50px; padding: 4px 9px 4px 7px; border-radius: 12px; text-align: left; }
 .opener .face-pic { flex: none; }
 .opener .opt-title { font-size: var(--fs-body); line-height: 20px; }
-.opener-value { margin-left: auto; color: var(--accent); font-size: var(--fs-lead); font-weight: 800; }
+.opener-value { flex: none; margin-left: auto; color: var(--accent); font-size: var(--fs-lead); font-weight: 800; }
+.opener[data-own] .opener-value { margin-right: 1px; padding: 0 6px; border-radius: 6px; background: var(--own); color: #ffffff; font-size: var(--fs-body); line-height: 24px; }
+:root { --own: #7a2fb0; } /* 自分で替えた */
 .opener-more { flex: none; width: 8px; height: 8px; margin-left: -2px; border: solid var(--accent); border-width: 2.5px 2.5px 0 0; transform: rotate(45deg); }
 
 /* ---- 下線の字 ---- */
@@ -89,6 +92,7 @@
 @media (max-width: 389px) {
   .choose[data-size="mini"] .opt-title[data-long] { font-size: var(--fs-label); letter-spacing: -.5px; }
   .choose[data-size="mini"] .opt-sub { letter-spacing: -.3px; }
+  .opener .opt-sub { letter-spacing: -.6px; }
 }
 @media (max-width: 359px) {
   .ask h2 { font-size: 18px; }
@@ -104,8 +108,18 @@
   .choose[data-size="big"] .opt-sub, .opt-label { letter-spacing: -.6px; }
   .choose[data-size="big"] .opt-face { gap: 7px; padding-right: 8px; }
   .opt-figure strong { font-size: 20px; }
-  .screen .opener { gap: 5px; padding-left: 5px; }
-  .change-note { font-size: var(--fs-min); }
+  .screen .opener { gap: 4px; padding: 4px 6px 4px 4px; }
+  .opener .face-pic { --face: 28px !important; }
+  .opener .opt-title { font-size: 14px; letter-spacing: -.3px; }
+  .opener-value { font-size: var(--fs-body); }
+  .opener[data-own] .opener-value { padding: 0 3px; font-size: 14px; }
+  .opener-more { width: 7px; height: 7px; }
+  .change-row { gap: 4px; }
+  .change-main { gap: 5px; }
+  .change-main > strong { font-size: 20px; }
+  .change-main small { font-size: 14px; }
+  .change-from { font-size: var(--fs-body); }
+  .change-note { font-size: var(--fs-min); letter-spacing: -.8px; }
 }
 @media (max-height: 620px) {
   .ask h2 { font-size: 18px; line-height: 24px; }
