@@ -1,6 +1,6 @@
 'use strict';
-// 大会の結果（悔いの1区間）と契約の判定（名将の祝い）の演出（T-404）のうち、ブラウザなしで確かめられる所（持ち主：qa）。
-// 正は docs/game-design.md 6節・7節・10節、docs/api.md 9節「演出」、D-024、docs/backlog.md の M4（E1〜E7、T-404 の1〜3）。
+// 大会の結果（悔いの1区間）・契約更新（評判の棒）・監督のまとめ（名将の祝い）の演出（T-404・T-650）のうち、ブラウザなしで確かめられる所（持ち主：qa）。
+// 正は docs/game-design.md 6節・7節・10節、docs/api.md 9節「演出」・11.7節、D-024・D-061、docs/backlog.md の M4（E1〜E7、T-404 の1〜3）。
 // 本物のエンジンで多くの契約を進め、大会の結果に着く押しと、契約の判定に着く押しのたびに、段ごとの画面の全部の文字と属性を見る。
 // 時間は偽の時計で進める（実際のブラウザでの押し方は tests/e2e/motion.e2e.mjs、見え方は自己テストと基準画像）。
 
@@ -12,7 +12,7 @@ const vm = require('node:vm');
 const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'face.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js', 'screen-result.js', 'screen-contract.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'parts-choose.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js', 'screen-result.js', 'screen-review.js', 'screen-contract.js'];
 const SKIP = 'タップで飛ばす';
 const GUARD = 400; // ミリ秒。D-024
 
@@ -118,7 +118,7 @@ function watch(ui, env) {
   return { stages, end: env.now - t0, screen: ui.app.screen, final: dump(env.root), finalText: env.root.textContent };
 }
 
-// 契約をエンジンで進め、大会の結果に着く押しと、契約の判定に着く押しの手前で fn を呼ぶ（画面は出して、連打よけの外にしてから）
+// 契約をエンジンで進め、大会の結果・契約更新・監督のまとめに着く押しの手前で fn を呼ぶ（画面は出して、連打よけの外にしてから）
 function eachEnd(D, ui, env, seeds, fn) {
   for (const seed of seeds) {
     const ai = { recruit: seed % 2 ? 'total' : 'random', place: 'random', menu: 'advised', lineup: ['fit', 'auto', 'total', 'random'][seed % 4], call: ['none', 'advised', 'rarest'][seed % 3] };
@@ -130,7 +130,7 @@ function eachEnd(D, ui, env, seeds, fn) {
       const next = D.engine.apply(state, D.sim.choose(state, ai)).state;
       const view = D.engine.view(state);
       const after = D.engine.view(next).phase;
-      if (view.phase !== after && (after === 'result' || after === 'contract')) {
+      if (view.phase !== after && ['result', 'review', 'contract'].includes(after)) {
         env.now += 5000;
         ui.show(view.phase);
         advance(env, GUARD);
@@ -169,10 +169,10 @@ function altered(D, ui, env, start, change) {
   }
 }
 
-test('T-404 の1〜3 と E1・E2・E5・E7：大会の結果は悔いの段を、契約の判定は名将だけ祝いの段を通り、前の段には文も秒も名将も出ず、終わると演出のない画面と同じ', () => {
+test('T-404 の1〜3 と E1・E2・E5・E7：大会の結果は悔いの段、契約更新は評判の棒の段、監督のまとめは名将だけ祝いの段を通り、前の段には文も秒も名将も出ず、終わると演出のない画面と同じ', () => {
   const { D, ui, env } = load();
-  const seen = { result: 0, swap: 0, bench: 0, perfect: 0, reach: 0, legend: 0, renewal: 0, expired: 0, dismissed: 0, fromQualifier: 0 };
-  eachEnd(D, ui, env, range(1, 1500), ({ state, from, to, next, where }) => {
+  const seen = { result: 0, swap: 0, bench: 0, perfect: 0, reach: 0, review: 0, rise: 0, legend: 0, retired: 0, dismissed: 0, fromQualifier: 0, qualifierReview: 0 };
+  eachEnd(D, ui, env, range(1, 600), ({ state, from, to, next, where }) => {
     const start = copy(state);
     const view1 = D.engine.view(next);
     // この押しの前の画面には、名将もクリアも祝いもない
@@ -186,9 +186,10 @@ test('T-404 の1〜3 と E1・E2・E5・E7：大会の結果は悔いの段を�
     assert.doesNotMatch(got.final, /data-beat|data-live|aria-busy|waiting|"cheer|regret-wait|タップで飛ばす/, where);
 
     const cleared = to === 'contract' && view1.contract.cleared;
-    const beats = to === 'result' ? ['regret0', 'regret1'] : cleared ? ['cheer0'] : [];
+    const risen = to === 'review' && view1.review.reputation.delta !== 0;
+    const beats = to === 'result' ? ['regret0', 'regret1'] : cleared ? ['cheer0'] : risen ? ['rise0'] : [];
     assert.deepEqual(got.stages.map((s) => `${s.beat}${s.step}`), beats, `${where}：段`);
-    const total = { result: 800, contract: cleared ? 1200 : 0 }[to];
+    const total = to === 'result' ? 800 : cleared ? 1200 : risen ? 600 : 0;
     assert.equal(got.end, total, `${where}：段の長さの合計`);
     for (const s of got.stages) {
       const at = `${where}・${s.beat}${s.step}`;
@@ -213,7 +214,7 @@ test('T-404 の1〜3 と E1・E2・E5・E7：大会の結果は悔いの段を�
       assert.match(byClass(first.tree, 'outcome-rank').map((n) => n.textContent).join(), new RegExp(`${view1.result.rank}位`), where);
       assert.doesNotMatch(first.text, /秒速くて|これ以上の並びはなかった|悔いなし|名将|クリア/, where);
       // 後の半分：最後の見た目と、主ボタンの文字だけが違う
-      const label = view1.result.isLastYear ? '契約の判定へ' : '来年の春へ';
+      const label = view1.result.isLastYear ? '監督のまとめへ' : '契約更新へ';
       assert.equal(second.text.replace(SKIP, label), got.finalText, where);
       assert.doesNotMatch(second.text, /名将|クリア/, where);
       // E7：悔いの中身を何に変えても（悔いなしにしても）、前の半分は1文字も1属性も変わらない
@@ -231,9 +232,22 @@ test('T-404 の1〜3 と E1・E2・E5・E7：大会の結果は悔いの段を�
       return;
     }
 
+    if (to === 'review') {
+      seen.review += 1;
+      if (from === 'qualifier') seen.qualifierReview += 1;
+      if (risen) {
+        // 評判の棒が動くあいだ、字ははじめから出ている（主ボタンの文字だけが違う）
+        const [stage] = got.stages;
+        const label = view1.review.verdict === 'dismissed' ? '監督のまとめへ' : '来年の春へ';
+        assert.equal(stage.text.replace(SKIP, label), got.finalText, where);
+        seen.rise += 1;
+      }
+      return;
+    }
+
     seen[view1.contract.ending] += 1;
     if (from === 'qualifier') {
-      // 予選会から名将になる道（優勝のあと、4年目の予選会に落ちる）は、本物の進め方ではまれなので、view を名将に書き換えて、
+      // 予選会から名将になる道（優勝のあと、10年目の予選会に落ちる）は、本物の進め方ではまれなので、view を名将に書き換えて、
       // 予選会のボタンからも祝いを通ること（押したときの event が渡っていること）を確かめる
       const forced = altered(D, ui, env, start, (v) => { if (v.contract) Object.assign(v.contract, { ending: 'legend', endingLabel: '名将', cleared: true }); });
       assert.deepEqual(forced.stages.map((x) => `${x.beat}${x.step}`), ['cheer0'], `${where}：予選会からの祝い`);
@@ -247,23 +261,25 @@ test('T-404 の1〜3 と E1・E2・E5・E7：大会の結果は悔いの段を�
     assert.equal(byClass(stage.tree, 'cheer')[0].textContent, `${years}${view1.school.name}名将クリア総合優勝${c.wins}回`, where);
     assert.equal(byClass(stage.tree, 'cheer')[0].attrs['data-sash'], view1.school.color, where);
     // 祝いのあいだは、結果カードがまだない
-    assert.equal(stage.text.includes('名門度'), false, `${where}：結果カードが先に出ている`);
-    assert.equal(got.finalText.includes('名門度'), true, where);
+    assert.equal(stage.text.includes('評判'), false, `${where}：結果カードが先に出ている`);
+    assert.equal(got.finalText.includes('評判'), true, where);
     // 名将でない終わり方に変えると、段を1つも通らない
     const plain = altered(D, ui, env, start, (v) => { if (v.contract) v.contract.cleared = false; });
     assert.deepEqual([plain.stages.length, plain.end], [0, 0], where);
   });
   for (const [k, v] of Object.entries(seen)) assert.ok(v > 0, `${k} の場面がない（${JSON.stringify(seen)}）`);
+  console.log(`結果と契約の演出：${JSON.stringify(seen)}`);
 });
 
 test('T-404 の E3・E4：始まって0.4秒は何も起きない→どこを押しても飛ぶだけ→0.4秒は主ボタンが効かない→1回で進む', () => {
   const { D, ui, env } = load();
   const real = D.engine.apply;
-  const seen = { result: 0, cheer: 0 };
+  const seen = { result: 0, cheer: 0, review: 0 };
   let turn = 0;
-  eachEnd(D, ui, env, range(2001, 2200), ({ state, to, next, where }) => {
+  eachEnd(D, ui, env, range(2001, 2080), ({ state, to, next, where }) => {
     const cleared = to === 'contract' && D.engine.view(next).contract.cleared;
     if (to === 'contract' && !cleared) return;
+    if (to === 'review' && !D.engine.view(next).review.reputation.delta) return;
     const start = copy(state);
     const whole = watch(ui, env);
     let applied = 0;
@@ -274,8 +290,8 @@ test('T-404 の E3・E4：始まって0.4秒は何も起きない→どこを押
       applied = 0;
       assert.ok(ui.app.cue, where);
     };
-    // 進んだかどうか：結果は next がエンジンに渡って次の画面へ（名将なら、その先で祝いが始まる）。契約の判定はタイトルへ
-    const moved = () => (to === 'result' ? applied === 1 && ui.app.screen !== 'result' : ui.app.screen === 'title');
+    // 進んだかどうか：結果と契約更新は next がエンジンに渡って次の画面へ（名将なら、その先で祝いが始まる）。監督のまとめはタイトルへ
+    const moved = () => (to === 'contract' ? ui.app.screen === 'title' : applied === 1 && ui.app.screen !== to);
     const press = (k) => click(env, k === null ? env.root : byKey(env.root, k), true);
     const key = turn % 2 ? 'go' : null;
     turn += 1;
@@ -313,15 +329,15 @@ test('T-404 の E3・E4：始まって0.4秒は何も起きない→どこを押
       D.engine.apply = real;
       ui.app.state = copy(start);
     }
-    seen[to === 'result' ? 'result' : 'cheer'] += 1;
+    seen[to === 'contract' ? 'cheer' : to] += 1;
   });
-  assert.ok(seen.result > 100 && seen.cheer > 3, JSON.stringify(seen));
+  assert.ok(seen.result > 100 && seen.cheer > 3 && seen.review > 100, JSON.stringify(seen));
 });
 
 test('T-404 の E6：動きを減らす設定と click() では、段を1つも通らず、同じ画面に着く', () => {
   const { D, ui, env } = load();
-  const seen = { result: 0, cheer: 0 };
-  eachEnd(D, ui, env, range(3001, 3200), ({ state, to, next, where }) => {
+  const seen = { result: 0, cheer: 0, review: 0 };
+  eachEnd(D, ui, env, range(3001, 3080), ({ state, to, next, where }) => {
     const start = copy(state);
     for (const [calm, trusted] of [[true, true], [false, false]]) {
       env.calm = calm;
@@ -334,8 +350,8 @@ test('T-404 の E6：動きを減らす設定と click() では、段を1つも�
     }
     env.calm = false;
     ui.app.state = copy(start);
-    if (to === 'result') seen.result += 1;
+    if (to !== 'contract') seen[to] += 1;
     else if (D.engine.view(next).contract.cleared) seen.cheer += 1;
   });
-  assert.ok(seen.result > 100 && seen.cheer > 3, JSON.stringify(seen));
+  assert.ok(seen.result > 100 && seen.cheer > 3 && seen.review > 100, JSON.stringify(seen));
 });

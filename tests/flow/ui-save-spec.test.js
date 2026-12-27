@@ -18,8 +18,21 @@ const { titlesOf } = require('./titles.js');
 const KEY = 'dopaekiden.v1';
 const BROKEN = '前の記録の一部が読めませんでした。読めた分だけ残しています';
 const UNSAVED = 'この端末では保存できません。遊べますが、閉じると消えます';
-const SAVED = 'この年の春まで保存しました。';
-const MOVES = { legend: 20, renewal: 8, expired: 3, dismissed: -5 }; // 企画書7節
+const SAVED = 'この年の春まで、保存してある';
+// 企画書7節（D-061）：評判は毎年の成績で動く。2年続けて落ちて評判が40以上なら、20使って続投
+const REPUTATION = { failed: -8, ran: 1, seeded: 4, top3: 7, won: 12 };
+const ENDINGS = ['dismissed', 'legend', 'retired'];
+function reputationAfter(start, contract) {
+  let value = start;
+  let streak = 0;
+  contract.years.forEach((y, i) => {
+    const key = !y.ran ? 'failed' : y.rank === 1 ? 'won' : y.rank <= 3 ? 'top3' : y.rank <= 8 ? 'seeded' : 'ran';
+    streak = y.ran ? 0 : streak + 1;
+    const spared = streak >= 2 && value >= 40 && i < 9; // 10年目は、契約更新がない
+    value = Math.max(0, Math.min(100, value + REPUTATION[key])) - (spared ? 20 : 0);
+  });
+  return value;
+}
 // 企画書3節の型の表の「向く区間」（key は docs/api.md 7節・9.5節）。名鑑の卒業生は、型の代わりに向く区間だけ（T-613 の5）
 // 企画書3節の型の表の「向く区間」
 const SUITS = { sprint: '2・3・6区', distance: '2・7区', marathon: '7区', mountain: '4区', rough: '1・5・8区' };
@@ -123,22 +136,16 @@ function openPage(storage, { search = '' } = {}) {
     at: () => (D.ui.app.state ? D.engine.view(D.ui.app.state).phase : page.screen()),
     weak: false, // true なら、札の総合の低い順に選ぶ（予選落ち・解任の道も通すため）
     advance() {
-      // T-639：おすすめの3人がはじめから入っているので、ふつうは主ボタンだけ。weak のときは「1人ずつ選ぶ」を開いて、総合の低い3人に替える
+      // D-076：おすすめがはじめから選ばれているので、ふつうは主ボタンだけ（3人なら3回）。
+      // weak のときは「全員の表で見る」の板で、総合の低い子を選ぶ（総合は、顔を押した詳細の板に出る）
       if (page.screen() === 'recruit' && page.weak) {
-        // 札の「C 58」の数。読めなければ、ここで落ちる（黙って上から選ばない）
-        const total = (card) => {
-          const shown = find(card, (n) => n.className === 'rank');
-          assert.equal(shown.length, 1, '札に総合がない');
-          const value = Number(shown[0].textContent.split(' ')[1]);
-          assert.ok(value >= 1 && value <= 100, shown[0].textContent);
-          return value;
-        };
-        const cards = (pressed) => page.all((n) => n.className === 'candidate' && n.attrs['aria-pressed'] === String(pressed));
-        page.press('mode');
-        assert.equal(cards(true).length, 3, 'おすすめの3人が入っていない');
-        while (cards(true).length) page.click(cards(true)[0]);
-        for (let i = 0; i < 3; i += 1) page.click(cards(false).sort((a, b) => total(a) - total(b))[0]);
-        assert.ok(Math.max(...cards(true).map(total)) <= Math.min(...cards(false).map(total)), '総合の低い3人を選んでいない');
+        const view = page.view();
+        const taken = (D.ui.app.local.picks || []).slice();
+        const low = view.recruit.candidates.filter((c) => !taken.includes(c.index)).sort((a, b) => a.total - b.total)[0];
+        page.press('table');
+        page.press(`row-${low.index}`);
+        page.press('sheet-close');
+        assert.ok(page.text().includes(`${low.name.split(' ')[0]}を取る`), '表で選んだ子が、主ボタンにない');
       }
       page.click(page.primary());
     },
@@ -187,7 +194,7 @@ test('T-301 の2・3：書くのは、はじめる・翌年の春・契約の判
   const dismissed = { weak: 0, top: 0 };
   for (let seed = 1; seed <= 80; seed += 1) {
     if (seed % 4 === 0) {
-      // 保存のない端末からやり直す（名門度が上がり続けると、予選に落ちる道を通らない）
+      // 保存のない端末からやり直す（評判が上がり続けると、予選に落ちる道を通らない）
       storage = fakeStorage();
       page = openPage(storage);
       prestige = 0;
@@ -207,12 +214,12 @@ test('T-301 の2・3：書くのは、はじめる・翌年の春・契約の判
       page.advance();
       presses += 1;
       const after = page.at();
-      if (before === 'qualifier' && (after === 'recruit' || after === 'contract')) failed[page.weak ? 'weak' : 'top'] += 1;
+      if (before === 'qualifier' && after === 'review') failed[page.weak ? 'weak' : 'top'] += 1; // 落ちた予選会のあとは、契約更新
       const should = after !== before && PHASES_THAT_SAVE.includes(after) ? 1 : 0;
       assert.equal(storage.writes - writes, should, `seed ${seed}：${before} → ${after} で ${storage.writes - writes} 回書いた`);
       writes = storage.writes;
       if (after === 'recruit') {
-        assert.equal(page.view().prestige, prestige, `seed ${seed}：名門度`);
+        assert.equal(page.view().prestige, reputationAfter(prestige, { years: page.view().history }), `seed ${seed}：評判`);
         assert.ok(page.text().includes(SAVED) && !page.unsaved(), `seed ${seed}：保存の一言`);
         spring = { view: JSON.stringify(page.view()), raw: storage.raw, year: page.view().year };
       } else if (after !== 'contract' && presses === reopenAt) {
@@ -231,10 +238,12 @@ test('T-301 の2・3：書くのは、はじめる・翌年の春・契約の判
     }
     const view = page.view();
     seen.add(view.contract.ending);
+    assert.equal(view.contract.prestige.before, prestige, `seed ${seed}：始まりの評判`);
     if (view.contract.ending === 'dismissed') dismissed[page.weak ? 'weak' : 'top'] += 1;
-    prestige = Math.max(0, Math.min(100, prestige + MOVES[view.contract.ending]));
+    prestige = reputationAfter(prestige, view.contract);
+    assert.equal(view.contract.prestige.after, prestige, `seed ${seed}：終わりの評判`);
     contracts += 1;
-    assert.equal(page.D.save.profileView(page.ui.app.profile).prestige, prestige, `seed ${seed}：手元の名門度`);
+    assert.equal(page.D.save.profileView(page.ui.app.profile).prestige, prestige, `seed ${seed}：手元の評判`);
     if (seed % 2) {
       page = openPage(storage); // 結果カードの画面で閉じて開き直す
     } else {
@@ -244,7 +253,7 @@ test('T-301 の2・3：書くのは、はじめる・翌年の春・契約の判
     assert.equal(storage.writes, writes, '判定のあとで書いた');
     assert.equal(page.resume(), null, '続きが残っている');
     assert.equal(page.primary().textContent, '通常ではじめる');
-    assert.equal(page.prestige(), `名門度 ${prestige}`);
+    assert.equal(page.prestige(), `評判 ${prestige}`);
     const kept = page.D.save.unpack(storage.raw);
     assert.deepEqual([kept.broken, kept.run, page.D.save.profileView(kept.profile).contracts, page.D.save.profileView(kept.profile).prestige], [false, null, contracts, prestige]);
     storage.keys.forEach((k) => keys.add(k));
@@ -252,7 +261,7 @@ test('T-301 の2・3：書くのは、はじめる・翌年の春・契約の判
   assert.ok(reopened > 20, `開き直しが ${reopened} 回`);
   // 総合の低い順に選ぶ道で、予選落ちと解任を本当に通っている（低い順は晩成が多く、上から選ぶより弱いとは限らないので、回数は比べない）
   assert.ok(failed.weak > 0 && dismissed.weak > 0, JSON.stringify({ failed, dismissed }));
-  assert.deepEqual([...seen].sort(), Object.keys(MOVES).sort());
+  assert.deepEqual([...seen].sort(), ENDINGS);
   assert.deepEqual([...keys], [KEY]);
 });
 
@@ -372,8 +381,8 @@ test('T-301 の9（api.md 8節の表の行ごと）：起動して遊べて、�
     assert.equal(page.screen(), 'title', name);
     assert.equal(page.broken(), notice, `${name}：知らせ`);
     assert.equal(page.resume(), resume ? goodResume : null, `${name}：続き`);
-    const shown = want.contracts ? `名門度 ${want.prestige}` : null;
-    assert.equal(page.prestige(), shown, `${name}：名門度の表示`);
+    const shown = want.contracts ? `評判 ${want.prestige}` : null;
+    assert.equal(page.prestige(), shown, `${name}：評判の表示`);
     assert.equal(storage.writes, 0, `${name}：開いただけで書いた`);
     assert.equal(storage.raw, raw, name);
 
@@ -398,7 +407,10 @@ test('T-301 の9（api.md 8節の表の行ごと）：起動して遊べて、�
     assert.equal(after.run, null, name);
     const kept = page.D.save.profileView(after.profile);
     assert.equal(kept.contracts, want.contracts + 1, `${name}：回数`);
-    assert.equal(kept.prestige, Math.max(0, Math.min(100, want.prestige + MOVES[view.contract.ending])), `${name}：名門度`);
+    // 続きから遊んだ契約は、その契約の始まりの評判から数える。はじめた契約は、残った評判から。終わりの値を次の監督がそのまま引き継ぐ（企画書7節）
+    const start = resume ? good.run.prestigeStart : want.prestige;
+    assert.equal(view.contract.prestige.before, start, `${name}：始まりの評判`);
+    assert.equal(kept.prestige, reputationAfter(start, view.contract), `${name}：評判`);
     const reopened = openPage(storage);
     assert.equal(reopened.broken(), false, `${name}：開き直して知らせ`);
   }
@@ -434,7 +446,7 @@ test('T-301 の10・11：書けない・読めない端末でも、例外なく�
     const view = page.view();
     page.click(page.primary());
     assert.equal(page.resume(), null);
-    assert.equal(page.prestige(), `名門度 ${view.contract.prestige.after}`);
+    assert.equal(page.prestige(), `評判 ${view.contract.prestige.after}`);
     assert.equal(storage.raw, prior, '前の保存が変わった');
     // 閉じて開き直すと、前の保存のまま
     const again = openPage(storage);
@@ -454,7 +466,7 @@ test('T-301 の10・11：書けない・読めない端末でも、例外なく�
     page.click(page.primary());
     page.startNew(6);
     page.until('recruit', 1);
-    assert.equal(page.view().prestige, after, `${fail}：次の契約の名門度`);
+    assert.equal(page.view().prestige, after, `${fail}：次の契約の評判`);
   }
 });
 
@@ -472,10 +484,10 @@ test('T-301 の4：確認用の URL では、保存を読まず、遊んでも�
 
 // ---- 名鑑と記録（T-302。企画書7節、docs/backlog.md の T-302 の1〜5、docs/api.md 4節・8節） ----
 // 画面の文字を2つと比べる：Dopa.save.profileView の返すもの（画面は数え直さない）と、
-// 契約ごとの終わりの view から、ここで企画書の表のとおりに足した帳面（名鑑は20人まで・区間は速いほう・名門度は終わり方で動く）
+// 契約ごとの終わりの view から、ここで企画書の表のとおりに足した帳面（名鑑は40人まで・区間は速いほう・評判は毎年の成績で動く）
 
 const NO_ALUMNI = 'なし区間賞を取った部員が、卒業すると入る';
-const MAX_ALUMNI = 20; // 企画書7節
+const MAX_ALUMNI = 40; // 企画書7節
 const clock = (sec) => `${sec >= 3600 ? `${Math.floor(sec / 3600)}時間` : ''}${Math.floor((sec % 3600) / 60)}分${sec % 60}秒`;
 const squash = (text) => text.replace(/\s+/g, '');
 const byClass = (node, name) => find(node, (n) => String(n.className || '').split(' ').includes(name));
@@ -505,7 +517,7 @@ function readRecords(page) {
 // まとめ・区間・名鑑の値 → 画面に出るはずの文字
 function written(v) {
   return {
-    totals: [`名門度${v.prestige}（100まで）`, `総合の最高順位${v.bestRank === null ? '—' : `${v.bestRank}位`}`, `務めた契約${v.contracts}回`, `優勝${v.wins}回`],
+    totals: [`評判${v.prestige}（100まで）`, `総合の最高順位${v.bestRank === null ? '—' : `${v.bestRank}位`}`, `務めた契約${v.contracts}回`, `優勝${v.wins}回`],
     cards: ['区間の記録', `卒業生の名鑑（${v.alumni.length}人）`],
     jump: v.alumni.length ? [`卒業生の名鑑（${v.alumni.length}人）を見る`] : [],
     max: [`${MAX_ALUMNI}人まで。超えると古い順に消える`],
@@ -532,7 +544,7 @@ function enter(book, page) {
   const c = view.contract;
   book.contracts += 1;
   book.wins += c.wins;
-  book.prestige = Math.max(0, Math.min(100, book.prestige + MOVES[c.ending]));
+  book.prestige = reputationAfter(book.prestige, c);
   if (c.bestRank !== null && (book.bestRank === null || c.bestRank < book.bestRank)) book.bestRank = c.bestRank;
   page.ui.app.state.records.forEach((r, i) => {
     if (r && r.time < book.sections[i].time) book.sections[i] = { name: book.sections[i].name, time: r.time, holder: r.holder };

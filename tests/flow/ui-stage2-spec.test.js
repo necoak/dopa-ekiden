@@ -118,9 +118,12 @@ function advance(env, ms) {
 
 function click(env, node, isTrusted) {
   let stopped = false;
-  const event = { isTrusted, target: node, preventDefault() {}, stopPropagation() { stopped = true; } };
+  let prevented = false; // 連打よけ（parts-choose.js の guard）は、ラジオの click を止めて、選びを変えない
+  const event = { isTrusted, target: node, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } };
   for (const fn of env.listeners.click || []) fn(event);
-  if (!stopped && node && node.on.click && !('disabled' in node.attrs)) node.on.click(event);
+  if (stopped || !node || 'disabled' in node.attrs) return;
+  if (node.on.click) node.on.click(event);
+  if (!prevented && node.tag === 'input' && node.on.change) node.on.change(event);
 }
 
 function find(node, match, out = []) {
@@ -144,6 +147,7 @@ function show({ ui, env }, state, keys = []) {
   ui.app.state = state;
   env.now += 5000;
   ui.showState();
+  if (keys.length) advance(env, GUARD);
   for (const key of keys) click(env, byKey(env.root, key), true);
   return dump(env.root);
 }
@@ -213,7 +217,7 @@ test('T-626 の2：まだ来ていない天候は、区間エントリーでも�
   const seenAsk = { entry: 0, back: 0, plain: 0 };
   // 区間エントリー：2日ぶんの天候を25通りに替えても同じ（行を選んでいるあいだも）
   for (const state of got.entry) {
-    for (const keys of [[], ['slot-3'], ['slot-4'], ['slot-8']]) {
+    for (const keys of [[], ['slot-3'], ['slot-4'], ['table']]) { // 板（区間の走者を選ぶ・全員の能力）も
       const seen = new Set();
       for (const out of WEATHERS) for (const back of WEATHERS) seen.add(show(one, skyed(state, out, back), keys));
       assert.equal(seen.size, 1, `区間エントリー ${keys}`);
@@ -341,7 +345,7 @@ test('T-626 の5・T-628：リールが止まるまで、その区間のタイ�
     const all = variants.map((v) => frames(one, v));
     const upto = snow ? 3 : 2; // 転倒が起きうる区間は、止まった区切りでもタイムを出さない
     for (let step = 0; step < upto; step += 1) assert.equal(new Set(all.map((f) => f[step].dump)).size, 1, `${no}区・reel${step}`);
-    if (snow) assert.equal(texts(all[0][2].tree, 'run-time').length, 0);
+    if (snow) assert.ok(!all[0][2].tree.textContent.includes(one.ui.time(views[0].race.runs[n].time)), `${no}区：止まる前にタイムが出ている`);
     const before = D.engine.view(state);
     const runner = before.members.find((m) => m.id === state.day.lineup[n]);
     const want = []; // D-070(3)：次の走者には顔を出し、称号は省く
@@ -434,7 +438,7 @@ test('T-628 の2・3・4・7：結果の札・区間の行・翌年の一覧・�
           if (gain) seen.gain += 1;
           list.push({ id: run.memberId, name: run.name, section: run.section, titles: titlesOf(now).filter((t) => !oldKeys.includes(t.key)).map((t) => t.label), gain });
         }
-        show(one, state);
+        show(one, state, ['table']); // 「くわしく見る」の板
         const card = byClass(env.root, 'honors-card')[0];
         if (!list.length) {
           assert.equal(card, undefined);
@@ -456,7 +460,7 @@ test('T-628 の2・3・4・7：結果の札・区間の行・翌年の一覧・�
         seen.results += 1;
       }
       if (view.phase === 'recruit' && want) {
-        show(one, state);
+        show(one, state, ['table']); // 「全員の表で見る」の板の、部員の一覧
         for (const old of want.view.members.filter((m) => m.grade < 4)) {
           const titles = titlesOf(prizes.get(old.id) || []).map((t) => t.label);
           // T-639：部員の行は共通の行（開くしくみはない）。称号は先頭の1つと「+残りの数」
@@ -476,30 +480,31 @@ test('T-628 の2・3・4・7：結果の札・区間の行・翌年の一覧・�
         want = null;
       }
       if (view.phase === 'entry') {
-        // 行を押すと、下の帯に、その部員の称号の全部
+        // 全員の能力の板の行は、称号の先頭の1つと「+残りの数」。顔から開く詳細の板には、称号の全部
         const lineup = D.engine.actions(state)[0].lineup;
         const i = lineup.findIndex((id) => (prizes.get(id) || []).length);
         if (i >= 0 && i < 8) {
+          const titles = titlesOf(prizes.get(lineup[i])).map((t) => t.label);
+          show(one, state, ['table']);
+          const row = find(env.root, (x) => (x.className || '').split(' ').includes('person') && x.attrs['data-person'] === String(lineup[i]))[0];
+          const honor = find(row, (x) => x.attrs['data-field'] === 'honor')[0];
+          assert.equal(honor.textContent, `${titles[0]}${titles.length > 1 ? `+${titles.length - 1}` : ''}`, `seed ${seed} 区間エントリーの称号`);
           show(one, state);
-          const rows = find(env.root, (x) => (x.className || '').split(' ').includes('person'));
-          const name = view.members.find((m) => m.id === lineup[i]).name;
-          const at = rows.findIndex((r) => r.textContent.includes(name));
-          // 共通の行の中の、押す所（data-key が slot-N のボタン）を押す
-          const press = at < 0 ? null : find(rows[at], (x) => /^slot-/.test(x.attrs['data-key'] || ''))[0];
-          if (press) {
-            click(env, press, true);
-            const desk = byClass(byClass(env.root, 'foot')[0], 'desk')[0]; // 下の帯（本文にも、高さを空けるための写しがある）
-            const person = view.members.find((m) => m.name === name);
-            assert.deepEqual(texts(desk, 'honor'), titlesOf(prizes.get(person.id)).map((t) => t.label));
-            seen.desk += 1;
-          }
+          ui.app.local.profile = lineup[i];
+          ui.redraw();
+          const sheet = byClass(env.root, 'sheet-back')[0];
+          assert.ok(sheet, `seed ${seed}：詳細の板が出ない`);
+          assert.deepEqual(texts(sheet, 'honor'), titles, `seed ${seed} 詳細の称号`);
+          seen.desk += 1;
         }
       }
       if (view.phase === 'race' && state.day.calls.length < 8) {
         show(one, state);
         const id = state.day.lineup[state.day.calls.length];
         // D-070(3)：次の走者には顔を出し、称号は省く（朝の2択の札にも出ない）
-        assert.deepEqual(texts(byClass(env.root, 'relay')[0], 'honor'), [], `次の走者 ${id}`);
+        const box = byClass(env.root, 'calling')[0];
+        assert.ok(box, `次の走者の場所がない ${id}`);
+        assert.deepEqual(texts(box, 'honor'), [], `次の走者 ${id}`);
       }
       const done = D.engine.apply(state, D.sim.choose(state, AI));
       state = done.state;
@@ -565,6 +570,9 @@ test('T-625 の4・T-628 の3：天候・予報・アクシデント・称号の
   walk(D, range(1, 30), (state) => {
     show(one, state);
     check();
+    // 下から出す板（全員の表・くわしい結果・順位表）の言葉も
+    const open = { recruit: 'table', train: 'table', entry: 'table', result: 'table', race: 'log-open' }[state.phase];
+    if (open) { show(one, state, [open]); check(); show(one, state); }
     if (state.phase === 'entry') { show(one, state, ['slot-3']); check(); for (const f of frames(one, state)) { assert.ok(f); } show(one, state); }
     if (state.phase === 'race' && state.day.calls.length < 8) {
       for (const f of frames(one, state)) { ui.app.cue = null; env.root.childNodes = [f.tree]; check(); }

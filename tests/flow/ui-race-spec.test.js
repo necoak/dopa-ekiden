@@ -15,7 +15,7 @@ const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
 const { teamsAt, windowOf, shortName, pinsText, boardText, road, allTimes, leftOf, lineAt, withLine } = require('./relay-expected.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'face.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'parts-choose.js', 'flow.js', 'samples.js', 'race-runner.js', 'race-view.js', 'race-board.js', 'screen-race.js'];
 const SEEDS = 400; // 10年の契約で大会が約3000回（前の4年・1200本と同じくらい）。朝の入れ替えや首位・最下位などの場面が出る数
 
 // 企画書5・6節から写した値
@@ -76,14 +76,15 @@ function fakeDocument() {
 function loadUi() {
   const D = loadEngineFast();
   const box = { Dopa: D, scrollTo() {} };
+  const doc = withSvg(fakeDocument()); // 全部の画面のファイルで、同じ document
   for (const name of UI_FILES) {
     const code = fs.readFileSync(path.join(ROOT, 'src', 'ui', name), 'utf8');
-    vm.compileFunction(code, ['globalThis', 'document'], { filename: `src/ui/${name}` })(box, withSvg(fakeDocument()));
+    vm.compileFunction(code, ['globalThis', 'document'], { filename: `src/ui/${name}` })(box, doc);
   }
   D.ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
   D.ui.redraw = () => {};
   D.ui.show = () => {};
-  return { D, ui: D.ui };
+  return { D, ui: D.ui, doc };
 }
 
 function find(node, match, out = []) {
@@ -129,19 +130,8 @@ function fieldOf(D, state, view, i) {
   return rows.sort((a, b) => b.value - a.value).map((t, k) => Object.assign(t, { order: k + 1 }));
 }
 
-// おすすめ（docs/api.md 11.5節）を、札の見込みから決め直す：点 ＝ 抜く − 抜かれる。声なしより2を超えて大きければその声（同点は「行け！」）。
-// ほかは声なし。雪の4区・5区では、「落ち着け」の点が声なしより2以内しか悪くなければ「落ち着け」
-function adviceOf(choices, snowy) {
-  const score = (key) => { const c = choices.find((x) => x.call === key); return (c.pass || 0) - (c.passed || 0); };
-  const none = score(null);
-  const top = score('calm') > score('push') ? 'calm' : 'push';
-  if (score(top) - none > 2) return top;
-  return snowy && none - score('calm') <= 2 ? 'calm' : null;
-}
-
-// 画面に出るはずの文字の全部と、主ボタンの文言。times は自分の走った区間の秒。
-// 並びは完了条件1：上の帯・窓（いまの区間の帯・走っている4校・直前の走者）・台・順位表（1区の前は天候）・次の走者と声・主ボタン
-function expected(D, state, view, pressed, rule) {
+// 次の区間（1〜8区。走り終えたあとは null）の前の画面に出る「直前の走者」などの数え直し
+function factsOf(D, state, view, rule) {
   const r = view.race;
   const day = state.day;
   const n = day.calls.length;
@@ -151,168 +141,205 @@ function expected(D, state, view, pressed, rule) {
   const rivalSum = (from, to) => day.rivals.map((t) => sum(t.times.slice(from, to)));
   const history = times.map((_, i) => rankOf(sum(times.slice(0, i + 1)), rivalSum(0, i + 1)));
   const legRankOf = (from) => (n >= from + 4 ? rankOf(sum(times.slice(from, from + 4)), rivalSum(from, from + 4)) : null);
-  const outRank = legRankOf(0);
-  const backRank = legRankOf(4);
-
-  const hud = hudText(view, '正月');
   const teams = teamsAt(state, view.school.name, times, n);
   const at = teams ? teams.findIndex((t) => t.mine) : -1;
   const rank = n ? at + 1 : null;
   if (n) assert.equal(rank, history[n - 1]);
-
-  // 完了条件6：帯は次に走る区間（全部終わったら大会の名前）。番号・性格・日・その日の天候
   const next = done ? null : n + 1;
-  const bandLeg = legOf(next || 8);
-  const band = (next ? `${next}区${TRAITS[next - 1]}` : '初日峠駅伝') + (bandLeg === 'out' ? '1日目' : '2日目') + SKY[day.weather[bandLeg]][0];
-
-  // 窓の下の帯：直前の走者。5区の前だけ往路の順位
-  let report = '初日峠駅伝'; // 1区の前は大会の名前
-  let tier = '？';
-  let slipped = null;
-  let sectionRank = null;
-  let record = false;
-  let others = [];
+  const way = n >= 4 ? road(allTimes(state, times, n), n, rule) : null;
+  const left = done || !n ? null : leftOf(state, times, n, rule);
+  const lost = !done && !!way && way.lost[0].includes(next);
+  // 直前の走者
+  let last = null;
   if (n) {
     const i = n - 1;
     const x = r.runs[i];
-    tier = `${x.tierLabel}${diff(TIER_SEC[x.tierLabel])}`;
     assert.equal(x.tierSec, TIER_SEC[x.tierLabel]);
-    sectionRank = rankOf(times[i], day.rivals.map((t) => t.times[i]));
+    const sectionRank = rankOf(times[i], day.rivals.map((t) => t.times[i]));
     const prize = sectionRank === 1;
-    record = prize && times[i] < day.records[i];
     const who = state.members.find((m) => m.id === day.lineup[i]);
     const luck = day.slips[who.id];
     const rate = chanceOf(who.abilities.rough) * (day.calls[i] === 'calm' ? 0.5 : 1);
-    slipped = canSlip(day.weather[legOf(n)], n) && luck[0] < rate ? 150 + Math.floor(luck[1] * 211) : null;
-    others = day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n));
-    const counts = new Map();
-    for (const a of others) counts.set(fallName(a.sec), (counts.get(fallName(a.sec)) || 0) + 1);
-    const head = (n === 4 ? `往路${outRank === 1 ? '優勝' : `${outRank}位`}` : '') + `${n}区${who.name}`;
-    // 天候に強い人が走ったあとは、「雨に強い：1分速く走った」（D-068：60秒。run.like の中身は like-spec が数え直す）
+    const slipped = canSlip(day.weather[legOf(n)], n) && luck[0] < rate ? 150 + Math.floor(luck[1] * 211) : null;
+    // 天候に強い人が走ったあとは「雨に強い」（D-068：60秒。run.like の中身は like-spec が数え直す）
     if (x.like) assert.equal(x.like.sec, 60);
-    const liked = x.like ? `${x.like.label}：${span(x.like.sec)}速く走った` : '';
-    if (day.calls[i]) {
-      // 声をかけた区間（T-641 の5）：1行目は区間の順位（区間賞・区間新はその印、足を止めたら秒）とタイム、2行目は声が効いた秒。callSec の値は race-spec が数え直す
-      const label = `「${CALLS.find((c) => c.key === day.calls[i]).label}」`;
-      const sec = x.callSec;
-      const effect = !sec ? '声がなくても同じだった'
-        : sec < 0 ? `${label}で ${span(sec)}${x.like ? '速い' : '速くなった'}`
-          : x.like ? `${label}が裏目 ${diff(sec)}` : `${label}が裏目。${span(sec)}おそくなった`;
-      report = head + (slipped ? `${fallName(slipped)} ${diff(slipped)}` : record ? '区間新' : prize ? '区間賞' : `区間${sectionRank}位`) + clock(times[i]) + liked + effect;
-    } else {
-      report = head + clock(times[i]) +
-        (slipped && prize ? '' : `区間${sectionRank}位`) + (prize ? '区間賞' : '') + (record ? '区間新' : '') +
-        (slipped ? `${fallName(slipped)} ${diff(slipped)}` : '') +
-        (liked && !slipped ? liked : others.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '');
-    }
+    last = { x, who, sectionRank, prize, record: prize && times[i] < day.records[i], slipped, others: day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n)) };
   }
+  return { r, day, n, times, done, history, outRank: legRankOf(0), backRank: legRankOf(4), teams, at, rank, next, way, left, lost, last, rivalSum };
+}
+const rankText = (v) => `${rankLetter(v)} ${v}`;
+const callLabel = (key) => CALLS.find((c) => c.key === key).label;
 
-  // 台（直前の区間の役）と、順位表（1区の前は、1区を走る16校の強さ）
-  const machine = `${n || 1}区の走り${tier}`;
-  const way = n >= 4 ? road(allTimes(state, times, n), n, rule) : null;
-  const asks = !done; // T-649：8区間の全部で札が3枚
-  const left = done || !n ? null : leftOf(state, times, n, rule);
-  const line = teams ? lineAt(teams, left, { asks: true, rule }) : null; // 1分を切ったら「あと○秒で」
-  const massCount = way && n === 4 ? way.mass.filter(Boolean).length : 0;
-  const rankText = (v) => `${rankLetter(v)} ${v}`;
-  const field = done ? null : fieldOf(D, state, view, n);
-  const board = n
-    ? boardText(teams, { line, mass: massCount })
-    : `1区を走る人の強さ強い順${field.map((t) => `${t.order}${t.name}${rankText(t.value)}`).join('')}`;
+// 直前の走者の、くわしい2行（走り終えたあとの画面と、順位表の板）
+function fullReport(view, f) {
+  const { n, times, last } = f;
+  if (!n) return view.raceName;
+  const i = n - 1;
+  const { x, who, sectionRank, prize, record, slipped, others } = last;
+  const counts = new Map();
+  for (const a of others) counts.set(fallName(a.sec), (counts.get(fallName(a.sec)) || 0) + 1);
+  const head = (n === 4 ? `往路${f.outRank === 1 ? '優勝' : `${f.outRank}位`}` : '') + `${n}区${who.name}`;
+  const liked = x.like ? `${x.like.label}：${span(x.like.sec)}速く走った` : '';
+  if (f.day.calls[i]) {
+    // 声をかけた区間（T-641 の5）：1行目は区間の順位（区間賞・区間新はその印、足を止めたら秒）とタイム、2行目は声が効いた秒
+    const label = `「${callLabel(f.day.calls[i])}」`;
+    const sec = x.callSec;
+    const effect = !sec ? '声がなくても同じだった'
+      : sec < 0 ? `${label}で ${span(sec)}${x.like ? '速い' : '速くなった'}`
+        : x.like ? `${label}が裏目 ${diff(sec)}` : `${label}が裏目。${span(sec)}おそくなった`;
+    return head + (slipped ? `${fallName(slipped)} ${diff(slipped)}` : record ? '区間新' : prize ? '区間賞' : `区間${sectionRank}位`) + clock(times[i]) + liked + effect;
+  }
+  return head + clock(times[i]) +
+    (slipped && prize ? '' : `区間${sectionRank}位`) + (prize ? '区間賞' : '') + (record ? '区間新' : '') +
+    (slipped ? `${fallName(slipped)} ${diff(slipped)}` : '') +
+    (liked && !slipped ? liked : others.length ? `他校 ${[...counts].map(([k, v]) => `${k}${v}`).join('・')}` : '');
+}
+// 選ぶ時の、直前の結果の1行（D-076：選ぶ時と、結果を見る時を分ける）
+function briefReport(view, f) {
+  const { n, history, last, next } = f;
+  if (!n) return view.raceName;
+  const { x, who, sectionRank, prize, record, slipped } = last;
+  const i = n - 1;
+  const up = history.length > 1 ? history[history.length - 2] - history[history.length - 1] : 0;
+  const morning = legOf(n) !== legOf(next);
+  const call = f.day.calls[i];
+  return `${n}区${surname(who.name)}` + (slipped ? `${fallName(slipped)} ${diff(slipped)}` : `${x.tierLabel} ${diff(TIER_SEC[x.tierLabel])}`) +
+    (record ? '区間新' : prize ? '区間賞' : `区間${sectionRank}位`) + (up ? `${up > 0 ? '▲' : '▼'}${Math.abs(up)}` : '') +
+    (morning ? (f.outRank === 1 ? '往路優勝' : `往路${f.outRank}位`) : '') +
+    (call && x.callSec ? `「${callLabel(call)}」${diff(x.callSec)}` : '') +
+    (x.like ? `${x.like.label} −${span(x.like.sec)}` : '');
+}
 
-  let lower;
-  let primary;
-  let chosen = null;
-  let lost = false;
-  let note = '';
-  let mass = '';
-  let best = null;
-  let reasonKey = null;
-  let slipShown = false;
+// 札に出す数の種類。label は札の小さい字、say は緑の帯の言い方
+const ODDS = {
+  top8: { label: '8位以内', say: (c) => `8位以内で渡す ${c.top8}%` },
+  pass: { label: '前を抜く', say: (c) => `前を抜く ${c.pass}%` },
+  passed: { label: '抜かれる', say: (c, rank) => `${rank}位を守る ${100 - c.passed}%` },
+  slip: { label: '転倒', say: (c) => `転倒 ${c.slip}%` },
+};
+
+// 画面に出るはずの文字の全部と、主ボタンの文言。並びは、上の帯・窓（区間の帯・走っている4校・直前の走者）・
+// 選ぶ時：次に走る人・問い・札3枚・一言と順位表の板へ・緑の帯・主ボタン／走り終えたあと：台・順位表・総合・主ボタン
+function expected(D, state, view, pressed, rule, figure) {
+  const f = factsOf(D, state, view, rule);
+  const { r, day, n, times, done, teams, at, rank, next, lost, last } = f;
+  const hud = hudText(view, '正月');
+  const bandLeg = legOf(next || 8);
+  const band = (next ? `${next}区${TRAITS[next - 1]}` : '初日峠駅伝') + (bandLeg === 'out' ? '1日目' : '2日目') + SKY[day.weather[bandLeg]][0];
+  const pins = pinsText(teams);
+
+  const rankFacts = {
+    n, rank, sectionRank: last && last.sectionRank, lost, outRank: f.outRank, backRank: f.backRank, record: !!last && last.record,
+    slipped: !!last && !!last.slipped, rivalSlips: last ? last.others.length : 0,
+    titled: !done && titlesOf(state.members.find((x) => x.id === day.lineup[n]).prizes).length > 0,
+  };
+
   if (done) {
-    lower = `8区間を走り終えた総合${rank}位合計 ${clock(sum(times))}`;
-    primary = '結果へ';
-  } else {
-    lost = !!way && way.lost[0].includes(next);
-    mass = way && n === 4 && way.mass[0] ? `一斉スタート（先頭の${span(rule.massSec)}あと）` : '';
-    const m = state.members.find((x) => x.id === day.lineup[n]);
-    const sky = day.weather[legOf(next)];
-    const me = field.find((t) => t.mine);
-    // T-627：その日にした入れ替えは「入れ替えた：姓→姓」（その日の最初の区間の前だけ）。ボタンは、すすめのある朝だけ（T-642 の4）
-    const done1 = day.swaps.find((w) => w.leg === legOf(next));
-    note = done1 && (next === 1 || next === 5) ? `入れ替えた：${surname(state.members.find((x) => x.id === done1.out).name)}→${surname(state.members.find((x) => x.id === done1.in).name)}` : '';
-    const near = (word, team, gap) => `${word} ${shortName(team.name)} ${rankText(field.find((t) => t.name === team.name).value)}${gap}`;
-    const gapOf = (team) => ` ${span(Math.abs(team.total - teams[at].total))}`;
-    const strongest = field[0].mine ? field[1] : field[0];
-    const neighbors = !n ? near(field[0].mine ? '2番目' : 'いちばん強い', strongest, '')
-      : (teams[at + 1] ? near('後ろ', teams[at + 1], gapOf(teams[at + 1])) : 'いま最下位') + (teams[at - 1] ? near('前', teams[at - 1], gapOf(teams[at - 1])) : 'いま首位');
-
-    // 札の3枚：配った順。％は view のまま（理由との食い違いは card-reason-spec）。転倒は企画書6節の式で（落ち着けは半分）
-    const snowSlip = canSlip(sky, next);
-    const choices = r.choices;
-    assert.deepEqual(choices.map((c) => c.call), day.hand, '配られた札と違う');
-    for (const c of choices) {
-      assert.equal(c.top8 === null, n !== 0, '8位以内の％は1区の前だけ');
-      assert.equal(c.pass === null, !teams || at === 0, '首位は「抜く」がない');
-      assert.equal(c.passed === null, !teams || at === 15, '最下位は「抜かれる」がない');
-      assert.equal(c.slip, snowSlip ? Math.round(chanceOf(m.abilities.rough) * (c.call === 'calm' ? 0.5 : 1) * 100) : null, '転倒の見込み');
-    }
-    slipShown = snowSlip;
-    const bests = choices.filter((c) => c.best);
-    assert.equal(bests.length, 1, 'おすすめは1枚だけ');
-    const score = (c) => (c.top8 || 0) + (c.pass || 0) - (c.passed || 0);
-    assert.ok(score(bests[0]) >= Math.max(...choices.map(score)) - 2, 'おすすめより点の高い札がある');
-    best = bests[0].call;
-    reasonKey = bests[0].reason.key;
-    chosen = pressed === undefined ? best : pressed;
-    const cards = choices.map((c) => `${KINDS[c.call][1]}${c.best ? 'おすすめ' : ''}${KINDS[c.call][0]}` +
-      (c.top8 === null ? '' : `8位以内で渡す${c.top8}%`) + (c.pass === null ? '' : `前を抜く${c.pass}%`) + (c.passed === null ? '' : `抜かれる${c.passed}%`) + (c.slip === null ? '' : `転倒${c.slip}%`)).join('');
-    const sentence = reasonKey === 'sure' ? SURE[best] : (!n && FIRST_REASONS[reasonKey]) || REASONS[reasonKey];
-    // ほかの札を選んでいるあいだは、理由の代わりに、その札の効き方
-    const under = chosen === best ? `おすすめ${sentence}` : `「${KINDS[chosen][0]}」${D.config.call.kinds.find((k) => k.key === chosen).note}`;
-    const left3 = DEALS - day.deals.reduce((a, b) => a + b, 0);
-    lower = `${m.name}${m.grade}年${rankText(me.value)}16校で${me.order}番目` +
-      `${lost ? '襷がつながらない（繰り上げスタート）' : note || mass || neighbors}${cards}${under}${left3 ? `引き直すあと${left3}回` : ''}`;
-    primary = `「${KINDS[chosen][0]}」でスピン`;
+    const tier = `${last.x.tierLabel}${diff(TIER_SEC[last.x.tierLabel])}`;
+    const body = fullReport(view, f) + `${n}区の走り${tier}` + boardText(teams, { line: null }) + `総合${rank}位8区間を走り終えた合計 ${clock(sum(times))}順位表を見る`;
+    return { text: `${hud}${band}${pins}${body}結果へ`, primary: '結果へ', teams, asks: false, chosen: null, facts: { ...rankFacts, mass: false, massOthers: false, slipCards: false, swapped: false, reasonKey: null } };
   }
-  const text = hud + band + pinsText(teams) + report + machine + board + lower + primary;
+
+  const way = f.way;
+  const mass = way && n === 4 && way.mass[0] ? `一斉スタート（先頭の${span(rule.massSec)}あと）` : '';
+  const m = state.members.find((x) => x.id === day.lineup[n]);
+  const sky = day.weather[legOf(next)];
+  const field = fieldOf(D, state, view, n);
+  const me = field.find((t) => t.mine);
+  // T-627：その日にした入れ替えは「入れ替えた：姓→姓」（その日の最初の区間の前だけ）
+  const swap = day.swaps.find((w) => w.leg === legOf(next));
+  const note = swap && (next === 1 || next === 5) ? `入れ替えた：${surname(state.members.find((x) => x.id === swap.out).name)}→${surname(state.members.find((x) => x.id === swap.in).name)}` : '';
+  const near = !lost && f.left !== null && f.left > 0 && f.left < 60 ? `あと${span(f.left)}おくれると、襷がつながらない` : '';
+  const head = lost ? '襷がつながらない（繰り上げスタート）' : near || note || mass || `${next}区を走る`;
+
+  // 札の3枚：配った順。％は view のまま（理由との食い違いは card-reason-spec）。転倒は企画書6節の式で（落ち着けは半分）
+  const snowSlip = canSlip(sky, next);
+  const choices = r.choices;
+  assert.deepEqual(choices.map((c) => c.call), day.hand, '配られた札と違う');
+  for (const c of choices) {
+    assert.equal(c.top8 === null, n !== 0, '8位以内の％は1区の前だけ');
+    assert.equal(c.pass === null, !teams || at === 0, '首位は「抜く」がない');
+    assert.equal(c.passed === null, !teams || at === 15, '最下位は「抜かれる」がない');
+    assert.equal(c.slip, snowSlip ? Math.round(chanceOf(m.abilities.rough) * (c.call === 'calm' ? 0.5 : 1) * 100) : null, '転倒の見込み');
+  }
+  const bests = choices.filter((c) => c.best);
+  assert.equal(bests.length, 1, 'おすすめは1枚だけ');
+  const score = (c) => (c.top8 || 0) + (c.pass || 0) - (c.passed || 0);
+  assert.ok(score(bests[0]) >= Math.max(...choices.map(score)) - 2, 'おすすめより点の高い札がある');
+  const best = bests[0].call;
+  const reasonKey = bests[0].reason.key;
+  const chosen = pressed === undefined ? best : pressed;
+
+  // 札の数は1枚に1つ、3枚とも同じ種類（D-076 の4）。ある見込みの中から。1区の前は8位以内。おすすめの理由が抜く・守る・転倒なら、その数
+  const have = Object.keys(ODDS).filter((k) => choices[0][k] !== null);
+  const key = Object.keys(ODDS).find((k) => ODDS[k].label === figure);
+  assert.ok(have.includes(key), `札の数の見出し「${figure}」が、この場面にない（${have}）`);
+  if (have.includes('top8')) assert.equal(key, 'top8', '1区の前の札の数は8位以内');
+  else {
+    const why = { slip: 'slip', chase: 'pass', guard: 'passed' }[reasonKey];
+    if (why && have.includes(why)) assert.equal(key, why, `理由が ${reasonKey} なのに、札の数は ${figure}`);
+  }
+  const cards = choices.map((c) => `${KINDS[c.call][1]}${c.best ? 'おすすめ' : ''}${KINDS[c.call][0]}${figure}${c[key]}%`).join('');
+  const sentence = reasonKey === 'sure' ? SURE[best] : (!n && FIRST_REASONS[reasonKey]) || REASONS[reasonKey];
+  // ほかの札を選んでいるあいだは、理由の代わりに、その札の効き方
+  const under = (chosen === best ? sentence : D.config.call.kinds.find((k) => k.key === chosen).note) + (teams ? '順位表を見る' : '16校の強さ');
+  const left3 = DEALS - day.deals.reduce((a, b) => a + b, 0);
+  const picked = choices.find((c) => c.call === chosen);
+  const change = `「${KINDS[chosen][0]}」なら${ODDS[key].say(picked, rank)}` + have.filter((k) => k !== key).map((k) => `${ODDS[k].label} ${picked[k]}%`).join('');
+  const primary = `「${KINDS[chosen][0]}」で走る`;
+  const lower = `${head}${m.name}力 ${rankText(me.value)}16校で ${me.order}番目どう声をかける？${left3 ? `引き直す（あと${left3}回）` : ''}${cards}${under}${change}`;
   return {
-    text,
+    text: hud + band + pins + briefReport(view, f) + lower + primary,
     primary,
     teams,
-    asks,
+    asks: true,
     chosen,
-    facts: {
-      n, rank, sectionRank, lost, outRank, backRank, record, reasonKey, mass: !!mass, massOthers: massCount > 0 && !mass,
-      line: !!line, past: !!line && teams.some((t) => t.total - teams[0].total >= line.sec), shifted: !!line && line.sec !== rule.limitSec,
-      slipped: !!slipped, rivalSlips: others.length, slipCards: slipShown, swapped: !done && !!note,
-      titled: !done && titlesOf(state.members.find((x) => x.id === day.lineup[n]).prizes).length > 0,
-    },
+    facts: { ...rankFacts, reasonKey, mass: !!mass, massOthers: !!way && n === 4 && way.mass.filter(Boolean).length > 0 && !mass, slipCards: snowSlip, swapped: !!note },
   };
 }
 
-// 順位表を押して開いた「これまで」（完了条件9・10）：区間ごとの自分の順位（まだの区間は「—」）、往路と復路、全16校の順位と差。
-// 直前の区間で起きた校には、呼び名と秒。主ボタンは「本番にもどる」
-function expectedLog(state, view, rule = undefined) {
-  const day = state.day;
-  const n = day.calls.length;
-  const times = view.race.runs.map((x) => x.time);
-  const rivalSum = (from, to) => day.rivals.map((t) => sum(t.times.slice(from, to)));
-  const hud = hudText(view, '正月');
-  const half = (label, from) => {
-    const rank = n >= from + 4 ? rankOf(sum(times.slice(from, from + 4)), rivalSum(from, from + 4)) : null;
-    const cells = [0, 1, 2, 3].map((k) => `${from + k + 1}区${from + k < n ? `${rankOf(sum(times.slice(0, from + k + 1)), rivalSum(0, from + k + 1))}位` : '—'}`).join('');
-    return `${label} ${rank ? `${rank}位` : '—'}${rank === 1 ? `${label}優勝` : ''}${cells}`;
+// 順位表の板（押すと出る。D-076）：直前の走り（くわしい2行）、区間ごとの順位・往路と復路・全16校、次の区間を走る人の16校の強さ
+function expectedSheet(D, state, view, rule) {
+  const f = factsOf(D, state, view, rule);
+  const { n, teams, times, lost, day } = f;
+  const parts = [];
+  let line = null;
+  if (teams) {
+    parts.push(fullReport(view, f));
+    const half = (label, from) => {
+      const rank = n >= from + 4 ? rankOf(sum(times.slice(from, from + 4)), f.rivalSum(from, from + 4)) : null;
+      const cells = [0, 1, 2, 3].map((k) => `${from + k + 1}区${from + k < n ? `${f.history[from + k]}位` : '—'}`).join('');
+      return `${label} ${rank ? `${rank}位` : '—'}${rank === 1 ? `${label}優勝` : ''}${cells}`;
+    };
+    const massCount = f.way && n === 4 ? f.way.mass.filter(Boolean).length : 0;
+    const who = state.members.find((m) => m.id === day.lineup[n - 1]);
+    const fell = new Map(day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n).map((a) => [t.name, a.sec])));
+    if (f.last.slipped) fell.set(view.school.name, f.last.slipped);
+    assert.ok(who);
+    // 線（T-640 の4）：いま走る区間の襷渡しで数えるとき。1分を切ったら「あと○秒で」
+    line = n < 8 ? lineAt(teams, f.left, { asks: !lost, rule }) : null;
+    const rows = withLine(teams.map((t) => `${t.rank}${t.name}${fell.has(t.name) ? `${fallName(fell.get(t.name))} ${diff(fell.get(t.name))}` : ''}${span(t.total - teams[0].total)}`), teams, line);
+    parts.push(`${massCount ? `2日目の朝に、${massCount}校が一斉スタート` : ''}${half('往路', 0)}${half('復路', 4)}${rows}`);
+  }
+  if (!f.done) {
+    const field = fieldOf(D, state, view, n);
+    parts.push(`${n + 1}区を走る人の強さ強い順${field.map((t) => `${t.order}${t.name}${rankText(t.value)}`).join('')}`);
+  }
+  return {
+    title: teams ? '順位表と、これまでの走り' : '16校の強さ',
+    text: parts.join(''),
+    fell: teams ? day.rivals.some((t) => t.accidents.some((a) => a.section === n)) || !!(f.last && f.last.slipped) : false,
+    facts: { line: !!line, past: !!line && teams.some((t) => t.total - teams[0].total >= line.sec), shifted: !!line && line.sec !== (rule || { limitSec: 1200 }).limitSec },
   };
-  const teams = teamsAt(state, view.school.name, times, n);
-  const who = state.members.find((m) => m.id === day.lineup[n - 1]);
-  const luck = day.slips[who.id];
-  const mineSec = canSlip(day.weather[legOf(n)], n) && luck[0] < chanceOf(who.abilities.rough) * (day.calls[n - 1] === 'calm' ? 0.5 : 1) ? 150 + Math.floor(luck[1] * 211) : null;
-  const fell = new Map(day.rivals.flatMap((t) => t.accidents.filter((a) => a.section === n).map((a) => [t.name, a.sec])));
-  if (mineSec) fell.set(view.school.name, mineSec);
-  // 完了条件4（T-640）：「これまで」の全16校にも、いま走る区間の襷渡しで数えるときは線が入る（全部終わったら出さない）
-  const rows = withLine(teams.map((t) => `${t.rank}${t.name}${fell.has(t.name) ? `${fallName(fell.get(t.name))} ${diff(fell.get(t.name))}` : ''}${span(t.total - teams[0].total)}`), teams, lineAt(teams, n < 8 ? leftOf(state, times, n, rule) : null, { rule }));
-  return { text: `${hud}${half('往路', 0)}${half('復路', 4)}${rows}本番にもどる`, fell: fell.size };
+}
+// 板を出して、中身の文字を見る（state は動かさない）。→ 数え直した側
+function checkSheet(D, ui, state, rule, where) {
+  const sheet = ui.findScreen('race').sheet({ log: true });
+  const want = expectedSheet(D, state, D.engine.view(state), rule);
+  assert.equal(sheet.title, want.title, where);
+  assert.equal(sheet.body.filter(Boolean).map((x) => x.textContent).join(''), want.text, `${where}：順位表の板`);
+  assert.equal(sheet.foot, undefined, `${where}：板の下は「とじる」だけ`);
+  return want;
 }
 
 // 朝の2択（企画書6節・D-062）。聞かれている朝なら中身を確かめて、答える（keep なら「そのまま」を選んでから）。聞かれていなければ null
@@ -339,19 +366,20 @@ function answerMorning(D, ui, keep, where) {
   const out = view.members.find((m) => m.id === a.out.id);
   const sur = (x) => x.name.split(' ')[0];
   const text = byClass(tree, 'morning')[0].textContent;
-  assert.ok(text.startsWith(`${leg + 1}日目の朝`), `${where}：${text}`);
-  assert.ok(text.includes(`補欠の${into.grade}年`), `${where}：${text}`);
+  assert.ok(text.includes(`${leg + 1}日目の朝`), `${where}：${text}`);
   assert.ok(text.includes(`${sur(into)}を、${a.section}区に入れる？`), `${where}：${text}`);
-  assert.ok(text.includes(`約${span(a.sec)}速い`), `${where}：${text}`);
-  assert.ok(text.includes(`いまの${a.section}区・${out.grade}年`), `${where}：${text}`);
+  assert.ok(text.includes(`補欠・${into.grade}年`) && text.includes(`いまの${a.section}区・${out.grade}年`), `${where}：${text}`);
+  const band = () => byClass(tree, 'change')[0].textContent;
   const radios = () => find(tree, (x) => x.tag === 'input');
   assert.deepEqual(radios().map((x) => [x.value, x.checked === true]), [['swap', true], ['keep', false]], `${where}：札`);
   const go = () => byKey(tree, 'go').textContent;
+  assert.equal(band(), `${sur(into)}に替えると、${a.section}区は約${span(a.sec)}速い`, `${where}：緑の帯`);
   assert.equal(go(), `${sur(into)}に替える`, where);
   if (keep) {
     radios()[1].on.change();
     tree = render();
     assert.equal(go(), `${sur(out)}のまま`, where);
+    assert.equal(band(), `${sur(out)}のままなら、${a.section}区はいまのまま`, `${where}：緑の帯`);
   }
   assert.equal(JSON.stringify(ui.app.state), JSON.stringify(state), `${where}：見ただけで state が変わった`);
   byKey(tree, 'go').on.click();
@@ -362,10 +390,12 @@ function answerMorning(D, ui, keep, where) {
   return keep ? 'kept' : 'swappedInMorning';
 }
 
-// 声の札（radio）。聞かない区間・走り終えたあとは、1枚もない
+// 声の札（radio）。走り終えたあとは、1枚もない
 function check(D, state, tree, pressed, where, rule) {
   const view = D.engine.view(state);
-  const want = expected(D, state, view, pressed, rule);
+  const figures = byClass(tree, 'opt-label').map((x) => x.textContent);
+  if (figures.length) assert.equal(new Set(figures).size, 1, `${where}：札の数の種類がそろっていない ${figures}`);
+  const want = expected(D, state, view, pressed, rule, figures[0]);
   assert.equal(tree.textContent, want.text, where);
   const primary = find(tree, (x) => 'data-primary' in x.attrs);
   assert.equal(primary.length, 1, where);
@@ -415,6 +445,12 @@ test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は�
         if (asked) { seen.morning += 1; seen[asked] += 1; }
         let tree = render();
         let want = check(D, ui.app.state, tree, undefined, where, rule);
+        // 板は重いので、3場面に1回（板の開け閉めは下のテストが別に回す）
+        if ((seed + n) % 3 === 0) {
+          const inSheet = checkSheet(D, ui, ui.app.state, rule, where).facts;
+          if (inSheet.line) { seen[inSheet.past ? 'lineAmong' : 'lineBottom'] += 1; seen.line += 1; }
+          if (inSheet.shifted) seen.shifted += 1;
+        }
         // 4回に1回は引き直す。同じ3枚にはならず、区間は進まない
         if (pick(4) === 0 && byKey(tree, 'deal')) {
           const before = ui.app.state.day.hand.slice().sort().join();
@@ -436,9 +472,7 @@ test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は�
         if (facts.lost) { seen.lost += 1; seen.lostNo[n + 1] = true; }
         if (facts.sectionRank === 1) seen.prize += 1;
         if (facts.outRank === 1) seen.outWin += 1;
-        for (const k of ['record', 'slipped', 'rivalSlips', 'slipCards', 'swapped', 'titled', 'mass', 'massOthers', 'shifted']) if (facts[k]) seen[k] += 1;
-        if (facts.line) seen[facts.past ? 'lineAmong' : 'lineBottom'] += 1;
-        if (facts.line) seen.line += 1;
+        for (const k of ['record', 'slipped', 'rivalSlips', 'slipCards', 'swapped', 'titled', 'mass', 'massOthers']) if (facts[k]) seen[k] += 1;
         if (mode === 'easy') seen.easy += 1;
 
         // 聞く区間は、札を何度か押し替える（選ぶだけで、走らない）。聞かない区間は、押す札がない
@@ -461,6 +495,7 @@ test('T-204 の1・2・4・6〜9・T-641・T-647：大会の画面の文字は�
       }
       const tree = render();
       const { facts } = check(D, ui.app.state, tree, undefined, `seed ${seed}：8区のあと`, rule);
+      checkSheet(D, ui, ui.app.state, rule, `seed ${seed}：8区のあと`);
       if (facts.backRank === 1) seen.backWin += 1;
       if (facts.sectionRank === 1) seen.prize += 1;
       byKey(tree, 'go').on.click();
@@ -478,7 +513,8 @@ test('T-204 の3：走る前の画面は、当日の出来・ライバルのこ�
   const { D, ui } = loadUi();
   const render = (state) => {
     ui.app.state = state;
-    return dump(ui.findScreen('race').render({}));
+    const sheet = ui.findScreen('race').sheet({ log: true });
+    return dump(ui.findScreen('race').render({})) + sheet.title + sheet.body.filter(Boolean).map((x) => dump(x)).join('');
   };
   let screens = 0;
   let effective = 0;
@@ -531,7 +567,7 @@ test('H-006・D-018：本番力が適性に入らない区間の、次の走者�
     (function drop(node) {
       if ('text' in node) return;
       const cls = (node.className || '').split(' ');
-      if (cls.includes('picks') || cls.includes('foot') || 'data-primary' in node.attrs) { node.childNodes = []; return; }
+      if (cls.includes('choose') || cls.includes('links') || cls.includes('foot') || 'data-primary' in node.attrs) { node.childNodes = []; return; }
       node.childNodes.forEach(drop);
     })(tree);
     return dump(tree);
@@ -582,9 +618,10 @@ test('T-637 の2・3：窓の4校の名前（目印）は順位の順で、自�
         if (!teams) {
           assert.equal(racers.length, 16, where);
           assert.ok(racers.every((x) => x.attrs['data-runner'] === ''), `${where}：1区の前に校名が目印に出ている`);
-          // 台の右の「1区を走る人の強さ」（T-641 の4、D-047）のほかには、画面のどの属性にも、ライバルの校名がない
-          assert.equal(byClass(tree, 'field').length, 1, where);
-          const all = dump(tree, 'field');
+          // 16校の強さは「16校の強さ」の板の中（D-047・D-076）。画面のどの文字・属性にも、ライバルの校名がない
+          assert.equal(byClass(tree, 'field').length, 0, where);
+          assert.equal(byClass(ui.findScreen('race').sheet({ log: true }).body.filter(Boolean)[0], 'row').length, 16, where);
+          const all = dump(tree);
           for (const t of state.day.rivals) assert.ok(!all.includes(t.name), `${where}：${t.name} が出ている`);
           seen.pack += 1;
         } else {
@@ -605,10 +642,10 @@ test('T-637 の2・3：窓の4校の名前（目印）は順位の順で、自�
   for (const [k, v] of Object.entries(seen)) assert.ok(v > 0, `${k} の場面がない`);
 });
 
-test('T-637 の9・10・21：順位表を押すと「これまで」が出て、区間ごとの順位・往路と復路・全16校は中の値と合う。もどると元のとおりで、何も進まない', () => {
-  const { D, ui } = loadUi();
-  const seen = { logs: 0, fell: 0, done: 0, withCall: 0, noButton: 0 };
-  // 開くときも、もどるときも、連打よけを始める（「本番にもどる」と「スピン」は同じ場所。2度押しで次の区間を走らせない）
+test('T-637 の9・10・21（D-076）：順位表を押すと板が出て、区間ごとの順位・往路と復路・全16校・16校の強さは中の値と合う。とじると元のとおりで、何も進まない', () => {
+  const { D, ui, doc } = loadUi();
+  const seen = { logs: 0, fell: 0, done: 0, withCall: 0, before: 0 };
+  // とじるときに連打よけを始める（「とじる」と「走る」は同じ場所。2度押しで次の区間を走らせない）
   let guards = 0;
   const start = ui.tapGuard.start;
   ui.tapGuard.start = () => { guards += 1; start(); };
@@ -624,47 +661,47 @@ test('T-637 の9・10・21：順位表を押すと「これまで」が出て、
         const view = D.engine.view(state);
         const local = {};
         const render = () => ui.findScreen('race').render(local);
+        const sheetOf = () => ui.findScreen('race').sheet(local);
         let tree = render();
         const where = `seed ${seed}・${view.year}年目・${view.race.runs.length}区のあと`;
-        if (!view.race.runs.length) {
-          // 1区の前は、押せるもの（順位表）がない
-          assert.equal(byKey(tree, 'log-open'), undefined, where);
-          assert.deepEqual(byClass(tree, 'teams').map((x) => x.className), ['teams field'], where); // 強さの表だけ（押せない）
-          assert.equal(find(byClass(tree, 'teams')[0], (x) => x.tag === 'button').length, 0, where);
-          seen.noButton += 1;
-        } else {
-          if (!view.race.done && pick(2)) {
-            const key = view.race.choices[pick(3)].call;
-            find(tree, (x) => x.tag === 'input' && x.attrs['data-key'] === `call-${key}`)[0].on.change();
-            tree = render();
-            seen.withCall += 1;
-          }
-          const before = dump(tree);
-          const saved = JSON.stringify(state);
-          const chosen = local.call || null;
-          const from = guards;
-          byKey(tree, 'log-open').on.click();
-          assert.equal(guards, from + 1, `${where}：開いたときに連打よけが始まらない`);
-          const open = render();
-          const want = expectedLog(state, view);
-          assert.equal(open.textContent, want.text, where);
-          const primary = find(open, (x) => 'data-primary' in x.attrs);
-          assert.deepEqual([primary.length, primary[0].textContent], [1, '本番にもどる'], where);
-          // ふだんの画面の窓・台・次の走者はない。押せるのは「本番にもどる」だけ
-          assert.deepEqual([byClass(open, 'view').length, byClass(open, 'reel').length, byClass(open, 'relay').length, find(open, (x) => x.tag === 'button').length], [0, 0, 0, 1], where);
-          byKey(open, 'log-close').on.click({ isTrusted: false });
-          assert.equal(guards, from + 2, `${where}：もどったときに連打よけが始まらない`);
-          const back = render();
-          assert.equal(dump(back), before, `${where}：もどったあとが違う`);
-          assert.equal(local.call || null, chosen, `${where}：声の選びが変わった`);
-          assert.equal(ui.app.state, state, where);
-          assert.equal(JSON.stringify(state), saved, `${where}：開くだけで state が変わった`);
-          // ふだんの画面には、区間ごとの順位のマスがない（完了条件9）
-          assert.equal(byClass(back, 'cell').length, 0, where);
-          seen.logs += 1;
-          if (want.fell) seen.fell += 1;
-          if (view.race.done) seen.done += 1;
+        assert.equal(sheetOf(), null, `${where}：押す前に板が出ている`);
+        if (!view.race.done && pick(2)) {
+          const key = view.race.choices[pick(3)].call;
+          find(tree, (x) => x.tag === 'input' && x.attrs['data-key'] === `call-${key}`)[0].on.change();
+          tree = render();
+          seen.withCall += 1;
         }
+        const before = dump(tree);
+        const saved = JSON.stringify(state);
+        const chosen = local.call || null;
+        byKey(tree, 'log-open').on.click();
+        assert.equal(local.log, true, `${where}：板が開かない`);
+        const sheet = sheetOf();
+        const want = expectedSheet(D, state, view);
+        assert.equal(sheet.title, want.title, where);
+        assert.equal(sheet.body.filter(Boolean).map((x) => x.textContent).join(''), want.text, where);
+        // 板の中に、押せるものはない（下は「とじる」だけ。parts-choose.js）
+        for (const node of sheet.body.filter(Boolean)) assert.equal(find(node, (x) => x.tag === 'button' || x.tag === 'input').length, 0, where);
+        const from = guards;
+        // 板の「とじる」を押す（閉じた直後は、後ろの「走る」が効かないこと。部品の側は ui-sheet-spec が秒まで見る）
+        const holder = doc.createElement('div');
+        holder.appendChild(doc.createElement('div'));
+        ui.sheet.attach(holder, sheet);
+        const close = holder.firstChild.querySelector('[data-key="sheet-close"]');
+        close.on.click({ isTrusted: false, target: close });
+        assert.ok(guards > from, `${where}：とじたときに連打よけが始まらない`);
+        assert.equal(sheetOf(), null, `${where}：とじても板が残る`);
+        const back = render();
+        assert.equal(dump(back), before, `${where}：もどったあとが違う`);
+        assert.equal(local.call || null, chosen, `${where}：声の選びが変わった`);
+        assert.equal(ui.app.state, state, where);
+        assert.equal(JSON.stringify(state), saved, `${where}：開くだけで state が変わった`);
+        // ふだんの画面には、区間ごとの順位のマスがない（完了条件9）
+        assert.equal(byClass(back, 'cell').length, 0, where);
+        seen.logs += 1;
+        if (!view.race.runs.length) seen.before += 1;
+        if (want.fell) seen.fell += 1;
+        if (view.race.done) seen.done += 1;
       }
       state = D.engine.apply(state, D.sim.choose(state, ai)).state;
     }
