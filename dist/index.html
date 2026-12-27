@@ -302,7 +302,7 @@ results: { failed: 0, ran: 20, seeded: 40, top3: 60, won: 80 },
 topRank: 3,
 perReputation: 0.5,
 
-sponsor: { income: 20, start: 1, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
+sponsor: { income: 20, start: 2, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
 };
 
 
@@ -349,7 +349,7 @@ rookieBonusMax: 8,
 const qualifier = {
 runners: 8,
 spread: 3,
-line: 55.2,
+line: 53.5,
 secPerPoint: 10,
 minMarginSec: 1,
 chanceRange: [1, 99],
@@ -397,7 +397,7 @@ nerve: 50,
 
 rough: { base: 50, pull: 0.5, spread: 10 },
 staminaSpread: 7,
-paceSec: 22,
+paceSec: 30,
 },
 
 
@@ -4416,6 +4416,7 @@ budget,
 next: budget && {
 year: state.year + 1,
 left: Dopa.config.contract.years - state.year,
+exempt: row.seeded,
 leaves: state.members.filter(isLastGrade).map((m) => ({ memberId: m.id, name: m.name, section: sectionOf(m.id) })),
 },
 };
@@ -5038,6 +5039,11 @@ none: () => ({}),
 
 suit: (view) => menusFrom(view.train.grid, ({ now }) => 1 + now.reduce((top, cell, i) => (cell.value > now[top].value ? i : top), 0)),
 
+random(view, draw) {
+const rng = draw('menu', view.train.index);
+return menusFrom(view.train.menus, () => rng.pick(Dopa.config.race.sections).no);
+},
+
 
 next(view) {
 const menus = planners.advised(view);
@@ -5089,7 +5095,7 @@ return table[kind];
 
 
 function trainAction(view, state, ai, draw) {
-const menus = known(planners, ai.menu, '個人メニューの決め方')(view);
+const menus = known(planners, ai.menu, '個人メニューの決め方')(view, draw);
 const always = Object.fromEntries(Dopa.config.train.places.map(({ key }) => [key, () => (view.train.places.some((p) => p.key === key) ? key : view.train.places[0].key)]));
 const placer = known({ ...always, ...placers }, ai.place, '行き先の決め方');
 const [home, ...others] = view.train.places;
@@ -5141,8 +5147,15 @@ early: bestCall,
 
 rarest: (view) => view.race.choices.reduce((a, b) => (rarity(b.rare) > rarity(a.rare) ? b : a)).call,
 random: (view, draw) => draw('call', view.race.next).pick(view.race.choices).call,
+left: (view) => view.race.choices[0].call,
 
 snow: (view) => (view.race.nextSlip && view.race.choices.some((c) => c.call === 'calm') ? 'calm' : bestCall(view)),
+};
+
+
+const callerOf = (kind) => {
+const always = Object.fromEntries(Dopa.config.call.kinds.map(({ key }) => [key, (view) => (view.race.choices.some((c) => c.call === key) ? key : bestCall(view))]));
+return known({ ...always, ...callers }, kind, '声の札の決め方');
 };
 
 
@@ -5158,6 +5171,10 @@ none: () => null,
 
 advised({ race: { advice } }) {
 return advice && { section: advice.section, memberId: advice.in.id };
+},
+
+random(view, draw) {
+return view.race.advice && draw('swap', view.race.next).pick([true, false]) ? swappers.advised(view) : null;
 },
 
 morning(view) {
@@ -5207,9 +5224,9 @@ case 'entry':
 return { type: 'enter', lineup: lineups[ai.lineup](view, draw) };
 case 'race': {
 if (view.race.done) return { type: 'next' };
-const swap = swappers[ai.swap || 'none'](view);
+const swap = swappers[ai.swap || 'none'](view, draw);
 if (swap) return { type: 'swap', ...swap };
-return redeals(view, ai.call) ? { type: 'deal' } : { type: 'run', call: known(callers, ai.call, '声の札の決め方')(view, draw) };
+return redeals(view, ai.call) ? { type: 'deal' } : { type: 'run', call: callerOf(ai.call)(view, draw) };
 }
 case 'result':
 case 'review':

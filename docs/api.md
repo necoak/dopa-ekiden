@@ -1512,6 +1512,8 @@ view.contract.years                                   // 最大10行。prestige 
 - 勧誘の `grown`・`spread` は「4年の正月」（契約の終わりが先なら、最後の正月）の数
 - 画面：`review` の見本は、なし（続投）・`spared`・`dismissed`・`won`。`contract` は、なし（勇退）・`legend`・`cheer`・`end`（解任）・`alumni`。演出の段は `review: { rise: 600 }`（評判が動いた年だけ）。上の帯は「○年目（最長10年）」と `view.stake` の3通り
 - 見本のシードを探すときは `view(state, { lazy: true })`。`sample.past` は、`seeds` の最後より前の契約の決め方
+- `review.next.exempt`：来年、予選会が免除か（真偽。H-031）。画面は `review.result` から判断せず、これを読む
+- 自動プレイの決め方に、`menu: 'random'`・`swap: 'random'`・`call: 'left'`・`call: 札の key`（手にあれば必ずそれ、なければおすすめ）を足した。`tools/sim.mjs` は `--part 1|2|3` で分けて回せる
 - 自動プレイ：`row.years[]` に `prestige`・`spared`、`summary` に `yearWinRate`・`winsByYear`
 
 ### 11.8 顔とプロフィール（D-064。T-652）
