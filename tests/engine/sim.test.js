@@ -440,6 +440,41 @@ function raceView(cards, { next = 4, dealsLeft = 3 } = {}) {
   return { phase: 'race', year: 1, members: [], race: { done: false, next, dealsLeft, choices, nextSlip: null } };
 }
 
+test('決め方 random（個人メニュー・朝の2択）：12人ともでたらめな区間を、かたよりなく。すすめを聞かれた朝は、半々で従う。left はいつも左の札。札の key は、手にあれば必ずそれ、なければおすすめ', () => {
+  const D = loadEngineFast();
+  const ai = { ...BASE, menu: 'random', swap: 'random', call: 'left' };
+  const nos = new Array(8).fill(0);
+  const asked = { yes: 0, no: 0 };
+  const held = {};
+  let differs = 0;
+  let before = null;
+  for (let seed = 1; seed <= 20; seed += 1) {
+    walk(D, seed, ai, (state, action) => {
+      if (action.type === 'train') {
+        assert.deepEqual([Object.keys(action.menus), action.keep], [state.members.map((m) => m.id), []]);
+        Object.values(action.menus).forEach((no) => (nos[no - 1] += 1));
+        differs += before !== null && JSON.stringify(Object.values(action.menus)) !== before;
+        before = JSON.stringify(Object.values(action.menus));
+      }
+      if (state.phase !== 'race' || action.type === 'next') return;
+      const { advice, choices } = D.season.view(state).race;
+      if (advice) asked[action.type === 'swap' ? 'yes' : 'no'] += 1;
+      else assert.equal(action.type, 'run', '聞かれなければ、入れ替えない');
+      if (action.type === 'swap') return assert.deepEqual([action.section, action.memberId], [advice.section, advice.in.id]);
+      assert.equal(action.call, choices[0].call);
+      for (const { key } of D.config.call.kinds) {
+        const has = choices.some((c) => c.call === key);
+        held[key] = (held[key] || 0) + has;
+        assert.equal(D.sim.choose(state, { ...ai, call: key, swap: 'none' }).call, has ? key : choices.find((c) => c.best).call);
+      }
+    });
+  }
+  const total = nos.reduce((x, y) => x + y);
+  for (const n of nos) assert.ok(Math.abs(n / total - 1 / 8) < 0.02, nos.join());
+  assert.ok(differs > 400 && asked.yes > 30 && Math.abs(asked.yes / (asked.yes + asked.no) - 0.5) < 0.15, JSON.stringify([differs, asked]));
+  assert.ok(Object.values(held).every((n) => n > 5), JSON.stringify(held));
+});
+
 test('札の決め方：none は声なし。advised はおすすめで、引き直さない。rarest はレア度の高い札（同じなら左）', () => {
   const choose = (cards, call, over) => chooseFrom(raceView(cards, over), { call });
   assert.deepEqual(choose(['push', 'calm', 'zone'], 'none'), { type: 'run', call: null });
@@ -497,7 +532,7 @@ test('札の random：3枚から、かたよりなく。実際の契約では、
 
 // ---- 運は AI によらない ----
 
-test('同じ seed なら、どの AI でもライバル・リール・当日の出来・候補の能力が同じ（I7 は同じ seed どうしで比べる）', () => {
+test('同じ seed なら、どの AI でもライバル・リール・当日の出来・候補の能力が同じ（腕の差は、同じ seed どうしで比べる）', () => {
   const D = loadEngineFast();
   D.config.title.nerveGain = 0; // 初めての区間賞の本番力は、走り方で変わる
   D.config.prestige.rookieBonusMax = 0; // 評判も、成績で動いて候補の能力に足される
@@ -678,7 +713,7 @@ test('career：部費の数え（places・huge・income・money・sponsors・mon
     assert.deepEqual(row.years.map((y) => y.menuSec), menuSec);
     if (ai.menu === 'none') assert.ok(menuSec.every((sec) => sec === null), 'だれもメニューを使わなければ null');
     assert.equal(row.moneyLeft, end.money);
-    assert.equal(row.years[0].income, 120);
+    assert.equal(row.years[0].income, 140);
   }
   assert.ok(abroad > 5, `${abroad}`);
 });
@@ -722,49 +757,47 @@ const run = (...args) => {
   return { code: r.status, out: r.stdout, err: r.stderr };
 };
 
-test('tools/sim.mjs：I1〜I20 を1行ずつ出し、最後の行は「結果: 合格数/20 合格」。結果は分担の数で変わらない', () => {
-  const small = run('--n', '30', '--workers', '1');
-  const rows = small.out.split('\n').filter((l) => /^\| I\d/.test(l)).map((l) => l.split('|').map((c) => c.trim()));
-  assert.deepEqual(rows.map((r) => r[1]), ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I9', 'I10', 'I11', 'I12', 'I13', 'I14', 'I15', 'I16', 'I17', 'I18', 'I19', 'I20']);
-  assert.deepEqual(rows.map((r) => r[3]), ['10〜20%', '5〜20%', '3〜10%', '15〜35%', '3位以上', '毎年よくなる', 'でたらめに 1pt以上、レア度の高い順に 0pt以上', '35〜55%', '20pt以上', '12・11・4 ちょうど', '2pt以上', '1pt以上', '見立てに +1pt未満、総合に 0pt以上', '0pt以上', '1.4倍以上', '0.5位以上', '1.0位以内', 'どれも 1pt以上', '0pt以上 / 0pt未満', '半分以下']);
+const idsOf = (r) => r.out.split('\n').filter((l) => /^\| I\d/.test(l)).map((l) => l.split('|').map((c) => c.trim()));
+
+test('tools/sim.mjs：I1〜I15 を1行ずつ出し、最後の行は「結果: 合格数/15 合格」。結果は分担の数で変わらない。--part は、その組で測れる条件だけ', () => {
+  const small = run('--n', '22', '--workers', '1');
+  const rows = idsOf(small);
+  const all = Array.from({ length: 15 }, (_, i) => `I${i + 1}`);
+  assert.deepEqual(rows.map((r) => r[1]), all);
+  assert.deepEqual(rows.map((r) => r[3]), [
+    '45〜60%', '8〜14%', '15〜30%', '5〜15%', '毎年', '1.8倍以下、10年目でも 30% 以下', '+4pt 以上', '+1pt 以上', '+2pt 以上', 'どれも +0.5pt まで', '1.3〜2.5倍', '3倍以上', '1.4倍以上', '半分以下', '12・11・4 ちょうど',
+  ]);
   const passed = rows.filter((r) => r[5] === '合格').length;
   assert.ok(rows.every((r) => ['合格', '不合格'].includes(r[5])));
-  assert.equal(small.out.trimEnd().split('\n').pop(), `結果: ${passed}/20 合格`);
-  assert.equal(small.code, passed === 20 ? 0 : 1);
-  assert.equal(rows[9][5], '合格');
+  assert.equal(small.out.trimEnd().split('\n').pop(), `結果: ${passed}/15 合格`);
+  assert.equal(small.code, passed === 15 ? 0 : 1);
+  assert.equal(rows[14][5], '合格');
   const strip = (text) => text.replace(/[\d.]+秒/, '');
-  assert.equal(strip(run('--n', '30', '--workers', '3').out), strip(small.out));
-});
+  assert.equal(strip(run('--n', '22', '--workers', '3').out), strip(small.out));
 
-test('tools/sim.mjs --skill-place use：腕を比べる7つだけを「使い切り」の組で測り、参考と出す。合格に数えず、終了コードは 1', () => {
-  const lines = (out) => Object.fromEntries(out.split('\n').filter((l) => /^\| I\d/.test(l)).map((l) => l.split('|').map((c) => c.trim())).filter((c) => c.length === 7).map((c) => [c[1], c]));
-  const usual = run('--n', '60');
-  const swapped = run('--n', '60', '--skill-place', 'use');
-  const [a, b] = [lines(usual.out), lines(swapped.out)];
-  const skills = ['I5', 'I7', 'I11', 'I12', 'I13', 'I14', 'I16'];
-  assert.match(swapped.out, /参考。合否に数えない/);
-  assert.ok(!/参考。合否に数えない/.test(usual.out));
-  for (const id of Object.keys(a)) {
-    if (skills.includes(id)) {
-      assert.match(b[id][5], /^参考（足り(ている|ない)）$/, id);
-      assert.notEqual(b[id][4], a[id][4], id);
-    } else if (id !== 'I10') assert.deepEqual(b[id], a[id], `${id} は変わらない`);
-  }
-  const passed = Object.values(b).filter((c) => c[5] === '合格').length;
-  assert.equal(swapped.out.trimEnd().split('\n').pop(), `結果: ${passed}/20 合格`);
-  assert.equal(swapped.code, 1);
-  assert.equal(run('--n', '10', '--skill-place', 'home').code, 2);
+  // 分けて回したものを合わせると、全部になる。値も同じ（スピンの数だけは、回した組の全部で数える）
+  const parts = ['1', '2', '3'].map((part) => run('--n', '22', '--part', part));
+  assert.deepEqual([...new Set(parts.flatMap((p) => idsOf(p).map((r) => r[1])))].sort(), all.slice().sort());
+  const only = { 1: ['I7', 'I8', 'I9'], 2: ['I10'], 3: ['I11', 'I12'] };
+  parts.forEach((p, i) => {
+    const got = idsOf(p);
+    assert.deepEqual(['I7', 'I8', 'I9', 'I10', 'I11', 'I12'].filter((id) => got.some((r) => r[1] === id)), only[i + 1]);
+    for (const row of got) if (row[1] !== 'I15') assert.deepEqual(row, rows.find((r) => r[1] === row[1]));
+    assert.match(p.out, new RegExp(`結果: \\d+/${got.length} 合格\\n$`));
+  });
+  assert.equal(run('--n', '10', '--part', '4').code, 2);
 });
 
 test('tools/sim.mjs：--set で値を替え、--seed-from で別の人たちを測る。知らない道・種類の違う値は断る（終了コード2）', () => {
   const line = (r, id) => r.out.split('\n').find((l) => l.startsWith(`| ${id} `));
-  const few = ['--n', '10']; // 1契約が10年なので、人数は少なく
+  const few = ['--n', '10', '--part', '1']; // 1契約が10年なので、人数は少なく
+  const { line: LINE } = loadEngineFast().config.qualifier;
   const all = run(...few, '--set', 'qualifier.line=-1000', '--set', 'call.kinds.push.weightTimes.brake=15');
-  assert.match(all.out, /qualifier\.line：55\.2 → -1000/);
+  assert.ok(all.out.includes(`qualifier.line：${LINE} → -1000`));
   assert.match(all.out, /call\.kinds\.push\.weightTimes\.brake：8 → 15/);
-  assert.match(line(all, 'I4'), / 0\.0% /, 'だれも予選会に落ちない');
-  assert.match(line(run(...few, '--set', 'qualifier.line=1000'), 'I3'), / 100\.0% /, '全員が解任');
-  assert.notEqual(line(run(...few), 'I6'), line(run(...few, '--seed-from', '5000'), 'I6'));
+  assert.match(line(all, 'I3'), / 0\.0%（/, 'だれも予選会に落ちない');
+  assert.match(line(run(...few, '--set', 'qualifier.line=1000'), 'I4'), / 100\.0%（/, '全員が解任');
+  assert.notEqual(line(run(...few), 'I5'), line(run(...few, '--seed-from', '5000'), 'I5'));
   for (const bad of ['qualifier.lines=1', 'qualifier.line="52"', 'reel.tiers.x.prob=1', 'qualifier.line', 'race.tiers=1', 'qualifier.line=abc']) {
     const r = run(...few, '--set', bad);
     assert.equal(r.code, 2, bad);
@@ -777,146 +810,101 @@ test('tools/sim.mjs：--set で値を替え、--seed-from で別の人たちを�
   const half = run(...few, ...late);
   assert.equal(half.code, 2);
   assert.match(half.err, /合計が 1 でない/);
-  // 予選落ちが1件もないと、その年のスピンの数を確かめていないので、I10 は合格にしない
-  assert.match(line(all, 'I10'), /予選落ち 0件 .*\| 不合格 \|$/);
+  // 予選落ちが1件もないと、その年のスピンの数を確かめていないので、合格にしない
+  assert.match(line(all, 'I15'), /予選落ち 0件 .*\| 不合格 \|$/);
 });
 
-// 手で作った行：wins は優勝した人数、ranks は年ごとの順位（全員同じ。null は予選落ちの年）
-// income は年ごとの収入、left は契約の終わりの残り
-const people = (n, { wins = 0, ranks = [7, 6, 5, 4], income = 100, left = 50 } = {}) =>
-  Array.from({ length: n }, (_, i) => ({
-    ending: 'retired', wins: i < wins ? 1 : 0, seeds: 1, ended: true, moneyLeft: left,
-    years: ranks.map((rank, y) => {
-      const exempt = y > 0 && rank !== null;
-      return { year: y + 1, exempt, passed: exempt ? null : rank !== null, ran: rank !== null, rank, spins: rank === null ? 4 : exempt ? 11 : 12, income };
-    }),
-  }));
-const PLACE_GROUPS = ['home', 'cross', 'altitude', 'abroad', 'use', 'sell', 'sellAlways']; // I18〜I20
-async function judgeWith(groups, skillPlace) {
+// 手で作った契約。ranks は年ごとの順位（null は予選落ちの年）、income は年ごとの収入、left は契約の終わりの残り
+const career = (ranks, { ending = 'retired', income = 100, left = 50 } = {}) => ({
+  ending, wins: ranks.filter((r) => r === 1).length, seeds: 1, ended: true, moneyLeft: left,
+  years: ranks.map((rank, y) => {
+    const exempt = y > 0 && rank !== null;
+    return {
+      year: y + 1, exempt, passed: exempt ? null : rank !== null, ran: rank !== null, rank, power: rank, weather: rank === null ? null : { out: 'sunny', back: 'cold' },
+      spins: rank === null ? 4 : exempt ? 11 : 12, income,
+    };
+  }),
+});
+// n 個の契約。はじめの wins 個だけ、at 年目に優勝する。ほかの年は 9位
+const people = (n, wins, over, at = 5) => Array.from({ length: n }, (_, i) => career(Array.from({ length: 10 }, (__, y) => (i < wins && y === at - 1 ? 1 : 9)), over));
+async function judgeWith(rows) {
   const D = loadEngineFast();
   const { judge } = await import(pathToFileURL(path.join(ROOT, 'tools', 'sim.mjs')).href);
-  const rows = { fit: people(40), advised: people(40), anyCard: people(40), rarest: people(40), random: people(10), prestige: people(10), easy: people(10), ...groups() };
-  rows.pace = rows.pace || rows.fit;
-  for (const key of ['type', 'gamble', 'safe', 'mark']) rows[key] = rows[key] || rows.pace;
-  for (const key of PLACE_GROUPS) rows[key] = rows[key] || rows.fit;
-  rows.ready = rows.fit; // I15〜I17 は sim-weather.test.js
-  const stats = Object.fromEntries(Object.entries(rows).map(([key, list]) => [key, D.sim.summary(list)]));
-  return Object.fromEntries(judge(rows, stats, skillPlace).results.map((r) => [r.id, r]));
+  const { results, sure } = judge(rows, Object.fromEntries(Object.entries(rows).map(([key, list]) => [key, D.sim.summary(list)])));
+  return { ...Object.fromEntries(results.map((r) => [r.id, r])), sure };
 }
+const FIXED = ['sales', 'gamble', 'push', 'calm', 'water', 'cheer', 'front', 'secret', 'zone'];
 
-test('I9：差がちょうど 20pt なら合格、1人ぶんでも足りなければ不合格（小数の誤差で動かない）', async () => {
-  for (let wins = 0; wins <= 32; wins += 4) {
-    const at = async (easy, fit) => (await judgeWith(() => ({ fit: people(40, { wins: fit }), easy: people(10, { wins: easy }) }))).I9;
-    const just = await at(wins / 4 + 2, wins);
-    assert.equal(just.ok, true, `接待 ${wins / 4 + 2}/10、通常 ${wins}/40：${just.actual}`);
-    assert.equal((await at(wins / 4 + 2, wins + 1)).ok, false, `通常 ${wins + 1}/40`);
-  }
-  assert.ok(0.3 - 0.1 < 0.2, '小数のまま引くと、ちょうどの差が足りなく見える例');
+test('judge I1〜I4：線のちょうどは合格、1人ぶん外れると不合格。1年あたりは、優勝の数 ÷ 務めた年（予選落ちの年も入れる）', async () => {
+  const n = 1000;
+  const wins = async (count) => (await judgeWith({ advised: people(n, count) })).I1.ok;
+  assert.deepEqual([await wins(450), await wins(449), await wins(600), await wins(601)], [true, false, true, false]);
+  // 1契約に2回優勝する人を足して、1年あたり 8% と 14%
+  const yearly = async (once, twice) => (await judgeWith({ advised: [...people(once + twice, once + twice), ...people(n - once - twice, 0)].map((r, i) => (i < twice ? career([9, 9, 9, 1, 1, 9, 9, 9, 9, 9]) : r)) })).I2;
+  assert.deepEqual([(await yearly(400, 200)).ok, (await yearly(399, 200)).ok, (await yearly(200, 600)).ok, (await yearly(201, 600)).ok], [true, false, true, false]);
+  const { I2 } = await judgeWith({ advised: [career([1, null, null], { ending: 'dismissed' }), career([9, 9, 9, 9, 1, 9, 9, 9, 9, 9])] });
+  assert.match(I2.actual, /^15\.38%/, '2 ÷ 13年');
+  const failed = async (count) => (await judgeWith({ advised: [...Array.from({ length: count }, () => career([null, 9, 9])), ...people(n - count, 0)] })).I3.ok;
+  assert.deepEqual([await failed(150), await failed(149), await failed(300), await failed(301)], [true, false, true, false]);
+  const fired = async (count) => (await judgeWith({ advised: [...Array.from({ length: count }, () => career([null, null], { ending: 'dismissed' })), ...people(n - count, 0)] })).I4.ok;
+  assert.deepEqual([await fired(50), await fired(49), await fired(150), await fired(151)], [true, false, true, false]);
 });
 
-test('I5：平均順位の差がちょうど3位なら合格、少しでも足りなければ不合格（小数の誤差で動かない）', async () => {
-  // 通常は 10人 × 1年で順位の合計が sum、でたらめはその全員が3位ずつ下
-  const spread = (sum) => Array.from({ length: 10 }, (_, i) => people(1, { ranks: [Math.floor(sum / 10) + (i < sum % 10 ? 1 : 0)] })[0]);
-  let slips = 0;
-  for (let sum = 10; sum <= 120; sum += 1) {
-    const at = async (random) => (await judgeWith(() => ({ fit: spread(sum), random: spread(random) }))).I5.ok;
-    assert.equal(await at(sum + 30), true, `合計 ${sum}`);
-    assert.equal(await at(sum + 29), false, `合計 ${sum}`);
-    if ((sum + 30) / 10 - sum / 10 < 3) slips += 1;
-  }
-  assert.ok(slips > 0, '小数のまま引くと外れる例が入っている');
+test('judge I5・I6：4年目まで毎年よくなる（5年目からは見ない）。雪だるまは、7〜10年目の割合 ÷ 4年目の割合が 1.8倍まで、10年目が 30% まで', async () => {
+  const ranks = async (list) => (await judgeWith({ advised: [career([...list, 12, 12, 12, 12, 12, 12])] })).I5.ok;
+  assert.deepEqual([await ranks([9, 8, 7, 6]), await ranks([9, 8, 8, 6]), await ranks([9, 8, 7, 8]), await ranks([null, 8, 7, 6])], [true, false, false, false]);
+  // 4年目に 100人、7〜10年目に late 人ずつ優勝する 1000契約
+  const late = async (counts) => (await judgeWith({ advised: Array.from({ length: 1000 }, (_, i) => career([9, 9, 9, i < 100 ? 1 : 9, 9, 9, ...counts.map((c) => (i < c ? 1 : 9))])) })).I6;
+  assert.deepEqual([(await late([180, 180, 180, 180])).ok, (await late([180, 180, 181, 180])).ok], [true, false]);
+  assert.deepEqual([(await late([100, 100, 100, 300])).ok, (await late([100, 100, 100, 301])).ok], [true, false]);
+  assert.match((await late([180, 180, 180, 180])).actual, /^1\.80倍（18\.0% と 10\.0%）／10年目 18\.0%$/);
+  assert.equal((await judgeWith({ advised: people(100, 0) })).I6.ok, false, '4年目の優勝が1つもなければ、測れない');
 });
 
-test('I10：3種類の年がどれも1件以上あり、数がちょうどのときだけ合格', async () => {
-  const random = (ranks) => () => ({ random: people(10, { ranks }) });
-  const all = (await judgeWith(random([null, 9, 9, 9]))).I10;
-  assert.deepEqual([all.ok, all.actual], [true, '未完 0人 / 予選会あり 12、免除 11、予選落ち 4']);
-  const noFail = (await judgeWith(random([9, 9, 9, 9]))).I10;
-  assert.deepEqual([noFail.ok, noFail.actual], [false, '未完 0人 / 予選会あり 12、免除 11、予選落ち 0件']);
-  const off = (await judgeWith(() => {
-    const rows = people(10, { ranks: [null, 9, 9, 9] });
-    rows[3].years[0].spins = 5;
-    return { random: rows };
-  })).I10;
-  assert.deepEqual([off.ok, off.actual], [false, '未完 0人 / 予選会あり 12、免除 11、予選落ち 4・5']);
-});
-
-test('I11・I12：差が目標ちょうどで合格、1人ぶん足りなければ不合格。標準誤差が 0.3pt を超えたら、差が足りていても不合格', async () => {
+test('judge I7〜I9・I10：同じシードどうしの、1年あたりの優勝の差。線のちょうどは合格、1つ足りなければ不合格。標準誤差が 0.3pt を超えたら、差が足りていても不合格', async () => {
+  // 10年 × n 契約。1つの優勝が 1 ÷ 10n。差は、はじめの wins 個の契約に1つずつ
+  const at = async (n, key, base, other) => (await judgeWith({ advised: people(n, base), [key]: people(n, other) }))[{ chance: 'I7', left: 'I8', plain: 'I9' }[key]].ok;
   const n = 2000;
-  const at = async (fit, pace, type) => {
-    const got = await judgeWith(() => ({ fit: people(n, { wins: fit }), pace: people(n, { wins: pace }), type: people(n, { wins: type }) }));
-    return [got.I11.ok, got.I12.ok];
-  };
-  // people は先頭から優勝させるので、差のある人だけが食い違う
-  assert.deepEqual(await at(200, 240, 260), [false, true], '2pt 食い違うと、2000人では標準誤差が 0.31pt');
-  assert.deepEqual(await at(200, 239, 258), [false, false]);
-  const big = 8000;
-  const wide = async (fit, pace, type) => {
-    const got = await judgeWith(() => ({ fit: people(big, { wins: fit }), pace: people(big, { wins: pace }), type: people(big, { wins: type }) }));
-    return [got.I11.ok, got.I12.ok];
-  };
-  assert.deepEqual(await wide(800, 960, 1040), [true, true]);
-  assert.deepEqual(await wide(800, 959, 1038), [false, false]);
+  for (const [key, need] of [['chance', 800], ['left', 200], ['plain', 400]]) {
+    assert.deepEqual([await at(n, key, 1000, 1000 - need), await at(n, key, 1000, 1001 - need)], [true, false], key);
+    assert.equal(await at(100, key, 60, 0), false, `${key}：人数が少ない`);
+  }
+  const fixed = async (over) => (await judgeWith({ advised: people(n, 1000), ...Object.fromEntries(FIXED.map((key) => [key, people(n, over[key] || 900)])) })).I10;
+  for (const key of FIXED) assert.deepEqual([(await fixed({ [key]: 1100 })).ok, (await fixed({ [key]: 1101 })).ok], [true, false], key);
+  assert.match((await fixed({ sales: 1100 })).actual, /^営業 \+0\.50pt（±0\.0\d）・賭けの大きい候補 -0\.50pt.*・「行け！」 -0\.50pt.*・「ゾーン」 -0\.50pt/);
+  assert.equal((await judgeWith({ advised: people(100, 50), chance: people(100, 0) })).sure, false);
+  assert.equal((await judgeWith({ advised: people(n, 1000), sales: people(n, 0) })).I10, undefined, '組がそろわなければ、測らない');
 });
 
-test('I7：でたらめの札に 1pt 以上、レア度の高い順に 0pt 以上なら合格。1人ぶんでも足りないか、標準誤差が 0.3pt を超えたら不合格', async () => {
-  const at = async (n, advised, anyCard, rarest) => (await judgeWith(() => ({ advised: people(n, { wins: advised }), anyCard: people(n, { wins: anyCard }), rarest: people(n, { wins: rarest }) }))).I7.ok;
-  assert.equal(await at(8000, 800, 720, 800), true);
-  assert.equal(await at(8000, 800, 721, 800), false);
-  assert.equal(await at(8000, 800, 720, 801), false);
-  assert.equal(await at(100, 10, 5, 10), false);
-});
-
-test('I13・I14：賭けの大きい順・小さい順は pace に +1pt 未満、大きい順は総合の順に 0pt 以上。印の AI は pace に 0pt 以上。標準誤差も見る', async () => {
-  const n = 8000;
-  const at = async (wins) => {
-    const rows = Object.fromEntries(Object.entries({ fit: 800, pace: 960, type: 1040, ...wins }).map(([key, w]) => [key, people(n, { wins: w })]));
-    const got = await judgeWith(() => rows);
-    return [got.I13.ok, got.I14.ok];
-  };
-  assert.deepEqual(await at({ gamble: 1039, safe: 700, mark: 960 }), [true, true], '線のすぐ内側');
-  assert.deepEqual(await at({ gamble: 1040, safe: 700, mark: 959 }), [false, false], 'ちょうど +1pt は上回っている。印は1人ぶん負けている');
-  assert.deepEqual(await at({ gamble: 900, safe: 1040 }), [false, true], '小さい順が上回る');
-  assert.deepEqual(await at({ gamble: 800, safe: 900 }), [true, true], '総合の順と同じなら負けていない');
-  assert.deepEqual(await at({ gamble: 799, safe: 900 }), [false, true], '総合の順に負ける');
-  // 差が足りていても、標準誤差が 0.3pt を超えたら合格にしない
-  const few = await judgeWith(() => ({ fit: people(500), pace: people(500, { wins: 50 }), type: people(500), gamble: people(500, { wins: 50 }), safe: people(500, { wins: 50 }), mark: people(500, { wins: 53 }) }));
-  assert.deepEqual([few.I13.ok, few.I14.ok], [false, false]);
-});
-
-test('I18：使い切る AI が、4つの「いつも同じ行き先」のどれにも +1pt 以上で合格。1つでも1人ぶん足りないか、標準誤差が 0.3pt を超えたら不合格', async () => {
-  const n = 8000;
-  const at = async (wins, size = n) => {
-    const rows = Object.fromEntries(Object.entries({ use: 1000, home: 100, cross: 920, altitude: 700, abroad: 920, ...wins }).map(([key, w]) => [key, people(size, { wins: Math.round((w * size) / n) })]));
-    return (await judgeWith(() => ({ fit: people(size), ...rows }))).I18;
-  };
-  assert.equal((await at({ home: 800, altitude: 800 })).ok, true, 'ちょうど +1pt が2つ');
-  for (const key of ['home', 'cross', 'altitude', 'abroad']) assert.equal((await at({ home: 800, altitude: 800, [key]: 921 })).ok, false, key);
-  assert.equal((await at({ home: 100 })).ok, false, '自校との差 11pt は、8千人では標準誤差が 0.35pt');
-  assert.equal((await at({ home: 100 }, 20000)).ok, true);
-});
-
-test('I19：1年目だけの営業は 0pt 以上、毎年の営業は 0pt 未満。I20：残りの平均が、最後の年の収入の平均の半分以下', async () => {
-  const n = 8000;
-  const at = async (sell, sellAlways) => (await judgeWith(() => ({ fit: people(n), use: people(n, { wins: 1000 }), sell: people(n, { wins: sell }), sellAlways: people(n, { wins: sellAlways }) }))).I19.ok;
-  assert.deepEqual([await at(1000, 999), await at(999, 999), await at(1000, 1000), await at(1040, 700)], [true, false, false, true]);
-  const money = async (use) => (await judgeWith(() => ({ use }))).I20;
-  const half = await money(people(40, { income: 200, left: 100 }));
+test('judge I11・I12：1年あたりの優勝の比。I14：残りの平均が、最後の年の収入の平均の半分まで（早く終わった契約は、その最後の年）', async () => {
+  const n = 1000;
+  const famed = async (count) => (await judgeWith({ advised: people(n, 200), famed: people(n, count) })).I11.ok;
+  assert.deepEqual([await famed(260), await famed(259), await famed(500), await famed(501)], [true, false, true, false]);
+  const easy = async (count) => (await judgeWith({ advised: people(n, 200), easy: people(n, count) })).I12.ok;
+  assert.deepEqual([await easy(600), await easy(599)], [true, false]);
+  const money = async (advised) => (await judgeWith({ advised })).I14;
+  const half = await money(people(40, 0, { income: 200, left: 100 }));
   assert.deepEqual([half.ok, half.actual], [true, '0.50（100.0万円 ÷ 200.0万円）']);
-  assert.equal((await money([...people(39, { income: 200, left: 100 }), ...people(1, { income: 200, left: 101 })])).ok, false);
-  // 最後の年の収入で割る（早く終わった契約は、その最後の年）
-  const early = people(40, { income: 200, left: 60, ranks: [null, null] }).map((row) => ({ ...row, years: row.years.map((y, i) => ({ ...y, income: i ? 120 : 999 })) }));
+  assert.equal((await money([...people(39, 0, { income: 200, left: 100 }), ...people(1, 0, { income: 200, left: 101 })])).ok, false);
+  const early = Array.from({ length: 40 }, () => career([null, null], { ending: 'dismissed', left: 60 })).map((row) => ({ ...row, years: row.years.map((y, i) => ({ ...y, income: i ? 120 : 999 })) }));
   assert.equal((await money(early)).actual, '0.50（60.0万円 ÷ 120.0万円）');
 });
 
-test('skillPlace use：I11・I13 の「総合の高い順」、I5 の「合う区間」は use の組とくらべる（I7・I16 は、札を使う組どうし）。ほかの条件は fit のまま', async () => {
-  const n = 8000;
-  const rows = () => ({ fit: people(n, { wins: 1200 }), use: people(n, { wins: 1600 }), pace: people(n, { wins: 1760 }), gamble: people(n, { wins: 1599 }), advised: people(n, { wins: 1680 }), anyCard: people(n, { wins: 1600 }), rarest: people(n, { wins: 1600 }) });
-  const [usual, swapped] = [await judgeWith(rows), await judgeWith(rows, 'use')];
-  assert.match(usual.I11.actual, /^\+7\.0pt/);
-  assert.match(swapped.I11.actual, /^\+2\.0pt.*（22\.0% と 20\.0%）$/);
-  assert.match(swapped.I7.actual, /^でたらめに \+1\.0pt/);
-  assert.deepEqual([swapped.I13.ok, swapped.I1.actual, usual.I1.actual], [false, '15.0%', '15.0%']);
-  assert.deepEqual(Object.values(swapped).filter((r) => r.reference).map((r) => r.id), ['I5', 'I7', 'I11', 'I12', 'I13', 'I14', 'I16']);
-  assert.ok(Object.values(usual).every((r) => !r.reference));
+test('judge I15：3種類の年がどれも1件以上あり、数がちょうどで、全員が10年か解任で終わっているときだけ合格', async () => {
+  const usual = () => people(10, 0);
+  const mixed = () => Array.from({ length: 10 }, () => career([null, 9, 9, 9, 9, 9, 9, 9, 9, 9]));
+  const all = (await judgeWith({ advised: usual(), chance: mixed() })).I15;
+  assert.deepEqual([all.ok, all.actual], [true, '未完 0人 / 予選会あり 12、免除 11、予選落ち 4']);
+  const noFail = (await judgeWith({ advised: usual() })).I15;
+  assert.deepEqual([noFail.ok, noFail.actual], [false, '未完 0人 / 予選会あり 12、免除 11、予選落ち 0件']);
+  const broken = async (edit) => {
+    const rows = mixed();
+    edit(rows[3]);
+    return (await judgeWith({ advised: usual(), chance: rows })).I15;
+  };
+  const off = await broken((row) => (row.years[0].spins = 5));
+  assert.deepEqual([off.ok, off.actual], [false, '未完 0人 / 予選会あり 12、免除 11、予選落ち 4・5']);
+  assert.match((await broken((row) => row.years.pop())).actual, /^未完 1人/, '9年で勇退はない');
+  assert.match((await broken((row) => (row.ended = false))).actual, /^未完 1人/);
+  assert.match((await broken((row) => ((row.ending = 'dismissed'), row.years.splice(2)))).actual, /^未完 0人/);
 });

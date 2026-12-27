@@ -275,7 +275,7 @@ test('row：weather・power（実力順位）・slips・swaps などが、契約
   assert.ok(swaps > 3 && notRan > 0 && seenKinds.size === 3, `${swaps} ${notRan} ${[...seenKinds]}`);
 });
 
-// ---- I15〜I17（tools/sim.mjs の judge） ----
+// ---- I13（tools/sim.mjs の judge） ----
 
 // 手で作った契約。races：[天候（out、back）, 順位, 実力順位] の一覧
 const career = (races) => ({
@@ -283,75 +283,47 @@ const career = (races) => ({
   years: races.map(([out, back, rank, power], i) => ({ year: i + 1, exempt: true, passed: null, ran: true, rank, power, weather: { out, back }, spins: 11, income: 100 })),
   moneyLeft: 0,
 });
-async function snowOf(fit, ready = fit) {
+async function snowOf(rows) {
   const D = loadEngineEven();
   const { judge } = await import(pathToFileURL(path.join(ROOT, 'tools', 'sim.mjs')).href);
-  const rows = Object.fromEntries(['fit', 'advised', 'anyCard', 'rarest', 'pace', 'type', 'gamble', 'safe', 'mark', 'random', 'prestige', 'easy', 'home', 'cross', 'altitude', 'abroad', 'use', 'sell', 'sellAlways'].map((key) => [key, fit]));
-  rows.ready = ready;
-  const { results } = judge(rows, Object.fromEntries(Object.entries(rows).map(([key, list]) => [key, D.sim.summary(list)])));
-  return Object.fromEntries(results.map((r) => [r.id, r]));
+  return judge({ advised: rows }, { advised: D.sim.summary(rows) }).results.find((r) => r.id === 'I13');
 }
 const many = (n, races) => Array.from({ length: n }, (_, i) => career(typeof races === 'function' ? races(i) : races));
 
-test('I15〜I17：目標ちょうどで合格、わずかに外れると不合格。1日でも雪なら雪、晴れは2日とも。ほかの天候は数えない', async () => {
-  // ずれ：晴れ 5、雪 7（1.4倍ちょうど）。平均順位：晴れ 6、雪 7（1.0位ちょうど）
+test('I13：雪の番狂わせが目標ちょうどで合格、わずかに外れると不合格。1日でも雪なら雪、晴れは2日とも。ほかの天候は数えない', async () => {
+  // ずれ：晴れ 5、雪 7（1.4倍ちょうど）
   const just = [['sunny', 'sunny', 6, 1], ['cold', 'snow', 7, 14], ['sunny', 'cold', 16, 1]];
-  const ok = await snowOf(many(100, just), many(100, [['sunny', 'sunny', 1, 1], ['snow', 'snow', 6, 1]]));
-  assert.deepEqual([ok.I15.ok, ok.I16.ok, ok.I17.ok], [true, true, true], JSON.stringify([ok.I15, ok.I16, ok.I17]));
-  assert.match(ok.I15.actual, /^1\.40倍（±0\.000）（7\.00 と 5\.00）$/);
-  assert.match(ok.I16.actual, /^1\.00位（±0\.000）（7\.00 と 6\.00）$/);
-  assert.match(ok.I17.actual, /^\+1\.00位/);
-  // 1000契約のうち1つだけ、1つずらす
-  const nudged = (i, a, b) => (i === 0 ? a : b);
-  const n = 1000;
-  const under = await snowOf(many(n, (i) => [just[0], ['snow', 'sunny', nudged(i, 8, 7), 14]]), many(n, (i) => [just[0], ['snow', 'sunny', 7, 14]]));
-  assert.deepEqual([under.I15.ok, under.I16.ok, under.I17.ok], [false, false, false], JSON.stringify([under.I15, under.I16, under.I17]));
-  // I16 のちょうど 0.5位（半分の契約が1位よい）と、1つ足りないとき
-  const half = async (count) => (await snowOf(many(n, [just[0], ['snow', 'sunny', 7, 14]]), many(n, (i) => [just[0], ['snow', 'sunny', i < count ? 6 : 7, 14]]))).I16.ok;
-  assert.deepEqual([await half(500), await half(499)], [true, false]);
-  // I17 は両側：雪のほうが 1.0位よい・それより1つよい
-  const other = async (rank) => (await snowOf(many(n, (i) => [['sunny', 'sunny', 7, 7], ['snow', 'rain', i === 0 ? rank : 6, 6]]))).I17.ok;
-  assert.deepEqual([await other(6), await other(5)], [true, false]);
+  const ok = await snowOf(many(100, just));
+  assert.deepEqual([ok.ok, ok.actual], [true, '1.40倍（±0.000）（7.00 と 5.00）']);
+  const n = 1000; // 1000契約のうち1つだけ、1つずらす
+  assert.equal((await snowOf(many(n, (i) => [just[0], ['snow', 'sunny', i === 0 ? 8 : 7, 14]]))).ok, false);
 });
 
-test('I15〜I17：標準誤差が上限を超えるか、雪か晴れの大会が1つもなければ、値が足りていても不合格', async () => {
-  // ずれと順位がばらばらで、人数が少ない
-  const wild = many(30, (i) => [['sunny', 'sunny', 1 + (i % 7), 1], ['snow', 'snow', 1 + (i % 13), 1]]);
-  const calm = many(30, [['sunny', 'sunny', 1, 1], ['snow', 'snow', 1, 1]]);
-  const got = await snowOf(wild, calm);
-  assert.deepEqual([got.I15.ok, got.I16.ok], [false, false], JSON.stringify([got.I15, got.I16]));
-  assert.ok(parseFloat(got.I15.actual) >= 1.4 && parseFloat(got.I16.actual) >= 0.5, '値は足りている');
+test('I13：標準誤差が上限を超えるか、雪か晴れの大会が1つもなければ、値が足りていても不合格', async () => {
+  const wild = await snowOf(many(30, (i) => [['sunny', 'sunny', 1 + (i % 7), 1], ['snow', 'snow', 1 + (i % 13), 1]]));
+  assert.equal(wild.ok, false, wild.actual);
+  assert.ok(parseFloat(wild.actual) >= 1.4, '値は足りている');
   const noSnow = await snowOf(many(50, [['sunny', 'sunny', 5, 5]]));
-  assert.deepEqual(['I15', 'I16', 'I17'].map((id) => [noSnow[id].ok, noSnow[id].actual]), Array(3).fill([false, '0件']));
+  assert.deepEqual([noSnow.ok, noSnow.actual], [false, '0件']);
 });
 
-test('I15〜I17 の標準誤差：同じ契約の年をまとめ、fit と ready は同じシードどうしの差で出す（くり返しの標本のばらつきと合う）', async () => {
-  // 契約ごとに、強さ（年の順位に共通の数）と、年ごとの運を足す。ready は同じ契約の雪の順位から、いつも1位よい
+test('I13 の標準誤差：同じ契約の年をまとめる（くり返しの標本のばらつきと合う）', async () => {
+  // 契約ごとに、強さ（年の順位に共通の数）と、年ごとの運を足す
   const D = loadEngineEven();
-  const sample = (trial, n) => {
+  const values = [];
+  const errors = [];
+  for (let trial = 1; trial <= 60; trial += 1) {
     const rng = D.rng.stream(trial, 'judge-se');
-    const fit = Array.from({ length: n }, () => {
+    const got = await snowOf(Array.from({ length: 200 }, () => {
       const level = rng.int(8);
       return career([['sunny', 'sunny', 2 + level + rng.int(3), 6], ['snow', 'rain', 3 + level + rng.int(5), 6], ['snow', 'sunny', 3 + level + rng.int(5), 6]]);
-    });
-    const ready = fit.map((row) => ({ ...row, years: row.years.map((y) => ({ ...y, rank: y.rank - 1 })) }));
-    return [fit, ready];
-  };
-  const values = { I15: [], I17: [] };
-  const errors = { I15: [], I17: [] };
-  for (let trial = 1; trial <= 60; trial += 1) {
-    const got = await snowOf(...sample(trial, 200));
-    for (const id of ['I15', 'I17']) {
-      const [, value, se] = got[id].actual.match(/^([+\-−]?[\d.]+)[倍位]（±([\d.]+)）/);
-      values[id].push(Number(value));
-      errors[id].push(Number(se));
-    }
-    assert.match(got.I16.actual, /^1\.00位（±0\.000）/, 'いつも同じだけよいなら、差は揺れない');
+    }));
+    const [, value, se] = got.actual.match(/^([\d.]+)倍（±([\d.]+)）/);
+    values.push(Number(value));
+    errors.push(Number(se));
   }
   const mean = (list) => list.reduce((x, y) => x + y, 0) / list.length;
-  for (const id of ['I15', 'I17']) {
-    const m = mean(values[id]);
-    const spread = Math.sqrt(values[id].reduce((x, v) => x + (v - m) ** 2, 0) / (values[id].length - 1));
-    assert.ok(Math.abs(spread / mean(errors[id]) - 1) < 0.35, `${id}：ばらつき ${spread} と標準誤差 ${mean(errors[id])}`);
-  }
+  const m = mean(values);
+  const spread = Math.sqrt(values.reduce((x, v) => x + (v - m) ** 2, 0) / (values.length - 1));
+  assert.ok(Math.abs(spread / mean(errors) - 1) < 0.35, `ばらつき ${spread} と標準誤差 ${mean(errors)}`);
 });

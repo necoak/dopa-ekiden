@@ -161,6 +161,11 @@
     none: () => ({}),
     // 得意を伸ばす：いまの適性がいちばん高い区間。同じなら番号の小さいほう
     suit: (view) => menusFrom(view.train.grid, ({ now }) => 1 + now.reduce((top, cell, i) => (cell.value > now[top].value ? i : top), 0)),
+    // 12人とも、でたらめな区間
+    random(view, draw) {
+      const rng = draw('menu', view.train.index);
+      return menusFrom(view.train.menus, () => rng.pick(Dopa.config.race.sections).no);
+    },
     // 来年に向けて育てる：1〜3年は、来年の並び（いまの1〜3年を、区間ごとに「その区間のメニューで育てたら」で並べたもの）で走る区間。
     // 並びに入らない人と、4年と、契約の最後の年は、おすすめ
     next(view) {
@@ -213,7 +218,7 @@
 
   // 練習の操作。place は placers のどれかか、行き先の key（いつもそこ。受けない回は自校）
   function trainAction(view, state, ai, draw) {
-    const menus = known(planners, ai.menu, '個人メニューの決め方')(view);
+    const menus = known(planners, ai.menu, '個人メニューの決め方')(view, draw);
     const always = Object.fromEntries(Dopa.config.train.places.map(({ key }) => [key, () => (view.train.places.some((p) => p.key === key) ? key : view.train.places[0].key)]));
     const placer = known({ ...always, ...placers }, ai.place, '行き先の決め方');
     const [home, ...others] = view.train.places;
@@ -265,8 +270,15 @@
     // レア度のいちばん高い札。同じなら左
     rarest: (view) => view.race.choices.reduce((a, b) => (rarity(b.rare) > rarity(a.rare) ? b : a)).call,
     random: (view, draw) => draw('call', view.race.next).pick(view.race.choices).call,
+    left: (view) => view.race.choices[0].call, // いつも左の札
     // 雪の4・5区で「落ち着け」が手にあれば、それ。ほかはおすすめ
     snow: (view) => (view.race.nextSlip && view.race.choices.some((c) => c.call === 'calm') ? 'calm' : bestCall(view)),
+  };
+
+  // 札の key を渡すと、手にあれば必ずそれ。なければおすすめ
+  const callerOf = (kind) => {
+    const always = Object.fromEntries(Dopa.config.call.kinds.map(({ key }) => [key, (view) => (view.race.choices.some((c) => c.call === key) ? key : bestCall(view))]));
+    return known({ ...always, ...callers }, kind, '声の札の決め方');
   };
 
   // 引き直すか（config.sim.deal に決まりのある決め方だけ）
@@ -282,6 +294,10 @@
     // すすめ（view.race.advice）があれば従う
     advised({ race: { advice } }) {
       return advice && { section: advice.section, memberId: advice.in.id };
+    },
+    // すすめを聞かれたら、半々で従う
+    random(view, draw) {
+      return view.race.advice && draw('swap', view.race.next).pick([true, false]) ? swappers.advised(view) : null;
     },
     // 発表された天候で、秒の期待値が minGainSec 以上よくなる入れ替えのうち、いちばんよい1つ（同じなら、前の区間、一覧で先の補欠）
     morning(view) {
@@ -307,8 +323,8 @@
 
   // 次の操作を1つ。終わっていれば null。
   // ai：{ recruit: 'total' | 'pace' | 'type' | 'mark' | 'gamble' | 'safe' | 'rough' | 'random' | 'advised',
-  //       place: 'random' | 'use' | 'sell' | 'sellAlways' | 'advised' | 'camp' | 行き先の key, menu: 'advised' | 'none' | 'suit' | 'next',
-  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto' | 'advised', call: 'none' | 'advised' | 'dealer' | 'early' | 'rarest' | 'random' | 'snow', swap: 'none' | 'morning' | 'advised'（省いたら 'none'）,
+  //       place: 'random' | 'use' | 'sell' | 'sellAlways' | 'advised' | 'camp' | 行き先の key, menu: 'advised' | 'none' | 'suit' | 'next' | 'random',
+  //       lineup: 'fit' | 'forecast' | 'total' | 'random' | 'auto' | 'advised', call: 'none' | 'advised' | 'dealer' | 'early' | 'rarest' | 'random' | 'left' | 'snow' | 札の key, swap: 'none' | 'morning' | 'advised' | 'random'（省いたら 'none'）,
   //       reader: true（読む人：勧誘は config.sim.reader.gambleUntil 年目まで 'gamble'、声の札は 'dealer' に替える。省いてよい） }
   sim.choose = (state, ai) => decide(viewOf(state), state, ai);
 
@@ -331,9 +347,9 @@
         return { type: 'enter', lineup: lineups[ai.lineup](view, draw) };
       case 'race': {
         if (view.race.done) return { type: 'next' };
-        const swap = swappers[ai.swap || 'none'](view);
+        const swap = swappers[ai.swap || 'none'](view, draw);
         if (swap) return { type: 'swap', ...swap };
-        return redeals(view, ai.call) ? { type: 'deal' } : { type: 'run', call: known(callers, ai.call, '声の札の決め方')(view, draw) };
+        return redeals(view, ai.call) ? { type: 'deal' } : { type: 'run', call: callerOf(ai.call)(view, draw) };
       }
       case 'result':
       case 'review':

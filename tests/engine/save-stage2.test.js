@@ -19,9 +19,9 @@ const textOf = (run) => JSON.stringify({ format, profile, run });
 
 // 企画書7節「部費とスポンサー」と「評判」を手で書き直したもの：終わった年の成績 → [スポンサーの増減, 収入, 評判の動き]
 function byHand(start, history) {
-  let sponsors = 1;
+  let sponsors = 2;
   let prestige = start;
-  let income = 120 + Math.floor(start / 2);
+  let income = 140 + Math.floor(start / 2);
   const rows = history.map(({ ran, rank }) => {
     const [change, amount, move] = !ran ? [-1, 0, -8] : rank === 1 ? [2, 80, 12] : rank <= 3 ? [1, 60, 7] : rank <= 8 ? [1, 40, 4] : [0, 20, 1];
     const before = prestige;

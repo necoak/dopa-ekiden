@@ -228,7 +228,7 @@
     topRank: 3, // 「3位以内」の順位
     perReputation: 0.5, // 評判（prestige）1につき、いくら増えるか。1万円に満たない分は切り捨て
     // スポンサー：1社あたりの収入、はじめの社数、社数の範囲、成績での増減（優勝した年は seeded と won の両方が付く）
-    sponsor: { income: 20, start: 1, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
+    sponsor: { income: 20, start: 2, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
   };
 
   // =========================================================================
@@ -275,7 +275,7 @@
   const qualifier = {
     runners: 8, // 走れる部員のうち、総合の上位何人の平均か
     spread: 3, // 平均に足すぶれ（標準偏差）
-    line: 55.2, // 突破ライン。これを超えたら突破（ぴったりは落選）
+    line: 53.5, // 突破ライン。これを超えたら突破（ぴったりは落選）
     secPerPoint: 10, // 秒での見せ方：1点＝10秒
     minMarginSec: 1, // 突破は +1秒以上、落選は −1秒以下で見せる（docs/backlog.md 論点14。0秒にしない）
     chanceRange: [1, 99], // 「突破の見込み ○%」の範囲（docs/api.md 7節 qualifyChance）
@@ -323,7 +323,7 @@
       // 企画書6節「天候と予報」。悪路 ＝ base ＋ pull ×（その年の力 − base）＋ ぶれ（標準偏差 spread）。スタミナ ＝ その年の力 ＋ ぶれ
       rough: { base: 50, pull: 0.5, spread: 10 },
       staminaSpread: 7,
-      paceSec: 22, // 強さ合わせの手（仮。T-645 で合わせる）（docs/api.md 11.5節「声の札」）：全校・全区間のタイムを、この秒数（整数）だけ速くする
+      paceSec: 30, // 強さ合わせの手（T-645。docs/api.md 11.5節「声の札」）：全校・全区間のタイムを、この秒数（整数）だけ速くする
     },
     // 企画書6節の天候の表。effects：効く区間ごとに、混ぜる能力と割合（mix。天候込みの適性 ＝ 適性 ×（1 − weight）＋ 能力 × weight）と、
     // 役の重みの倍率（tierTimes。書いていない役は1倍）。書いていない区間は、晴れと同じ。note は画面の一言
