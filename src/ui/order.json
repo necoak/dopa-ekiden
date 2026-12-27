@@ -40,5 +40,6 @@
   "selftest-contract.js",
   "selftest-records.js",
   "selftest-face.js",
+  "selftest-sheet.js",
   "boot.js"
 ]

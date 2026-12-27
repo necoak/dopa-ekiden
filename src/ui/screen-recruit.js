@@ -2,11 +2,11 @@
 // おすすめの区間とおすすめの1人が、はじめから選ばれているので、主ボタンを3回押すだけでもよい。
 //   区間のカード：おすすめの1人が走る区間 → 「抜け」（来年いない区間）→ 補強したい区間、の順に2つと「ほか」（押すと、全部の区間）。
 //                 おすすめの理由に区間がないとき（先の伸びがいちばん）は、区間の代わりに「先の楽しみ」。
-//   人のカード：その区間の力が強い順に3人（「ほかの○人」で残りも）。数は、その区間の力1つだけ。顔を押すと詳細の板。
+//   人のカード：おすすめの区間なら、おすすめの1人がいつもいちばん上。続けて、その区間の力が強い順に、合わせて3人（「ほかの○人」で残りも）。数は、その区間の力1つだけ。顔を押すと詳細の板。
 //   緑の帯：選んでいる子を取ると、その区間がどう変わるか（前 → 後）と、残る穴。
 //   「全員の表で見る」：部員と候補 × 1〜8区の表（parts.matrix）を、下から出す板で。表からも選べて、取った子を押すと取り消せる。
 // 毎年の春に保存した直後の画面なので、ここにだけ「タイトルへ」を置く（docs/backlog.md M3-2）。
-// local：{ picks: [取った候補の番号。取った順], section: 選んでいる区間の番号か 'future'（押していなければ、おすすめ）, chosen: 選んでいる候補の番号（押していなければ、その区間でいちばん強い人）,
+// local：{ picks: [取った候補の番号。取った順], section: 選んでいる区間の番号か 'future'（押していなければ、おすすめ）, chosen: 選んでいる候補の番号（押していなければ、カードのいちばん上の人）,
 //          wide: 全部の区間を出しているか, more: 全部の候補を出しているか, table: 表の板を開いているか }
 // 並び・「抜け」・おすすめ・理由の種・見込みは、view.recruit.grid と Dopa.engine.recruitBoard のまま。画面がするのは、並べ替えと、2つの並びの見えている数をくらべることだけ。
 // 候補の5つの能力と本当の素質は view になく、どこにも出ない
@@ -66,13 +66,14 @@
     return isTeam(o) ? boardOf(o.picks.concat(index)).next[o.section - 1] : g.next[o.section - 1];
   }
   function isTeam(o) { return o.section === o.best.section && o.best.moves; }
-  // まだ取っていない候補を、その数の大きい順に → [{ index, power }]（同じなら、おすすめ → 一覧の順。「先の楽しみ」は、小数まで見たおすすめが先頭）
+  // まだ取っていない候補を、その数の大きい順に → [{ index, power }]（同じなら、おすすめ → 一覧の順）。
+  // おすすめの区間（「先の楽しみ」も）では、力の順にかかわらず、おすすめが先頭（おすすめは、ほかの区間や先の伸びも見て決まる）
   function ranked(view, o) {
     var tip = o.best.index;
     return view.recruit.candidates.filter(function (c) { return o.picks.indexOf(c.index) < 0; }).map(function (c) { return { index: c.index, power: powerOf(view, o, c.index) }; })
       .sort(function (a, b) {
         var first = (b.index === tip) - (a.index === tip);
-        return (o.section === FUTURE ? first : 0) || b.power.value - a.power.value || first || a.index - b.index;
+        return (o.section === o.best.section || o.section === FUTURE ? first : 0) || b.power.value - a.power.value || first || a.index - b.index;
       });
   }
   // 区間のカードの順：おすすめ → 抜け → 補強したい区間（伸びしろの大きい順）→ 残り。最後に「先の楽しみ」

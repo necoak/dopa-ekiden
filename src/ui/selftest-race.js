@@ -768,6 +768,80 @@
     return true;
   }));
 
+  // どの見本から始めても、まったく同じことをする項目：見本なしの画面でだけ走らせる（大きさごとには、いつも走る）
+  function once(fn) {
+    return function (ctx) { return ctx.params.preset ? { ok: true, detail: '見本なしの画面で見る' } : fn(ctx); };
+  }
+  // 押せる場所どうしと、押せる場所と緑の帯が重ならず、どれも 44px 以上
+  function touchProblem(ctx) {
+    var spots = kit.all(ctx, '.calling button, .calling .opt, .foot .change, .foot button');
+    var boxes = spots.map(rectOf);
+    function named(n) { return '「' + n.textContent + '」'; }
+    for (var i = 0; i < spots.length; i++) {
+      if (boxes[i].height < 43.9) return named(spots[i]) + 'の高さが ' + boxes[i].height.toFixed(1);
+      for (var k = i + 1; k < spots.length; k++) {
+        var wide = Math.min(boxes[i].right, boxes[k].right) - Math.max(boxes[i].left, boxes[k].left);
+        var high = Math.min(boxes[i].bottom, boxes[k].bottom) - Math.max(boxes[i].top, boxes[k].top);
+        if (wide > 0.1 && high > 0.1) return named(spots[i]) + 'と' + named(spots[k]) + 'が ' + high.toFixed(1) + 'px 重なる';
+      }
+    }
+    return '';
+  }
+  test('選ぶ時、「引き直す」・札・「順位表を見る」・緑の帯・主ボタンの押せる場所が、重ならない', once(kit.restoring(function (ctx) {
+    for (var no = 1; no <= 8; no++) {
+      reach(RACES[0], no);
+      ui.show('race');
+      if (touchProblem(ctx)) return no + '区の前：' + touchProblem(ctx);
+    }
+    for (var day = 0; day < ADVISED.length; day++) {
+      ui.sample.find(ADVISED[day]);
+      ui.show('race');
+      if (touchProblem(ctx)) return (day + 1) + '日目の朝：' + touchProblem(ctx);
+    }
+    return true;
+  })));
+
+  // 人の押しは作れないので、連打よけに「止める」と答えさせて押す
+  test('選ぶ時に替わってすぐは、札も、朝の2択のカードも、選べない。過ぎたら選べる', once(kit.restoring(function (ctx) {
+    var guard = ui.tapGuard;
+    var blocks = guard.blocks;
+    function tryBoth(other, now) { // 止めているあいだと、過ぎたあと
+      guard.blocks = function () { return true; };
+      click(ctx, other);
+      guard.blocks = blocks;
+      if (now() === other) return other + ' が、替わってすぐに選べる';
+      click(ctx, other);
+      return now() === other ? '' : other + ' が、過ぎても選べない';
+    }
+    function on(group) { return function () { return ctx.root.querySelector('input[name="' + group + '"]:checked').getAttribute('data-key'); }; }
+    try {
+      reach(RACES[0], 3);
+      ui.show('race');
+      var bad = tryBoth('call-' + othersOf(ui.view().race)[0], on('call')) || problem(ctx, othersOf(ui.view().race)[0]);
+      if (bad) return bad;
+      ui.sample.find(ADVISED[0]);
+      ui.show('race');
+      return tryBoth('morning-keep', on('morning')) || morningProblem(ctx, 'keep') || true;
+    } finally {
+      guard.blocks = blocks;
+    }
+  })));
+
+  test('札の読み上げの名前は、名前・レア度・見込みの全部・おすすめ', once(kit.restoring(function (ctx) {
+    for (var no = 1; no <= 8; no++) {
+      reach(SNOWY, no);
+      ui.show('race');
+      var r = ui.view().race;
+      var want = r.choices.map(function (c) {
+        return [c.label, { rare: 'レア', super: '激レア', dopa: 'ドパ級' }[c.rare], c.top8 !== null && '8位以内 ' + c.top8 + '%', c.pass !== null && '前を抜く ' + c.pass + '%',
+          c.passed !== null && '抜かれる ' + c.passed + '%', c.slip !== null && '転倒 ' + c.slip + '%', c.best && 'おすすめ'].filter(Boolean).join('、');
+      }).join('／');
+      var got = kit.all(ctx, '.calling input').map(function (n) { return n.getAttribute('aria-label'); }).join('／');
+      if (got !== want) return no + '区の前：「' + got + '」（「' + want + '」のはず）';
+    }
+    return true;
+  })));
+
   // 【動き】何も触らずに8タップ。途中の3・5・8区だけ、別の札に替える
   test('8区間の全部で3枚を配り、選んだ札（触らなければおすすめ）が渡り、1回押すと1区間だけ進み、走ったあとに効いた秒が出る', fromStart(function (ctx) {
     for (var no = 1; no <= 8; no++) {

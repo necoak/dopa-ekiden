@@ -9,15 +9,16 @@
 //   parts.choose({ group, label: 読み上げ, value: 選んでいる key, onchange(key), size, options: [Option] })
 //     size：'big'（縦に積む。顔と、右に大きな数）| 'mini'（横に並ぶ小さいカード。3枚で1段）| 'card'（3枚並び。丸印が下）
 //     Option ＝ { key, title, sub: 灰色の小さい字, bad: sub が困っていることか, best: おすすめか（小さいカードでは、上の縁に重なる札）, tag: { text, rare }（声の札のレア度など）,
-//                figure: { label, value: 文字か要素 }（1枚に1つの数。big と card）, face: view の face, sash: 襷の色の key, onface(): 顔を押したとき（big だけ。詳細を開く） }
+//                say: 読み上げの名前に足す言葉（配列。レア度や、カードに出していない数）, figure: { label, value: 文字か要素 }（1枚に1つの数。big と card）, face: view の face, sash: 襷の色の key, onface(): 顔を押したとき（big だけ。詳細を開く） }
 //     押す所は data-key="<group>-<key>" のラジオボタン。顔は data-key="face-<key>"
+//     guard: true なら、連打よけの間（画面が替わってすぐ）は、選びも受け付けない（演出を飛ばす押しが、そのまま札に当たる画面）
 //   parts.opener({ key, face, sash, title, sub, mark: sub の右の小さな印（要素）, value: 右の大きな字, flag: 上の縁に重なる札（「転倒 32%」）, own: 自分で替えたか（値が紫の札になる）, pressed, onclick, label: 読み上げ })   「›」の付いた小さいカード。parts.openers([…]) で2列に並べる
 //   parts.link('全員の表で見る', key, onclick)            下線の字（押す所は44px）。parts.links([左, 右]) で両はしに
 //   parts.look('おすすめを入れてある。このままでOK')      見るだけの字
 //   parts.change({ lead: '雨森を取ると、来年の6区は', from: 前（文字か要素。なくてよい）, to: 後, note: 右の小さい字（文字か配列。1つ1行） })
 //
 // 下から出す板：画面の登録（ui.registerScreen）に sheet: function (local) → null | { title, body: [要素], foot: [要素]（「とじる」の上）, onclose } を足すと、
-// render のあとに毎回呼ばれ、中身があれば画面の上に重なる（flow.js の draw）。板の外・「とじる」・Esc で onclose が呼ばれる。開け閉めは local に持って ui.redraw() する。
+// render のあとに毎回呼ばれ、中身があれば画面の上に重なる（flow.js の draw）。板の外・「とじる」・Esc で onclose が呼ばれ、いつも連打よけが始まる（「とじる」と、後ろの主ボタンは同じ場所にある）。開け閉めは local に持って ui.redraw() する。
 // 描き直しても、板の中の送った位置は残る（data-keep-scroll）
 (function () {
   'use strict';
@@ -49,7 +50,9 @@
     function option(opt) {
       var input = el('input', {
         type: 'radio', name: o.group, value: opt.key, checked: opt.key === o.value, 'data-key': o.group + '-' + opt.key,
-        'aria-label': opt.title + (opt.sub ? '、' + opt.sub : '') + (opt.best ? '、おすすめ' : ''), onchange: function () { o.onchange(opt.key); },
+        'aria-label': [opt.title, opt.sub].concat(opt.say || [], opt.best ? 'おすすめ' : []).filter(Boolean).join('、'),
+        onclick: o.guard ? function (event) { if (ui.tapGuard.blocks(event)) event.preventDefault(); } : null, // 止めると、印も選びも、前のまま
+        onchange: function () { o.onchange(opt.key); },
       });
       return el('div', { class: 'opt', 'data-person': opt.face ? opt.key : null }, [
         input,
@@ -97,6 +100,14 @@
 
   // ---- 下から出す板 ----
 
+  // Esc：いちばん上の板（選手の詳細の板も）の、外を押したのと同じ。フォーカスがどこにあっても効く。押し続けても、1枚だけ
+  if (globalThis.addEventListener) {
+    globalThis.addEventListener('keydown', function (event) {
+      var top = event.key === 'Escape' && !event.repeat && document.querySelector('#app > .sheet-back');
+      if (top) top.click();
+    });
+  }
+
   // 後ろの画面を送らせない：板の中の送れる所のほかは、指でもホイールでも動かない
   function still(event) {
     var box = event.target.closest('.sheet-body');
@@ -105,17 +116,20 @@
   ui.sheet = {
     // root の最初の子として板を置き、ほかの子は押せなくする（flow.js が呼ぶ）
     attach: function (root, o) {
+      function close() {
+        o.onclose();
+        ui.tapGuard.start();
+      }
       var back = el('div', {
         class: 'screen sheet-back',
-        onclick: function (event) { if (event.target === back) o.onclose(); },
-        onkeydown: function (event) { if (event.key === 'Escape') o.onclose(); },
+        onclick: function (event) { if (event.target === back) close(); },
         onwheel: still,
         ontouchmove: still,
       }, [
         el('div', { class: 'sheet table-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title }, [
           el('h2', { class: 'sheet-title', text: o.title }),
           el('div', { class: 'sheet-body scroll', 'data-keep-scroll': o.title }, o.body),
-          el('div', { class: 'foot' }, (o.foot || []).concat(parts.button({ label: 'とじる', key: 'sheet-close', primary: true, onclick: o.onclose }))),
+          el('div', { class: 'foot' }, (o.foot || []).concat(parts.button({ label: 'とじる', key: 'sheet-close', primary: true, onclick: close }))),
         ]),
       ]);
       Array.prototype.forEach.call(root.children, function (n) { n.setAttribute('inert', ''); });

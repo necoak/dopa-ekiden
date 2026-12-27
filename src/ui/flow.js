@@ -69,6 +69,17 @@
     }, true);
   }
 
+  // data-key が key の、押せるものにフォーカスを移す（板の後ろのものには移らない）
+  function focusOn(root, key) {
+    Array.prototype.some.call(root.querySelectorAll('[data-key]'), function (node) {
+      if (node.getAttribute('data-key') !== key) return false;
+      node.focus({ preventScroll: true });
+      return document.activeElement === node;
+    });
+  }
+  var opener = null; // 下から出す板を開く前に、フォーカスのあった所の key
+  var sheetOpen = false;
+
   function draw() {
     var root = document.getElementById('app');
     var focused = document.activeElement && root.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
@@ -86,12 +97,15 @@
     if (sheet) ui.sheet.attach(root, sheet);
     Array.prototype.forEach.call(root.querySelectorAll('[data-keep-scroll]'), function (n) { n.scrollTop = kept[n.getAttribute('data-keep-scroll')] || 0; });
     if (app.local.profile) ui.profile.attach(root, app.local.profile); // 選手の詳細の板（screen-profile.js）。描き直しても開いたまま
+    var turned = sheetOpen !== !!sheet;
+    sheetOpen = !!sheet;
+    if (sheet && turned) opener = focused;
     if (focused === null) return;
-    Array.prototype.some.call(root.querySelectorAll('[data-key]'), function (node) {
-      if (node.getAttribute('data-key') !== focused) return false;
-      node.focus({ preventScroll: true });
-      return true;
-    });
+    focusOn(root, focused);
+    if (root.contains(document.activeElement)) return;
+    // 板が開いたら板の中へ、閉じたら開く前の所へ
+    if (sheet) focusOn(root, 'sheet-close');
+    else if (turned && opener !== null) focusOn(root, opener);
   }
 
   // ---- 連打よけ（docs/api.md 9節の tapGuard） ----
