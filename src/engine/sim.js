@@ -313,7 +313,7 @@
       for (const no of swap.sections) {
         const now = expected(lineup[no - 1].memberId, no);
         for (const id of swap.bench) {
-          const gain = now - expected(id, no);
+          const gain = Dopa.util.round(now - expected(id, no), 6); // 小数の誤差を落とす（同じ秒なら、前の区間が残るように）
           if (gain >= minGainSec && (!best || gain > best.gain)) best = { gain, section: no, memberId: id };
         }
       }

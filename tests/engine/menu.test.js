@@ -374,15 +374,30 @@ test('trainBoard：正月と来年の正月（8区間ぶん）が手計算と同
     assert.equal(board.sec, sumOf(board.team.map((t) => t.sec)));
     const best = engine.trainBoard(s, { menus: Object.fromEntries(view.menus.map((m) => [m.memberId, m.suggested.no])), place });
     assert.deepEqual([board.diffSec, best.diffSec], [board.sec - best.sec, 0]);
-    seen.better += board.diffSec > 0; // 来年のために育てる人がいるので、今年の正月だけなら、もっと速い組もある
+    // おすすめは、来年のために、今年走る区間と違う区間で育てる人がいる。その人たちを今年走る区間に戻すと、今年の正月だけなら必ず速い
+    //（おすすめは、行き先を選ぶ前の見込みで決まる。だから、秒はその回で数え、画面の diffSec は、行き先を選ばない春と秋で見る）
+    const [usual] = roundsOf(s);
+    const january = Dopa.race.fastestSheets(s.members.map((m) => ({ id: m.id, total: 0, fits: NOS.map((no) => FIT[no - 1](grow(personOf(s, m), usual, no))) })));
+    const movers = view.menus.filter((m) => m.suggested.reason.key === 'next' && january.includes(m.memberId));
+    const nowOnly = Object.fromEntries(view.menus.map((m) => [m.memberId, movers.includes(m) ? january.indexOf(m.memberId) + 1 : m.suggested.no]));
+    const secOf = (chosen) => {
+      const people = s.members.map((m) => ({ id: m.id, abilities: grow(personOf(s, m), usual, chosen[m.id]) }));
+      return sumOf(Dopa.race.fastestRunners(people).map((id, i) => PER_POINT[i] * fitOf(id, i, people)));
+    };
+    const gain = secOf(nowOnly) - secOf(Object.fromEntries(view.menus.map((m) => [m.memberId, m.suggested.no]))); // 四捨五入する前の秒
+    assert.ok(gain > -1e-9 && (movers.length > 0 || gain === 0), `${gain}`);
+    if (view.places.length === 1) {
+      const { diffSec } = engine.trainBoard(s, { menus: nowOnly });
+      assert.ok(Math.abs(diffSec - gain) <= 8, `${diffSec} ${gain}`); // 8区間の四捨五入が、2つの組で重なるぶん
+      seen.better += diffSec > 0;
+    }
     seen.worse += board.diffSec < 0;
     // はじめの選びで、行き先を省いたもの ＝ view の board。行き先は best
     assert.deepEqual(engine.trainBoard(s, { menus: view.board.menus }), view.board);
     assert.equal(view.board.place, view.board.places.find((p) => p.best).key);
     assert.deepEqual(copy(season.view(s, { lazy: true }).train), copy(view), '読まれたときに作っても同じ');
   });
-  const { better, ...rest } = seen; // でたらめに選んで、おすすめより速くなることは、めったにない
-  assert.ok(better >= 0 && Object.values(rest).every((n) => n > 50), JSON.stringify(seen));
+  assert.ok(Object.values(seen).every((n) => n > 50), JSON.stringify(seen));
 });
 
 test('trainBoard：練習の回でないとき・受けない行き先・おかしなメニューは例外', () => {
@@ -452,7 +467,7 @@ test('おすすめ：正月の見込みの並び（区間ごとに、その区�
     if (isLast) assert.equal(of('next').length, 0);
     assert.ok(of('run').every((m) => find(m.memberId)) && of('near').length <= 4);
   });
-  assert.ok(Object.values(seen).every((n) => n > 60), JSON.stringify(seen));
+  assert.ok(Object.values(seen).every((n) => n > 100), JSON.stringify(seen));
 });
 
 test('おすすめ：能力がみな同じ控えなら、一覧で先の人が、番号の小さい区間', () => {
@@ -508,7 +523,7 @@ test('見込みが当たる（正月と来年の正月）：全員を1つの区�
 
 test('勧誘の表と練習の表が食い違わない：いまの部員の、来年の正月（契約の最後の年は、今年の正月）のマスは、取り終えたあとの春の trainBoard の options と、8区間とも同じ数', () => {
   const seen = { cells: 0, last: 0 };
-  for (let seed = 1; seed <= 50; seed += 1) {
+  for (let seed = 1; seed <= 110; seed += 1) {
     play(Dopa, season.create({ seed }), {
       choose: randomChooser(Dopa, seed),
       visit: (s, action, { state }) => {
@@ -524,5 +539,5 @@ test('勧誘の表と練習の表が食い違わない：いまの部員の、�
       },
     });
   }
-  assert.ok(seen.cells > 5000 && seen.last > 100, JSON.stringify(seen));
+  assert.ok(seen.cells > 5000 && seen.last > 300, JSON.stringify(seen));
 });
