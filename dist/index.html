@@ -7313,7 +7313,7 @@ sample: { what: '契約の最後の年', seed: 8, until: function (v) { return s
 
 preset: 'members',
 sample: {
-what: '称号のある部員が2人以上いて、一覧のはじめのほうに称号が3つ以上の部員がいる', seed: 76, until: spring,
+what: '称号のある部員が2人以上いて、一覧のはじめのほうに称号が3つ以上の部員がいる', seed: 95, until: spring,
 want: function (v) {
 return v.members.filter(function (m) { return m.titles.length; }).length >= 2 && v.members.indexOf(mostTitled(v.members)) < 3 && mostTitled(v.members).titles.length >= 3;
 },
@@ -8224,7 +8224,7 @@ want: function (v) { return !v.qualifier.result.passed && !v.qualifier.dismissed
 },
 {
 preset: 'dismissed',
-sample: { what: '2年続けて落選し、解任', seed: 19, until: done, want: function (v) { return v.qualifier.dismissed; } },
+sample: { what: '2年続けて落選し、解任', seed: 59, until: done, want: function (v) { return v.qualifier.dismissed; } },
 },
 {
 
@@ -8412,7 +8412,7 @@ rest.length ? group('走らない部員', roster(rest)) : null,
 
 el('div', { class: 'desk-room' }, [
 el('p', { class: 'hint', text: '替えたいときは、行を2つ、順に押す' }),
-].concat(view.members.map(function (m) { return el('div', { class: 'desk-size', 'aria-hidden': 'true' }, [picking({ member: m, place: entry.sections[0].name, best: 1, slips: true })]); }))),
+].concat(view.members.map(function (m) { return el('div', { class: 'desk-size', 'aria-hidden': 'true' }, [picking({ member: m, place: entry.sections[0].name, best: 0, slips: true })]); }))),
 ],
 foot: [
 picked !== null
@@ -8473,7 +8473,7 @@ want: function (v) { return v.entry.lit.length >= 3 && v.entry.lit.some(function
 
 preset: 'profile',
 sample: {
-what: '1区を走る部員が、去年も走っていて、称号がある', seed: 33, until: function (v) { return v.phase === 'entry'; },
+what: '1区を走る部員が、去年も走っていて、称号がある', seed: 2, until: function (v) { return v.phase === 'entry'; },
 want: function (v) { var m = v.members.filter(function (x) { return x.id === v.entry.best[0]; })[0]; return !!m.last && m.last.ran && m.titles.length > 0; },
 },
 open: function () { return { profile: ui.view().entry.best[0] }; },
@@ -9677,7 +9677,7 @@ return v.phase === 'race' && r.next > 1 && r.sections[r.next - 1].leg === 'back'
 }
 
 var RISE = {
-what: '3区が快走と区間賞で、順位が上がる', seed: 123, press: true, until: ran(2),
+what: '3区が快走と区間賞で、順位が上がる', seed: 2, press: true, until: ran(2),
 want: function (v, before) { return lastRun(v).tier === 'fast' && lastRun(v).isPrize && v.race.rank < before.race.rank; },
 };
 
@@ -9770,7 +9770,7 @@ presets: [
 
 preset: 'mid',
 sample: {
-what: '4区の前で、前と後ろに校がいて、おすすめが「行け！」', seed: 1, until: ran(3),
+what: '4区の前で、前と後ろに校がいて、おすすめが「行け！」', seed: 25, until: ran(3),
 want: function (v) { return advises(v, 'push') && between(v) && !isSnow(v.race.weather.out); },
 },
 },
@@ -9800,12 +9800,12 @@ want: function (v) { return called(v, 1) && find(v.race.calls, 'key', lastRun(v)
 {
 
 preset: 'backfire',
-sample: { what: '4区で声をかけて、裏目に出た', seed: 145, ai: { call: 'advised' }, until: overnight, want: function (v) { return called(v, -1); } },
+sample: { what: '4区で声をかけて、裏目に出た', seed: 186, ai: { call: 'advised' }, until: overnight, want: function (v) { return called(v, -1); } },
 },
 {
 
 preset: 'anchor',
-sample: { what: '最後の区間の前で、首位', seed: 174, until: ran(7), want: function (v) { return v.race.rank === 1; } },
+sample: { what: '最後の区間の前で、首位', seed: 112, until: ran(7), want: function (v) { return v.race.rank === 1; } },
 },
 {
 preset: 'top',
@@ -9865,7 +9865,7 @@ open: function () { return { log: true }; },
 
 preset: 'snow',
 sample: {
-what: '2日目が雪で、前と後ろに校がいて、おすすめが「落ち着け」', seed: 9, until: overnight,
+what: '2日目が雪で、前と後ろに校がいて、おすすめが「落ち着け」', seed: 38, until: overnight,
 want: function (v) { return isSnow(v.race.weather.back) && advises(v, 'calm') && !!v.race.ahead && !!v.race.behind; },
 },
 },
@@ -9922,7 +9922,7 @@ hold: { beat: 'rank' },
 
 preset: 'sash',
 sample: {
-what: RISE.what + '。4区へ襷がつながる', seed: 123, press: true, until: ran(2),
+what: RISE.what + '。4区へ襷がつながる', seed: 2, press: true, until: ran(2),
 want: function (v, before) { return RISE.want(v, before) && !v.race.nextHandoffLost; },
 },
 hold: { beat: 'sash' },
@@ -10250,7 +10250,7 @@ until: ended, want: function (v) { return goesOn(v) && nearMiss(v); },
 presets: [
 {
 preset: 'win',
-sample: { what: '最後の年に総合優勝', seed: 24, ai: ui.sample.STRONG, until: ended, want: function (v) { return v.result.won && v.result.isLastYear; } },
+sample: { what: '最後の年に総合優勝', seed: 125, ai: ui.sample.STRONG, until: ended, want: function (v) { return v.result.won && v.result.isLastYear; } },
 },
 {
 preset: 'perfect',
@@ -10352,10 +10352,10 @@ return n + '万円';
 
 
 
-var SEEDED = ['seeded', 'top3', 'won'];
+
+var RESULTS = { ran: 'シード権に届かず', seeded: 'シード権', top3: 'シード権', won: '優勝' };
 function resultLine(r) {
-if (r.result === 'failed') return '予選会で落選';
-return '総合' + r.rank + '位　' + (r.result === 'won' ? '優勝' : SEEDED.indexOf(r.result) >= 0 ? 'シード権' : 'シード権に届かず');
+return r.result === 'failed' ? '予選会で落選' : '総合' + r.rank + '位　' + RESULTS[r.result];
 }
 
 function verdict(view) {
@@ -10417,7 +10417,7 @@ item.key === 'sponsor' ? text('fund-note', s.before === s.after ? s.after + '社
 
 function ahead(view) {
 if (view.review.next.left === 1) return { text: '来年が、監督の最後の年' };
-if (SEEDED.indexOf(view.review.result) >= 0) return { text: '来年はシード権で、予選会なし' };
+if (view.review.next.exempt) return { text: '来年はシード権で、予選会なし' };
 return {
 free: { text: '来年、予選会に落ちても続投' },
 spare: { text: '来年落ちたら、評判を' + Dopa.config.contract.spare.cost + '使って続投', tone: 'spare' },
@@ -10471,13 +10471,13 @@ return !!rest && rest < v.review.next.leaves.length;
 },
 },
 presets: [
-{ preset: 'spared', sample: { what: '2年続けて落ちたが、評判で続投', seeds: [73, 74], past: ui.sample.STRONG, ai: ui.sample.WEAK, until: here, want: is('spared') } },
-{ preset: 'dismissed', sample: { what: '2年続けて落ちて、解任', seed: 16, until: here, want: is('dismissed') } },
+{ preset: 'spared', sample: { what: '2年続けて落ちたが、評判で続投', seeds: [45, 46], past: ui.sample.STRONG, ai: ui.sample.WEAK, until: here, want: is('spared') } },
+{ preset: 'dismissed', sample: { what: '2年続けて落ちて、解任', seed: 59, until: here, want: is('dismissed') } },
 {
 
 preset: 'won',
 sample: {
-what: '優勝して、スポンサーが増える', seed: 90, ai: ui.sample.STRONG, until: here,
+what: '優勝して、スポンサーが増える', seed: 333, ai: ui.sample.STRONG, until: here,
 want: function (v) {
 return v.review.result === 'won' && v.review.budget.sponsors.after > v.review.budget.sponsors.before;
 },
@@ -10610,7 +10610,7 @@ foot: [parts.button({ label: cue ? ui.motion.skipLabel : 'タイトルへ', key:
 });
 },
 beats: function (cue) { return cue.before.phase !== 'contract' && ui.view().contract.cleared ? ['cheer'] : []; },
-sample: { what: '勇退。10年務めて、走った年と予選落ちの年がある', seed: 1, until: ended, want: function (v) { return v.contract.ending === 'retired' && v.contract.years.some(function (y) { return !y.ran; }) && v.contract.seeds > 0; } },
+sample: { what: '勇退。10年務めて、走った年と予選落ちの年がある', seed: 16, until: ended, want: function (v) { return v.contract.ending === 'retired' && v.contract.years.some(function (y) { return !y.ran; }) && v.contract.seeds > 0; } },
 presets: [
 {
 preset: 'legend',
@@ -10620,7 +10620,7 @@ sample: { what: '名将。優勝2回以上', seed: 1, ai: ui.sample.STRONG, unti
 
 preset: 'end',
 sample: {
-what: '解任。正月を一度も走らず、名鑑に入る卒業生もいない', seed: 16, until: ended,
+what: '解任。正月を一度も走らず、名鑑に入る卒業生もいない', seed: 59, until: ended,
 want: function (v) { return v.contract.ending === 'dismissed' && v.contract.bestRank === null && !v.contract.alumni.length; },
 },
 },
@@ -10628,7 +10628,7 @@ want: function (v) { return v.contract.ending === 'dismissed' && v.contract.best
 
 preset: 'alumni',
 sample: {
-what: '名鑑に入る卒業生が5人以上で、最後の1人の称号が3つ以上', seed: 2, ai: ui.sample.STRONG, until: ended,
+what: '名鑑に入る卒業生が5人以上で、最後の1人の称号が3つ以上', seed: 14, ai: ui.sample.STRONG, until: ended,
 want: function (v) {
 var list = v.contract.alumni;
 return list.length >= 5 && list[list.length - 1].titles.length >= 3;
@@ -10748,7 +10748,7 @@ foot: [parts.button({ label: 'タイトルへ', key: 'go', primary: true, onclic
 });
 },
 sample: {
-what: '契約を2回終え、優勝・区間の記録・名鑑の卒業生がある', seeds: [19, 20],
+what: '契約を2回終え、優勝・区間の記録・名鑑の卒業生がある', seeds: [205, 206],
 want: function (v, before, kept) { return kept.wins > 0 && broken(kept) > 0 && kept.alumni.length > 0; },
 },
 
@@ -10758,7 +10758,7 @@ presets: [
 {
 preset: 'new',
 sample: {
-what: '正月を一度も走らずに契約が終わり、記録も名鑑も評判も、まだない', seeds: [19],
+what: '正月を一度も走らずに契約が終わり、記録も名鑑も評判も、まだない', seeds: [59],
 want: function (v, before, kept) { return kept.bestRank === null && !kept.prestige && !broken(kept) && !kept.alumni.length; },
 },
 open: leave,
