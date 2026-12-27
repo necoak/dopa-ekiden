@@ -8,10 +8,10 @@
 //   parts.ask('6区に、だれを取る？', '1人目／3人')      問い。2つめは、右に置く灰色の字（なくてよい）
 //   parts.choose({ group, label: 読み上げ, value: 選んでいる key, onchange(key), size, options: [Option] })
 //     size：'big'（縦に積む。顔と、右に大きな数）| 'mini'（横に並ぶ小さいカード。3枚で1段）| 'card'（3枚並び。丸印が下）
-//     Option ＝ { key, title, sub: 灰色の小さい字, bad: sub が困っていることか, best: おすすめか, tag: { text, rare }（声の札のレア度など）,
+//     Option ＝ { key, title, sub: 灰色の小さい字, bad: sub が困っていることか, best: おすすめか（小さいカードでは、上の縁に重なる札）, tag: { text, rare }（声の札のレア度など）,
 //                figure: { label, value: 文字か要素 }（1枚に1つの数。big と card）, face: view の face, sash: 襷の色の key, onface(): 顔を押したとき（big だけ。詳細を開く） }
 //     押す所は data-key="<group>-<key>" のラジオボタン。顔は data-key="face-<key>"
-//   parts.opener({ key, face, sash, title, sub, value: 右の大きな字, own: 自分で替えたか, pressed, onclick, label: 読み上げ })   「›」の付いた小さいカード。parts.openers([…]) で2列に並べる
+//   parts.opener({ key, face, sash, title, sub, value: 右の大きな字, own: 自分で替えたか（値が紫の札になる）, pressed, onclick, label: 読み上げ })   「›」の付いた小さいカード。parts.openers([…]) で2列に並べる
 //   parts.link('全員の表で見る', key, onclick)            下線の字（押す所は44px）。parts.links([左, 右]) で両はしに
 //   parts.look('おすすめを入れてある。このままでOK')      見るだけの字
 //   parts.change({ lead: '雨森を取ると、来年の6区は', from: 前（文字か要素。なくてよい）, to: 後, note: 右の小さい字（文字か配列。1つ1行） })
@@ -61,6 +61,7 @@
             el('span', { class: 'opt-title', 'data-long': opt.title.length > 4 }, [el('span', { 'data-name': !!opt.face, 'data-nowrap': !opt.face, text: opt.title }), opt.best && o.size === 'big' ? text('opt-best', 'おすすめ') : null]),
             opt.sub ? el('span', { class: 'opt-sub', 'data-bad': !!opt.bad, 'data-nowrap': true, text: opt.sub }) : null,
           ]),
+          opt.best && o.size === 'mini' ? text('opt-best', 'おすすめ') : null,
           opt.figure ? el('span', { class: 'opt-figure' }, [text('opt-label', opt.figure.label), el('strong', { 'data-nowrap': true }, [opt.figure.value])]) : null,
         ]),
         opt.onface ? el('button', { type: 'button', class: 'opt-who', 'data-key': 'face-' + opt.key, 'aria-label': opt.title + 'の詳細', onclick: opt.onface }) : null,

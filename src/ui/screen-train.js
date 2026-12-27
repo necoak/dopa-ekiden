@@ -1,13 +1,14 @@
-// 練習の画面（局面 train。D-058）。何も触らずに主ボタンを押せば、全員がおすすめの個人メニューで回る。触りたい選手だけ、押して「何区で育てるか」を替える。
-// 上から：リール5本と1行（この回の見込みの秒か、見込み → 実際の秒）／夏だけ「予算をどう使う？」の札／「結果」と「個人メニュー」の切り替え／その表／部員の一覧（共通の選手の行）。
-//   個人メニュー：人 × 1〜8区の表（parts.matrix）。上に「いま」と「正月 約」の2段。青い板＝育てる区間（下の数は正月の見込み）、枠＝正月に走る区間、紫の板＝自分で替えた。
-//                 人の行を押すと、主ボタンのすぐ上に、8区間の札（いま → 正月）の板が出る。札を押すと、すぐ入る。
-//   結果：全員 × 5つの能力。伸びた数は「+3」、大きく伸びた所は緑の板。回したあとは、こちらが先に出る（触れば、個人メニューに替わる）。
+// 練習の画面（局面 train。D-058・D-076）。1つずつ選ぶ。何も触らずに主ボタンを押していけば、全員がおすすめの個人メニューと、おすすめの行き先で回る。
+// 春：だれを、何区で育てる？ → 回す → 結果。夏：予算をどう使う？ → だれを、何区で育てる？ → 回す → 結果。秋：春と同じ。
+//   menu（個人メニュー）：部員12人の小さいカード（いまめざす区間だけ）。押すと、下から板が出て、8つの区間から選ぶ（押すと、すぐ入る）。緑の帯に、この練習で何秒速くなるか。
+//   budget（夏だけ）：行き先の3枚。値段と秒。緑の帯に、選んだ行き先で変わること。
+//   result：リールと、全員 × 5つの能力。伸びた数は「+3」、大きく伸びた所は緑の板。選ぶものは出さない。主ボタンで、次の選びへ。
+//   「全員の表で見る」：人 × 1〜8区の表（parts.matrix）と、部員の一覧（共通の選手の行）を、下から出す板で。青い板＝育てる区間（下の数は正月の見込み）、枠＝正月に走る区間、紫の板＝自分で替えた。
 // 数・順・おすすめ・理由の種は、どれも view.train と Dopa.engine.trainBoard のまま（docs/api.md 11.6節）。メニューか行き先を替えるたびに問い合わせる。画面は、文と並べ方だけを持つ。
-// local：{ tab: 'result' か 'menu'（押していなければ、回したあとは結果）, own: { 部員の id: 区間の番号 }（自分で替えた人の全員。まだ触っていなければ、view のもの）,
-//          place: 押した行き先の札（まだなら、おすすめに付いて替わる）, open: 板を開いている部員の id, fresh: [いま「正月」の数が替わった区間の番号] }
+// local：{ step: 'budget' か 'menu'（押して進んだとき。まだなら、回したあとは結果、回す前ははじめの選び）, own: { 部員の id: 区間の番号 }（自分で替えた人の全員。まだ触っていなければ、view のもの）,
+//          place: 押した行き先のカード（まだなら、おすすめに付いて替わる）, open: 板を開いている部員の id, table: 全員の表か一覧の板を開いているか }
 // 演出（motion.js）の段：reel（5本が左から順に、同じ間で止まる）→ huge か dopa（大当たり）→ open（新入生の素質が1人ずつ開く。その年の1回目だけ）→ awake（覚醒）。
-// 演出のあいだ、表は「結果」の表の、伸びる前の数（cue.before）。伸びた数・秒・出来事は、最後の見た目で、同じ場所に出る。
+// 演出のあいだ、表は、伸びる前の数（cue.before）。伸びた数・秒・出来事は、最後の見た目で、同じ場所に出る。
 // 大当たり・素質・覚醒の見せ場（.show）は、リールの下に重ねる。下のものは消さずに見えなくするだけなので、どこも動かない。
 // まだ開いていない人の素質は、文字にも属性にも入れない。当たり外れの見せ方は mood（hit・even・miss）だけで分ける
 (function () {
@@ -72,14 +73,6 @@
     var base = Object.keys(own).length ? Dopa.engine.trainBoard(ui.app.state, { menus: menusOf(train, {}), place: board.place }) : board;
     return { own: own, menus: menus, board: board, base: base };
   }
-  // 演出のあいだの見込みは、押したときに見えていたもの（自分で替えたメニューと、選んだ行き先の）。before：押す前の view。last：この回の結果。
-  // 押していないもの（見本）は、はじめの選びのもの
-  var pressed = null; // { grid: 押したときの表（同じ場面かを確かめる）, board }
-  function spunBoard(before, last) {
-    var mine = pressed && pressed.board.place === last.place && pressed.grid === JSON.stringify(before.train.grid) &&
-      last.members.every(function (m) { return m.menu && m.menu.section.no === pressed.board.menus[m.memberId]; });
-    return mine ? pressed.board : Object.assign({}, before.train.board, { place: last.place });
-  }
   function secOf(board) {
     return find(board.places, 'key', board.place).sec;
   }
@@ -103,17 +96,11 @@
     ]);
   }
 
-  // リールの下の1行。plan：この回の見込み（個人メニューを見ているとき）。なければ、前の回の「見込み 81秒 → 実際 88秒速くなった」。
+  // リールの下の1行：回しているあいだは何回目か。止まったら「見込み 81秒 → 実際 88秒速くなった」。
   // 秒は、区間の秒と足し引きしてくらべるので、分にしない
-  function outcome(train, plan, cue) {
+  function outcome(train, cue) {
     var last = train.last;
     if (cue) return [text('', last.index + '回目の練習中')];
-    if (plan) {
-      return [
-        text('', train.index + '回目の練習（全' + train.count + '回）'),
-        el('span', { class: 'outcome-sec', 'data-nowrap': true }, ['約', el('strong', { text: secOf(plan.board) + '秒' }), '速くなる']),
-      ];
-    }
     return [
       text('outcome-plan', '見込み ' + last.expected + '秒'),
       text('outcome-arrow', '→'),
@@ -121,16 +108,16 @@
     ];
   }
 
-  function machine(train, plan, cue) {
+  function machine(train, cue) {
     return el('section', { class: 'machine' }, [
       el('div', { class: 'reels' }, train.reels.map(function (r, i) { return reel(r, i, train.last, cue); })),
-      el('div', { class: 'train-outcome', role: cue ? null : 'status' }, outcome(train, plan, cue)),
+      el('div', { class: 'train-outcome', role: cue ? null : 'status' }, outcome(train, cue)),
     ]);
   }
 
   // ---- 夏：予算をどう使う？ ----
 
-  // 画面に出す行き先の札（おすすめから順）。春と秋、3回終わったあとは、ない
+  // 画面に出す行き先のカード（おすすめから順）。春と秋、3回終わったあとは、ない
   function cards(board) {
     return board ? board.places.filter(function (p) { return p.order; }).sort(function (a, b) { return a.order - b.order; }) : [];
   }
@@ -147,12 +134,12 @@
   function yen(place) {
     return place.income ? '＋' + place.income + '万円' : place.cost ? place.cost + '万円' : '0円';
   }
-  // 札のいちばん下の1行：その行き先だけのこと。
+  // 緑の帯の右の1行：その行き先だけのこと。
   // 合宿は、自校より速くなる秒が大きい区間（いちばん大きい所の半分以上。3つまで）
   function special(view, board, place) {
     if (place.key === 'sales') return place.sponsors ? 'スポンサー＋' + place.sponsors + '社' : 'スポンサー上限';
     var home = board.places[0];
-    if (place.key === home.key) return '';
+    if (place.key === home.key) return null;
     if (place.jackpot > view.train.places[0].jackpot) return '大当たり ' + place.jackpot + '%';
     var own = find(board.places, 'key', place.key);
     var more = own.sections.map(function (sec, i) { return { name: view.train.sections[i].no, sec: sec - home.sections[i] }; });
@@ -161,36 +148,35 @@
       .map(function (m) { return m.name; }).sort().join('・') + '区に効く';
   }
 
-  function chance(view, board) {
-    var value = board ? find(board.places, 'key', board.place).chance : view.qualifyChance;
-    return value === null ? null : el('p', { class: 'chance', 'data-nowrap': true }, ['突破 ', el('strong', { text: value + '%' })]);
+  function chanceText(board) {
+    var value = find(board.places, 'key', board.place).chance;
+    return value === null ? null : '予選会の突破 ' + value + '%';
+  }
+  // 緑の帯の「約 81秒 速くなる」
+  function faster(board) {
+    return [el('small', { text: '約 ' }), secOf(board) + '秒', el('small', { text: ' 速くなる' })];
   }
 
-  function budget(view, board, onchange, resting) {
+  function budget(view, board, onchange) {
     var list = cards(board);
-    if (!list.length) return [];
     return [
-      el('div', { class: 'train-ask' }, [
-        el('h2', { 'data-nowrap': true, text: '予算をどう使う？' }),
-        el('p', { class: 'fund', 'data-nowrap': true }, ['部費 ', el('strong', { text: view.money.amount + '万円' })]),
-        chance(view, board),
-      ]),
-      parts.picks({
-        group: 'place', label: '予算の使い方', value: board.place, look: 'across', onchange: onchange, resting: resting,
-        reason: reasonText(list[0].reason),
+      parts.ask('予算をどう使う？', '部費 ' + view.money.amount + '万円'),
+      parts.look('おすすめ：' + reasonText(list[0].reason)),
+      parts.choose({
+        group: 'place', label: '予算の使い方', size: 'card', value: board.place, onchange: onchange,
         options: list.map(function (p) {
           var place = find(view.train.places, 'key', p.key);
-          return {
-            key: p.key, label: place.label, best: p.best,
-            notes: [
-              text('plan-yen', yen(place)),
-              el('span', { class: 'plan-sec', 'data-nowrap': true }, ['約', el('strong', { text: p.sec + '秒' }), '速い']),
-              text('plan-special', special(view, board, place)),
-            ],
-          };
+          return { key: p.key, title: place.label, sub: yen(place), best: p.best, figure: { label: '速くなる', value: p.sec + '秒' } };
         }),
       }),
     ];
+  }
+  function budgetChange(view, board) {
+    var place = find(view.train.places, 'key', board.place);
+    return parts.change({
+      lead: place.label + (place.key === view.train.places[0].key ? 'で練習すると' : place.income ? 'に行くと' : 'へ行くと') + '、' + view.train.sections.length + '人が',
+      to: faster(board), note: [special(view, board, place), chanceText(board)].filter(Boolean),
+    });
   }
 
   // 営業のあと（その回の結果だけ）
@@ -204,33 +190,30 @@
     ]);
   }
 
-  // ---- 「結果」と「個人メニュー」の切り替えの行 ----
+  // ---- 個人メニュー：12人の小さいカード ----
 
-  function tab(key, label, on, ontab) {
-    return el('button', { type: 'button', class: 'tab', 'data-key': 'tab-' + key, 'aria-pressed': String(on), 'aria-disabled': ontab ? null : 'true', onclick: ontab ? function () { ontab(key); } : null }, [text('tab-face', label)]);
-  }
-
-  // おすすめのままとの差（この正月の、8区間の合計）。替えた人がいて、差がなければ、替えた人数だけ。
-  // おすすめは来年の正月も見て決めているので、この正月だけなら、替えたほうが速いことがある
+  // 見るだけの1行：おすすめのままか、替えた人数か
   function menuNote(plan) {
     var count = Object.keys(plan.own).length;
-    var diff = plan.board.diffSec;
-    if (!count) return el('p', { class: 'menu-note' }, [text('pick-best', 'おすすめ'), text('note-stay', 'のまま'), text('note-ok', 'でOK')]);
-    if (!diff) return el('p', { class: 'menu-note' }, [text('', '自分で替えた ' + count + '人')]);
-    return el('p', { class: 'menu-note', role: 'status', 'data-diff': diff > 0 ? 'fast' : 'slow' }, diff > 0 ? [text('note-more', 'この'), text('', '正月'), text('note-more', 'だけなら'), text('', ' ' + diff + '秒速い')] : [text('note-more', 'おすすめより'), text('', '正月 ' + -diff + '秒おそい')]);
+    return parts.look(count ? '自分で替えた人が ' + count + '人。ほかはおすすめのまま' : 'おすすめを入れてある。このままでOK');
   }
-
-  // o：{ tab: いま出している表, plan, ontab（演出のあいだは null）, cue }
-  function bar(view, o) {
-    var train = view.train;
-    var last = o.cue ? null : train.last;
-    return el('div', { class: 'train-ask train-bar' }, [
-      train.done ? el('h2', { 'data-nowrap': true, text: '今年の練習は終わり' })
-        : last || o.cue ? el('div', { class: 'tabs', role: 'group', 'aria-label': '出す表' }, [tab('result', '結果', o.tab === 'result', o.ontab), tab('menu', '個人メニュー', o.tab === 'menu', o.ontab)])
-          : el('h2', { 'data-nowrap': true, text: '個人メニュー' }),
-      o.tab === 'menu' ? menuNote(o.plan) : last && !train.done && last.extraSec > 0 ? el('p', { class: 'menu-note menu-extra' }, [text('', 'うち'), text('note-wide', '個人'), text('', 'メニュー ' + last.extraSec + '秒')]) : null,
-      cards(o.plan && o.plan.board).length ? null : chance(view, o.plan && o.plan.board),
-    ]);
+  function people(view, plan, onopen) {
+    return parts.openers(view.train.grid.map(function (g) {
+      var m = find(view.members, 'id', g.memberId);
+      var own = plan.own[g.memberId];
+      return parts.opener({
+        key: 'member-' + m.id, face: m.face, sash: view.school.color, title: ui.surname(m.name), sub: m.grade + '年' + (m.injured ? '・故障' : ''),
+        value: plan.menus[m.id] + '区', own: !!own, label: '育てる区間を選ぶ', onclick: function () { onopen(m.id); },
+      });
+    }));
+  }
+  // おすすめのままとの差（この正月の、8区間の合計）。おすすめは来年の正月も見て決めているので、この正月だけなら、替えたほうが速いことがある
+  function diffText(board) {
+    var diff = board.diffSec;
+    return !diff ? null : diff > 0 ? 'この正月だけなら ' + diff + '秒速い' : 'おすすめより正月 ' + -diff + '秒おそい';
+  }
+  function menuChange(view, plan) {
+    return parts.change({ lead: 'この練習で、' + view.train.sections.length + '人が', to: faster(plan.board), note: [diffText(plan.board), chanceText(plan.board)].filter(Boolean) });
   }
 
   // 秋の故障で、今年は走れない人（走れるかは、秋の練習が終わってから分かる）
@@ -252,7 +235,7 @@
 
   // ---- 表：個人メニュー（人 × 1〜8区） ----
 
-  // o：{ plan, open: 板を開いている人の id, fresh, onopen(id) }
+  // 押すと、その人の板。o：{ plan, onopen(id) }
   function menuTable(view, o) {
     var train = view.train;
     var board = o.plan.board;
@@ -263,7 +246,7 @@
       var t = board.team[i];
       var from = o.plan.base.team[i].then.value;
       now[s.no] = s.runner;
-      then[t.no] = { rank: t.then.rank, value: t.then.value, look: t.then.value > from ? 'up' : t.then.value < from ? 'down' : null, fresh: (o.fresh || []).indexOf(t.no) >= 0 };
+      then[t.no] = { rank: t.then.rank, value: t.then.value, look: t.then.value > from ? 'up' : t.then.value < from ? 'down' : null };
     });
     return el('div', { class: 'menu-table' }, [
       parts.matrix({
@@ -277,7 +260,7 @@
             var plan = find(board.members, 'memberId', g.memberId);
             var own = !!o.plan.own[g.memberId];
             return {
-              id: g.memberId, key: 'member-' + g.memberId, pressed: o.open === g.memberId, tone: g.leaves && !isLastYear ? 'leave' : null, label: '育てる区間を選ぶ',
+              id: g.memberId, key: 'row-' + g.memberId, tone: g.leaves && !isLastYear ? 'leave' : null, label: '育てる区間を選ぶ',
               head: [
                 ui.field('name', 'mate-name', [el('span', { 'data-name': true, text: ui.surname(m.name) })]),
                 ui.field('grade', 'mate-grade', [m.grade + '年']),
@@ -304,9 +287,9 @@
     return el('span', { 'data-nowrap': true }, [el('i', { 'data-mark': look, 'aria-hidden': 'true' }), t]);
   }
 
-  // ---- 板：1人の、育てる区間を選ぶ（主ボタンのすぐ上） ----
+  // ---- 板：1人の、育てる区間を選ぶ ----
 
-  var FACE = 40;
+  var FACE = 54;
   // no 区を、いま走る人が、今年まで（来年はいない）なら、その部員。ちがえば null
   function leaverOf(view, no) {
     var id = find(view.train.sections, 'no', no).runner.memberId;
@@ -322,53 +305,44 @@
     return leaver ? '来年、' + ui.surname(leaver.name) + 'が抜ける' + name + 'へ' : '来年の正月に走る' + name + 'へ';
   }
 
-  // o：{ id, plan, onpick(id, 区間の番号), onclose }
-  function sheet(view, o) {
+  // o：{ id, plan, onpick(id, 区間の番号), onclose } → 下から出す板の中身
+  function personSheet(view, o) {
     var train = view.train;
     var m = find(view.members, 'id', o.id);
     var now = find(train.grid, 'memberId', o.id).now;
     var plan = find(o.plan.board.members, 'memberId', o.id);
     var tip = find(train.menus, 'memberId', o.id).suggested;
     var own = !!o.plan.own[o.id];
-    var runs = plan.runs && find(train.sections, 'no', plan.runs).name;
-    return el('section', { class: 'menu-sheet', 'aria-label': m.name + 'の個人メニュー' }, [
-      el('div', { class: 'menu-who' }, [
-        ui.face(m.face, FACE, view.school.color),
-        el('div', {}, [
-          el('p', { class: 'menu-name' }, [el('span', { 'data-name': true, text: m.name }), text('menu-grade', m.grade + '年'), parts.talent(m)]),
-          el('p', { class: 'menu-q', 'data-nowrap': true }, ['何区で育てる？', el('small', { text: 'いま→正月' })]),
-        ]),
-        el('button', { type: 'button', class: 'menu-close', 'data-key': 'menu-close', text: 'とじる', onclick: o.onclose }),
-      ]),
-      el('div', { class: 'aims', role: 'group', 'aria-label': '育てる区間' }, plan.options.map(function (x, i) {
-        var on = x.no === plan.section;
-        return el('button', {
-          type: 'button', class: 'aim', 'data-key': 'aim-' + x.no, 'aria-pressed': String(on), 'data-own': on && own, onclick: function () { o.onpick(o.id, x.no); },
-        }, [
-          text('aim-no', train.sections[i].name),
-          el('span', { class: 'aim-grow', 'data-nowrap': true, 'data-long': x.then.value > 99 }, [now[i].rank + now[i].value, el('i', { text: '→' }), el('strong', { text: x.then.rank + x.then.value })]),
-          x.no === tip.no ? text('aim-best', 'おすすめ') : null,
-        ]);
-      })),
-      el('div', { class: 'menu-say' }, [
-        el('div', { role: 'status' }, [
-          el('p', { class: 'menu-why' }, own ? [text('', 'おすすめは' + tip.reason.section.name)] : [text('pick-best', 'おすすめ'), text('', whyText(view, tip.reason))]),
-          el('p', { class: 'menu-then' }, [
-            text('', runs ? '正月は' + runs + 'を走る見込み' : '正月は控え'),
-            plan.next ? el('span', { 'data-nowrap': true }, ['来年の正月 ', parts.rank(plan.next.rank, plan.next.value)]) : null,
+    var name = ui.surname(m.name);
+    var from = now[plan.section - 1];
+    var section = train.sections[plan.section - 1].name;
+    return {
+      title: name + 'を、何区で育てる？',
+      body: [
+        el('div', { class: 'menu-who' }, [
+          ui.face(m.face, FACE, view.school.color),
+          el('div', {}, [
+            el('p', { class: 'menu-line' }, [text('', m.grade + '年'), parts.talent(m), m.like ? text('', m.like.label) : null, m.injured ? text('menu-hurt', '故障') : null]),
+            parts.look((own ? 'おすすめは' + tip.reason.section.name + '：' : 'おすすめ：') + whyText(view, tip.reason)),
           ]),
         ]),
-        own ? el('button', { type: 'button', class: 'menu-back', 'data-key': 'menu-back', text: 'おすすめに戻す', onclick: function () { o.onpick(o.id, tip.no); } }) : null,
-      ]),
-    ]);
-  }
-
-  // 板を開いたとき、表の見出しと「正月」の段が板に隠れるなら、見える所まで送る（夏と、背の低い画面）
-  function reveal(root) {
-    var top = root.querySelector('.matrix-top');
-    if (!top || !root.querySelector('.menu-sheet')) return;
-    var box = top.getBoundingClientRect();
-    if (box.bottom > root.querySelector('.foot').getBoundingClientRect().top) globalThis.scrollBy(0, box.top - parseFloat(getComputedStyle(top).top));
+        el('p', { class: 'aims-label', 'data-nowrap': true, text: 'その区間で育てた、正月の力' }),
+        el('div', { class: 'aims' }, [parts.choose({
+          group: 'aim', label: '育てる区間', size: 'mini', value: String(plan.section), onchange: function (key) { o.onpick(o.id, Number(key)); },
+          options: plan.options.map(function (x, i) { return { key: String(x.no), title: train.sections[i].name, sub: x.then.rank + ' ' + x.then.value, best: x.no === tip.no }; }),
+        })]),
+        own ? parts.links([null, parts.link('おすすめに戻す', 'menu-back', function () { o.onpick(o.id, tip.no); })]) : null,
+      ],
+      foot: [parts.change({
+        lead: name + 'を' + section + 'で育てると、正月の' + section + 'は', from: parts.rank(from.rank, from.value), to: parts.rank(plan.then.rank, plan.then.value),
+        note: [
+          plan.runs === plan.section ? null : plan.runs ? '走るのは ' + plan.runs + '区' : '正月は控え',
+          plan.next ? '来年の正月 ' + plan.next.rank + ' ' + plan.next.value : null,
+          own ? diffText(o.plan.board) : null,
+        ].filter(Boolean),
+      })],
+      onclose: o.onclose,
+    };
   }
 
   // ---- 表：結果（人 × 5つの能力） ----
@@ -430,7 +404,7 @@
       });
     }
     return el('section', { class: 'mates' }, [
-      el('h2', { text: '部員（' + view.members.length + '人）' }),
+      last ? null : el('h2', { text: '部員（' + view.members.length + '人）' }), // 結果のあとの板は、見出しが板の名前と同じになる
       parts.roster({
         name: 'train',
         sash: view.school.color,
@@ -549,69 +523,99 @@
     want: function (v) { return v.year === 1 && !v.train.last && !!heir(v); },
   };
 
+  var SEASONS = { summer: '夏', autumn: '秋' };
+  // いま、どの選びか：'budget'・'menu'・'result'
+  function firstStep(train) { return cards(train.board).length ? 'budget' : 'menu'; }
+  function stepOf(train, local) {
+    return train.done ? 'result' : local.step || (train.last ? 'result' : firstStep(train));
+  }
+
   ui.registerScreen('train', {
     render: function (local, cue) {
       var view = ui.view();
       var shown = cue ? cue.before : view; // 演出のあいだ、まだ変わっていない所（帯・札・表・一覧・見込み）
       var train = view.train;
       var last = cue ? null : train.last;
-      var tabKey = cue ? 'result' : train.done ? 'result' : local.tab || (last ? 'result' : 'menu');
-      var plan = cue ? { own: {}, board: spunBoard(shown, train.last) } : planOf(train, local);
-
-      function settle(change) {
-        var before = plan.board.team;
-        var y = local.open;
-        Object.assign(local, { fresh: [] }, change);
-        var after = planOf(train, local).board.team;
-        local.fresh = after.filter(function (t, i) { return t.then.value !== before[i].then.value; }).map(function (t) { return t.no; });
-        ui.redraw();
-        if (local.open && local.open !== y) reveal(document.getElementById('app'));
-      }
-      function pick(id, no) {
-        var own = Object.assign({}, plan.own);
-        delete own[id];
-        if (no !== find(train.menus, 'memberId', id).suggested.no) own[id] = no; // おすすめと同じ区間なら、おすすめに戻ったこと
-        settle({ own: own });
-      }
-
+      var step = cue ? 'spin' : stepOf(train, local);
+      var plan = step === 'menu' || step === 'budget' ? planOf(train, local) : null;
       var board = plan && plan.board;
-      return parts.screen({
-        name: 'train',
-        scroll: true,
-        head: parts.hud(shown),
-        body: [
-          machine(train, tabKey === 'menu' ? plan : null, cue),
-          el('div', { class: 'lower', 'data-covered': !!cue && cue.name !== 'reel', 'data-budget': cards(board).length > 0 }, [].concat(
-            budget(shown, board, function (key) { settle({ place: key }); }, !!cue),
+      function go(change) {
+        Object.assign(local, change);
+        ui.redraw();
+        globalThis.scrollTo(0, 0);
+        ui.tapGuard.start(); // 2度押しで、次の選びまで決めない
+      }
+      var body;
+      var change = null;
+      var label;
+      var onclick;
+      if (step === 'budget') {
+        body = budget(view, board, function (key) { local.place = key; ui.redraw(); });
+        change = budgetChange(view, board);
+        label = find(train.places, 'key', board.place).label + 'に決める';
+        onclick = function () { go({ step: 'menu', place: board.place }); };
+      } else if (step === 'menu') {
+        body = [
+          parts.ask('だれを、何区で育てる？', train.index + '回目／' + train.count + '回'),
+          menuNote(plan),
+          people(view, plan, function (id) { local.open = id; ui.redraw(); }),
+          parts.links([
+            Object.keys(plan.own).length ? parts.link('全員をおすすめに戻す', 'reset', function () { local.own = {}; ui.redraw(); })
+              : cards(board).length ? parts.link('予算を選び直す', 'budget', function () { go({ step: 'budget' }); }) : null,
+            parts.link('全員の表で見る', 'table', function () { local.table = true; ui.redraw(); }),
+          ]),
+        ];
+        change = menuChange(view, plan);
+        label = goLabel(train, board);
+        onclick = function (event) { ui.act({ type: 'train', place: board.place, menus: plan.menus, keep: Object.keys(plan.own) }, event); };
+      } else {
+        body = [
+          machine(train, cue),
+          el('div', { class: 'lower', 'data-covered': !!cue && cue.name !== 'reel', 'data-done': !cue && train.done }, [
             dealNote(last),
-            bar(shown, { tab: tabKey, plan: plan, cue: cue, ontab: cue ? null : function (key) { settle({ tab: key, open: undefined }); } }),
-            train.done && !cue ? finished(view) : null,
-            tabKey === 'menu'
-              ? [
-                menuTable(view, { plan: plan, open: local.open, fresh: local.fresh, onopen: function (id) { settle({ open: local.open === id ? undefined : id }); } }),
-                Object.keys(plan.own).length ? parts.button({ label: '全員をおすすめに戻す', key: 'reset', onclick: function () { settle({ own: {} }); } }) : null,
-              ]
-              : growthTable(shown, train.last, !!cue),
-            squad(shown, tabKey === 'result' ? last : null),
-            showing(train, cue)
-          )),
-        ],
-        foot: [
-          !cue && local.open && tabKey === 'menu' ? sheet(view, { id: local.open, plan: plan, onpick: pick, onclose: function () { settle({ open: undefined }); } }) : null,
-          parts.button({
-            label: cue ? ui.motion.skipLabel : train.done ? (view.exempt ? '区間エントリーへ' : '予選会へ') : goLabel(train, board),
-            key: 'go',
-            primary: true,
-            onclick: function (event) {
-              if (cue) { // 演出のあいだの click()（自己テスト、早送り）：演出はもう終わって、描き直してある。いまのボタンを押し直す
-                document.querySelector('#app [data-primary]').click();
-                return;
-              }
-              if (!train.done) pressed = { grid: JSON.stringify(train.grid), board: board };
-              ui.act(train.done ? { type: 'next' } : { type: 'train', place: board.place, menus: plan.menus, keep: Object.keys(plan.own) }, event);
-            },
-          }),
-        ],
+            !cue && train.done ? finished(view) : null,
+            el('p', { class: 'look extra', text: last && last.extraSec > 0 ? 'うち個人メニューの分 ' + last.extraSec + '秒' : '全員の、5つの能力' }),
+            growthTable(shown, train.last, !!cue),
+            cue ? null : parts.links([null, parts.link('部員の一覧を見る', 'table', function () { local.table = true; ui.redraw(); })]),
+            showing(train, cue),
+          ]),
+        ];
+        label = cue ? ui.motion.skipLabel : train.done ? (view.exempt ? '区間エントリーへ' : '予選会へ') : '次は、' + SEASONS[view.season] + 'の練習';
+        onclick = function (event) {
+          // 演出のあいだの click()（自己テスト、早送り）：演出はもう終わって、描き直してある。いまのボタンを押し直す
+          if (cue) document.querySelector('#app [data-primary]').click();
+          else if (train.done) ui.act({ type: 'next' }, event);
+          else go({ step: firstStep(train) });
+        };
+      }
+      return parts.screen({ name: 'train', scroll: true, head: parts.hud(shown), body: body, foot: [change, parts.button({ label: label, key: 'go', primary: true, onclick: onclick })] });
+    },
+    // 下から出す板：1人の区間を選ぶ板（表の上にも重なる）か、全員の表か、部員の一覧（結果のとき）
+    sheet: function (local) {
+      if (!local.open && !local.table) return null;
+      var view = ui.view();
+      var train = view.train;
+      if (stepOf(train, local) === 'result') {
+        return { title: '部員の一覧', body: [squad(view, train.last)], onclose: function () { local.table = false; ui.redraw(); } };
+      }
+      var plan = planOf(train, local);
+      if (!local.open) {
+        return {
+          title: '全員の表',
+          body: [menuTable(view, { plan: plan, onopen: function (id) { local.open = id; ui.redraw(); } }), squad(view, null)],
+          onclose: function () { local.table = false; ui.redraw(); },
+        };
+      }
+      return personSheet(view, {
+        id: local.open, plan: plan,
+        onpick: function (id, no) {
+          var own = Object.assign({}, plan.own);
+          delete own[id];
+          if (no !== find(train.menus, 'memberId', id).suggested.no) own[id] = no; // おすすめと同じ区間なら、おすすめに戻ったこと
+          local.own = own;
+          ui.redraw();
+        },
+        onclose: function () { local.open = undefined; ui.redraw(); },
       });
     },
     // 特大とドパ級が両方あれば、ドパ級だけ。素質が開くのは、その年の1回目だけ。覚醒は、いつも最後
@@ -624,14 +628,13 @@
     sample: FIRST,
     presets: [
       {
-        // 控えの2年を押して、板が開いた所
+        // 控えの2年を押して、区間を選ぶ板が開いた所
         preset: 'menu',
         sample: FIRST,
         open: function () { return { open: heir(ui.view()).memberId }; },
-        after: reveal,
       },
       {
-        // 自分で2人替えたあと。1人の板が開いている
+        // 自分で2人替えたあと
         preset: 'own',
         sample: {
           what: '走る2人を、いまいちばん向く区間に替えると、おすすめよりおそい', seed: 2, until: ready,
@@ -642,12 +645,11 @@
         },
         open: function () {
           var own = ownTwo(ui.view());
-          return { own: own, open: Object.keys(own)[0] };
+          return { own: own };
         },
-        after: reveal,
       },
       {
-        // 春の結果で、次は夏。全員の能力の伸びと、予算の3枚
+        // 春の結果。リールと、全員の能力の伸びだけ
         preset: 'result',
         sample: {
           what: '1回目の結果で、見込みより速く、故障か覚醒がいる。次は夏', seed: 2, ai: ADVISED,
@@ -656,13 +658,28 @@
         },
       },
       {
-        // 夏の前に、個人メニューを見ている所。海外にも行ける
+        // 夏の、予算の3枚。海外にも行ける
         preset: 'summer',
         sample: {
           what: '夏の前で、海外にも行けて、おすすめが海外', seed: 4, ai: ADVISED, until: function (v) { return summer(v) && v.year > 1; },
           want: function (v) { return v.train.board.place === 'abroad'; },
         },
-        open: function () { return { tab: 'menu' }; },
+        open: function () { return { step: 'budget' }; },
+      },
+      {
+        // 「全員の表で見る」を押した所
+        preset: 'table',
+        sample: FIRST,
+        open: function () { return { table: true }; },
+      },
+      {
+        // 替えた人の板。おすすめに戻せる
+        preset: 'aim',
+        sample: FIRST,
+        open: function () {
+          var own = ownTwo(ui.view());
+          return { own: own, open: Object.keys(own)[0] };
+        },
       },
       {
         // 営業に行ったあと（次は秋）
@@ -673,7 +690,7 @@
         },
       },
       {
-        // 部員の一覧まで送った所
+        // 結果から、部員の一覧を開いた所
         preset: 'list',
         sample: {
           what: '一覧のはじめの6人に、覚醒・故障・称号が2つ以上の部員がいる', seed: 72, ai: ADVISED, until: function (v) { return ready(v) && v.train.last !== null; },
@@ -681,7 +698,7 @@
             return among(v, 6, has(v.train.last.awakened)) && among(v, 6, has(v.train.last.injured)) && among(v, 6, function (m) { return m.titles.length > 1; });
           },
         },
-        after: function (root) { root.querySelector('.mates').scrollIntoView(); },
+        open: function () { return { table: true }; },
       },
       {
         preset: 'done',
@@ -691,13 +708,14 @@
         },
       },
       {
-        // 1回目の結果。改心した部員がいて、新入生の素質が開いている（一覧の、その人まで送った所）
+        // 1回目の結果。改心した部員がいて、新入生の素質が開いている（一覧の板を、その人まで送った所）
         preset: 'reform',
         sample: {
           what: '1回目の結果。改心した部員がいて、素質の当たりとはずれが両方いる', seed: 6, ai: { recruit: 'gamble', place: 'advised', menu: 'advised' },
           until: function (v) { return ready(v) && v.train.last !== null && v.train.last.opened.length > 0; },
           want: function (v) { return v.train.last.reformed.length === 1 && mixed(v.train.last.opened); },
         },
+        open: function () { return { table: true }; },
         after: function (root) {
           var id = ui.view().train.last.reformed[0].memberId;
           root.querySelector('.roster [data-person="' + id + '"]').scrollIntoView();

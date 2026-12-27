@@ -36,7 +36,7 @@
   //      groups: [{ name: 一覧の名前（data-roster）, rows: [Row] }] }
   // Cell ＝ { rank, value } か { text }（「抜け」など）に、look を足したもの。look：
   //   'run'（走る。濃い青）| 'suit'（向く。うすい青）| 'leave'（4年が走る。オレンジ）| 'gap'（抜け。赤い枠）| 'down'（下がる。オレンジの字）| 'up'（上がる。緑）| 'aim'（育てる区間。青）| 'own'（自分で替えた、育てる区間。紫）| なし
-  //   練習だけが使うもの：low（数の下に、もう1つの数 { rank, value }）、frame（枠。正月に走る区間）、fresh（いま替わった数。1回だけ光る）
+  //   練習だけが使うもの：low（数の下に、もう1つの数 { rank, value }）、frame（枠。正月に走る区間）
   // Row ＝ { id: data-person, head: [左の中身（要素）。同じ組は、同じ項目を ui.field で], cells: [Cell × 8], tone: 'leave' | 'taken' | null,
   //          flag: 行の右上に重ねる札 { text, tone: 'best' | 'taken' }（なければ null）,
   //          onclick, key, pressed, label（押す行だけ。高さは 44px になる。label は、読み上げで何が起きるか） }
@@ -44,7 +44,7 @@
     var gaps = o.gaps || [];
     function cell(x, no, attrs) {
       var long = !!x && x.value > 99;
-      return el('span', Object.assign({ class: 'matrix-cell', 'data-look': x && x.look, 'data-gap': gaps.indexOf(no) >= 0, 'data-long': long, 'data-frame': !!x && !!x.frame, 'data-fresh': !!x && !!x.fresh }, attrs), [
+      return el('span', Object.assign({ class: 'matrix-cell', 'data-look': x && x.look, 'data-gap': gaps.indexOf(no) >= 0, 'data-long': long, 'data-frame': !!x && !!x.frame }, attrs), [
         x ? (x.rank ? parts.rank(x.rank, x.value) : text(null, x.text)) : null,
         x && x.low ? el('span', { class: 'matrix-low', 'data-long': x.low.value > 99 }, [parts.rank(x.low.rank, x.low.value)]) : null,
       ]);
