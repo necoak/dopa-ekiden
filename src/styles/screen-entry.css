@@ -1,90 +1,62 @@
-/* 区間エントリーの画面：上の2行、共通の選手の行（parts-people.css）、主ボタン。替えるときだけ、主ボタンの上に帯が重なる。
-   行と主ボタンの場所は、選んでも入れ替えても変わらない（見ている位置を動かさないため）。 */
+/* 区間エントリーの画面：カードと緑の帯は parts-choose.css。ここは、日ごとの見出しと、板の中の一覧（共通の選手の行。parts-people.css） */
 
-.entry .body { gap: 8px; padding: 8px var(--gap) 0; }
+.entry .body { gap: 12px; padding: 14px var(--gap) 16px; }
+.entry .ask + .look { margin-top: -10px; }
+.day { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 14px; }
+.day h2 { color: var(--accent-deep); font-size: var(--fs-body); line-height: 24px; }
+.day-sky { color: var(--ink-weak); }
+.day + .openers { margin-top: -5px; }
+.entry .openers { gap: 11px 8px; }
+.entry .opener { min-height: 56px; }
+.entry .opener-value { color: var(--ink); }
+.entry .opener .opt-sub { color: var(--accent-deep); font-size: var(--fs-label); font-weight: 700; }
+.runners { padding: 8px 4px 4px; }
+.table-sheet > .sheet-body > .look { padding: 0 4px; }
 
-.entry .lead h2 { color: var(--accent-deep); font-size: 20px; line-height: 28px; }
-.entry .lead p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: var(--fs-label); line-height: 22px; }
-.entry .lead .lead-lit { gap: 8px; font-size: var(--fs-min); line-height: 20px; }
-.lead-lit .like { width: 12px; height: 12px; margin-left: 4px; }
-.lead-what { margin-right: -6px; color: var(--ink-weak); }
-.lead-day strong { font-size: var(--fs-body); }
-
-/* 雪で転ぶ見込みの札（予報の雪・行の上の「雪なら転倒」・選んでいるあいだの％）は、どれも同じ濃い色 */
+/* 雪で転ぶ見込みの札は、どこでも同じ濃い色 */
 .snow-chip { display: inline-block; padding: 0 6px; border-radius: 5px; background: #1c2f57; color: #ffffff; font-style: normal; font-weight: 700; line-height: 20px; }
-.entry .lead .snow-chip { font-size: 14px; }
 .slip-note { margin-bottom: -2px; font-size: var(--fs-min); line-height: 18px; text-align: right; }
 .slip-note .snow-chip { line-height: 18px; }
-.person-side .snow-chip { margin-right: 4px; padding: 0 3px; font-size: var(--fs-min); line-height: 16px; }
-/* 入れ替えたときの差。いちばんよい相手には、緑の枠 */
-.swap-diff { display: inline-block; font-weight: 700; line-height: 18px; }
-.swap-diff[data-way="fast"] { color: #0a6b35; font-weight: 800; }
-.best-chip { padding: 0 4px; border-radius: 5px; background: #d9f5e0; box-shadow: inset 0 0 0 1.5px #0a6b35; }
 
 .slots-head { display: flex; align-items: baseline; justify-content: space-between; }
 .slots h2 { color: var(--accent-deep); font-size: var(--fs-body); line-height: 22px; }
-.entry .legend { display: flex; gap: 12px; }
-.entry .legend i { border: 1.5px solid #a86f00; background: #ffd84f; }
-.entry .person-side { font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+[data-screen="entry"] .legend { display: flex; gap: 12px; }
+[data-screen="entry"] .legend i { border: 1.5px solid #a86f00; background: #ffd84f; }
+[data-screen="entry"] .person-side { font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 
 /* 走る区間に効く能力は、板・枠・大きな字。ほかの能力は、読めるが沈む。
    板の中で字が左の端に付かないように、どのマスも（列の名前も）同じだけ右へ寄せる */
-.entry .person-ability { margin-right: 2px; padding-left: 5px; color: var(--ink-weak); }
-.entry .person-ability .rank strong { color: inherit; font-weight: 600; }
-.entry .person-ability[data-mark] { background: #ffd84f; box-shadow: inset 0 0 0 1.5px #a86f00; color: var(--ink); }
-.entry .person-ability[data-mark] .rank { font-size: 16px; font-weight: 800; }
-.entry .person-ability[data-mark] .rank strong { color: var(--accent-deep); font-weight: 800; }
-.entry .roster-cols span { padding-left: 5px; }
+[data-screen="entry"] .person-ability { margin-right: 2px; padding-left: 5px; color: var(--ink-weak); }
+[data-screen="entry"] .person-ability .rank strong { color: inherit; font-weight: 600; }
+[data-screen="entry"] .person-ability[data-mark] { background: #ffd84f; box-shadow: inset 0 0 0 1.5px #a86f00; color: var(--ink); }
+[data-screen="entry"] .person-ability[data-mark] .rank { font-size: 16px; font-weight: 800; }
+[data-screen="entry"] .person-ability[data-mark] .rank strong { color: var(--accent-deep); font-weight: 800; }
+[data-screen="entry"] .roster-cols span { padding-left: 5px; }
 /* 4年生は、これが最後の正月：学年を、濃い札に */
-.entry .person-grade { justify-self: start; }
-.entry .person-grade[data-last] { padding: 0 1px; border-radius: 4px; background: var(--ink-weak); color: #ffffff; font-weight: 700; line-height: 17px; }
+[data-screen="entry"] .person-grade { justify-self: start; }
+[data-screen="entry"] .person-grade[data-last] { padding: 0 1px; border-radius: 4px; background: var(--ink-weak); color: #ffffff; font-weight: 700; line-height: 17px; }
 
-/* 選んだ行：太い枠と、地の色 */
-.person[data-picked] { border-color: var(--accent); background: #dbe9ff; box-shadow: inset 0 0 0 2px var(--accent); }
+[data-screen="entry"] .slots { margin-bottom: 12px; }
 
-/* ---- 下の帯：主ボタンの上に重なる ---- */
-.entry .foot > .desk { position: absolute; left: var(--gap); right: var(--gap); bottom: 100%; margin-bottom: -4px; }
-.desk {
-  padding: 7px 10px 8px;
-  border: 2px solid var(--accent);
-  border-radius: 10px;
-  background: #ffffff;
-  box-shadow: 0 -3px 12px rgba(16, 35, 63, .22);
+@media (max-width: 401px) {
+  .entry .opener { gap: 6px; padding-inline: 6px; }
+  .entry .opener-value { letter-spacing: -.4px; }
 }
-.desk-who { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); line-height: 22px; }
-.desk-who strong { font-size: var(--fs-body); }
-.desk-no { color: var(--accent-deep); font-size: var(--fs-body); font-weight: 800; }
-.desk-sub { display: flex; flex-wrap: wrap; column-gap: 10px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 18px; }
-.desk-say { color: var(--ink); font-size: var(--fs-label); font-weight: 700; }
-.desk-sub i.best-chip { display: inline-block; width: 18px; height: 14px; margin-right: 2px; vertical-align: -3px; }
-.desk-sub .snow-chip { padding: 0 4px; line-height: 15px; }
-.desk .honors { margin-top: 4px; }
-.desk[data-look="changed"] { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.desk-diff { flex: none; font-size: var(--fs-lead); font-weight: 800; }
-.screen .desk .btn { width: auto; min-height: var(--tap-min); padding: 0 12px; box-shadow: none; font-size: var(--fs-label); line-height: 17px; }
-
-/* 帯が重なるぶんの空き：いちばん高い帯と同じ高さ。見えるのは、はじめの1行だけ */
-.desk-room { display: grid; }
-.desk-room > * { grid-area: 1 / 1; align-self: start; }
-.desk-size { visibility: hidden; }
-.hint { color: var(--ink-weak); font-size: var(--fs-label); line-height: 24px; text-align: center; }
 @media (max-width: 389px) {
-  .entry .person-side { font-size: var(--fs-min); letter-spacing: -.7px; }
-  .person-side .snow-chip { margin-right: 2px; padding: 0 2px; }
-  .best-chip { padding: 0 3px; }
+  .entry .opener { gap: 5px; padding-inline: 5px; }
+  .entry .opener .face-pic { --face: 30px !important; }
+  .entry .opener-value { font-size: 14px; letter-spacing: -.4px; }
 }
 @media (max-width: 359px) {
-  .entry .lead p { column-gap: 8px; font-size: var(--fs-min); }
-  .entry .lead-day strong { font-size: var(--fs-label); }
-  .entry .lead .lead-lit { gap: 8px; font-size: var(--fs-min); line-height: 20px; }
-.lead-lit .like { width: 12px; height: 12px; margin-left: 4px; }
-.lead-what { margin-right: -3px; }
-  .entry .person-side { letter-spacing: -.9px; }
-  .best-chip { padding: 0 2px; }
-  .entry .person-ability { padding-left: 3px; }
-  .entry .roster-cols span { padding-left: 3px; }
-  .entry .person-ability[data-mark] .rank { font-size: var(--fs-body); }
-  /* 差と並べる場所がないので、転ぶ見込みは、替えたあとの行の上で見せる */
-  .person-side .snow-chip, .desk-slips { display: none; }
-  .desk-who { gap: 4px; }
+  .entry .opener { gap: 3px; padding-inline: 3px; }
+  .entry .opener .face-pic { --face: 26px !important; }
+  .entry .opener .opt-title, .entry .opener-value { font-size: var(--fs-label); letter-spacing: -.6px; }
+}
+@media (max-height: 620px) {
+  .entry .body { gap: 6px; padding-top: 7px; }
+  .entry .ask + .look { margin-top: -5px; }
+  .day { margin-top: 0; }
+  .day h2 { line-height: 20px; }
+  .day + .openers { margin-top: 3px; }
+  .entry .opener { min-height: 46px; padding-block: 1px; }
 }

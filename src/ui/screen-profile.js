@@ -111,7 +111,9 @@
     opened.back.remove();
     opened = null;
     delete ui.app.local.profile;
-    if (parent) Array.prototype.forEach.call(parent.children, function (n) { n.removeAttribute('inert'); });
+    // 下から出す板（parts-choose.js）の上に開いていたなら、その下の画面は、押せないまま
+    var below = parent && parent.querySelector('.sheet-back');
+    if (parent) Array.prototype.forEach.call(parent.children, function (n) { if (!below || n === below) n.removeAttribute('inert'); });
     if (from && from.isConnected) from.focus({ preventScroll: true });
   };
 

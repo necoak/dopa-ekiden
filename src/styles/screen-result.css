@@ -152,6 +152,9 @@
 @keyframes slam { from { opacity: 0; transform: scale(1.9); } 55% { opacity: 1; transform: scale(.9); } 78% { transform: scale(1.05); } to { opacity: 1; transform: none; } }
 @keyframes thud { from { transform: none; } 35% { transform: translateY(6px); } to { transform: none; } }
 
+[data-screen="result"] .sheet-body > section { margin-bottom: 12px; }
+.chosen-honor { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
+.chosen-honor .honor { font-size: var(--fs-label); }
 /* ---- 選んだことの答え：上に1人、下に1行ずつ ---- */
 .chosen-card h2 { margin-bottom: 6px; color: var(--accent-deep); font-size: var(--fs-body); }
 .chosen-one { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 9px; background: #e3eeff; }
@@ -195,10 +198,6 @@
   line-height: 40px;
 }
 .honors-gain { display: block; margin-top: 6px; color: #0d5f33; font-size: var(--fs-body); font-weight: 700; line-height: 22px; }
-/* 動き：一呼吸おくあいだに、リボンが判を押すように1つずつ落ちる。点滅はしない */
-[data-live][data-beat="regret"] .waiting ~ .honors-card .honor { animation: slam 240ms 60ms ease-in both; }
-[data-live][data-beat="regret"] .waiting ~ .honors-card .honor + .honor { animation-delay: 140ms; }
-
 /* ---- 区間ごとの記録 ---- */
 .log,
 .grads {

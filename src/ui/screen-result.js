@@ -1,6 +1,7 @@
-// 大会の結果の画面（局面 result）。上から：総合順位と判定、悔いの1区間（ここまでが、開いてすぐ見える）、選んだことの答え（個人メニュー・声の札・春に取った3人）、今年の称号（区間賞があるときだけ）、区間ごとの記録、卒業する4年生。
+// 大会の結果の画面（局面 result）。上から：総合順位と判定、悔いの1区間（ここまでが、開いてすぐ見える）、選んだことの答え（個人メニュー・声の札・春に取った3人・今年の称号の1行）。
+// 今年の称号の全部、区間ごとの記録、卒業する4年生は、「くわしく見る」で下から出す板に。
 // 順位・シード権・悔いの1区間は、どれも view.result と view.race の値をそのまま出す。
-// local は使わない
+// local：{ table: 「くわしく見る」の板を開いているか }
 // 演出（motion.js）の段：regret だけ。前の半分は、総合順位を見せて一呼吸おく（悔いの札には、まだ文も秒もない）。後の半分で、文 → 秒 → 順位の順に出る
 (function () {
   'use strict';
@@ -146,6 +147,10 @@
     });
   }
 
+  function honorWords(h) {
+    return el('span', { class: 'chosen-honor' }, [el('strong', { 'data-name': true, text: ui.surname(h.name) })].concat(h.titles.map(parts.title)));
+  }
+
   function chosenCard(view) {
     var r = view.result;
     var menus = r.menus;
@@ -153,6 +158,7 @@
       menus && menus.sec > 0 ? ['個人メニュー', [text('', view.race.sections.length + '人で '), faster(menus.sec)]] : null,
       r.calls && r.calls.sec ? ['声の札', [faster(r.calls.sec)]] : null,
       r.rookies.length ? ['春に取った', rookieWords(r.rookies)] : null,
+      r.honors.length ? ['今年の称号', r.honors.map(honorWords)] : null,
     ].filter(Boolean);
     var pick = menus && menus.pick;
     if (!pick && !rows.length) return null;
@@ -270,9 +276,7 @@
           outcome(view),
           cue && cue.step === 0 ? waitingCard() : regretCard(view),
           chosenCard(view),
-          honorsCard(view),
-          parts.card('区間ごとの記録', [el('ul', { class: 'log' }, dayRows(view, 'out', '1日目（往路）').concat(dayRows(view, 'back', '2日目（復路）')))]),
-          graduates(view.result.graduates),
+          parts.links([null, parts.link('くわしく見る', 'table', function () { local.table = true; ui.redraw(); })]),
         ],
         foot: [parts.button({
           label: cue ? ui.motion.skipLabel : view.result.isLastYear ? '監督のまとめへ' : '契約更新へ',
@@ -281,6 +285,19 @@
           onclick: function (event) { ui.act({ type: 'next' }, event); },
         })],
       });
+    },
+    sheet: function (local) {
+      if (!local.table) return null;
+      var view = ui.view();
+      return {
+        title: '今年の、くわしい結果',
+        body: [
+          honorsCard(view),
+          parts.card('区間ごとの記録', [el('ul', { class: 'log' }, dayRows(view, 'out', '1日目（往路）').concat(dayRows(view, 'back', '2日目（復路）')))]),
+          graduates(view.result.graduates),
+        ],
+        onclose: function () { local.table = false; ui.redraw(); },
+      };
     },
     beats: function (cue) { return cue.before.phase === 'race' ? ['regret'] : []; },
     steps: { regret: 2 },
@@ -325,7 +342,7 @@
         after: toChosen,
       },
       {
-        // 今年の称号の札まで送った
+        // 「くわしく見る」の板。今年の称号の札から始まる
         preset: 'honors',
         sample: {
           what: '最後の年でなく、区間賞が2人以上で、来年から本番力が増える部員と、新しい称号が2つ以上の部員がいる', seed: 39, until: ended,
@@ -334,16 +351,17 @@
             return goesOn(v) && h.length >= 2 && h.some(function (x) { return x.nerveGain; }) && h.some(function (x) { return x.titles.length >= 2; });
           },
         },
-        after: function (root) { root.querySelector('.honors-card').scrollIntoView({ block: 'center' }); },
+        open: function () { return { table: true }; },
       },
       {
-        // いちばん下まで送った
+        // 「くわしく見る」の板を、いちばん下まで送った
         preset: 'end',
         sample: {
           what: '最後の年に、声を使い、繰り上げがある', seed: 37, ai: Object.assign({}, ui.sample.WEAK, { call: 'random' }), until: ended,
           want: function (v) { return v.result.isLastYear && v.race.runs.some(function (x) { return x.call; }) && v.race.handoffsLost.length > 0; },
         },
-        after: function () { globalThis.scrollTo(0, document.documentElement.scrollHeight); },
+        open: function () { return { table: true }; },
+        after: function (root) { var box = root.querySelector('.sheet-body'); box.scrollTop = box.scrollHeight; },
       },
       {
         // 自分の大学が転倒した大会。悔いが「転倒がなく」と言う

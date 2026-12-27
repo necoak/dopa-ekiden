@@ -48,6 +48,7 @@
     if (r.calls && r.calls.sec) out += '声の札' + Math.abs(r.calls.sec) + '秒' + (r.calls.sec > 0 ? '速くなった' : 'おそくなった');
     var hits = r.rookies.filter(function (x) { return x.mood === 'hit'; });
     if (r.rookies.length) out += '春に取った' + (hits.length ? hits.map(function (x) { return family(x.name) + 'は ' + x.pace.label; }) : r.rookies.map(function (x) { return family(x.name) + ' ' + x.pace.label; })).join('');
+    if (r.honors.length) out += '今年の称号' + r.honors.map(function (h) { return family(h.name) + kit.titlesText(h.titles); }).join('');
     return out && '選んだことの答え' + out;
   }
 
@@ -72,6 +73,12 @@
       '.regret-text, .regret-none': waiting ? '' : regretText(v),
       '.regret-who li': waiting ? '\u00a0｜\u00a0' : !g ? '' : name(g.a.section) + g.a.name + '→' + g.b.name + (g.kind === 'swap' ? '｜' + name(g.b.section) + g.b.name + '→' + g.a.name : ''),
       '.chosen-card': chosenText(v),
+    };
+    // 「くわしく見る」の板（開いているときだけ）
+    var opened = kit.all(ctx, '.sheet').length > 0;
+    if (opened !== !!ui.app.local.table) return '板が' + (opened ? '開いている' : '開いていない');
+    var more = {
+      '.sheet-title': '今年の、くわしい結果',
       '.honors-card': honorsText(v),
       '.log-row': v.race.runs.map(function (x) {
         var runner = v.members.filter(function (m) { return m.id === x.memberId; })[0];
@@ -85,8 +92,10 @@
         return m.name + '総合 ' + m.rank + ' ' + m.total + kit.suitsText(m.sections) + '向き在学中の区間賞 ' + (m.prizes ? m.prizes + '回' : 'なし');
       }).join('｜'),
     };
+    if (opened) Object.assign(want, more);
+    else if (kit.all(ctx, Object.keys(more).join()).length) return '板の中身が、画面に出ている';
     // 1日ごとの見出しのすぐ下に、その日の区間が並ぶ
-    var order = kit.all(ctx, '.log > li').map(function (n) { return n.className === 'log-day' ? '日' : n.querySelector('.log-no').textContent; }).join();
+    var order = !opened ? '日,1区,2区,3区,4区,日,5区,6区,7区,8区' : kit.all(ctx, '.log > li').map(function (n) { return n.className === 'log-day' ? '日' : n.querySelector('.log-no').textContent; }).join();
     if (order !== '日,1区,2区,3区,4区,日,5区,6区,7区,8区') return '区間ごとの記録の順が ' + order;
     for (var selector in want) {
       if (one(ctx, selector) !== want[selector]) return selector + ' が「' + one(ctx, selector) + '」（「' + want[selector] + '」のはず）';
@@ -95,7 +104,7 @@
     if (!waiting && kit.all(ctx, '.waiting').length) return '一呼吸おく札が残っている';
     if (ctx.root.getAttribute('data-beat') !== (cue ? 'regret' : null)) return 'data-beat が ' + ctx.root.getAttribute('data-beat');
     if (!cue && (ctx.root.hasAttribute('data-live') || ctx.root.hasAttribute('aria-busy'))) return '演出の印が残っている';
-    return kit.hudProblem(ctx) || kit.primaryProblem(ctx, cue ? ui.motion.skipLabel : r.isLastYear ? '監督のまとめへ' : '契約更新へ') || kit.layoutProblem(ctx) || firstViewProblem(ctx);
+    return kit.hudProblem(ctx) || (opened ? '' : kit.primaryProblem(ctx, cue ? ui.motion.skipLabel : r.isLastYear ? '監督のまとめへ' : '契約更新へ')) || kit.layoutProblem(ctx) || firstViewProblem(ctx);
   }
 
   // 開いてすぐ（送らずに）、悔いの1区間の札が下まで見えるか
@@ -113,7 +122,7 @@
     if (ctx.params.preset === 'regret') return (ui.app.cue.name === 'regret' && ui.app.cue.step === 0) || '悔いを見せる前の所でない';
     if (ctx.params.preset === 'honors') {
       var card = ctx.root.querySelector('.honors-card').getBoundingClientRect();
-      return card.top >= 0 && card.bottom <= ctx.root.querySelector('.foot').getBoundingClientRect().top || '今年の称号の札が、全部は見えない';
+      return card.top >= ctx.root.querySelector('.sheet-body').getBoundingClientRect().top - 1 && card.top < globalThis.innerHeight || '今年の称号の札が見えない';
     }
     var said = { own: /^選んだことの答えあなたが(\d)区で育てた .+\1区\d位ふつうより \d+秒速い/, bench: /あなたが\d区で育てた .+今年は控え。来年に残る力は/, injured: /あなたが\d区で育てた .+故障で走れなかった力は/ }[ctx.params.preset];
     if (said) {
@@ -121,7 +130,8 @@
       if (!said.test(one(ctx, '.chosen-card'))) return '札の文が「' + one(ctx, '.chosen-card') + '」';
       return box.top >= ui.usable().top - 1 && box.bottom <= ctx.root.querySelector('.foot').getBoundingClientRect().top + 1 || '選んだことの答えの札が、全部は見えない';
     }
-    return ctx.params.preset !== 'end' || kit.scrolledToEnd() || '下まで送っていない';
+    var inner = ctx.root.querySelector('.sheet-body');
+    return ctx.params.preset !== 'end' || inner.scrollTop + inner.clientHeight >= inner.scrollHeight - 1 || '下まで送っていない';
   });
 
   test('画面の文字が view のとおりで、悔いの1区間が送らずに見える', function (ctx) {
@@ -176,14 +186,17 @@
   test('今年の称号：区間賞があるときだけ札が出て、翌年の一覧で、称号と本番力が合う', kit.restoring(function (ctx) {
     for (var i = 0; i < PRIZED.length; i++) {
       ui.sample.find(PRIZED[i]);
-      ui.show('result');
+      ui.show('result', { table: true });
       if (problem(ctx)) return PRIZED[i].what + '：' + problem(ctx);
       if (kit.all(ctx, '.honors-card').length !== (i ? 0 : 1)) return PRIZED[i].what + '：札が ' + kit.all(ctx, '.honors-card').length + ' 枚';
       if (i) continue;
       var before = ui.view();
       var shown = before.result.honors.map(function (h, n) { return kit.texts(ctx, '.honors-card li:nth-child(' + (n + 1) + ') .honor'); });
+      ctx.root.querySelector('[data-key="sheet-close"]').click();
+      if (problem(ctx)) return '板を閉じたあと：' + problem(ctx);
       kit.primary(ctx).click(); // 契約更新へ
       kit.primary(ctx).click(); // 翌年の春へ
+      ctx.root.querySelector('[data-key="table"]').click(); // 部員の一覧は、「全員の表」の板の中
       var left = 0;
       for (var n = 0; n < shown.length; n++) {
         var h = before.result.honors[n];
@@ -245,7 +258,7 @@
         if (/せい|ミス|失敗|むだ/.test(said) || (c[2] === 4 || c[3]) && /来年/.test(said)) return '言ってはいけない言葉: ' + said;
       }
       var empty = JSON.parse(JSON.stringify(base));
-      Object.assign(empty.result, { menus: null, calls: null, rookies: [] });
+      Object.assign(empty.result, { menus: null, calls: null, rookies: [], honors: [] });
       if (look(empty, '何もない年') || kit.all(ctx, '.chosen-card').length) return look(empty, '何もない年') || '何もない年に、札がある';
       empty.result.menus = { sec: 40, pick: null };
       return look(empty, '1人がいない年') || true;
@@ -392,6 +405,8 @@
         ui.view = function () { return v; };
         ui.show('result');
         if (problem(ctx)) return (i + 1) + '：' + problem(ctx);
+        ctx.root.querySelector('[data-key="table"]').click();
+        if (problem(ctx)) return (i + 1) + 'の板：' + problem(ctx);
         ui.show('result', null, { name: 'regret', step: 0, live: false });
         if (problem(ctx)) return (i + 1) + '：演出の途中：' + problem(ctx);
       }

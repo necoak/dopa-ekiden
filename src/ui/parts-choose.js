@@ -11,7 +11,7 @@
 //     Option ＝ { key, title, sub: 灰色の小さい字, bad: sub が困っていることか, best: おすすめか（小さいカードでは、上の縁に重なる札）, tag: { text, rare }（声の札のレア度など）,
 //                figure: { label, value: 文字か要素 }（1枚に1つの数。big と card）, face: view の face, sash: 襷の色の key, onface(): 顔を押したとき（big だけ。詳細を開く） }
 //     押す所は data-key="<group>-<key>" のラジオボタン。顔は data-key="face-<key>"
-//   parts.opener({ key, face, sash, title, sub, value: 右の大きな字, own: 自分で替えたか（値が紫の札になる）, pressed, onclick, label: 読み上げ })   「›」の付いた小さいカード。parts.openers([…]) で2列に並べる
+//   parts.opener({ key, face, sash, title, sub, mark: sub の右の小さな印（要素）, value: 右の大きな字, flag: 上の縁に重なる札（「転倒 32%」）, own: 自分で替えたか（値が紫の札になる）, pressed, onclick, label: 読み上げ })   「›」の付いた小さいカード。parts.openers([…]) で2列に並べる
 //   parts.link('全員の表で見る', key, onclick)            下線の字（押す所は44px）。parts.links([左, 右]) で両はしに
 //   parts.look('おすすめを入れてある。このままでOK')      見るだけの字
 //   parts.change({ lead: '雨森を取ると、来年の6区は', from: 前（文字か要素。なくてよい）, to: 後, note: 右の小さい字（文字か配列。1つ1行） })
@@ -73,9 +73,10 @@
   parts.opener = function (o) {
     return el('button', { type: 'button', class: 'opener', 'data-key': o.key, 'data-own': !!o.own, 'aria-pressed': o.pressed === undefined ? null : String(!!o.pressed), 'aria-description': o.label || null, onclick: o.onclick }, [
       o.face ? ui.face(o.face, SMALL_FACE, o.sash) : null,
-      el('span', { class: 'opt-words' }, [el('span', { class: 'opt-title', 'data-name': !!o.face, text: o.title }), o.sub ? el('span', { class: 'opt-sub', 'data-nowrap': true, text: o.sub }) : null]),
+      el('span', { class: 'opt-words' }, [el('span', { class: 'opt-title', 'data-name': !!o.face, text: o.title }), o.sub || o.mark ? el('span', { class: 'opener-low' }, [o.sub ? el('span', { class: 'opt-sub', 'data-nowrap': true, text: o.sub }) : null, o.mark || null]) : null]),
       text('opener-value', o.value),
       el('i', { class: 'opener-more', 'aria-hidden': 'true' }),
+      o.flag ? text('opener-flag', o.flag) : null,
     ]);
   };
   parts.openers = function (list) {
