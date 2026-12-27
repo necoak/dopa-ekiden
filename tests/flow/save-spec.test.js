@@ -9,13 +9,36 @@ const assert = require('node:assert/strict');
 const { load } = require('./entry.js');
 
 const { D, game } = load();
-const PRESTIGE = { legend: 20, renewal: 8, expired: 3, dismissed: -5 }; // 企画書7節
+// 企画書7節（D-061）：評判は毎年の成績で動く。名鑑は40人まで
+const BY_YEAR = { failed: -8, ran: 1, seeded: 4, top3: 7, won: 12 };
+const MAX_ALUMNI = 40;
+// 1契約のイベントから、評判を年ごとに数える。start：契約の始めの評判
+function reputationAfter(events, start) {
+  let reputation = start;
+  let fails = 0;
+  let result = null;
+  let year = 1;
+  for (const e of events.flat()) {
+    if (e.type === 'qualified') {
+      fails = e.passed ? 0 : fails + 1;
+      if (!e.passed) result = 'failed';
+    }
+    if (e.type === 'raceFinished') {
+      fails = 0;
+      result = e.rank === 1 ? 'won' : e.rank <= 3 ? 'top3' : e.rank <= 8 ? 'seeded' : 'ran';
+    }
+    if (e.type === 'graduated') {
+      const spared = year < 10 && fails >= 2 && reputation >= 40;
+      reputation = Math.max(0, Math.min(100, reputation + BY_YEAR[result] - (spared ? 20 : 0)));
+      year += 1;
+    }
+  }
+  return reputation;
+}
 const AI = { recruit: 'total', place: 'random', menu: 'advised', lineup: 'fit', call: 'advised' };
-// 任期満了（一度もシード権を取れずに4年）は、この AI だと約1%しか出ないので、そうなる契約を先頭に1つ置く。
-// 数値を動かしてここが任期満了でなくなったら、下の確かめが落ちる（別のシードを探す。確かめは外さない）
-const EXPIRED_SEED = 31454; // 段3・声の札・個人メニューの版で探し直した（2026-12-26）
-// 解任も、名門度が上がったあとはまず出ない。任期満了の次（名門度3）に、そうなる契約を1つ置く（名門度は 0 で止まる）
-const DISMISSED_SEED = 31112;
+// 先頭の2契約は、勇退（名鑑と評判が残る）と解任（評判が残ったまま次の監督へ）になる種を置く（この AI で探した。2026-12-27）
+const RETIRED_SEED = 31001;
+const DISMISSED_SEED = 31014;
 
 // docs/api.md 8節の「UI の手順」のとおりに1契約を遊ぶ。disk は保存してある文字列
 function career(disk, seed, mode) {
@@ -71,10 +94,11 @@ function expected(seed, events) {
   return out;
 }
 
-test('61契約を1つの保存データで続ける：名門度・回数・優勝・最高順位・区間の記録・名鑑20人が、遊んだ出来事のとおり', () => {
+test('61契約を1つの保存データで続ける：評判・回数・優勝・最高順位・区間の記録・名鑑40人が、遊んだ出来事のとおり', () => {
   const first = D.race.firstRecords();
   let disk = null;
   let prestige = 0;
+  let top = 0;
   let wins = 0;
   let best = null;
   const records = new Array(8).fill(null);
@@ -83,15 +107,16 @@ test('61契約を1つの保存データで続ける：名門度・回数・優�
   let newRecords = 0;
   let cut = 0;
   for (let n = 1; n <= 61; n += 1) {
-    // 1つ目は任期満了、2つ目は解任の契約。3つ目からの59契約は、シード 31014 から7ずつで、3つに1つが接待
-    const seed = n === 1 ? EXPIRED_SEED : n === 2 ? DISMISSED_SEED : 31000 + (n - 1) * 7;
+    // 1つ目は勇退、2つ目は解任の契約。3つ目からの59契約は、シード 31114 から7ずつで、3つに1つが接待
+    const seed = n === 1 ? RETIRED_SEED : n === 2 ? DISMISSED_SEED : 31100 + (n - 1) * 7;
     const done = career(disk, seed, n > 1 && (n - 1) % 3 === 0 ? 'easy' : 'normal');
     const want = expected(seed, done.log.events);
-    if (n === 1) assert.deepEqual([want.ending, done.profile.prestige], ['expired', 3], '先頭の契約は任期満了で、名門度 +3');
-    if (n === 2) assert.deepEqual([want.ending, done.profile.prestige], ['dismissed', 0], '2つ目の契約は解任で、名門度 −5（0 で止まる）');
+    if (n === 1) assert.equal(want.ending, 'retired', '先頭の契約は勇退');
+    if (n === 2) assert.equal(want.ending, 'dismissed', '2つ目の契約は解任');
     disk = done.disk;
     endings.add(want.ending);
-    prestige = Math.min(100, Math.max(0, prestige + PRESTIGE[want.ending]));
+    prestige = reputationAfter(done.log.events, prestige);
+    top = Math.max(top, prestige);
     wins += want.wins;
     for (const r of want.ranks) best = best === null ? r : Math.min(best, r);
     for (const r of want.records) {
@@ -101,8 +126,8 @@ test('61契約を1つの保存データで続ける：名門度・回数・優�
       newRecords += 1;
     }
     const added = want.alumni.map((a) => ({ ...a, id: `c${n}-${a.id}` }));
-    cut += Math.max(0, alumni.length + added.length - 20);
-    alumni = [...alumni, ...added].slice(-20);
+    cut += Math.max(0, alumni.length + added.length - MAX_ALUMNI);
+    alumni = [...alumni, ...added].slice(-MAX_ALUMNI);
 
     const { profile } = done;
     assert.deepEqual([profile.contracts, profile.prestige, profile.wins, profile.bestRank], [n, prestige, wins, best], `契約${n}`);
@@ -117,8 +142,8 @@ test('61契約を1つの保存データで続ける：名門度・回数・優�
     assert.deepStrictEqual(D.save.settle(D.save.settle(reread.profile, done.state), done.state), profile);
   }
   assert.ok(alumni.some((a) => a.prizes.some((p) => p.weather === 'snow')), '雪の日の区間賞がある名鑑');
-  assert.deepEqual([...endings].sort(), ['dismissed', 'expired', 'legend', 'renewal']);
-  assert.ok(cut > 5 && newRecords > 3 && prestige === 100, `消えた名鑑 ${cut}、区間新 ${newRecords}、名門度 ${prestige}`);
+  assert.deepEqual([...endings].sort(), ['dismissed', 'legend', 'retired']);
+  assert.ok(cut > 5 && newRecords > 3 && top === 100, `消えた名鑑 ${cut}、区間新 ${newRecords}、評判の最大 ${top}`);
 });
 
 test('好きな所で閉じて、最後の春の保存から同じ選びを繰り返すと、同じイベントと同じ結果になる（記録を持ち越した契約も）', () => {
@@ -185,7 +210,7 @@ test('profileView と runView：api.md の形。まだ何もないときと、�
   assert.deepEqual(view.sections.map((s) => [s.no, s.name, s.time, s.holder]), [3660, 3945, 3585, 4170, 3465, 3675, 4245, 4020].map((t, i) => [i + 1, `${i + 1}区`, t, null]));
   assert.equal(D.save.runView(null), null);
   const run = game.create({ seed: 8, mode: 'easy', school: { name: '白波', color: 'indigo' } });
-  assert.deepEqual(D.save.runView(run), { school: { name: '白波', color: 'indigo' }, mode: { key: 'easy', label: '接待' }, year: 1, years: 4, exempt: false });
+  assert.deepEqual(D.save.runView(run), { school: { name: '白波', color: 'indigo' }, mode: { key: 'easy', label: '接待' }, year: 1, years: 10, exempt: false });
 });
 
 // 改造の前（版1。能力は上り・下り）の試遊版の保存は、引き継がない（企画書7節、api.md 8節）

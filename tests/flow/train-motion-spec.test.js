@@ -4,14 +4,17 @@
 // 段ごとの値は、エンジンが返すイベントと、押す前の view・画面から組み立てて、画面の全部の文字と比べる。
 // 時間は偽の時計で進める（実際のブラウザでの押し方は tests/e2e/motion.e2e.mjs、見え方は自己テストと基準画像）。
 
+const { hudText } = require('./hud-text');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withSvg } = require('./fake-svg.js');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
+const { fit, SECTIONS, show: floor, rankOf } = require('./spec-calc.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'flow.js', 'motion.js', 'samples.js', 'screen-train.js', 'screen-qualifier.js'];
 const LENGTH = { reel: 1000, huge: 500, dopa: 1000, open: 1200, awake: 400, wait: 800 }; // open は 1200 以下（api.md 9節「演出」）
 const STEPS = { reel: 7, open: 3 }; // 段の区切りの数（素質は1人ずつ）
 // 3節の素質の表と見立ての表。mood は api.md 9.5節（天才・晩成が当たり、早熟・凡才がふつう、サボり癖がはずれ）
@@ -23,6 +26,7 @@ const GUARD = 400; // ミリ秒。D-024
 const SEASONS = { spring: '春', summer: '夏', autumn: '秋', winter: '12月', newyear: '正月' };
 
 const copy = (x) => JSON.parse(JSON.stringify(x));
+// 契約が10年になったので、本数は前の4割（回数は前と同じくらい）
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
 
 // ---- 偽の画面と時計（motion-spec.test.js と同じ形） ----
@@ -68,11 +72,11 @@ function load() {
   const performance = { now: () => env.now };
   for (const name of UI_FILES) {
     const code = fs.readFileSync(path.join(ROOT, 'src', 'ui', name), 'utf8');
-    vm.compileFunction(code, ['globalThis', 'document', 'setTimeout', 'clearTimeout', 'performance'], { filename: `src/ui/${name}` })(box, doc, setTimeoutFake, clearTimeoutFake, performance);
+    vm.compileFunction(code, ['globalThis', 'document', 'setTimeout', 'clearTimeout', 'performance'], { filename: `src/ui/${name}` })(box, withSvg(doc), setTimeoutFake, clearTimeoutFake, performance);
   }
   D.ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
   D.ui.store = { save: () => true }; // 保存は、ここでは見ない
-  for (const name of ['recruit', 'entry', 'race', 'result', 'contract']) D.ui.registerScreen(name, { render: () => element('div') });
+  for (const name of ['recruit', 'entry', 'race', 'result', 'review', 'contract']) D.ui.registerScreen(name, { render: () => element('div') });
   return { D, ui: D.ui, env };
 }
 
@@ -134,7 +138,7 @@ function watch(ui, env) {
 function eachSpin(D, ui, env, seeds, fn) {
   for (const seed of seeds) {
     // 総合の順（total）は低い段をほとんど選ばないので、大ばくち（gamble）も混ぜて、当たりとはずれを出す
-    const ai = { recruit: ['random', 'total', 'gamble'][seed % 3], policy: 'random', lineup: 'fit', call: 'none' };
+    const ai = { recruit: ['random', 'total', 'gamble'][seed % 3], place: 'random', menu: 'advised', lineup: 'fit', call: 'none' };
     const mode = seed % 3 ? 'normal' : 'easy';
     ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed) });
     for (let guard = 0; D.engine.actions(ui.app.state).length; guard += 1) {
@@ -154,28 +158,31 @@ function eachSpin(D, ui, env, seeds, fn) {
   }
 }
 
-function hud(view) {
-  const state = view.exempt ? 'シード権あり' : view.failStreak === 1 && view.year !== 4 ? '次に予選会で落ちたら解任' : '';
-  return `${view.school.name}${SEASONS[view.season]}${view.year}年目（全4年）${state}`;
-}
+const hud = (view) => hudText(view, SEASONS[view.season]);
+// 夏の行き先の札（おすすめから順）。春と秋はない
+const cardsOf = (train) => (train.board ? train.board.places.filter((p) => p.order).sort((a, b) => a.order - b.order).map((p) => p.key) : []);
+const actionOf = (train, place) => ({ type: 'train', place, menus: Object.fromEntries(train.menus.map((m) => [m.memberId, m.suggested.no])), keep: [] });
+const rankValue = (v) => `${rankOf(floor(v))} ${floor(v)}`;
 
 test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、段の順と長さが決まりのとおりで、画面の文字はその段までの値だけ、終わると演出のない画面と同じ', () => {
   const { D, ui, env } = load();
-  const seen = { open: 0, noOpen: 0, openHuge: 0, openAwake: 0, hit: 0, even: 0, miss: 0, train: 0, plain: 0, huge: 0, dopa: 0, dopaAndHuge: 0, awake: 0, three: 0, more: 0, camp: 0, third: 0, passed: 0, failed: 0, dismissed: 0, graduates: 0, injured: 0, hadDelta: 0, policies: new Set() };
+  const seen = { open: 0, noOpen: 0, openHuge: 0, openAwake: 0, hit: 0, even: 0, miss: 0, train: 0, plain: 0, huge: 0, dopa: 0, dopaAndHuge: 0, awake: 0, three: 0, more: 0, summer: 0, third: 0, passed: 0, failed: 0, dismissed: 0, graduates: 0, injured: 0, hadDelta: 0, places: new Set() };
   const shouts = {}; // mood ごとの掛け声（画面の言葉）。同じ mood はいつも同じで、3つは違う
-  eachSpin(D, ui, env, range(1, 700), ({ state, type, where }) => {
+  eachSpin(D, ui, env, range(1, 250), ({ state, type, where }) => {
     const view0 = D.engine.view(state);
-    let policy = null;
+    let place = null;
+    let action = { type };
     if (type === 'train') {
-      // 方針をいろいろに選んでから回す
-      // T-639：札は3枚。押すと、表の秒の段がその札の見込みになる（おすすめを押し直しても出る）
-      const keys = view0.train.policies.filter((p) => p.order).map((p) => p.key);
-      policy = keys[(state.year + view0.train.index) % keys.length];
-      pressRadio(env, `policy-${policy}`);
-      seen.policies.add(policy);
+      // 夏は、行き先の札をいろいろに選んでから回す
+      const keys = cardsOf(view0.train);
+      if (keys.length) {
+        place = keys[(state.year + view0.train.index) % keys.length];
+        pressRadio(env, `place-${place}`);
+        seen.places.add(place);
+      }
+      action = actionOf(view0.train, place || view0.train.board.place);
     }
     const before = env.root.childNodes[0];
-    const action = type === 'train' ? { type, policy } : { type };
     const done = D.engine.apply(state, action);
     const view1 = D.engine.view(done.state);
     const of = (t) => done.events.filter((e) => e.type === t);
@@ -221,23 +228,31 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
       }
       const label = (key) => view0.train.reels.find((r) => r.key === key).label;
       const stopped = s.beat === 'reel' ? Math.max(0, s.step - 1) : 5;
-      const camp = view0.train.camp;
       assert.equal(textOf(s.tree, 'hud').join(), hud(view0), at);
-      assert.equal(textOf(s.tree, 'train-outcome').join(), `${camp ? '夏合宿' : `${view0.train.index}回目の練習`}中`, at);
+      assert.equal(textOf(s.tree, 'train-outcome').join(), `${view0.train.index}回目の練習中`, at);
       const reels = view0.train.reels.map((r, i) => r.label + (i < stopped ? `${of('reelStopped')[i].tierLabel}+${of('reelStopped')[i].gain.toFixed(1)}` : ''));
       assert.deepEqual(textOf(s.tree, 'reel'), reels, at);
       assert.equal(byClass(s.tree, 'spin').length, 5 - stopped, at);
-      // T-639 の15：表（適性・走者・見込みの秒）・問い・部員12人の行は、押す前の値だけ。前の回の「+3」や結果の秒も出さず、次の結果はまだ1つもない
+      // T-639 の15・D-072：伸びの表と部員12人の行は、押す前の値だけ。伸びた数・結果の秒はまだ1つもない。夏の札・部費・突破の見込みも押す前のまま
       const sections = view0.train.sections;
-      const plan = view0.train.policies.find((p) => p.key === policy);
       const surname = (id) => view0.members.find((m) => m.id === id).name.split(' ')[0];
-      const column = (row) => find(s.tree, (x) => x.attrs['data-row'] === row && 'data-section' in x.attrs).map((x) => x.textContent);
-      assert.deepEqual(column('fit'), sections.map((x) => `${x.runner.rank} ${x.runner.value}`), at);
-      assert.deepEqual(column('runner'), sections.map((x) => surname(x.runner.memberId)), at);
-      assert.deepEqual(column('plan'), plan.sections.map((sec) => `${sec}秒`), at);
-      assert.equal(column('gain').length + byClass(s.tree, 'person-gain').length + byClass(s.tree, 'side-sec').length + byClass(s.tree, 'side-from').length, 0, `${at}：結果が出ている`);
-      assert.equal(byClass(s.tree, 'train-ask').map(dump).join(), byClass(before, 'train-ask').map(dump).join(), `${at}：問いと見込みが先に変わった`);
-      const rows = find(s.tree, (x) => 'data-person' in x.attrs);
+      assert.equal(byClass(s.tree, 'person-gain').length + byClass(s.tree, 'side-sec').length + byClass(s.tree, 'side-from').length, 0, `${at}：結果が出ている`);
+      for (const c of ['fund', 'chance', 'plan-yen', 'plan-sec', 'pick-reason']) assert.deepEqual(textOf(s.tree, c), textOf(before, c), `${at}：${c} が先に変わった`);
+      const lines = find(find(s.tree, (x) => x.attrs['data-roster'] === 'growth')[0], (x) => 'data-person' in x.attrs);
+      assert.equal(lines.length, view0.members.length, at);
+      lines.forEach((line, i) => {
+        const m = view0.members[i];
+        const inner = state.members.find((x) => x.id === m.id);
+        const field = (name) => find(line, (x) => x.attrs['data-field'] === name)[0].textContent;
+        assert.equal(field('name'), surname(m.id), at);
+        assert.equal(field('tag'), `${m.grade}年`, `${at}：出来事が先に出ている`);
+        for (const x of m.abilities) assert.equal(field(x.key), `${x.rank}${x.value}`, `${at}：${m.name} ${x.key}`);
+        const no = view0.train.menus.find((x) => x.memberId === m.id).suggested.no;
+        const was = fit(inner.abilities, SECTIONS[no - 1]);
+        assert.equal(field('aim'), `${no}区${rankOf(floor(was))}${floor(was)}`, `${at}：${m.name} の育てた区間`);
+        assert.equal(find(line, (x) => x.tag === 'b').length, 0, `${at}：伸びた数が先に出ている`);
+      });
+      const rows = find(find(s.tree, (x) => x.attrs['data-roster'] === 'train')[0], (x) => 'data-person' in x.attrs);
       assert.equal(rows.length, view0.members.length, at);
       rows.forEach((row, i) => {
         const m = view0.members[i];
@@ -246,7 +261,7 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
         assert.equal(field('tag'), m.injured ? '故障' : run ? `${run.no}区` : '控え', at);
         assert.equal(field('talent'), m.pace ? m.pace.label : m.read.label, `${at}：素質は open の段より前に出ない（一覧）`);
         assert.equal(field('total'), `総合${m.rank} ${m.total}`, at);
-        assert.equal(field('side'), run ? `適性${run.runner.rank} ${run.runner.value}` : '—', at);
+        assert.equal(field('side'), run ? `適性${rankValue(fit(state.members.find((x) => x.id === m.id).abilities, SECTIONS[run.no - 1]))}` : '—', at);
         for (const x of m.abilities) assert.equal(field(x.key), `${x.rank} ${x.value}`, `${at}：${m.name} ${x.key}`);
       });
       // 当たりの印：止まったばかりの1本か、大当たりの段の当たった窓だけ
@@ -287,11 +302,11 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
         }
         assert.equal(stage[0].textContent, text, at);
       }
-      // 方針：選んだ札が選ばれたまま、選べない見た目
+      // 夏の札：選んだ札が選ばれたまま、選べない見た目。春と秋は、札がない
       assert.equal(byClass(s.tree, 'finished').length, 0, at);
       const inputs = find(s.tree, (x) => x.tag === 'input');
       assert.deepEqual(inputs.map((n) => [n.attrs['aria-disabled'], 'disabled' in n.attrs]), inputs.map(() => ['true', false]), at);
-      assert.deepEqual(inputs.filter((n) => n.checked).map((n) => n.value), [policy], at);
+      assert.deepEqual(inputs.filter((n) => n.checked).map((n) => n.value), place ? [place] : [], at);
     }
 
     // 終わったあと（E5・T-402 の2）：演出なしで出したものと1属性も違わない
@@ -316,17 +331,17 @@ test('T-402 の1〜4・6と E1・E2・E5・E7：どの練習も予選会も、�
     if (awakened.length) seen.awake += 1;
     if (awakened.length >= 3) seen.three += 1;
     if (awakened.length > 4) seen.more += 1;
-    if (view0.train.camp) seen.camp += 1;
+    if (place) seen.summer += 1;
     if (view0.train.index === 3) seen.third += 1;
     if (of('injured').length) seen.injured += 1;
     // 押す前の画面に前の回の数（0でない伸び）が出ていた回があること（なければ、上の「−」の確かめに意味がない）
-    if (view0.train.last && view0.team.abilities.some((a) => a.delta > 0)) seen.hadDelta += 1;
+    if (view0.train.last && view0.train.last.members.some((m) => m.abilities.some((a) => a.gain > 0))) seen.hadDelta += 1;
   });
-  seen.policies = seen.policies.size;
+  seen.places = seen.places.size;
   assert.deepEqual(Object.keys(shouts).sort(), ['even', 'hit', 'miss']);
   assert.equal(new Set(Object.values(shouts)).size, 3, `当たりとはずれの言葉が同じ：${JSON.stringify(shouts)}`);
   assert.ok(seen.train > 3000, `${seen.train} 回`);
-  assert.equal(seen.policies, 3); // 札は3枚。「調整」は見込みがいつも最下位で、出てこない（D-051 の7）
+  assert.ok(seen.places >= 3, `押した行き先が ${seen.places} 種類`);
   // 覚醒5人以上（「ほか○人」）は、このシードの範囲ではほぼ出ない。出なければ、自己テストの多い人数の見本に任せる
   for (const [k, v] of Object.entries(seen)) if (k !== 'more') assert.ok(v > 0, `${k} の場面がない`);
 });
@@ -335,7 +350,7 @@ test('T-402 の E7：あとの段の値を何に変えても、前の段の画�
   const { D, ui, env } = load();
   const real = D.engine.apply;
   const count = { reel: 0, team: 0, wait: 0, open: 0 };
-  eachSpin(D, ui, env, range(1001, 1040), ({ state, type, where }) => {
+  eachSpin(D, ui, env, range(1001, 1016), ({ state, type, where }) => {
     const start = copy(state);
     const base = watch(ui, env);
     const rerun = (change) => {
@@ -418,7 +433,7 @@ test('T-402 の E3・E4：始まって0.4秒は何も起きない→どこを押
   D.engine.apply = (s, a) => real(s, a);
   const seen = { train: 0, qualify: 0 };
   let turn = 0;
-  eachSpin(D, ui, env, range(2001, 2012), ({ state, type, where }) => {
+  eachSpin(D, ui, env, range(2001, 2005), ({ state, type, where }) => {
     const start = copy(state);
     D.engine.apply = (s, a) => { applied += 1; return real(s, a); };
     const whole = watch(ui, env);
@@ -431,7 +446,7 @@ test('T-402 の E3・E4：始まって0.4秒は何も起きない→どこを押
       applied = 0;
       assert.ok(ui.app.cue, where);
     };
-    const keys = type === 'train' ? ['go', 'policy-tune', 'policy-hill', null] : ['go', null];
+    const keys = type === 'train' ? ['go', 'tab-menu', 'place-home', null] : ['go', null];
     const key = keys[turn % keys.length];
     turn += 1;
     const press = (k) => {
@@ -480,7 +495,7 @@ test('T-402 の E3・E4：始まって0.4秒は何も起きない→どこを押
 test('T-402 の E6：動きを減らす設定と click() では、段を1つも通らず、タップの数は変わらない', () => {
   const { D, ui, env } = load();
   let n = 0;
-  eachSpin(D, ui, env, range(3001, 3015), ({ state, where }) => {
+  eachSpin(D, ui, env, range(3001, 3006), ({ state, where }) => {
     const start = copy(state);
     for (const [calm, trusted] of [[true, true], [false, false]]) {
       env.calm = calm;

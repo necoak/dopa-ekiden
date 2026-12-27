@@ -845,18 +845,21 @@ test('7節：本番力 +3 は、初めて区間賞を取った、来年も残る
         for (const h of view.result.honors) {
           const m = before.members.find((x) => x.id === h.memberId);
           const first = m.prizes.every((p) => p.year === before.year);
-          const want = first && m.grade < 4 && before.year < 4 ? 3 : 0;
+          const want = first && m.grade < 4 && before.year < 10 ? 3 : 0; // 10年目は、だれも増えない
           assert.equal(h.nerveGain, want, `seed ${seed} ${before.year}年目 ${m.id}`);
           if (!first) seen.again += 1;
           if (first && m.grade === 4) seen.senior += 1;
-          if (first && before.year === 4 && m.grade < 4) seen.last += 1;
+          if (first && before.year === 10 && m.grade < 4) seen.last += 1;
         }
         for (const m of before.members) {
           if (m.grade === 4) continue;
           const h = view.result.honors.find((x) => x.memberId === m.id);
           const want = h && h.nerveGain ? Math.min(100, m.abilities.nerve + 3) : m.abilities.nerve;
-          if (state.phase !== 'contract') assert.equal(nerveOf(state, m.id), want, `seed ${seed} ${before.year}年目 ${m.id}`);
-          else assert.equal(nerveOf(state, m.id), m.abilities.nerve, '契約の最後の年は増えない');
+          // 年の終わりは、契約更新の画面の「次へ」で締まる（更新の画面のあいだは、まだ動かない）
+          if (state.phase === 'review') assert.equal(nerveOf(state, m.id), m.abilities.nerve, '契約更新の画面で先に増えた');
+          const closed = state.phase === 'review' ? E.game.apply(state, { type: 'next' }).state : state;
+          if (closed.phase !== 'contract') assert.equal(nerveOf(closed, m.id), want, `seed ${seed} ${before.year}年目 ${m.id}`);
+          else assert.equal(nerveOf(closed, m.id), before.year === 10 ? m.abilities.nerve : want, '10年目は増えない');
           if (h && h.nerveGain) {
             assert.ok(!gained.has(m.id), '1人1回');
             gained.add(m.id);

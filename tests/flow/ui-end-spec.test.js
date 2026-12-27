@@ -13,7 +13,7 @@ const vm = require('node:vm');
 const { loadEngineFast, ROOT } = require('../helpers/engine.js');
 const { titlesOf } = require('./titles.js');
 
-const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'parts-play.js', 'flow.js', 'storage.js', 'samples.js', 'screen-title.js', 'screen-result.js', 'screen-contract.js'];
+const UI_FILES = ['dom.js', 'longname.js', 'parts.js', 'parts-people.js', 'face.js', 'parts-play.js', 'face.js', 'flow.js', 'storage.js', 'samples.js', 'screen-title.js', 'screen-result.js', 'screen-contract.js'];
 const SEEDS = 700;
 
 // 企画書3節の型の表の「向く区間」（key は docs/api.md 7節・9.5節）。卒業生と名鑑は、型の代わりに向く区間だけ（T-613 の5）
@@ -122,7 +122,7 @@ test('T-205 の1〜4・7・9：結果と契約の画面の文字は、数え直�
     // ふつうの分の数（20分。D-052）では、繰り上げはまず起きない。4契約に1つは数を小さくして、「繰り上げ」の字が出る場面を作る
     // （決まりの数え方は sash-line-spec が別に確かめる。ここは画面の字が view の値と合うこと）
     Object.assign(D.config.race.handoff, seed % 4 ? { massStartSec: 600, limitSec: 1200 } : { massStartSec: 60, limitSec: 120 });
-    const ai = { recruit: 'total', policy: 'random', lineup: ['fit', 'auto', 'total', 'random'][seed % 4], call: seed % 2 ? 'advised' : 'rarest' };
+    const ai = { recruit: 'total', place: 'random', menu: 'advised', lineup: ['fit', 'auto', 'total', 'random'][seed % 4], call: seed % 2 ? 'advised' : 'rarest' };
     const carry = { ...D.save.carry(D.save.emptyProfile()), prestige };
     ui.app.state = D.engine.create({ seed, mode, school: D.engine.suggestSchool(seed), carry });
     const years = []; // { ran, rank, seeded, won, handoffs }

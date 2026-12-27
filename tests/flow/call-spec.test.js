@@ -100,10 +100,10 @@ function cumulate(list) {
 }
 
 // 見込み。mine：うちの見えている強さ。rival：相手の見えている強さ。(自分のタイム − 相手のタイム) = −係数×(強さの差) + 自分の秒 − 相手の秒 + 相手の速さの手
-// 得意な天候（T-651。D-068：60秒。ライバルにも20%ずつ）。見込みへの入れ方は api.md に書いていない。ここでは「自分の分はそのまま、
-// ライバルの分は、だれが得意か分からないので平均（割合 × 秒）」と読む
+// 得意な天候（T-651。D-068：60秒。ライバルにも20%ずつ）。相手の得意な天候は、平均の秒ではなく
+// 「20%の確率で60秒速い」を2通りに分けて足す（api.md 11.6節「作ってみて決まったこと」）。自分の分は分かっているので、そのまま
 const LIKE_SEC = 60;
-const RIVAL_LIKE_MEAN = (weather) => (weather === 'sunny' ? 0 : 0.2 * LIKE_SEC);
+const RIVAL_LIKE_SHARE = (weather) => (weather === 'sunny' ? 0 : 0.2);
 const likeSecOf = (view, id, weather) => {
   const { like } = view.members.find((m) => m.id === id);
   return like && like.key === weather ? LIKE_SEC : 0;
@@ -111,11 +111,15 @@ const likeSecOf = (view, id, weather) => {
 
 function makeOdds(no, person, mine, weather, call, ownLike) {
   const coef = SECTIONS[no - 1][0];
-  const pace = D.config.race.rivals.paceSec + RIVAL_LIKE_MEAN(weather) - ownLike;
+  const pace = D.config.race.rivals.paceSec - ownLike;
+  const share = RIVAL_LIKE_SHARE(weather);
   const myDist = dist(no, person.nerve, person.rough, call, weather);
   const rivalCdf = (value) => cumulate(dist(no, 50, 50 + 0.5 * (value - 50), null, weather));
   // P(自分 − 相手 <= limit) ＝ 相手の秒 >= base + 自分の秒 − limit
-  const atMost = (limit, value, cdf) => sum(myDist.map(([sec, p]) => p * (1 - cdf(-coef * (mine - value) + sec + pace - limit - 1e-7))));
+  const atMost = (limit, value, cdf) => sum(myDist.map(([sec, p]) => {
+    const base = -coef * (mine - value) + sec + pace - limit - 1e-7;
+    return p * ((1 - share) * (1 - cdf(base)) + share * (1 - cdf(base + LIKE_SEC)));
+  }));
   return {
     pass: (value, gap) => atMost(-gap, value, rivalCdf(value)), // 同じ秒なら自分が上
     passed: (value, gap) => 1 - atMost(gap, value, rivalCdf(value)),
@@ -124,7 +128,8 @@ function makeOdds(no, person, mine, weather, call, ownLike) {
       return sum(myDist.map(([sec, p]) => {
         let count = [1]; // 自分より速い校の数の分布
         for (const [value, cdf] of cdfs) {
-          const faster = cdf(-coef * (mine - value) + sec + pace - 1e-7); // 相手の秒 − 速さの手 が、自分より小さい
+          const base = -coef * (mine - value) + sec + pace - 1e-7; // 相手の秒 − 速さの手 が、自分より小さい
+          const faster = (1 - share) * cdf(base) + share * cdf(base + LIKE_SEC);
           const next = new Array(count.length + 1).fill(0);
           count.forEach((q, k) => { next[k] += q * (1 - faster); next[k + 1] += q * faster; });
           count = next;
@@ -245,7 +250,8 @@ test('効き方：本番力1〜100 × 天候5つ × 8区間 × 声なしと札7�
 
 // ---- 3. 見込み・おすすめ・理由・効いた秒 ----
 test('本番の場面：3枚と声なしの「抜く・抜かれる・8位以内・転倒」の％、おすすめ、理由、走ったあとの効いた秒が、約束から数え直した値と同じ', () => {
-  const seen = { liked: 0, screens: 0, first: 0, snow: 0, pass: 0, passed: 0, near: 0, reasons: {}, ran: 0, swapped: 0, deal: 0 };
+  const odds_ = { n: 0, sunny: 0, max: 0, at: '' };
+  const seen = { percents: 0, liked: 0, screens: 0, first: 0, snow: 0, pass: 0, passed: 0, near: 0, reasons: {}, ran: 0, swapped: 0, deal: 0 };
   const check = (E) => ({ state, action, out, seed }) => {
     if (state.phase !== 'race' || state.day.calls.length >= 8) return;
     const v = E.game.view(state).race;
@@ -288,7 +294,15 @@ test('本番の場面：3枚と声なしの「抜く・抜かれる・8位以内
     seen.screens += 1;
     const value = (name) => v.field.rows.find((r) => r.name === name).value;
     const mine = v.field.rows.find((r) => r.isMine).value;
-    const percent = (got, p, label) => assert.ok(Math.abs(got - p * 100) <= 0.5 + 1e-6, `${where} ${label}：画面 ${got}、数え直し ${(p * 100).toFixed(3)}`);
+    // ％のずれは数えて、最後にまとめて落とす（おすすめ・理由・効いた秒の確かめが、％の不具合で止まらないように）
+    const percent = (got, p, label) => {
+      seen.percents += 1;
+      const d = Math.abs(got - p * 100);
+      if (d <= 0.5 + 1e-6) return;
+      odds_.n += 1;
+      if (weather === 'sunny') odds_.sunny += 1;
+      if (d > odds_.max) Object.assign(odds_, { max: d, at: `${where} ${label}：画面 ${got}、数え直し ${(p * 100).toFixed(1)}` });
+    };
     for (const c of [...v.choices, { call: null, ...v.plain }]) {
       const odds = makeOdds(no, who.abilities, mine, weather, c.call, likeSecOf(E.game.view(state), who.id, weather));
       if (i === 0) {
@@ -318,8 +332,9 @@ test('本番の場面：3枚と声なしの「抜く・抜かれる・8位以内
     const forward = i === 0 ? 'top8' : 'pass';
     const chase = best[forward] === null ? 0 : best[forward] - v.plain[forward];
     const guard = best.passed === null ? 0 : v.plain.passed - best.passed;
-    const leads = v.choices.every((c) => (c[forward] || 0) <= (best[forward] || 0));
-    const holds = v.choices.every((c) => (c.passed || 0) >= (best.passed || 0));
+    // 「いちばん」と言うのは、3枚の中でいちばんで、3枚とも同じではないときだけ（D-069 (6)、H-029）
+    const leads = v.choices.every((c) => (c[forward] || 0) <= (best[forward] || 0)) && v.choices.some((c) => (c[forward] || 0) < (best[forward] || 0));
+    const holds = v.choices.every((c) => (c.passed || 0) >= (best.passed || 0)) && v.choices.some((c) => (c.passed || 0) > (best.passed || 0));
     const canChase = chase > 0 && leads;
     const canGuard = guard > 0 && holds;
     let key;
@@ -338,6 +353,7 @@ test('本番の場面：3枚と声なしの「抜く・抜かれる・8位以内
   eachRace(hot, 950, 12, check(hot));
   assert.ok(seen.screens > 700 && seen.first > 200 && seen.snow > 60 && seen.pass > 2000 && seen.passed > 2000 && seen.near > 20 && seen.ran > 2000 && seen.swapped > 20 && seen.deal > 50 && seen.liked > 100, JSON.stringify(seen));
   for (const key of ['sure', 'slip', 'chase', 'guard', 'both', 'even']) assert.ok(seen.reasons[key] > 0, `理由 ${key} が出ていない ${JSON.stringify(seen.reasons)}`);
+  assert.deepStrictEqual(odds_, { n: 0, sunny: 0, max: 0, at: '' }, `％が約束と違う ${odds_.n}/${seen.percents}（晴れ ${odds_.sunny}）`);
 });
 
 // ---- 4. 漏れない・ほかの抽選を動かさない ----

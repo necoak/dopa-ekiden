@@ -61,6 +61,12 @@ const REEL = [
 const SPREAD_MEAN = (0.8 + 1.44) / 2; // 部員ごとのぶれ
 const AWAKE_MEAN = 0.04 * 8 * (2 / 5); // 覚醒：4% で、5つのうち2つが +8
 const CAP = 100;
+const YEARS = 10; // 監督は最長10年（企画書7節、D-061）
+// 高いほど伸びにくい（企画書5節、D-069）：能力が 80 から上のぶんは、伸びが半分。覚醒の +8 には掛けない
+const SLOW_FROM = 80;
+const raised = (v, g) => (v >= SLOW_FROM ? v + g / 2 : v + g <= SLOW_FROM ? v + g : SLOW_FROM + (v + g - SLOW_FROM) / 2);
+// その人が走れる正月は、今年も入れて、あと何回か（契約の終わりか、卒業の早いほう）
+const yearsLeft = (year, grade) => Math.min(YEARS - year + 1, 4 - grade + 1);
 
 // 特大以上の重みを hugeTimes 倍にしたとき（接待は3、海外は3。掛け合わせる）の、1本の役の平均
 const hugeProduct = (mode, place) => (mode === 'easy' ? 3 : 1) * PLACES[place].huge;
@@ -75,14 +81,14 @@ function hugeProb(times) {
   return REEL.reduce((acc, t, i) => acc + (t.huge ? w[i] : 0), 0) / w.reduce((a, b) => a + b, 0);
 }
 
-// 企画書5節の行き先の表（費用は api.md 11.6節の値）
+// 企画書5節「夏の予算」の表（D-069・D-071）
 const every = (x) => Object.fromEntries(ABILITIES.map((a) => [a, x]));
 const PLACES = {
   home: { cost: 0, income: 0, times: every(1), huge: 1, injury: 1, sponsors: 0 },
-  cross: { cost: 80, income: 0, times: { ...every(1), mountain: 1.8, rough: 1.8 }, huge: 1, injury: 1, sponsors: 0 },
-  altitude: { cost: 80, income: 0, times: { ...every(1), stamina: 2.2, speed: 1.6 }, huge: 1, injury: 2, sponsors: 0 },
-  abroad: { cost: 200, income: 0, times: every(1.3), huge: 3, injury: 1, sponsors: 0 },
-  sales: { cost: 0, income: 60, times: every(0.5), huge: 1, injury: 1, sponsors: 1 },
+  cross: { cost: 100, income: 0, times: { ...every(1), mountain: 1.8, rough: 1.8 }, huge: 1, injury: 1, sponsors: 0 },
+  altitude: { cost: 100, income: 0, times: { ...every(1), stamina: 2.2, speed: 1.6 }, huge: 1, injury: 2, sponsors: 0 },
+  abroad: { cost: 330, income: 0, times: every(1.6), huge: 3, injury: 1, sponsors: 0 },
+  sales: { cost: 0, income: 80, times: every(0.9), huge: 1, injury: 1, sponsors: 1 },
 };
 const PLACE_ORDER = ['home', 'cross', 'altitude', 'abroad', 'sales'];
 
@@ -107,7 +113,7 @@ function grow(abilities, { round = 'home', mode = 'normal', menu = null, paceTim
   return Object.fromEntries(
     ABILITIES.map((a) => {
       const room = CAP - abilities[a];
-      const gain = REEL.reduce((acc, t, i) => acc + (w[i] / sum) * Math.min(room, t.grow * times[a] * own[a] * SPREAD_MEAN * paceTimes), 0);
+      const gain = REEL.reduce((acc, t, i) => acc + (w[i] / sum) * Math.min(room, raised(abilities[a], t.grow * times[a] * own[a] * SPREAD_MEAN * paceTimes) - abilities[a]), 0);
       return [a, abilities[a] + Math.min(room, gain + AWAKE_MEAN)];
     }),
   );
@@ -164,6 +170,6 @@ function bestLineup(people) {
 const scoreOf = (people, at) => at.reduce((sum, p, s) => sum + (p === null ? 0 : SECTIONS[s].coef * people[p][s]), 0);
 
 module.exports = {
-  ABILITIES, SECTIONS, PACE_TIMES, HIT_PACES, READS, TYPES, PLACES, PLACE_ORDER, YEAR, CAP,
+  ABILITIES, SECTIONS, PACE_TIMES, HIT_PACES, READS, TYPES, PLACES, PLACE_ORDER, YEAR, CAP, YEARS, SLOW_FROM, raised, yearsLeft,
   show, rankOf, shown, total, fit, fits, paceTimesOf, readPaceTimes, rollMean, hugeProb, hugeProduct, menuTimes, grow, growRounds, bestLineup, scoreOf,
 };

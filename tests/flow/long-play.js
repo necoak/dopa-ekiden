@@ -4,7 +4,7 @@
 //   node tests/flow/long-play.js                    1万契約（シード1から）
 //   node tests/flow/long-play.js --n 300 --from 501  数と最初のシードを変える
 //
-// 同じ longPlay() の100契約を、long-play.test.js が `node --test tests/` で回す。
+// 同じ longPlay() の250契約を、long-play.test.js が `node --test tests/` で回す。
 //
 // 1つの保存の文字列（disk）を、画面の手順（docs/api.md 8節の「UI の手順」）のとおりに使い回して、契約を続けて遊ぶ：
 // 起動で unpack → create → 毎年の春に pack（書いたものを読み戻して比べる）→ 終わったら settle して pack。
@@ -24,15 +24,17 @@ const { titlesOf } = require('./titles.js');
 const ABILITY = [1, 100];
 const TEAMS = 16;
 const SEEDED = 8; // 総合8位以内がシード権
-const PRESTIGE = { legend: 20, renewal: 8, expired: 3, dismissed: -5 };
-const MAX_ALUMNI = 20;
+// 企画書7節（D-061・D-071）：最長10年、評判は毎年の成績で動く。名鑑は40人まで
+const YEARS = 10;
+const BY_YEAR = { failed: -8, ran: 1, seeded: 4, top3: 7, won: 12 };
+const MAX_ALUMNI = 40;
 const SPINS = { exempt: 11, passed: 12, failed: 4 };
 const NERVE_GAIN = 3; // 初めての区間賞で、年の終わりに増える本番力（7節「称号」）
 const WEATHERS = ['sunny', 'cold', 'hot', 'rain', 'snow'];
 
 const BLOCK = 25; // この数の契約ごとに、空の profile から始め直す
 const COVER = 100; // この数以上を回したら、「ぜんぶの場合が出たか」も見る
-const MAX_STEPS = 112; // 4年で72手ほど（朝の入れ替えで最大8手、引き直しで最大12手増える）。年の途中で開き直すと、その年のぶんが増える
+const MAX_STEPS = 300; // 10年で200手ほど（朝の入れ替えで最大8手、引き直しで最大12手増える）。年の途中で開き直すと、その年のぶんが増える
 const DISCARD_OFFSET = 1000000000; // 途中で捨てる契約のシード（遊び切る契約のシードと重ねない）
 const FIXED_PRESTIGE = [0, 100]; // 1つ目・2つ目の区切りが始める名門度
 
@@ -213,7 +215,7 @@ function checkStep(D, before, state, action, events, tally) {
       assert.deepStrictEqual(h.titles, titlesOf(prizes).filter((t) => !had.includes(t.key)), '今年新しく付いた称号');
       const member = view.members.find((m) => m.id === h.memberId);
       const first = prizes.every((p) => p.year === state.year);
-      assert.equal(h.nerveGain, first && member.grade < 4 && state.year < 4 ? NERVE_GAIN : 0, `${h.memberId} の nerveGain`);
+      assert.equal(h.nerveGain, first && member.grade < 4 && state.year < YEARS ? NERVE_GAIN : 0, `${h.memberId} の nerveGain`);
     }
     tally.faces += view.members.filter((m) => m.titles.some((t) => t.key.startsWith('face'))).length;
   }
@@ -292,8 +294,29 @@ function settle(D, box, before, state, view, events) {
   const all = [...before.alumni.map(({ id, name, prizes: p }) => ({ id, name, prizes: p })), ...added];
 
   assert.equal(after.contracts, before.contracts + 1, '契約の回数');
-  assert.ok(after.prestige >= 0 && after.prestige <= 100, `名門度 ${after.prestige}`);
-  assert.equal(after.prestige, clamp(before.prestige + PRESTIGE[contract.ending], 0, 100), `名門度（${before.prestige} から ${contract.ending}）`);
+  assert.ok(after.prestige >= 0 && after.prestige <= 100, `評判 ${after.prestige}`);
+  // 予選会と大会のイベントから、年ごとの成績と、評判で続投した年を数え直す
+  let reputation = before.prestige;
+  let failStreak = 0;
+  let result = null;
+  let at = 1;
+  for (const e of events) {
+    if (e.type === 'qualified') {
+      failStreak = e.passed ? 0 : failStreak + 1;
+      if (!e.passed) result = 'failed';
+    }
+    if (e.type === 'raceFinished') {
+      failStreak = 0;
+      result = e.rank === 1 ? 'won' : e.rank <= 3 ? 'top3' : e.rank <= 8 ? 'seeded' : 'ran';
+    }
+    if (e.type === 'graduated') {
+      const spared = at < YEARS && failStreak >= 2 && reputation >= 40;
+      reputation = clamp(reputation + BY_YEAR[result] - (spared ? 20 : 0), 0, 100);
+      at += 1;
+    }
+  }
+  assert.equal(after.prestige, reputation, `評判（${before.prestige} から ${contract.ending}）`);
+  if (reputation === 100) box.top += 1;
   assert.equal(contract.prestige.after, after.prestige, '結果カードの名門度と、保存の名門度が違う');
   assert.equal(after.wins, before.wins + wins, '優勝の回数');
   assert.equal(after.bestRank, best.length ? Math.min(...best) : null, '最高順位');
@@ -395,15 +418,17 @@ function career(D, box, seed, at) {
     assert.equal(y.won, y.rank === 1, `${y.year}年目の優勝`);
     assert.equal(spins[i], y.exempt ? SPINS.exempt : y.ran ? SPINS.passed : SPINS.failed, `${y.year}年目のスピンの数`);
     fails = y.ran ? 0 : fails + 1;
-    if (fails === 2) dismissedAt = y.year;
+    // 続けて2回以上落ちて、評判（その年に画面に出ていた数）が40に届かなければ解任。10年目は勇退
+    if (!dismissedAt && fails >= 2 && y.year < YEARS && y.prestige.before < 40) dismissedAt = y.year;
   });
-  const want = dismissedAt ? 'dismissed' : years.some((y) => y.won) ? 'legend' : years.some((y) => y.seeded) ? 'renewal' : 'expired';
+  const want = dismissedAt ? 'dismissed' : years.some((y) => y.won) ? 'legend' : 'retired';
   assert.equal(ending, want, '終わり方');
-  assert.equal(years.length, dismissedAt || 4, '務めた年の数');
+  assert.equal(years.length, dismissedAt || YEARS, '務めた年の数');
 
   settle(D, box, before, state, view, events);
 
   box.endings[ending] += 1;
+  (box.seedsByEnding[ending] = box.seedsByEnding[ending] || []).push(seed);
   box.modes[mode] += 1;
   box.styles[style] += 1;
   if (resume) box.resumed += 1;
@@ -426,7 +451,9 @@ function wantedPrestiges(n, from) {
 function longPlay({ n = 10000, from = 1, D = load().D } = {}) {
   const box = {
     disk: null,
-    endings: { legend: 0, renewal: 0, expired: 0, dismissed: 0 },
+    endings: { legend: 0, retired: 0, dismissed: 0 },
+    top: 0,
+    seedsByEnding: {},
     modes: { normal: 0, easy: 0 },
     styles: { random: 0, auto: 0, mixed: 0 },
     prestiges: new Set(),

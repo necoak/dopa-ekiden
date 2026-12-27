@@ -3,7 +3,10 @@
 // 期待値は spec-calc.js と、この中の決まりで組み直す。エンジンの計算（advice.js）は呼ばない。
 // 部費と行き先の費用は money-spec。
 //
-// おすすめの「走る区間」は、11.6節の元の文（いまの並び）で見ている。D-069 (1)（正月の見込みの並び）が入ったら、ここを直す。
+// おすすめは D-069 (1)・D-071 (3)・企画書5節（正月の見込みの並び。来年の並びに入る1〜3年は、来年の得が今年の損より大きければ来年の区間）。
+// 文にない数え方は、こう読む。「損」：今年のメニューを来年の区間に替えると、今年走る区間が何秒おそくなるか。
+// 「得」：今年のメニューを替えると、来年走る区間が何秒速くなるか（来年のメニューは、どちらも来年の区間）。
+// 「出番にいちばん近い」：正月の見込みの走者との秒の差。3区と6区は重みも係数も同じなので、同じ区間として比べる。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,7 +15,7 @@ const C = require('./spec-calc.js');
 const { walk } = require('./spec-play.js');
 
 const D = loadEngineFast();
-const YEARS = 4;
+const YEARS = C.YEARS;
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const create = (engine, seed, mode = 'normal') => engine.engine.create({ seed, mode, school: { name: '遠野', color: 'white' } });
 const hidden = (state, m) => state.train.done === 0 && m.grade === 1;
@@ -31,7 +34,7 @@ test('11.6節「操作」：断る6通りは理由つきで state はそのま�
       onState(state) {
         if (!isTrainStep(state)) return;
         const summer = state.train.done === 1;
-        const money = summer ? pickOf(rng, [0, 79, 80, 199, 200, 1000]) : pickOf(rng, [0, 500]);
+        const money = summer ? pickOf(rng, [0, 99, 100, 329, 330, 1000]) : pickOf(rng, [0, 500]);
         const at = { ...state, money };
         const want = C.PLACE_ORDER.filter((key, i) => (summer ? C.PLACES[key].cost <= money : i === 0));
         const actions = plain(D.engine.actions(at));
@@ -52,8 +55,8 @@ test('11.6節「操作」：断る6通りは理由つきで state はそのま�
           [{ place: 'home', keep: [id] }, '残すメニューがない'],
         ];
         if (!summer) bad.push([{ place: 'cross' }, '行き先を選べるのは夏だけ'], [{ place: 'sales', menus: { m999: 1 } }, '行き先を選べるのは夏だけ']);
-        else if (money < 80) bad.push([{ place: 'cross' }, '部費が足りない'], [{ place: 'abroad', menus: { m999: 1 } }, '部費が足りない']);
-        else if (money < 200) bad.push([{ place: 'abroad' }, '部費が足りない']);
+        else if (money < 100) bad.push([{ place: 'cross' }, '部費が足りない'], [{ place: 'abroad', menus: { m999: 1 } }, '部費が足りない']);
+        else if (money < 330) bad.push([{ place: 'abroad' }, '部費が足りない']);
         for (const [rest, reason] of bad) {
           const out = D.engine.apply(at, { type: 'train', ...rest });
           assert.strictEqual(out.state, at, `seed ${seed} ${JSON.stringify(rest)}`);
@@ -66,7 +69,11 @@ test('11.6節「操作」：断る6通りは理由つきで state はそのま�
   for (const reason of ['知らない行き先', '行き先を選べるのは夏だけ', '部費が足りない', '知らない部員', '知らない区間', '残すメニューがない']) assert.ok(seen[reason] > 0, reason);
 });
 
-test('T-643c の1：メニューと行き先の倍率は表のとおり（覚醒と故障を切ったエンジンで、伸びの比を見る）', () => {
+// 伸び半分（80 から上）を戻して、掛けた数を出す／掛けた数から、伸びたあとを出す
+const before80 = (v, gain) => (v >= C.SLOW_FROM ? gain * 2 : v + gain <= C.SLOW_FROM ? gain : C.SLOW_FROM - v + (gain - (C.SLOW_FROM - v)) * 2);
+const after80 = (v, gain) => Math.min(100, C.raised(v, gain));
+
+test('T-643c の1：メニューと行き先の倍率は表のとおり（覚醒と故障を切ったエンジンで、伸びの比を見る。80 から上は半分）', () => {
   const Z = loadEngineFast();
   Z.config.train.awakening.prob = 0;
   Z.config.train.injury.prob = 0;
@@ -86,8 +93,8 @@ test('T-643c の1：メニューと行き先の倍率は表のとおり（覚醒
           // クロカン・高所・営業は、役が自校と同じ（伸びの倍率だけ）
           if (place !== 'abroad') {
             none.forEach((m, i) => C.ABILITIES.forEach((a) => {
-              const base = home[i].abilities[a] - state.members[i].abilities[a];
-              const want = Math.min(100, state.members[i].abilities[a] + base * C.PLACES[place].times[a]);
+              const from = state.members[i].abilities[a];
+              const want = after80(from, before80(from, home[i].abilities[a] - from) * C.PLACES[place].times[a]);
               if (home[i].abilities[a] < 100) assert.ok(Math.abs(m.abilities[a] - want) < 1e-9, `seed ${seed} ${place} ${m.id} ${a} ${m.abilities[a]} ≠ ${want}`);
             }));
           }
@@ -101,8 +108,8 @@ test('T-643c の1：メニューと行き先の倍率は表のとおり（覚醒
             assert.equal(sum(C.ABILITIES.map((a) => times[a])).toFixed(9), '5.000000000');
             for (const a of C.ABILITIES) {
               const before = state.members[k].abilities[a];
-              const base = none[k].abilities[a] - before;
-              if (none[k].abilities[a] < 100) assert.ok(Math.abs(m.abilities[a] - Math.min(100, before + base * times[a])) < 1e-9, `seed ${seed} ${place} ${no}区 ${a}`);
+              const base = before80(before, none[k].abilities[a] - before);
+              if (none[k].abilities[a] < 100) assert.ok(Math.abs(m.abilities[a] - after80(before, base * times[a])) < 1e-9, `seed ${seed} ${place} ${no}区 ${a}`);
               checked += 1;
             }
           });
@@ -113,12 +120,12 @@ test('T-643c の1：メニューと行き先の倍率は表のとおり（覚醒
   assert.ok(checked > 3000, String(checked));
 });
 
-test('T-643c の1・2・11：500契約。役・覚醒・故障・素質の開きは同じ、plain はメニューなしの能力と1文字も同じ、extraSec と brief も合う', () => {
+test('T-643c の1・2・11：200契約。役・覚醒・故障・素質の開きは同じ、plain はメニューなしの能力と1文字も同じ、extraSec と brief も合う', () => {
   let years = 0;
   let capped = 0;
   let reformed = 0;
   let injured = 0;
-  for (let seed = 1; seed <= 500; seed += 1) {
+  for (let seed = 1; seed <= 200; seed += 1) {
     const rng = D.rng.stream(seed, 'qa-menu-plain');
     walk(D, {
       seed,
@@ -210,48 +217,46 @@ test('T-643c の3：省いたら「なし」。おすすめの計算を差し替
   }
 });
 
-// 11.6節「持ち方と、おすすめ」の1〜3 → 部員の順に { no, key }
+// 企画書5節「おすすめ」（D-069 (1)・D-071 (3)）→ 部員の順に { no, key }
+//   正月の見込みの並び（区間ごとに、その区間のメニューで育てた数）に入る人は、走る区間（run）。
+//   来年の並び（4年が抜けたあと）に入る1〜3年は、来年走る区間（next）。今年も走る人は、来年の得が今年の損より大きいときだけ。
+//   残りの控えは、いまの走者との秒の差がいちばん小さい区間（near）
 function suggest(state, view) {
   const last = state.year === YEARS;
-  const runners = view.train.sections.map((s) => byId(state.members, s.runner.memberId));
-  const rounds = [...C.YEAR.slice(state.train.done), ...C.YEAR];
-  const bench = state.members.filter((m) => !runners.some((r) => r.id === m.id));
-  const young = last ? [] : bench.filter((m) => m.grade < 4);
-  const leaving = runners.map((r, i) => (r.grade === 4 ? i : null)).filter((i) => i !== null).slice(0, 8);
-  const value = (m, i) => {
-    const options = { mode: state.mode, menu: i + 1, paceTimes: C.paceTimesOf(m, hidden(state, m)) };
-    return C.SECTIONS[i].coef * C.fit(C.growRounds(m.abilities, rounds, options, m.rest), C.SECTIONS[i]);
-  };
-  const cache = young.map((m) => Object.fromEntries(leaving.map((i) => [i, value(m, i)])));
-  // 1人1区間。区間か人の少ないほうの数だけ置く。同じ合計なら、一覧で先の人が番号の小さい区間
-  const size = Math.min(young.length, leaving.length);
-  let best = null;
-  const search = (at, taken, total) => {
-    const count = taken.filter((x) => x !== null).length;
-    if (count + young.length - at < size) return;
-    if (at === young.length) {
-      if (!best || total > best.total + 1e-6) best = { total, taken };
-      return;
+  const rounds = C.YEAR.slice(state.train.done);
+  const grownFits = (m, spans) =>
+    C.SECTIONS.map((s, i) => C.fit(C.growRounds(m.abilities, spans, { mode: state.mode, menu: i + 1, paceTimes: C.paceTimesOf(m, hidden(state, m)) }, m.rest), s));
+  const then = state.members.map((m) => grownFits(m, rounds));
+  const now = C.bestLineup(then).at;
+  const stays = state.members.map((m, k) => k).filter((k) => !last && state.members[k].grade < 4);
+  const next = state.members.map((m, k) => (stays.includes(k) ? grownFits(m, [...rounds, ...C.YEAR]) : null));
+  const nextAt = last ? C.SECTIONS.map(() => null) : C.bestLineup(stays.map((k) => next[k])).at.map((p) => (p === null ? null : stays[p]));
+  // 本人にとって力が同じ区間どうし（上限の100どうしなど）は、並びの入れ替えが同点になる
+  const tie = (k, a, b) => Math.abs(then[k][a - 1] - then[k][b - 1]) < 1e-9 && C.SECTIONS[a - 1].coef === C.SECTIONS[b - 1].coef;
+  const rows = state.members.map((m, k) => {
+    const i = now.indexOf(k);
+    const j = nextAt.indexOf(k);
+    if (i >= 0) {
+      if (j < 0 || j === i) return { no: i + 1, key: 'run' };
+      const options = { mode: state.mode, paceTimes: C.paceTimesOf(m, hidden(state, m)) };
+      const trained = (no) => C.growRounds(m.abilities, rounds, { ...options, menu: no }, m.rest);
+      const later = (abilities) => C.fit(C.growRounds(abilities, C.YEAR, { ...options, menu: j + 1 }, Math.max(0, m.rest - rounds.length)), C.SECTIONS[j]);
+      const gain = C.SECTIONS[j].coef * (later(trained(j + 1)) - later(trained(i + 1)));
+      const loss = C.SECTIONS[i].coef * (then[k][i] - C.fit(trained(j + 1), C.SECTIONS[i]));
+      return gain > loss + 1e-6 ? { no: j + 1, key: 'next' } : { no: i + 1, key: 'run' };
     }
-    for (const i of leaving) if (!taken.includes(i) && count < size) search(at + 1, [...taken, i], total + cache[at][i]);
-    search(at + 1, [...taken, null], total);
-  };
-  search(0, [], 0);
-  const next = new Map(young.map((m, k) => [m.id, best.taken[k]]).filter(([, i]) => i !== null && i !== undefined));
-  return state.members.map((m) => {
-    const run = runners.findIndex((r) => r.id === m.id);
-    if (run >= 0) return { no: run + 1, key: 'run' };
-    if (next.has(m.id)) return { no: next.get(m.id) + 1, key: 'next' };
-    const late = C.SECTIONS.map((s, i) => s.coef * (C.fit(runners[i].abilities, s) - C.fit(m.abilities, s)));
+    if (j >= 0) return { no: j + 1, key: 'next' };
+    const late = C.SECTIONS.map((s, x) => s.coef * (then[now[x]][x] - then[k][x]));
     return { no: late.indexOf(Math.min(...late)) + 1, key: 'near' };
   });
+  return { rows, tie };
 }
 
-test('T-643c の5：おすすめの個人メニューは、11.6節の1〜3のとおり（600契約の全部の回）', () => {
+test('T-643c の5：おすすめの個人メニューは、企画書5節のとおり（200契約の全部の回。最後の年は next がない）', () => {
   let rounds = 0;
   const keys = {};
   const bad = [];
-  for (let seed = 1; seed <= 600; seed += 1) {
+  for (let seed = 1; seed <= 200; seed += 1) {
     walk(D, {
       seed,
       mode: seed % 3 === 0 ? 'easy' : 'normal',
@@ -259,14 +264,18 @@ test('T-643c の5：おすすめの個人メニューは、11.6節の1〜3のと
         if (!isTrainStep(state)) return;
         rounds += 1;
         const view = D.engine.view(state);
-        const want = suggest(state, view);
+        const { rows: want, tie } = suggest(state, view);
         const got = view.train.menus.map((r) => ({ no: r.suggested.no, key: r.suggested.reason.key }));
+        const same = (no) => (no === 6 ? 3 : no);
         view.train.menus.forEach((r, i) => {
           assert.equal(r.memberId, state.members[i].id);
           assert.equal(r.suggested.reason.section.no, r.suggested.no);
           keys[got[i].key] = (keys[got[i].key] || 0) + 1;
-          if (got[i].no !== want[i].no || got[i].key !== want[i].key) bad.push(`seed ${seed} ${state.year}年目 ${state.train.done + 1}回目 ${r.memberId} ${JSON.stringify(got[i])} ≠ ${JSON.stringify(want[i])}`);
+          const equal = got[i].key === 'run' && want[i].key === 'run' && tie(i, got[i].no, want[i].no);
+          if ((same(got[i].no) !== same(want[i].no) && !equal) || got[i].key !== want[i].key) bad.push(`seed ${seed} ${state.year}年目 ${state.train.done + 1}回目 ${r.memberId} ${JSON.stringify(got[i])} ≠ ${JSON.stringify(want[i])}`);
         });
+        const running = got.filter((g) => g.key === 'run').map((g) => g.no);
+        assert.equal(new Set(running).size, running.length, `seed ${seed}：同じ区間を走る人が2人`);
         if (state.year === YEARS) assert.ok(got.every((g) => g.key !== 'next'), `seed ${seed} 最後の年に next`);
       },
     });
@@ -420,11 +429,11 @@ test('T-643b の5・T-643c の7：見込みは、実際に回した平均と ±1
   }
 });
 
-test('11.6節「見込み」：札の順・おすすめ・理由（夏は部費ごとの3枚か2枚。春と秋は自校だけで、順も理由もない）', () => {
+test('企画書5節「夏の予算」：札の順・おすすめ・理由（夏は部費ごとの3枚か2枚。春と秋は自校だけ。海外が払えない夏だけ、来年の夏も比べる）', () => {
   const rng = D.rng.stream(4, 'qa-menu-cards');
   const seen = {};
   let summers = 0;
-  for (let seed = 1; seed <= 200; seed += 1) {
+  for (let seed = 1; seed <= 150; seed += 1) {
     walk(D, {
       seed,
       mode: seed % 3 === 0 ? 'easy' : 'normal',
@@ -435,7 +444,7 @@ test('11.6節「見込み」：札の順・おすすめ・理由（夏は部費�
           assert.deepStrictEqual(plain(board.places.map((p) => [p.key, p.order, p.best, p.reason])), [['home', null, true, null]], `seed ${seed}`);
           return;
         }
-        for (const money of [0, 79, 80, 199, 200, 999]) {
+        for (const money of [0, 99, 100, 329, 330, 999]) {
           const at = `seed ${seed} ${state.year}年目 部費${money}`;
           const view = D.engine.view({ ...state, money });
           const menus = rng.next() < 0.5 ? Object.fromEntries(view.train.menus.map((r) => [r.memberId, r.suggested.no])) : randomMenus(rng, state.members);
@@ -458,12 +467,22 @@ test('11.6節「見込み」：札の順・おすすめ・理由（夏は部費�
           const [first, second] = sorted;
           const swapped = Boolean(weak && second && first.sec - second.sec <= first.sec * 0.1 && second.sections[weak.no - 1] > first.sections[weak.no - 1]);
           if (swapped) sorted.splice(0, 2, second, first);
-          assert.deepStrictEqual(inOrder.map((p) => p.sec), sorted.map((p) => p.sec), `${at} 秒の大きい順（1割以内は補強したい区間）`);
           const best = rows.filter((p) => p.best);
           assert.deepStrictEqual(best.map((p) => p.key), [inOrder[0].key], `${at} best`);
           assert.equal(board.place, inOrder[0].key, `${at} place を省いたら、おすすめ`);
           const key = best[0].reason.key;
           seen[key] = (seen[key] || 0) + 1;
+          // 海外が払えない夏（10年目は、来年がないので除く）だけ、来年の夏も比べる
+          const later = money < 330 && state.year < YEARS;
+          if (key === 'save') {
+            assert.ok(later, `${at} save は、海外が払えない夏だけ`);
+            assert.equal(best[0].reason.place, 'abroad', at);
+          } else assert.ok(best[0].reason.place === null || best[0].reason.place === undefined, `${at} ${key} の place`);
+          if (later) {
+            // 来年の夏まで比べた結果が、今年だけの順と違うのは、理由が save のときだけ（それ以外の理由は、今年の数で言っている）
+            if (key !== 'save') assert.equal(best[0].sec, sorted[0].sec, `${at} ${key}：今年の秒の順と違う札を、来年を理由にせずにすすめた`);
+            if (key === 'save') return void (seen.saveDiffers = (seen.saveDiffers || 0) + (best[0].sec < sorted[0].sec ? 1 : 0));
+          } else assert.deepStrictEqual(inOrder.map((p) => p.sec), sorted.map((p) => p.sec), `${at} 秒の大きい順（1割以内は補強したい区間）`);
           // とくに伸ばす能力：倍率が、5つの中でいちばん低いものより高い能力
           const times = C.PLACES[best[0].key].times;
           const boosts = C.ABILITIES.filter((a) => times[a] > Math.min(...Object.values(times)));
@@ -478,7 +497,8 @@ test('11.6節「見込み」：札の順・おすすめ・理由（夏は部費�
       },
     });
   }
-  assert.ok(summers > 3000 && seen.fast > 0 && seen.weak > 0 && seen.home > 0, `${summers} ${JSON.stringify(seen)}`);
+  console.log(`# 夏の札の理由 ${JSON.stringify(seen)}（夏 ${summers}）`);
+  assert.ok(summers > 3000 && seen.fast > 0 && seen.weak > 0 && seen.home > 0 && seen.save > 0, `${summers} ${JSON.stringify(seen)}`);
 });
 
 test('T-643c の4：keep の人だけが残り、次の回・次の年・保存して開き直したあとも同じ。卒業した人は消え、外すとおすすめに戻る', () => {
@@ -563,10 +583,14 @@ test('T-643c の6・11.6節「見せてはいけない値」：開いていな�
   assert.ok(checked > 80, String(checked));
 });
 
-test('T-643b の7・T-643c の9：qualifyChance は自校の chance と同じ数。春と秋は、メニューを替えても動かない（±1）', () => {
+test('T-643b の7・T-643c の9：qualifyChance は自校の chance と同じ数。春と秋は、伸びが 80 に届かない部なら、メニューを替えても動かない（±1）', () => {
+  // 80 から上は伸びが半分（D-069 (2)）なので、高い能力のある部では、総合の伸びがメニューで変わる。
+  // そこは数だけ出す（条件9の「春と秋はメニューで動かない」は、伸び半分より前の文）
   const rng = D.rng.stream(5, 'qa-menu-chance');
   let checked = 0;
-  for (let seed = 1; seed <= 80; seed += 1) {
+  let still = 0;
+  let max = 0;
+  for (let seed = 1; seed <= 120; seed += 1) {
     walk(D, {
       seed,
       onState(state) {
@@ -579,13 +603,21 @@ test('T-643b の7・T-643c の9：qualifyChance は自校の chance と同じ数
         checked += 1;
         if (state.train.done === 1) return;
         for (let i = 0; i < 3; i += 1) {
-          const other = D.engine.trainBoard(state, { place: 'home', menus: randomMenus(rng, state.members) }).places[0].chance;
-          assert.ok(Math.abs(other - home.chance) <= 1, `seed ${seed} ${state.year}年目 ${state.train.done + 1}回目 ${home.chance}→${other}`);
+          max = Math.max(max, Math.abs(D.engine.trainBoard(state, { place: 'home', menus: randomMenus(rng, state.members) }).places[0].chance - home.chance));
+        }
+        // 能力を突破ラインの前後の低いところへ寄せた写し（どの伸びも、80 にまず届かない）
+        const low = { ...state, members: state.members.map((m) => ({ ...m, abilities: Object.fromEntries(C.ABILITIES.map((a) => [a, Math.max(20, Math.min(58, 48 + (m.abilities[a] - 60) * 0.3))])) })) };
+        const base = D.engine.trainBoard(low, { place: 'home', menus: {} }).places[0].chance;
+        for (let i = 0; i < 3; i += 1) {
+          const other = D.engine.trainBoard(low, { place: 'home', menus: randomMenus(rng, low.members) }).places[0].chance;
+          assert.ok(Math.abs(other - base) <= 1, `seed ${seed} ${state.year}年目 ${state.train.done + 1}回目 ${base}→${other}`);
+          if (base > 3 && base < 97) still += 1;
         }
       },
     });
   }
-  assert.ok(checked > 300, String(checked));
+  console.log(`# 高い能力のある部で、メニューを替えて動いた見込みの最大 ${max}pt`);
+  assert.ok(checked > 300 && still > 100, `${checked} ${still}`);
 });
 
 test('T-643c の8：trainBoard の重さ（押すたびに呼ぶ）', () => {
@@ -606,7 +638,8 @@ test('T-643c の8：trainBoard の重さ（押すたびに呼ぶ）', () => {
   assert.ok(times[30] < 60, `${times[30]}ms`);
 });
 
-// D-069 (1)（おすすめの「走る区間」を、正月の見込みの並びで決める）が入っていない版では、落ちる
+// 下の1本は、条件の文のとおり。候補の能力は入部まで見えず、勧誘の表は見立てからの推定で数えるので、新入生がからむ区間は3点を超えうる
+// （推定と同じ能力にすると差は0。その下のテストで見る）。条件の文を PO が直すまで、落ちたままにする
 test('T-643c の10：契約の最後の年、勧誘の表の「正月」と、おすすめの3人を取ったあとの練習の「正月」の差が、8区間とも3点以内', () => {
   let springs = 0;
   let over = 0;
@@ -637,4 +670,33 @@ test('T-643c の10：契約の最後の年、勧誘の表の「正月」と、�
   }
   assert.ok(springs >= 200, String(springs));
   assert.deepStrictEqual({ over, max: max > 3 ? max : 0 }, { over: 0, max: 0 }, `${springs * 8}区間のうち${over}区間が3点超（最大${max}点）。はじめは ${first}`);
+});
+
+test('T-643c の10の切り分け：入った3人の能力が勧誘の推定どおりなら、最後の年の勧誘の「正月」と練習の「正月」は、8区間とも同じ数', () => {
+  let springs = 0;
+  for (let seed = 1; seed <= 600 && springs < 120; seed += 1) {
+    walk(D, {
+      seed,
+      pick: (engine, state) => engine.engine.actions(state)[0],
+      onState(state) {
+        if (state.phase !== 'recruit' || state.year !== YEARS) return;
+        springs += 1;
+        const picks = [];
+        for (let k = 0; k < 3; k += 1) picks.push(D.engine.recruitBoard(state, picks).suggest.index);
+        const { next } = D.engine.recruitBoard(state, picks);
+        const after = D.engine.apply(state, { type: 'recruit', picks }).state;
+        const cards = D.engine.view(state).recruit.candidates.filter((c) => picks.includes(c.index));
+        const members = after.members.map((m) => {
+          const c = cards.find((x) => x.id === m.id);
+          if (!c) return m;
+          const type = Object.values(C.TYPES).find((t) => t.suits === c.sections.map((x) => x.no).join(','));
+          const base = c.total - sum(Object.values(type.bonus)) / 5;
+          return { ...m, abilities: Object.fromEntries(C.ABILITIES.map((a) => [a, base + (type.bonus[a] || 0)])) };
+        });
+        const { team } = D.engine.view({ ...after, members }).train.board;
+        assert.deepStrictEqual(plain(team.map((t) => t.then.value)), plain(next.map((n) => n.value)), `seed ${seed}`);
+      },
+    });
+  }
+  assert.ok(springs >= 100, String(springs));
 });
