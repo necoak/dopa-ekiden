@@ -914,6 +914,7 @@
         next: budget && {
           year: state.year + 1,
           left: Dopa.config.contract.years - state.year, // 来年も入れた、残りの年
+          exempt: row.seeded, // 来年、予選会が免除か
           leaves: state.members.filter(isLastGrade).map((m) => ({ memberId: m.id, name: m.name, section: sectionOf(m.id) })),
         },
       };

@@ -188,7 +188,7 @@ test('企画書7節：部費とスポンサー（万円）', () => {
     results: { failed: 0, ran: 20, seeded: 40, top3: 60, won: 80 },
     topRank: 3,
     perReputation: 0.5,
-    sponsor: { income: 20, start: 1, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
+    sponsor: { income: 20, start: 2, range: [0, 5], change: { failed: -1, seeded: 1, won: 1 } },
   });
 });
 
@@ -220,7 +220,7 @@ test('企画書6節：予選会', () => {
   assert.deepEqual(config.qualifier, {
     runners: 8,
     spread: 3,
-    line: 55.2,
+    line: 53.5,
     secPerPoint: 10,
     minMarginSec: 1,
     chanceRange: [1, 99],
@@ -396,7 +396,7 @@ test('声の札（docs/backlog.md T-649 の表。効き方は「直しの案」�
   for (const k of kinds) {
     for (const key of Object.keys(k.weightTimes)) assert.ok(config.race.tiers.some((t) => t.key === key), `${k.key}：${key}`);
   }
-  assert.equal(config.race.rivals.paceSec, 22);
+  assert.equal(config.race.rivals.paceSec, 30);
 });
 
 test('企画書8節：モードの倍率・勧誘・故障', () => {

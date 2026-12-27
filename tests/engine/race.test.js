@@ -231,7 +231,7 @@ test('予選会：走れる部員の総合の上位8人の平均。故障の部�
 test('予選会：突破ラインを超えたら突破。1点＝10秒、ぴったりは落選、0秒にはならない', () => {
   const D = loadEngineEven();
   D.config.qualifier.spread = 0;
-  D.config.qualifier.line = 54.5; // 「ぴったり」を小数の誤差なしに作れる値で見る（55.2 は8人の平均で誤差が出る）
+  D.config.qualifier.line = 54.5; // 「ぴったり」を小数の誤差なしに作れる値で見る（小数のラインは、8人の平均で誤差が出ることがある）
   const at = (v) => plain(D.race.qualify({ seed: 1, year: 1, members: team(v) }));
   assert.deepEqual(at(54.5), { passed: false, marginSec: -1 });
   assert.deepEqual(at(54.51), { passed: true, marginSec: 1 });
@@ -242,20 +242,20 @@ test('予選会：突破ラインを超えたら突破。1点＝10秒、ぴっ�
 
 test('予選会：ぶれの標準偏差は3点（30秒）。突破の割合が「見込み」の % と合う', () => {
   const n = 20000;
-  for (const [value, percent] of [[52.2, 16], [55.2, 50], [56.7, 69], [58.2, 84]]) {
+  for (const [value, percent] of [[50.5, 16], [53.5, 50], [55, 69], [56.5, 84]]) {
     const members = team(value);
     assert.equal(race.qualifyChance(members), percent);
     const rows = Array.from({ length: n }, (_, seed) => race.qualify({ seed, year: 1, members }));
     near((rows.filter((r) => r.passed).length / n) * 100, percent, 1.5, `総合${value} の突破`);
-    near(avg(rows.map((r) => r.marginSec)), (value - 55.2) * 10, 1, `総合${value} の秒の平均`);
+    near(avg(rows.map((r) => r.marginSec)), (value - 53.5) * 10, 1, `総合${value} の秒の平均`);
     near(sdOf(rows.map((r) => r.marginSec)), 30, 1, `総合${value} の秒のぶれ`);
   }
 });
 
 test('突破の見込み（秋の練習のあと）：故障の部員は数えない', () => {
-  const members = [...Array.from({ length: 4 }, (_, i) => person(i + 1, 63.7, {}, 1)), ...Array.from({ length: 8 }, (_, i) => person(i + 5, 53.7))];
-  assert.equal(race.qualifyChance(members), 31); // (53.7 − 55.2) ÷ 3
-  // 4人が治れば (58.7 − 55.2) ÷ 3
+  const members = [...Array.from({ length: 4 }, (_, i) => person(i + 1, 62, {}, 1)), ...Array.from({ length: 8 }, (_, i) => person(i + 5, 52))];
+  assert.equal(race.qualifyChance(members), 31); // (52 − 53.5) ÷ 3
+  // 4人が治れば (57 − 53.5) ÷ 3
   assert.equal(race.qualifyChance(members.map((m) => ({ ...m, rest: 0 }))), 88);
 });
 

@@ -4,7 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngineFast } = require('../helpers/engine.js');
+const { loadEngineFast, loadEngineEven } = require('../helpers/engine.js');
 const { step, randomChooser, play, toSummer, at, deepFreeze, force } = require('../helpers/season.js');
 
 const Dopa = loadEngineFast();
@@ -15,12 +15,12 @@ const newGame = (over = {}) => season.create({ seed: 1, mode: 'normal', school: 
 // 始まり
 // ---------------------------------------------------------------------------
 
-test('create：1年目の春。2〜4年生が9人、予選会の免除なし、候補6人、部費 120万円、スポンサー1社', () => {
+test('create：1年目の春。2〜4年生が9人、予選会の免除なし、候補6人、部費 140万円、スポンサー2社', () => {
   const s = newGame();
   assert.deepEqual([s.phase, s.year, s.exempt, s.failStreak], ['recruit', 1, false, 0]);
   assert.deepEqual(s.members.map((m) => m.grade), [4, 4, 4, 3, 3, 3, 2, 2, 2]);
   assert.equal(s.candidates.length, 6);
-  assert.deepEqual([s.money, s.sponsors, s.menus, s.train.base], [120, 1, {}, null]);
+  assert.deepEqual([s.money, s.sponsors, s.menus, s.train.base], [140, 2, {}, null]);
   assert.deepEqual(newGame(), s, '同じ options なら同じ state');
   assert.notDeepEqual(newGame({ seed: 2 }).members, s.members);
 });
@@ -363,7 +363,7 @@ test('素質が開くのは、その年の1回目の練習だけ：新入生3人
 
 test('今年の並べ方と声を変えても、翌年からの候補（能力・型・見立て・素質・名前）と練習のリールは変わらない', () => {
   // 去年の区間賞で増える本番力だけは、並べ方で変わり、伸びの平均と秒に出る（上限の 100 で止まるぶん）。抽選ではないので、0 にして比べる
-  const D = loadEngineFast();
+  const D = loadEngineEven(); // 強さ合わせの手を外す（でたらめな並びでも、シード権の年が出るように）
   D.config.title.nerveGain = 0;
   D.config.prestige.rookieBonusMax = 0; // 評判も、成績で動いて候補の能力に足される
   // 勧誘と行き先は同じにして（毎年の春に 100万円は入るので、夏はいつでも行ける3つ）、並べ方と声だけを変える

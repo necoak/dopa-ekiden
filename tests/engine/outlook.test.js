@@ -27,9 +27,9 @@ test('自校の見込みと qualifyChance は、いつも同じ数。受ける�
         }
         if (state.phase === 'qualifier' || v.train.done) {
           seen.trained += 1;
-          // 手で数えた：走れる部員の総合の上位8人の平均が、55.2 からぶれ 3 のいくつ分上か
+          // 手で数えた：走れる部員の総合の上位8人の平均が、53.5 からぶれ 3 のいくつ分上か
           const totals = state.members.filter((m) => m.rest === 0).map((m) => Object.values(m.abilities).reduce((x, y) => x + y, 0) / 5).sort((x, y) => y - x);
-          const z = (totals.slice(0, 8).reduce((x, y) => x + y, 0) / 8 - 55.2) / 3;
+          const z = (totals.slice(0, 8).reduce((x, y) => x + y, 0) / 8 - 53.5) / 3;
           return assert.equal(v.qualifyChance, Math.min(99, Math.max(1, Math.round(Dopa.util.normalCdf(z) * 100))));
         }
         seen.open += 1;
@@ -68,7 +68,7 @@ test('見込みは config から導く：確率・倍率・ライン・ぶれを
     const D = loadEngineFast();
     assert.deepEqual(measureOutlook(D, { n: 1 }), usual); // 先に、もとの値で分布を覚えさせる
     change(D.config);
-    assert.deepEqual(outlookProblems(measureOutlook(D, { n: 700 }), 300), [], name);
+    assert.deepEqual(outlookProblems(measureOutlook(D, { n: 1500 }), 300), [], name); // 1500契約で、平均の標準誤差が 1.3pt ほど
   }
 });
 

@@ -91,14 +91,14 @@ test('評判は 0〜100 に収まる。delta は実際に動いた数', () => {
 });
 
 test('契約の更新：評判・来年の予算・抜ける4年生・見通しが手で数えた値のとおり。送ると、そのとおりに動く。送るまでは、評判も部費も部員も「去年の区間」も動かない', () => {
-  // 評判 34、スポンサーは 1社から。3年目に4位相当（ここでは8位）でシード権
+  // 評判 34、スポンサーは 2社から。3年目に4位相当（ここでは8位）でシード権
   const plan = ['seed', 'top3', 'win', 'lose', 'fail', 'lose'];
   const { D, reviews } = contractOf(plan, { carry: carryOf(20) });
   const want = [
     // [成績, 順位, 評判の前, 後, 社数の前, 後, 評判の分, 成績の分, 収入, 落ちたら]
-    ['seeded', 8, 20, 24, 1, 2, 12, 40, 192, 'free'],
-    ['top3', 3, 24, 31, 2, 3, 15, 60, 235, 'free'],
-    ['won', 1, 31, 43, 3, 5, 21, 80, 301, 'free'],
+    ['seeded', 8, 20, 24, 2, 3, 12, 40, 212, 'free'],
+    ['top3', 3, 24, 31, 3, 4, 15, 60, 255, 'free'],
+    ['won', 1, 31, 43, 4, 5, 21, 80, 301, 'free'],
     ['ran', 16, 43, 44, 5, 5, 22, 20, 242, 'free'],
     ['failed', null, 44, 36, 5, 4, 18, 0, 198, 'must'],
     ['ran', 16, 36, 37, 4, 4, 18, 20, 218, 'free'],
@@ -115,7 +115,7 @@ test('契約の更新：評判・来年の予算・抜ける4年生・見通し�
           { key: 'result', label: '今年の成績', amount }, { key: 'sponsor', label: 'スポンサー', amount: 20 * has },
         ],
       },
-      next: { year: i + 2, left: 9 - i, leaves: seniors.map((m) => ({ memberId: m.id, name: m.name, section: s.day && s.day.lineup.includes(m.id) ? s.day.lineup.indexOf(m.id) + 1 : null })) },
+      next: { year: i + 2, left: 9 - i, exempt: rank !== null && rank <= 8, leaves: seniors.map((m) => ({ memberId: m.id, name: m.name, section: s.day && s.day.lineup.includes(m.id) ? s.day.lineup.indexOf(m.id) + 1 : null })) },
     });
     assert.deepEqual(view.stake, { key: stake, reputation: after });
     // まだ動いていない
@@ -125,6 +125,7 @@ test('契約の更新：評判・来年の予算・抜ける4年生・見通し�
     view.members.forEach((m) => assert.deepEqual(m.last && m.last.ran && m.last.section.no, lineup && m.grade > 1 ? lineup.includes(m.id) && lineup.indexOf(m.id) + 1 : null, '今年の並びではなく、去年の'));
     // 送ると動く
     assert.deepEqual([spring.phase, spring.year, spring.prestige, spring.money - s.money, spring.sponsors], ['recruit', i + 2, after, income, has]);
+    assert.equal(spring.exempt, view.review.next.exempt, '更新の画面で言ったとおり');
     const row = spring.history[i];
     assert.deepEqual([row.prestige, row.income, row.spared], [{ before, after }, income, false]);
     assert.equal(D.season.view(spring).recruit.candidates.length, 6);
@@ -154,8 +155,9 @@ test('評判で続投：続けて2年落ちた年の評判（画面に出てい�
 
 test('見通し（stake）：毎年の春から、落ちたらどうなるかが見える。落ちたあとも、今年のうちは同じ。突破したら（免除の年も）free。言ったとおりになる', () => {
   const seen = {};
+  const D = loadEngineFast();
+  D.config.qualifier.line = 58; // 予選会に落ちる年を多くする
   for (let seed = 1; seed <= 250; seed += 1) {
-    const D = Dopa;
     let spring = null;
     play(D, newGame(D, { seed, carry: carryOf((seed * 7) % 101) }), {
       choose: randomChooser(D, seed),
@@ -185,7 +187,7 @@ test('年の記録：走った年と落ちた年', () => {
   assert.deepEqual(fail, {
     year: 3, exempt: false, qualifier: fail.qualifier, ran: false, rank: null, outRank: null, backRank: null,
     seeded: false, won: false, prizes: 0, records: 0, handoffsLost: 0,
-    prestige: { before: 13, after: 5 }, income: 142, spared: false,
+    prestige: { before: 13, after: 5 }, income: 162, spared: false,
   });
   assert.equal(fail.qualifier.passed, false);
 });
