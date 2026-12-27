@@ -1,6 +1,7 @@
 // 区間エントリーの画面（局面 entry。D-076）。問いは1つ：「この並びで走る？」。いちばん速い並び（view.entry.best）がはじめから入っていて、主ボタンだけで進む。
 //   走る8人の小さいカード（1日目・2日目に分けて、見出しに予報）：区間・顔・姓・その区間の力。予報の天候に強い人は、丸い印が光る。雪で転びうる区間だけ、上の縁に「転倒 32%」。
-//   カードを押すと、「4区を、だれに走らせる？」の板：走れる全員から選ぶ（その区間の力が強い順。いまの人が先頭）。押すと、すぐ入る：選んだ人といまの人が、場所を入れ替わる。
+//   カードを押すと、「4区を、だれに走らせる？」の板：走れる全員から選ぶ（いまの人が先頭、2番目が黄色い印の人。残りは、その区間の力が強い順）。押すと、すぐ入る：選んだ人といまの人が、場所を入れ替わる。
+//     黄色い印（best）は、板を開いたときの並びから替えて、全体がいちばん速くなる人。だれに替えても速くならなければ、いまの人（D-077）。
 //   緑の帯：はじめは「いちばん速い並び」。替えたら、いちばん速い並びより何秒おそくなるか。
 //   「全員の能力を見る」：全員を共通の選手の行で（走る区間に効く能力の強調つき）。下から出す板で。
 // local：{ slots: [部員の id。先頭から、区間の数だけが1区から順の走者、残りが補欠], at: 板を開いている区間（0が1区）, base: 板を開いたときの slots, table: 全員の能力の板を開いているか }
@@ -66,6 +67,15 @@
 
   // ---- 板：この区間を、だれに走らせる？ ----
 
+  // 黄色い印を付ける人：base の at 番目の人と場所を入れ替えて、全体の合計がいちばん小さくなる人。同じ秒なら、いまの人 → list の順。
+  // いちばん速い並びのときは、いつもいまの人（sec は整数なので、まれに、足し算だけが小さくなる人がいる）
+  function fastestAt(entry, base, at, list) {
+    var count = entry.sections.length;
+    if (isBest(entry, base.slice(0, count))) return base[at];
+    function sum(id) { return total(entry, crossed(base, at, base.indexOf(id)).slice(0, count)); }
+    return list.reduce(function (a, id) { return sum(id) < sum(a) ? id : a; }, base[at]);
+  }
+
   // o：{ at: 区間（0が1区）, base: 開いたときの並び, slots: いまの並び, onpick(id) }
   function runnerSheet(view, o) {
     var entry = view.entry;
@@ -77,6 +87,8 @@
     var list = o.base.slice().sort(function (a, b) {
       return (b === now) - (a === now) || entry.fits[b][o.at].value - entry.fits[a][o.at].value || o.base.indexOf(a) - o.base.indexOf(b);
     });
+    var tip = fastestAt(entry, o.base, o.at, list);
+    list = [now].concat(tip === now ? [] : tip, list.filter(function (id) { return id !== now && id !== tip; }));
     function place(i) { return i < count ? entry.sections[i].name : '補欠'; }
     return {
       title: section.name + 'を、だれに走らせる？',
@@ -88,7 +100,7 @@
             var m = people[id];
             var fit = entry.fits[id][o.at];
             return {
-              key: id, title: ui.surname(m.name), best: id === entry.best[o.at], face: m.face, sash: view.school.color, onface: function () { ui.profile.open(id); },
+              key: id, title: ui.surname(m.name), best: id === tip, face: m.face, sash: view.school.color, onface: function () { ui.profile.open(id); },
               sub: [(id === now ? 'いまの' : '') + place(o.base.indexOf(id)), fit.slip !== null ? slipShort(fit.slip) : m.like ? m.like.label : null].filter(Boolean).join('・'),
               figure: { label: section.name + 'の力', value: parts.rank(fit.rank, fit.value) },
             };

@@ -1,6 +1,6 @@
 'use strict';
 // 勧誘の画面（T-202、D-057・D-076）のうち、ブラウザなしで確かめられる所（持ち主：qa）。
-// 正は docs/game-design.md 3〜5節・10節（選びの原則、1つずつ選ぶ）、docs/api.md 7・11節、docs/decisions.md の D-049・D-057・D-076。
+// 正は docs/game-design.md 3〜5節・10節（選びの原則、1つずつ選ぶ）、docs/api.md 7・11節、docs/decisions.md の D-049・D-057・D-076・D-077。
 // 練習の画面は ui-train-spec.test.js。道具は ui-play-kit.js。
 
 const { hudText } = require('./hud-text');
@@ -102,6 +102,10 @@ test('D-049・D-057：勧誘の画面で、はじめから選ばれている区�
         const section = K.checkedOf(tree, 'section');
         const person = K.checkedOf(tree, 'candidate');
         assert.equal(section.key, at, `${where}：はじめの区間`);
+        assert.ok(section.best, `${where}：区間のおすすめの印`);
+        // D-077 の(1)：おすすめの理由は、緑の帯がそのまま言う（理由の区間の「前 → 後」。区間のない理由は、見込みの正月の力）
+        const lead = K.changeOf(tree, where).lead;
+        assert.ok(lead.endsWith(at === 'future' ? 'の力は' : `の${at}区は`), `${where}：はじめの帯「${lead}」に、おすすめの理由の区間 ${at} が出ていない`);
         const tipCard = K.groupOf(tree, 'candidate').cards.find((c) => c.key === tip);
         if (person.key !== tip) wrong.push(`${where}：おすすめ ${view.recruit.candidates[Number(tip)].name}（${tipCard ? tipCard.value : '画面にない'}）でなく ${person.title}（${person.value}）`);
         else assert.ok(person.best, `${where}：おすすめの印`);
@@ -150,9 +154,9 @@ function checkChange(D, view, state, tree, o, where, seen) {
     assert.equal(band.from, null, where);
     seen.future += 1;
   } else {
-    const hit = new RegExp(`^${name}を取ると、${season}の([1-8])区は$`).exec(band.lead);
+    const hit = new RegExp(`^(.+)${season}の([1-8])区は$`).exec(band.lead);
     assert.ok(hit, `${where}：緑の帯の問い「${band.lead}」`);
-    no = Number(hit[1]);
+    no = Number(hit[2]);
     assert.equal(sectionName(no), `${no}区`, where);
     // 問いの区間がよくなるなら、それを言う。よくならず、ほかがよくなるなら、よくなる区間を言う。どこもなら、問いの区間のまま
     if (section !== 'future' && up.includes(Number(section))) assert.equal(no, Number(section), `${where}：問いは ${section}区なのに帯は ${no}区`);
@@ -160,6 +164,27 @@ function checkChange(D, view, state, tree, o, where, seen) {
     else assert.equal(String(no), section, `${where}：どこもよくならないのに、問いと違う区間`);
     const b = before.next[no - 1];
     const a = then.next[no - 1];
+    // D-077 の(3)：問いとほかの区間を見せるときは、上の行で、その子の走る区間から言う
+    let head;
+    if (String(no) === section) head = `${name}を取ると、`;
+    else if (runs === no) {
+      head = `${name}は、${no}区を走る見込み。`; // 本人がその区間を走る
+      assert.equal(a.id, c.id, `${where}：走ると言う区間の走者が本人でない`);
+      seen.self = (seen.self || 0) + 1;
+      if (last) seen.lastSelf = (seen.lastSelf || 0) + 1;
+    } else {
+      // 本人はほかの区間を走り、前からいる人がその区間へ動く
+      assert.ok(runs !== null, `${where}：走らない子を取って、${no}区が変わった`);
+      head = `${name}が${runs}区を走ると、`;
+      assert.equal(then.next[runs - 1].id, c.id, where);
+      // 前からいる人：部員か、先に取った子
+      const already = state.members.some((m) => m.id === a.id) || picks.some((i) => view.recruit.candidates[i].id === a.id);
+      assert.ok(a.id !== null && a.id !== c.id && a.id !== b.id && already, `${where}：${no}区へ動く走者がいない`);
+      if (picks.some((i) => view.recruit.candidates[i].id === a.id)) seen.movesTaken = (seen.movesTaken || 0) + 1;
+      seen.moves = (seen.moves || 0) + 1;
+      if (last) seen.lastMoves = (seen.lastMoves || 0) + 1;
+    }
+    assert.equal(hit[1], head, `${where}：緑の帯の上の行「${band.lead}」`);
     if (b.value === a.value) {
       assert.deepEqual([band.from, band.to], [null, `${text(a)} のまま`], `${where}：変わらない`);
       seen.same += 1;
@@ -168,8 +193,10 @@ function checkChange(D, view, state, tree, o, where, seen) {
       if (b.id === null) seen.filled += 1;
     }
   }
+  // 上の行で走る区間を言うとき（問いとほかの区間）は、右の「○○は 6区」を出さない
+  const elsewhere = no !== 'future' && String(no) !== section;
   const want = [
-    runs === null ? `${season}は控え` : runs === no ? null : `${name}は ${runs}区`,
+    elsewhere ? null : runs === null ? `${season}は控え` : runs === no ? null : `${name}は ${runs}区`,
     gaps.length ? `残る穴は ${gaps.join('・')}区` : had ? '穴は、全部埋まる' : null,
   ].filter(Boolean);
   assert.deepEqual(band.notes, want, `${where}：帯の右の字`);
@@ -197,6 +224,8 @@ function checkCards(D, view, state, tree, picks, where, seen, initial) {
     assert.equal(card.figures, 0, where);
     if (card.key === 'other') { assert.deepEqual([card.title, card.sub], ['ほか', '全部の区間'], where); continue; }
     assert.equal(card.title, name(card.key), where);
+    // D-077 の(1)：おすすめの区間のカードには、ほかを選んでいても「おすすめ」の印。戻れる
+    assert.equal(card.best, card.key === best, `${where}：区間 ${card.key} のおすすめの印（おすすめは ${best}）`);
     const cell = card.key === 'future' ? null : now.next[Number(card.key) - 1];
     const sub = !cell ? (last ? 'この正月' : `${endGrade}年で強い`) : cell.id === null ? '来年いない' : `${last ? '正月' : '来年'} ${cell.rank} ${cell.value}`;
     assert.equal(card.sub, sub, `${where}：区間 ${card.key}`);
@@ -208,6 +237,8 @@ function checkCards(D, view, state, tree, picks, where, seen, initial) {
     assert.ok(sectionGroup.cards.length <= 3, `${where}：区間のカードが ${sectionGroup.cards.length} 枚`);
     assert.ok(sectionGroup.cards.some((c) => c.key === best), where);
   }
+
+  assert.equal(sectionGroup.cards.filter((card) => card.best).length, 1, `${where}：区間の「おすすめ」は1つ`);
 
   const group = K.groupOf(tree, 'candidate');
   const chosen = Number(K.checkedOf(tree, 'candidate').key);
@@ -335,6 +366,38 @@ test('D-076：問い・区間のカード・人のカード・緑の帯・主ボ
   }
   for (const [k, n] of Object.entries(seen)) assert.ok(n > 0, `${k} の場面がない`);
   console.log(`勧誘の選び：${JSON.stringify(seen)}`);
+});
+
+// 緑の帯の言い方が、エンジンの並び（recruitBoard）と食い違わないこと。取り方はでたらめ（おすすめでない子も）。
+// 春ごと・何人目ごとに、8つの区間と「先の楽しみ」の問い × 残りの候補の全部
+test('D-077 の(3)：どの区間を問いにして、どの子を選んでも、帯の上の行・前 → 後・右の字が recruitBoard のとおり（でたらめな取り方で）', () => {
+  const { D, ui } = K.loadUi();
+  const seen = { bands: 0, self: 0, moves: 0, lastSelf: 0, lastMoves: 0, same: 0, filled: 0, future: 0, bench: 0, notTip: 0 };
+  for (let seed = 1; seed <= 70; seed += 1) {
+    K.walk(D, seed, seed % 3 ? 'normal' : 'easy', (state) => {
+      if (state.phase !== 'recruit') return;
+      const view = D.engine.view(state);
+      const picks = [];
+      for (let turn = 0; turn < 3; turn += 1) {
+        const open = [0, 1, 2, 3, 4, 5].filter((i) => !picks.includes(i));
+        for (const no of [1, 2, 3, 4, 5, 6, 7, 8, 'future']) {
+          for (const i of open) {
+            const where = `seed ${seed} ${view.year}年目 取った子 [${picks}] 問い ${no} 候補${i}`;
+            const tree = show(ui, state, { picks: picks.slice(), section: no, chosen: i });
+            checkChange(D, view, state, tree, { picks, section: String(no), chosen: i }, where, seen);
+            seen.bands += 1;
+            if (!boardOf(D, state, [...picks, i]).next.some((n) => n.id === view.recruit.candidates[i].id)) seen.bench += 1;
+          }
+        }
+        const tip = boardOf(D, state, picks).suggest.index;
+        const next = open[(seed * 7 + view.year * 3 + turn * 5) % open.length];
+        if (next !== tip) seen.notTip += 1;
+        picks.push(next);
+      }
+    });
+  }
+  for (const [k, n] of Object.entries(seen)) assert.ok(n > 0, `${k} の場面がない`);
+  console.log(`帯の言い方：${JSON.stringify(seen)}`);
 });
 
 // ---- 全員の表の板（D-057 の表は、板の中に残る。D-076 の(5)） ----

@@ -1,6 +1,6 @@
 'use strict';
 // 予選会と区間エントリーの画面（T-203・T-642）のうち、ブラウザなしで確かめられる所（持ち主：qa）。
-// 正は docs/game-design.md 6節・10節（1つずつ選ぶ）、docs/api.md 7節・11.7節、D-008・D-059・D-061・D-076、docs/backlog.md の T-203 の完了条件。
+// 正は docs/game-design.md 6節・10節（1つずつ選ぶ）、docs/api.md 7節・11.7節、D-008・D-059・D-061・D-076・D-077、docs/backlog.md の T-203 の完了条件。
 // 画面のファイルは偽の document に読み込み、要素の木を見て、ボタンを押す。秒の見せ方は、画面の部品を使わずにここで書く。
 
 const test = require('node:test');
@@ -178,7 +178,7 @@ const MIX = [['nerve', 'speed'], ['speed', 'stamina'], ['speed', 'rough'], ['mou
 test('T-642・D-059・D-076：区間エントリーは、いちばん速い並びで始まり、区間のカードに区間の力。カードを押すと全員から選べて、帯が全体の損得を言い、全員の能力の板には5つの能力（走る区間のものを強調）', () => {
   const { D, ui } = loadUi();
   const count = 8;
-  const seen = { screens: 0, out: 0, slower: 0, swaps: 0, slip: 0, lit: 0, reset: 0, sheets: 0, abilities: 0, bench: 0, bestNotFastest: 0 };
+  const seen = { screens: 0, out: 0, slower: 0, swaps: 0, slip: 0, lit: 0, reset: 0, sheets: 0, abilities: 0, bench: 0, moved: 0, stayAfterChange: 0, onBest: 0, oldRuleWouldMiss: 0, notFastest: 0, roundingOnly: 0 };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     walk(D, seed, (state, pick) => {
       if (state.phase !== 'entry') return;
@@ -258,11 +258,30 @@ test('T-642・D-059・D-076：区間エントリーは、いちばん速い並�
         let tree = options();
         const radios = () => find(tree, (n) => n.tag === 'input');
         const idOf = (n) => base.find((id) => String(id) === String(n.value));
-        // 走れる全員。いまの人が先頭で、ほかは区間の力の高い順
+        // D-077 の(2)：「おすすめ」は、板を開いたときの並びから替えて、全体がいちばん速くなる人。だれに替えても速くならなければ、いまの走者。
+        // いちばん速い並びのときは、いつもいまの走者。数は、ここで view の秒を足して数え直す（画面の関数は使わない）。同じ秒の人が何人もいれば、どれでもよい
+        const swapped = (id) => sum(crossed(base, at, base.indexOf(id)));
+        const least = Math.min(...base.map(swapped));
+        const onBest = base.slice(0, count).join() === best.join();
+        const allowed = !onBest && least < sum(base) ? base.filter((id) => swapped(id) === least) : [now];
+        // 走れる全員。いまの走者が先頭、おすすめがほかの人なら、そのすぐ下。残りは区間の力の高い順
         const ids = radios().map(idOf);
         assert.deepEqual(ids.slice().sort(), base.slice().sort(), `${where}：板の全員`);
         assert.equal(ids[0], now, `${where}：いまの人が先頭`);
-        for (let i = 2; i < ids.length; i += 1) assert.ok(fits[ids[i - 1]][at].value >= fits[ids[i]][at].value, `${where}：力の順`);
+        const tagged = byClass(tree, 'opt').map((node, i) => (byClass(node, 'opt-best').length ? ids[i] : null)).filter((x) => x !== null);
+        assert.equal(tagged.length, 1, `${where}：「おすすめ」が ${tagged.length} 人`);
+        const tip = tagged[0];
+        assert.ok(allowed.includes(tip), `${where}：「おすすめ」は ${by[tip].name}（全体 ${swapped(tip)}秒）。${onBest ? 'いちばん速い並びなので、いまの人' : `いまの並び ${sum(base)}秒、いちばん速い替え方 ${least}秒`}`);
+        if (tip !== now) assert.equal(ids[1], tip, `${where}：「おすすめ」が、いまの走者のすぐ下にない`);
+        const rest = ids.filter((id) => id !== now && id !== tip);
+        for (let i = 1; i < rest.length; i += 1) assert.ok(fits[rest[i - 1]][at].value >= fits[rest[i]][at].value, `${where}：力の順`);
+        if (onBest) seen.onBest += 1;
+        else {
+          if (swapped(tip) > least) seen.notFastest += 1;
+          if (swapped(best[at]) > least) seen.oldRuleWouldMiss += 1; // 直す前の決まり（いちばん速い並びでその区間を走る人）なら、もっと速い人がいた板
+          if (tip === now) seen.stayAfterChange += 1; else { seen.moved += 1; assert.ok(swapped(tip) < sum(base), `${where}：速くならない人が「おすすめ」`); }
+        }
+        if (onBest && least < sum(base)) seen.roundingOnly += 1; // 秒は整数の目安なので、まれに、足し算だけが小さくなる
         byClass(tree, 'opt').forEach((node, i) => {
           const id = ids[i];
           const place = (p) => (p < count ? sections[p].name : '補欠');
@@ -271,16 +290,16 @@ test('T-642・D-059・D-076：区間エントリーは、いちばん速い並�
           assert.equal(byClass(node, 'opt-sub')[0].textContent, [`${id === now ? 'いまの' : ''}${place(base.indexOf(id))}`, fit.slip !== null ? `転倒 ${fit.slip}%` : by[id].like ? by[id].like.label : null].filter(Boolean).join('・'), `${where} ${by[id].name}`);
           assert.equal(byClass(node, 'opt-label')[0].textContent, `${s.name}の力`, where);
           assert.equal(find(byClass(node, 'opt-figure')[0], (n) => n.tag === 'strong')[0].textContent, `${fit.rank} ${fit.value}`, `${where} ${by[id].name}`);
-          assert.equal(byClass(node, 'opt-best').length, id === best[at] ? 1 : 0, where);
         });
         assert.deepEqual(radios().filter((n) => n.checked).map(idOf), [now], `${where}：いまの人が選ばれている`);
         assert.deepEqual(bandOf(tree), ['いまの並びは、全体で', speed(base), ''], where);
         seen.sheets += 1;
-        const fastest = Math.min(...ids.map((id) => sum(crossed(base, at, base.indexOf(id)))));
-        if (sum(crossed(base, at, base.indexOf(best[at]))) > fastest) seen.bestNotFastest += 1;
         for (const id of ids) {
           radios().find((n) => String(n.value) === String(id)).on.change();
           tree = options();
+          // 板の中で選んでも、並びと「おすすめ」は動かない（開いたときの並びから数える）
+          assert.deepEqual(radios().map(idOf), ids, `${where}：選んだら、板の並びが動いた`);
+          assert.deepEqual(byClass(tree, 'opt').map((node, i) => (byClass(node, 'opt-best').length ? ids[i] : null)).filter((x) => x !== null), [tip], `${where}：選んだら「おすすめ」が動いた`);
           const next = crossed(base, at, base.indexOf(id));
           assert.deepEqual(local.slots || base, next, `${where}：${by[id].name} を選ぶと、いまの人と場所が入れ替わる`);
           const to = next.indexOf(now);
@@ -338,7 +357,8 @@ test('T-642・D-059・D-076：区間エントリーは、いちばん速い並�
       ui.app.state = state;
     });
   }
-  for (const [k, n] of Object.entries(seen)) if (k !== 'bestNotFastest') assert.ok(n > 0, `${k} の場面がない`);
+  assert.equal(seen.notFastest, 0, '「おすすめ」より速くなる人がいる板');
+  for (const [k, n] of Object.entries(seen)) if (!['notFastest', 'roundingOnly'].includes(k)) assert.ok(n > 0, `${k} の場面がない`);
   assert.ok(seen.screens > 300, `エントリーの場面が ${seen.screens} 件しかない`);
   console.log(`区間エントリー：${JSON.stringify(seen)}`);
 });
