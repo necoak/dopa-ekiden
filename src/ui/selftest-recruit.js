@@ -175,7 +175,7 @@
     if (list.indexOf(o.section) < 0) list.push(o.section);
     var want = list.map(function (no) {
       var c = no === 'future' ? null : cellAt(o.now.next, no);
-      return !c ? (last ? '総合の力この正月' : '先の楽しみ' + grade(v) + '年で強い') : no + '区' + (c.id === null ? '来年いない' : (last ? '正月 ' : '来年 ') + figure(c));
+      return (!c ? (last ? '総合の力この正月' : '先の楽しみ' + grade(v) + '年で強い') : no + '区' + (c.id === null ? '来年いない' : (last ? '正月 ' : '来年 ') + figure(c))) + (no === o.best ? 'おすすめ' : '');
     }).concat(list.length < 3 ? 'ほか全部の区間' : []).join('／');
     var got = kit.texts(ctx, '.choose[data-size="mini"] .opt').join('／');
     if (got !== want) return '区間のカードが「' + got + '」（「' + want + '」のはず）';
@@ -214,14 +214,16 @@
       no = (filled.length ? filled.sort(function (a, b) { return b.value - a.value; }) : ups.sort(function (a, b) { return b.value - cellAt(now, b.no).value - a.value + cellAt(now, a.no).value; }))[0].no;
     }
     var gaps = then.filter(function (n) { return n.id === null; }).map(function (n) { return n.no; });
-    var note = (runs === null ? season() + 'は控え' : runs === no ? '' : name + 'は ' + runs + '区') +
+    var other = no !== o.section; // 問いとほかの区間を見せている
+    var note = (other ? '' : runs === null ? season() + 'は控え' : runs === no ? '' : name + 'は ' + runs + '区') +
       (gaps.length ? '残る穴は ' + gaps.join('・') + '区' : now.some(function (n) { return n.id === null; }) ? '穴は、全部埋まる' : '');
     var want;
     if (no === 'future') want = name + 'を取ると、' + endName(v) + 'の力は約 ' + figure(v.recruit.grid.candidates[o.chosen].grown);
     else {
       var a = cellAt(now, no);
       var b = cellAt(then, no);
-      want = name + 'を取ると、' + season() + 'の' + no + '区は' + (a.value === b.value ? power(b) + ' のまま' : power(a) + '→' + power(b));
+      var why = !other ? name + 'を取ると、' : runs === no ? name + 'は、' + no + '区を走る見込み。' : runs === null ? name + 'は控え。' : name + 'が' + runs + '区を走ると、';
+      want = why + season() + 'の' + no + '区は' + (a.value === b.value ? power(b) + ' のまま' : power(a) + '→' + power(b));
     }
     var got = kit.texts(ctx, '.change').join();
     return got === want + note ? '' : '緑の帯が「' + got + '」（「' + want + note + '」のはず）';
@@ -344,6 +346,9 @@
             if (!cards[0].querySelector('.opt-best') || !cards[0].querySelector('input').checked) return where + 'おすすめの人が、いちばん上にいない';
             var powers = cards.map(function (c) { return Number(c.querySelector('.opt-figure strong').textContent.replace(/[^0-9]/g, '')); });
             if (powers[1] > powers[0]) weaker++;
+            // 理由の区間が、緑の帯に出ている（区間のない理由は、「先の楽しみ」の札と、4年か最後の正月の力の帯）
+            var why = board(picks).suggest.reason.section;
+            if (kit.texts(ctx, '.change-lead').join().indexOf(why ? 'の' + why.no + '区は' : 'の力は') < 0) return where + '緑の帯に、おすすめの理由が出ていない：' + kit.texts(ctx, '.change-lead').join();
             seen++;
             picks = picks.concat(tip);
           }
@@ -352,6 +357,72 @@
       }
     }
     return { ok: weaker > 0, detail: seen + '回のうち、力が2番目以下のおすすめが ' + weaker + '回' };
+  })));
+
+  // どの区間を選んでも、おすすめの区間のカードに、人のカードと同じ黄色の札が1つだけある
+  // 人のカードの札は、いちばん上の3人におすすめの人がいないとき、出ていない
+  test('「おすすめ」の札は、いつもおすすめの区間のカードに1つ。ほかの区間を選んでも残り、押すと戻れて、字に重ならない', fresh(function (ctx) {
+    function badge() {
+      var list = kit.all(ctx, '.choose[data-size="mini"] .opt-best');
+      var best = board([]).suggest.reason.section;
+      if (list.length !== 1) return '札が ' + list.length;
+      var input = list[0].closest('.opt').querySelector('input');
+      if (input.value !== (best ? String(best.no) : 'future')) return input.value + ' に付いている';
+      if (input.getAttribute('aria-label').indexOf('おすすめ') < 0) return '読み上げの名前にない';
+      var person = ctx.root.querySelector('.choose[data-size="big"] .opt-best');
+      var own = getComputedStyle(list[0]);
+      if (person && (own.backgroundColor !== getComputedStyle(person).backgroundColor || own.color !== getComputedStyle(person).color)) return '人のカードと色が違う';
+      var r = list[0].getBoundingClientRect();
+      var hit = kit.all(ctx, '.recruit .ask, .choose[data-size="mini"] .opt-title > span, .choose[data-size="mini"] .opt-sub').filter(function (n) {
+        var b = kit.inkRect(n.matches('.ask') ? n.firstChild : n);
+        return r.left < b.right - 1 && b.left < r.right - 1 && r.top < b.bottom - 4 && b.top < r.bottom - 4; // 字の箱の、上下の余りの4pxまでは数えない
+      });
+      return hit.length ? '「' + hit[0].textContent + '」に重なる' : '';
+    }
+    if (badge()) return 'はじめ：' + badge();
+    var tip = radio(ctx, 'section');
+    click(ctx, 'section-other');
+    for (var n = 1; n <= 9; n++) {
+      var key = n > 8 ? 'future' : String(n);
+      click(ctx, 'section-' + key);
+      if (badge()) return key + ' を選んだあと：' + badge();
+    }
+    click(ctx, 'section-' + tip);
+    return !badge() && radio(ctx, 'section') === tip && chosenOf(ctx) === board([]).suggest.index || '押して戻ると、おすすめの人が選ばれない';
+  }));
+
+  // 緑の帯が、問いとほかの区間を見せるとき：本人がそこを走る／本人はほかを走り、前からいる人がそこへ動く（問いの区間を走るときも）。最後の年も。いちばん長い名前でも1行
+  test('緑の帯：問いとほかの区間が良くなるときは、その子の走る区間を先に言う。いつも本当で、1行に入る', once(kit.restoring(function (ctx) {
+    var original = ui.view;
+    var seen = {};
+    var springs = [[1, 1], [3, 10], [15, 10]]; // シードと年。最後の年に、両方の形があるもの
+    try {
+      for (var k = 0; k < springs.length * 2; k++) {
+        ui.view = original;
+        var at = springs[k >> 1];
+        ui.sample.reach({ seed: at[0], ai: ui.sample.STRONG, until: function (v) { return v.phase === 'recruit' && v.year === at[1]; } });
+        var v = k % 2 ? ui.longName.apply(original()) : original();
+        ui.view = function () { return v; };
+        for (var no = 1; no <= 8; no++) {
+          for (var i = 0; i < v.recruit.candidates.length; i++) {
+            ui.show('recruit', { section: no, chosen: i });
+            var where = 'シード' + at + 'の' + no + '区で ' + v.recruit.candidates[i].name + '：';
+            var bad = bandProblem(ctx, v, model({ section: no, chosen: i })) || kit.layoutProblem(ctx);
+            if (bad) return where + bad;
+            var lead = ctx.root.querySelector('.change-lead');
+            if (kit.inkRect(lead).height > 20) return where + '帯の上の行が、2行になる：' + lead.textContent;
+            var shown = Number(lead.textContent.match(/の([1-8])区は$/)[1]);
+            var says = lead.textContent.match(/([1-8])区を走る見込み。|([1-8])区を走ると、/);
+            var runs = runsAt(board([i]).next, v.recruit.candidates[i].id);
+            if (!!says !== (shown !== no) || says && Number(says[1] || says[2]) !== runs) return where + '走る区間が違う：' + lead.textContent;
+            if (says) seen[(v.recruit.grid.isLastYear ? '最後の年' : '') + (says[1] ? '本人' : '動く')] = true;
+          }
+        }
+      }
+    } finally {
+      ui.view = original;
+    }
+    return Object.keys(seen).length === 4 || '出た形が ' + Object.keys(seen).join();
   })));
 
   // seed をいくつか通して、3人とも：カードと帯と表が合い、走る人に「控え」と言わない（H-033）
