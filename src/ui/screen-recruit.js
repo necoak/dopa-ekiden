@@ -1,9 +1,10 @@
 // 勧誘の画面（局面 recruit。D-057・D-076）。3人を、1人ずつ選ぶ。問いは2つ：「どの区間を補強する？」→「6区に、だれを取る？」。
 // おすすめの区間とおすすめの1人が、はじめから選ばれているので、主ボタンを3回押すだけでもよい。
 //   区間のカード：おすすめの1人が走る区間 → 「抜け」（来年いない区間）→ 補強したい区間、の順に2つと「ほか」（押すと、全部の区間）。
+//                 おすすめの区間には、いつも「おすすめ」の札（ほかを選んでも残る。D-077）。
 //                 おすすめの理由に区間がないとき（先の伸びがいちばん）は、区間の代わりに「先の楽しみ」。
 //   人のカード：おすすめの区間なら、おすすめの1人がいつもいちばん上。続けて、その区間の力が強い順に、合わせて3人（「ほかの○人」で残りも）。数は、その区間の力1つだけ。顔を押すと詳細の板。
-//   緑の帯：選んでいる子を取ると、その区間がどう変わるか（前 → 後）と、残る穴。
+//   緑の帯：選んでいる子を取ると、その区間がどう変わるか（前 → 後）と、残る穴。問いとほかの区間を見せるときは、その子がどこを走るかを先に言う。
 //   「全員の表で見る」：部員と候補 × 1〜8区の表（parts.matrix）を、下から出す板で。表からも選べて、取った子を押すと取り消せる。
 // 毎年の春に保存した直後の画面なので、ここにだけ「タイトルへ」を置く（docs/backlog.md M3-2）。
 // local：{ picks: [取った候補の番号。取った順], section: 選んでいる区間の番号か 'future'（押していなければ、おすすめ）, chosen: 選んでいる候補の番号（押していなければ、カードのいちばん上の人）,
@@ -181,7 +182,7 @@
     if (shown.indexOf(o.section) < 0) shown = shown.concat(o.section); // 「ほか」や表から選んだ区間
     function card(no) {
       var cell = no === FUTURE ? null : o.now.next[no - 1];
-      return { key: String(no), title: sectionName(view, no), sub: !cell ? (view.recruit.grid.isLastYear ? 'この正月' : endGrade(view) + '年で強い') : cell.id === null ? '来年いない' : (view.recruit.grid.isLastYear ? '正月 ' : '来年 ') + cell.rank + ' ' + cell.value, bad: !!cell && cell.id === null };
+      return { key: String(no), title: sectionName(view, no), best: no === o.best.section, sub: !cell ? (view.recruit.grid.isLastYear ? 'この正月' : endGrade(view) + '年で強い') : cell.id === null ? '来年いない' : (view.recruit.grid.isLastYear ? '正月 ' : '来年 ') + cell.rank + ' ' + cell.value, bad: !!cell && cell.id === null };
     }
     return parts.choose({
       group: 'section', label: '補強する区間', size: 'mini', value: String(o.section),
@@ -226,7 +227,7 @@
     var shown = up.filter(function (x) { return x.no === o.section; })[0] || (o.section === FUTURE ? null : up.sort(function (a, b) { return rise(b) - rise(a); })[0]);
     var no = shown ? shown.no : o.section;
     var notes = [
-      runs === null ? season(view) + 'は控え' : runs === no ? null : name + 'は ' + runs + '区',
+      no !== o.section ? null : runs === null ? season(view) + 'は控え' : runs === no ? null : name + 'は ' + runs + '区',
       gaps.length ? '残る穴は ' + gaps.join('・') + '区' : had ? '穴は、全部埋まる' : null,
     ].filter(Boolean);
     if (no === FUTURE) {
@@ -235,8 +236,12 @@
     var before = o.now.next[no - 1];
     var after = o.then.next[no - 1];
     var same = before.value === after.value;
+    // 問いとほかの区間を見せるときは、その子の走る区間から言う：本人がそこを走るか、本人がほかに入って、前からいる人がそこへ動くか
+    var why = no === o.section ? name + 'を取ると、'
+      : runs === no ? name + 'は、' + sectionName(view, no) + 'を走る見込み。'
+        : runs === null ? name + 'は控え。' : name + 'が' + sectionName(view, runs) + 'を走ると、';
     return {
-      lead: name + 'を取ると、' + season(view) + 'の' + sectionName(view, no) + 'は',
+      lead: why + season(view) + 'の' + sectionName(view, no) + 'は',
       from: same ? null : cellText(before), to: same ? [cellText(after), el('small', { text: ' のまま' })] : cellText(after), note: notes,
     };
   }

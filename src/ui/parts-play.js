@@ -102,50 +102,13 @@
     return sections.map(function (s, i) { return i < sections.length - 1 ? s.no : s.name; }).join('・');
   };
 
-  // 3択の札（docs/backlog.md「3択の札」）。どの選びも、この形。おすすめの1枚をはじめから選んでおくのは、呼ぶ側（value）。
-  // o：{ group: まとまりの key, label: 何を選ぶか（読み上げ）, value: 選んでいる札の key, look: 'across'（横に並べる）か 'down'（縦に積む）,
-  //      options: [{ key, label: 見出し（文字。2行なら文字の配列）, best: おすすめか, figures: [{ label, value, good: くらべて、いちばん良いか }]（大きな数。3つまで）, notes: [文字か要素]（小さい行） }],
-  //      reason: おすすめの理由（短い1行。なければ null）, onchange(key), resting: 演出のあいだの、選べない見た目 }
-  // 引いた札（本番の声の札）だけが使うもの：options の rare（レア度の key。形と色は CSS の [data-rare]、名前は parts.RARES）、
-  // back（まだめくれていない札。中身は受け取っても、文字にも属性にも出さない）、since（めくれ始めてからのミリ秒。めくれる演出のあいだだけ。ほかは null）、
-  // o.hint（理由の代わりに出す1行 { head, text }。おすすめでない札を選んでいるとき）、o.blank（理由の行を、空けておくだけ）、o.fresh（裏の札が、いま配られたところ）
-  // 選んでいる札は、太い枠・塗った見出し・チェックの印で分かる（色だけに頼らない）。押す所は data-key="<group>-<key>" のラジオボタン
+  // 引いた札（本番の声の札）：レア度の名前（形と色は screen-race.css）と、裏の絵
   parts.RARES = { rare: 'レア', super: '激レア', dopa: 'ドパ級' }; // ふつうの札には、何も書かない
   // 札の裏：どれも同じ絵（襷とメガホン）
   parts.cardBack = function () {
     return el('span', { class: 'pick-back' }, [ui.svg(['svg', { viewBox: '0 0 40 32' }, [
       ['path', { d: 'M4 11h7L29 2v26L11 19H4z' }], ['path', { d: 'M11 20l3 10h6l-3-8z' }], ['path', { class: 'pick-back-voice', d: 'M33 9l5-4M34 15h6M33 21l5 4' }],
     ]])]);
-  };
-  function back() {
-    return el('div', { class: 'pick turned', 'aria-hidden': 'true' }, [parts.cardBack()]);
-  }
-  parts.picks = function (o) {
-    function text(cls, t) { return el('span', { class: cls, 'data-nowrap': true, text: t }); }
-    // いちばん上の帯：左にレア度、右におすすめ
-    function top(opt) {
-      var rare = parts.RARES[opt.rare];
-      return rare ? el('span', { class: 'pick-top' }, [text('pick-rare', rare), opt.best ? text('pick-best', 'おすすめ') : null]) : opt.best ? text('pick-best', 'おすすめ') : null;
-    }
-    var line = o.hint ? [text('pick-hint', o.hint.head), text('', o.hint.text)] : o.reason ? [text('pick-best', 'おすすめ'), text('', o.reason)] : null;
-    return el('div', { class: 'picks ' + (o.look || 'across'), 'data-resting': !!o.resting, 'data-fresh': !!o.fresh }, [
-      el('div', { class: 'pick-list', role: 'radiogroup', 'aria-label': o.label }, o.options.map(function (opt) {
-        if (opt.back) return back();
-        var opening = opt.since === undefined || opt.since === null ? null : opt.since;
-        return el('label', { class: 'pick', 'data-best': !!opt.best, 'data-rare': opt.rare || null, 'data-open': opening !== null, style: opening === null ? null : '--since: ' + -opening + 'ms' }, [
-          el('input', {
-            type: 'radio', name: o.group, value: opt.key, checked: opt.key === o.value, 'data-key': o.group + '-' + opt.key,
-            'aria-disabled': o.resting ? 'true' : null, onchange: function () { o.onchange(opt.key); },
-          }),
-          el('span', { class: 'pick-face' }, [
-            el('span', { class: 'pick-head', 'data-lines': Array.isArray(opt.label) ? opt.label.length : null }, [top(opt), el('span', { class: 'pick-name' }, [].concat(opt.label).map(function (t) { return text(null, t); }))]),
-          ].concat((opt.figures || []).map(function (f) {
-            return el('span', { class: 'pick-figure', 'data-good': !!f.good }, [text('', f.label), el('strong', { 'data-nowrap': true, 'data-long': f.value.length > 3, text: f.value })]);
-          }), (opt.notes || []).map(function (n) { return el('span', { class: 'pick-note' }, [n]); }))),
-        ]);
-      })),
-      o.blank ? el('p', { class: 'pick-reason', 'aria-hidden': 'true' }) : line && el('p', { class: 'pick-reason' }, line),
-    ]);
   };
 
   // 素質の印。まだ開いていない部員は、代わりに見立てを、賭けの大きさの見た目で出す。m は view の部員
