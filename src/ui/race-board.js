@@ -1,4 +1,4 @@
-// 本番の順位表（全体が1つのボタン）と、それを押すと開く「これまで」（区間ごとの順位、往路と復路、全16校）。見た目は src/styles/race-board.css。
+// 本番の順位表（結果を見る時に出る。押せない）と、「順位表を見る」の板の中身（区間ごとの順位、往路と復路、全16校）。見た目は src/styles/race-board.css。
 // 数はどれも view.race の standings・rankHistory・legs・accidents・handoff のまま
 (function () {
   'use strict';
@@ -54,7 +54,7 @@
   // 襷がつながらない線（view.race.handoff の lineSec。なければ limitSec）を、並んだ行（teams の順）の中の、超えた校のすぐ上に入れる。だれも超えていなければ、いちばん下。
   // 超えた校の行には印（data-over）を付ける。handoff が null なら、線を出さない。
   // 線の場所と「先頭から○分」が同じときだけ、分を書く（一斉スタートや繰り上げのあとは、合計の差の中の線の場所がずれる）。
-  // hurry：自分の大学が線まであと何秒か（近くて、強く見せるときだけ。なければ null）。
+  // hurry：自分の大学が線まであと何秒か（板の中で、近くて、強く見せるときだけ。なければ null）。
   // sets：低い画面の表に出す校（6校・9校）。線のすぐ上の順位が表に出ていなければ、線の上に「…」の細い行を入れる（data-in6・data-in9 の表だけ。
   // ないと、最後の行の次の順位から、もうつながらないと読める）
   function cutoff(rows, teams, handoff, hurry, sets) {
@@ -72,17 +72,17 @@
   }
 
   // o：{ race: 順位の側の race, slips: 印を付けるアクシデント, showSec, move, from: 前の並び（行を動かすときだけ。なければ null）,
-  //      handoff: 線を出すときの view.race.handoff（出さないなら null）, hurry: cutoff のもの,
-  //      mass: 一斉スタートの校の数（なければ 0。見出しが、その知らせになる）, onopen }
+  //      handoff: 線を出すときの view.race.handoff（出さないなら null）,
+  //      mass: 一斉スタートの校の数（なければ 0。見出しが、その知らせになる） }
   ui.raceBoard = function (o) {
     var teams = o.race.standings;
     var sets = SIZES.map(function (n) { return shown(teams, n); });
-    return el('button', { type: 'button', class: 'teams', 'data-key': 'log-open', onclick: o.onopen }, [
-      el('span', { class: 'teams-head' }, [o.mass ? text('teams-mass', o.mass + '校が一斉スタート') : text('', Dopa.config.race.seedRank + '位までシード権'), text('teams-more', 'これまで')]),
-      el('span', { class: 'rows' }, cutoff(teams.map(function (t, i) {
+    return el('section', { class: 'teams' }, [
+      el('p', { class: 'teams-head' }, [o.mass ? text('teams-mass', o.mass + '校が一斉スタート') : text('', Dopa.config.race.seedRank + '位までシード権')]),
+      el('div', { class: 'rows' }, cutoff(teams.map(function (t, i) {
         var attrs = { style: o.from && slide(o.from, sets, teams, i) };
         return row(t, slipOf(t, o.slips), o.showSec, t.isMine ? o.move : null, Object.assign(attrs, membership(sets, i)));
-      }), teams, o.handoff, o.hurry, sets)),
+      }), teams, o.handoff, null, sets)),
     ]);
   };
 
@@ -116,15 +116,17 @@
     ]);
   }
 
-  ui.raceLog = function (race, slips) {
+  // hurry：線まであと何秒か（近いときだけ。なければ null）
+  ui.raceLog = function (race, slips, hurry) {
     return el('section', { class: 'past' }, [
+      race.massStart ? text('past-mass', '2日目の朝に、' + race.massStart.names.length + '校が一斉スタート') : null,
       el('div', { class: 'course' }, [half(race, 'out', '往路'), half(race, 'back', '復路')]),
       el('div', { class: 'past-rows' }, cutoff(race.standings.map(function (t) {
         var slip = slipOf(t, slips);
         var node = row(t, slip, false, null, null);
         if (slip) node.insertBefore(text('row-slip', slip.label + ' ' + ui.diff(slip.sec)), node.lastChild);
         return node;
-      }), race.standings, race.handoff.counts ? race.handoff : null, null, null)),
+      }), race.standings, race.handoff.counts ? race.handoff : null, hurry, null)),
     ]);
   };
 })();

@@ -405,3 +405,12 @@
 /* 自分の大学が足を止めたら、番号をほかの校と同じ大きさにして、かがんだ姿の上をあける */
 .pin[data-mine][data-down] .pin-rank { height: var(--rank); margin-top: calc(var(--rank-mine) - var(--rank)); line-height: var(--rank); }
 .pin[data-mine][data-down] .pin-rank strong { font-size: 17px; letter-spacing: 0; }
+
+/* ---- 選ぶ時の下の帯：直前の結果を1行で。右の小さい字は、入らないものから、次の行に折れて隠れる ---- */
+.race[data-choosing] .report { height: 26px; }
+.sheet .report { height: auto; }
+.brief .report-line { flex: 1; min-width: 0; height: 20px; gap: 7px; line-height: 20px; }
+.report-more { flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 5px; height: 20px; min-width: 0; overflow: hidden; }
+.report-more > * { flex: none; height: 18px; margin-top: 1px; padding: 0 5px; line-height: 18px; }
+.report-move { color: #ffd34d; font-weight: 800; }
+@media (max-width: 389px) { .brief .report-line { gap: 5px; letter-spacing: -.3px; } }
