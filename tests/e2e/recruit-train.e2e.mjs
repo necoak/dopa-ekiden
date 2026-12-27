@@ -571,8 +571,13 @@ test('profile open close', async ({ app, screen, browser }) => {
   await visit(await person(1), 'outside');
   await press(browser, 'sheet-close');
   await skipTo(browser, 'entry', 1);
+  await press(browser, 'table'); // 全員の能力
   await visit(await person(1), 'button');
-  expect(opened).toBe(5);
+  await press(browser, 'sheet-close');
+  await press(browser, 'slot-2');
+  await visit(await browser.evaluate(() => `#app [data-key="${document.querySelector('#app .sheet [data-key^="face-"]').getAttribute('data-key')}"]`), 'escape');
+  await press(browser, 'sheet-close');
+  expect(opened).toBe(6);
   await noProblems(browser, net);
 });
 

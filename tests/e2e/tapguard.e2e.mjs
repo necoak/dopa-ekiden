@@ -234,8 +234,7 @@ const OTHERS = [
   { name: '全員の表', from: 'school', to: 'recruit 1年目', press: '#app [data-key="table"]', done: '#app .sheet [data-roster="candidates"]' },
   { name: '個人メニュー', from: 'train 1年目 2回 結果', to: 'train 1年目 2回 個人メニュー', press: '#app [data-key^="member-"]', done: '#app .sheet .aims' },
   { name: '夏の予算', from: 'train 1年目 1回 結果', to: 'train 1年目 1回 予算', press: OTHER('place'), done: '#app .opt:has(input[data-key^="place-"]:checked):not(:has(.opt-tag))' }, // おすすめでない札に替える
-  { name: '区間の行', from: 'qualifier 1年目 区間エントリーへ', to: 'entry 1年目', press: '#app [data-key="slot-0"]', done: '#app [data-key="slot-0"][aria-pressed="true"]' },
-  { name: '声', from: 'race 1年目 1回', to: 'race 1年目 2回', press: OTHER('call'), done: '#app .opt:has(input[data-key^="call-"]:checked)' }, // 3区の前（1区と5区の前には、朝の2択が入ることがある）
+  { name: '区間のカード', from: 'qualifier 1年目 区間エントリーへ', to: 'entry 1年目', press: '#app [data-key="slot-0"]', done: '#app .sheet .runners' },
 ];
 
 test('tapguard others', async ({ app, browser }) => {
@@ -271,7 +270,30 @@ test('tapguard others', async ({ app, browser }) => {
     await soon();
     expect.soft((await mark(browser)).startsWith(o.to)).toBe(true);
     expect.soft([o.name, await browser.evaluate((s) => document.querySelectorAll(s).length, o.done)]).toEqual([o.name, 1]);
-    if (o.name === '声') expect.soft(await browser.evaluate(() => { const { ui } = globalThis.Dopa; return ui.app.local.call === ui.view().race.choices.find((c) => !c.best && c.call === ui.app.local.call)?.call; })).toBe(true); // おすすめでない札
+  }
+  await noProblems(browser, net);
+});
+
+// 声の札だけは、主ボタンと同じに、替わって0.4秒は押しても選ばれない（結果を見る時に飛ばす押しが、そのまま札に当たるため。2026-12-27 の PO の決定）。
+// 動きを減らす設定で、走ったあとと、引き直したあと。ふつうの設定の、自動で替わる所は hand.e2e.mjs の hand turn
+test('tapguard cards', async ({ app, browser }) => {
+  const net = await open({ app, browser });
+  await takeRoad(browser);
+  for (const [name, css] of [['走ったあと', PRIMARY], ['引き直したあと', '#app [data-key="deal"]']]) {
+    await skipTo(browser, 'race 1年目 1回');
+    await browser.locator(css).tap();
+    const now = () => browser.evaluate(() => { const { choices } = globalThis.Dopa.ui.view().race; return [document.querySelector('#app .calling input:checked').value, choices.find((c) => c.best).call]; });
+    const other = await browser.evaluate(() => document.querySelector('#app .calling input:not(:checked)').getAttribute('data-key'));
+    await browser.locator(`#app [data-key="${other}"]`).tap();
+    const [a, b] = (await taps(browser)).slice(-2);
+    expect(b.from - a.from).toBeLessThan(MS); // ここで落ちたら、機械が遅い
+    const [picked, best] = await now();
+    expect.soft([name, picked]).toEqual([name, best]);
+    await calm(browser);
+    expect.soft((await now())[0]).toBe(best); // あとから効くこともない
+    await browser.locator(`#app [data-key="${other}"]`).tap();
+    expect.soft([name, `call-${(await now())[0]}`]).toEqual([name, other]); // 過ぎれば、1回で選べる
+    await browser.evaluate(() => globalThis.Dopa.ui.toTitle());
   }
   await noProblems(browser, net);
 });
@@ -288,13 +310,16 @@ const SHEETS = [
   { name: '本番の16校の強さ', from: 'race 1年目 0回', open: ['log-open'] },
   { name: '本番の順位表', from: 'race 1年目 3回', open: ['log-open'] },
   { name: '走り終えたあとの順位表', from: 'race 1年目 8回', open: ['log-open'] },
+  { name: '区間エントリーの1区の板', from: 'entry 1年目', open: ['slot-0'] },
+  { name: '区間エントリーの全員の能力', from: 'entry 1年目', open: ['table'] },
+  { name: '結果のくわしい板', from: 'result 1年目', open: ['table'] },
 ];
 for (const sheet of SHEETS) test(`tapguard sheet ${sheet.name}`, async ({ app, browser }) => {
   const net = await open({ app, browser });
   await takeRoad(browser);
   await skipTo(browser, sheet.from);
   // 進み具合の全部：エンジンの state と、画面の途中の選び（板の開け閉めのほか）
-  const now = () => browser.evaluate(() => { const { state, local, screen } = globalThis.Dopa.ui.app; return JSON.stringify([screen, state, local.picks ?? [], local.step ?? null, local.own ?? null]); });
+  const now = () => browser.evaluate(() => { const { state, local, screen } = globalThis.Dopa.ui.app; return JSON.stringify([screen, state, local.picks ?? [], local.step ?? null, local.own ?? null, local.slots ?? null]); });
   const sheets = () => browser.evaluate(() => document.querySelectorAll('#app .sheet').length);
   const start = await now();
   const openIt = async () => {

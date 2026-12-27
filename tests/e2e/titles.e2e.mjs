@@ -22,7 +22,7 @@ const readRace = (browser) => browser.evaluate(() => {
 });
 // 結果の札「今年の称号」：[区間賞の区間, 名前, 称号, 本番力の一言]。札がなければ null
 const readHonors = (browser) => browser.evaluate(() => {
-  const card = document.querySelector('#app .honors-card');
+  const card = globalThis.Dopa.ui.findScreen('result').sheet({ table: true }).body.filter(Boolean).find((n) => n.matches('.honors-card')); // 「くわしく見る」の板の中
   if (!card) return null;
   return [...card.querySelectorAll('li')].map((li) => [
     li.querySelector('.medal').textContent, li.querySelector('.honors-name').textContent, [...li.querySelectorAll('.honor')].map((n) => n.textContent), li.querySelector('.honors-gain')?.textContent ?? null,

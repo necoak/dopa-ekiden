@@ -404,7 +404,7 @@ for (const answer of ['swap', 'keep']) {
 
 // 「見終わると、自分で選ぶ時に替わる」所（D-076）。長さは短くするが、連打よけは既定の 0.4秒 のまま、本物の押しで。押した時刻は、替わり終えた時刻からの差を、ページの時計で測って判定する。
 // - 0.4秒までの押しは、主ボタン（「○○」で走る）にも「引き直す」にも効かない。過ぎた押しは、1回で効き、走るのは、主ボタンに名前の出ている札
-// - 札の場所を押したら、その札が選ばれて、主ボタンの名前も替わる。すぐ続けて主ボタンを押しても、走らない
+// - 札も同じ：0.4秒までは、押しても選ばれない（飛ばすつもりの押しが、おすすめでない札を選ばない。2026-12-27 の PO の決定）。過ぎたら選ばれて、主ボタンの名前も替わる
 for (const [name, from] of [['clear', 3], ['next day', 4]]) test(`hand turn ${name}`, async ({ app, browser }) => {
   const net = await open({ app, browser });
   await browser.evaluate((n) => {
@@ -445,15 +445,12 @@ for (const [name, from] of [['clear', 3], ['next day', 4]]) test(`hand turn ${na
     const got = await now();
     const at = [place, delay, Math.round(ms)];
     told.push(at.join(' '));
-    if (place === 'card') {
-      expect.soft([...at, got.ran, got.picked, got.primary]).toEqual([...at, from, spots.other, await label(spots.other)]); // 選ばれるだけ。主ボタンの名前も替わる
-      if (ms < MS - 100) {
-        await tap(spots.go);
-        if ((await since(-1)) < MS) expect.soft([...at, 'すぐ主ボタン', (await now()).ran]).toEqual([...at, 'すぐ主ボタン', from]);
-      }
+    if (ms > MS - 5 && ms < MS + 15) continue; // ちょうど境目は、どちらでもよい
+    if (place === 'card') { // 過ぎれば選ばれて、主ボタンの名前も替わる。それまでは、おすすめのまま
+      const key = ms >= MS ? spots.other : spots.best;
+      expect.soft([...at, got.ran, got.picked, got.primary]).toEqual([...at, from, key, await label(key)]);
       continue;
     }
-    if (ms > MS - 5 && ms < MS + 15) continue; // ちょうど境目は、どちらでもよい
     const works = ms >= MS;
     if (place === 'go') expect.soft([...at, got.ran, got.last === spots.best]).toEqual([...at, from + (works ? 1 : 0), works ? true : got.last === spots.best]);
     else expect.soft([...at, got.ran, got.left]).toEqual([...at, from, works ? 2 : 3]);
@@ -481,7 +478,7 @@ for (const [name, from] of [['clear', 3], ['next day', 4]]) test(`hand turn ${na
     await tap(spots[place]);
     const ms = await since(-1);
     const got = await now();
-    if (ms < MS) expect.soft([place, got.ran]).toEqual([place, from]);
+    if (ms < MS) expect.soft([place, got.ran, got.picked]).toEqual([place, from, spots.best]);
     console.log(`hand turn ${name}: ${place === 'go' ? '主ボタン' : '札'}の場所を続けて押すと、替わって ${Math.round(ms)}ミリ秒の押しで、選ばれているのは ${got.picked}（おすすめは ${spots.best}）、走った区間 ${got.ran}`);
   }
   console.log(`hand turn ${name}: ${told.join('、')}`);

@@ -189,6 +189,7 @@ test('motion skip cheer', async ({ app, browser }) => {
 
 // T-404 の1：画面の送りは動かさない。待っているあいだに下へ送っても、文と秒が出たとき・終わったとき・飛ばしたときに、その場所のまま
 test('motion result scroll', async ({ app, browser }) => {
+  const DOWN = 60; // 結果の画面は短いので（D-076。くわしい記録は板の中）、送れるのは100px ほど
   const net = await open({ app, browser });
   await keepSpot(browser, 'from', 'regret');
   await browser.emulateMedia(lively);
@@ -199,25 +200,25 @@ test('motion result scroll', async ({ app, browser }) => {
     await press(browser, 'primary');
     await waitStep(browser, 'regret', step);
     expect.soft(await y()).toBe(0); // いちばん上から見せる
-    await browser.evaluate(() => scrollTo(0, 150));
-    expect(await y()).toBe(150);
+    await browser.evaluate(() => scrollTo(0, 60));
+    expect(await y()).toBe(DOWN);
   };
   // 待っているあいだに送ってから、残りの演出を自分で進ませる
   await back(browser, 'from');
   await browser.evaluate(() => { globalThis.Dopa.ui.motion.ms.result.regret = 3000; });
   await press(browser, 'primary');
   await waitStep(browser, 'regret', 0);
-  await browser.evaluate(() => scrollTo(0, 150));
+  await browser.evaluate(() => scrollTo(0, 60));
   expect((await browser.evaluate(() => window.__steps)).length).toBe(1); // 文と秒はまだ
   await waitStep(browser, 'regret', 1);
-  expect.soft(await y()).toBe(150);
+  expect.soft(await y()).toBe(DOWN);
   await waitEnd(browser);
-  expect.soft(await y()).toBe(150);
+  expect.soft(await y()).toBe(DOWN);
   // 飛ばす
   for (const step of [0, 1]) {
     await start(step);
     await press(browser, 'primary');
-    expect.soft([await beatNow(browser), await y()]).toEqual([null, 150]);
+    expect.soft([await beatNow(browser), await y()]).toEqual([null, DOWN]);
   }
   await noProblems(browser, net);
 });
@@ -818,7 +819,7 @@ test('motion train secret', async ({ app, browser }) => {
   await noProblems(browser, net);
 });
 
-// docs/api.md 9節：飛ばしたすぐあとでも、声は選べる（よけるのは主ボタンだけ）。演出中に click() が来たら、終わらせてそのまま効く。裏に回ったら、最後の見た目になる。
+// docs/api.md 9節：飛ばしたすぐあとは、主ボタンも声の札も効かず、よける間が過ぎれば選べる。演出中に click() が来たら、終わらせてそのまま効く。裏に回ったら、最後の見た目になる。
 // 飛ばす押しが、次の区間のおすすめでない札に当たっても、選びは替わらない
 test('motion after', async ({ app, browser }) => {
   const net = await open({ app, browser });
@@ -842,10 +843,13 @@ test('motion after', async ({ app, browser }) => {
   await passGuard(browser);
   await press(browser, `hand${at}`); // 全部めくれる
   expect.soft([await beatNow(browser), await picked()]).toEqual([null, next]);
+  await press(browser, `hand${at}`); // すぐは、選ばれない
+  expect.soft([await where(browser), await picked()]).toEqual([`race ${year} 4`, next]);
+  await passGuard(browser);
   await press(browser, `hand${at}`); // 選ぶ
   expect.soft([await where(browser), await picked()]).toEqual([`race ${year} 4`, other]);
   const t = await taps(browser);
-  expect(t.at(-1).from - t.at(-2).from).toBeLessThan(SLOW);
+  expect(t.at(-2).from - t.at(-3).from).toBeLessThan(SLOW);
 
   await start();
   await browser.evaluate(() => document.querySelector('#app [data-primary]').click());

@@ -129,10 +129,16 @@ for (const [name, want] of [
       await go('予選会のあと');
     }
     if ((await view()).phase === 'entry') {
+      await key('table', '全員の能力');
       await profile('区間エントリー');
-      await key('slot-0', '走者を選ぶ');
-      await key('slot-3', '入れ替える');
+      await key('sheet-close', '能力をとじる');
+      await key('slot-0', '1区の板');
+      await tap('#app .runners input:not(:checked)', '1区の走者を替える');
+      await key('sheet-close', '1区の板をとじる');
       await key('reset', 'はじめに戻す');
+      await key('slot-3', '4区の板');
+      await tap('#app .runners .opt:last-child input', '4区を、いちばん下の人に');
+      await key('sheet-close', '4区の板をとじる');
       await go('この並びで走る');
       let mornings = 0;
       for (let no = 1; no <= 8; no++) {
@@ -157,6 +163,8 @@ for (const [name, want] of [
       }
       await go('結果へ');
       expect((await look(browser)).at).toBe(`result ${year}`);
+      await key('table', 'くわしく見る');
+      await key('sheet-close', '結果の板をとじる');
       await go('契約更新へ');
     }
     expect((await look(browser)).at).toBe(`review ${year}`);
