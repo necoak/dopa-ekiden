@@ -4,7 +4,7 @@
 
 ## 正となる文書
 
-- 仕様：`docs/game-design.md`（変更できるのはPOだけ）
+- 仕様：`docs/game-design.md`（変更できるのはPOだけ）。**かんたん版は `docs/simple.md`**（書いてあることは、企画書より優先する）
 - 開発計画と体制：`docs/dev-plan.md`
 - エンジンとUIの約束：`docs/api.md`（変更はPMの承認が必要）
 - タスクと割り当て表：`docs/backlog.md`（PMが更新）
@@ -77,7 +77,7 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | `tests/e2e/`（基準画像を含む）、`e2e.config.mjs`、`tools/e2e.mjs` | e2e（テストエージェント） |
 | `docs/backlog.md`、`docs/decisions.md`、`docs/api.md` | pm |
 | `docs/status.md` | pmo |
-| `docs/game-design.md`、`docs/remodel.md`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs`、`tools/make-trial.mjs` | PO（メインセッション） |
+| `docs/game-design.md`、`docs/simple.md`、`docs/remodel.md`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs`、`tools/make-trial.mjs`、`src/simple/`、`tests/simple/`、`tools/make-simple.mjs`、`tools/measure-simple.mjs`、`tools/measure-simple-print.mjs`、`tools/long-play-simple.mjs` | PO（メインセッション） |
 
 `docs/backlog.md` のタスクの状態の列（未着手・作業中・QA待ち・完了・差し戻し）、宿題の行の追加、PMに聞かれたことへのPOの返事、POの決定（`docs/decisions.md`）をそのまま写すだけの完了条件・割り当て表の直しは、POも書いてよい（起動の前後に書く。PMを毎回起動しなくて済むように）。タスクの分け直しや完了条件の作り直しは、PMに頼む。
 

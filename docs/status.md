@@ -33,6 +33,12 @@
 - 更新の手順：`node tools/build.mjs` → `node tools/make-trial.mjs <出力先>/index.html` → `get_artifact` で版を確かめる → `publish_files`（slug・base_version・label、`as` は index.html）→ このファイルを直す
 - ユーザーには「更新した」と言う（「公開した」とは言わない）
 
+### かんたん版（2026-12-30。`docs/simple.md`、D-078・D-079）
+
+- 選ぶことを減らし、引く楽しみを増やした版。`src/simple/` を、いまの1枚の後ろに重ねる（エンジン・いまの画面・`dist/` は変えていない）。作り方は `node tools/make-simple.mjs 出力先.html`
+- 確かめたもの：`tests/simple`（21件）、でたらめな選び方の通し1500契約、できた1枚の静的チェック
+- まだのもの：実機とブラウザでの見た目（基準画像はない）、公開の1枚をどう作って `dist/` に置くか、公開の候補の判定
+
 ## 2. 全体工程と現在地
 
 | 順 | 中身 | 目安 | いま |
