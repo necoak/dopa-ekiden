@@ -84,17 +84,50 @@
     tap: function (s, t) { tone(s, t, 84, 0.05, 0.16, SINE); },
     // ガチャを引く。値：通常・レア・スーパー（よい券ほど、長く高く上がる）
     pull: function (s, t, kind) {
-      var n = { normal: 4, rare: 6, super: 9 }[kind] || 4;
       noise(s, t, 0.07, 0.5, 'bandpass', 1400);
-      drum(s, t, 0.7);
-      for (var i = 0; i < n; i++) tone(s, t + 0.05 + i * 0.045, 67 + i * 2, 0.09, 0.2, SQUARE);
-      if (kind === 'super') chord(s, t + 0.48, [84, 88, 91], 0.35, 0.16);
+      drum(s, t, 0.6);
+      if (kind === 'rare') run(s, t + 0.03, [72, 79], 0.05, 0.2, 0.2);
+      if (kind === 'super') { run(s, t + 0.03, [72, 76, 79, 84], 0.045, 0.3, 0.2); noise(s, t, 0.4, 0.16, 'highpass', 6000); }
     },
-    // 札がめくれる。値：レア度（RARE。null はふつう）
+    // 札が回る：カタカタが、だんだん速く高くなる。値：{ kind: 券, best: いちばんよい当たり, sec: 回る秒 }
+    spin: function (s, t, x) {
+      var end = x.sec - 0.07; // めくれる直前に、一瞬の間
+      var up = { normal: 0, rare: 3, super: 7 }[x.kind] || 0;
+      for (var at = 0, gap = 0.1, i = 0; at < end; at += gap, gap = Math.max(0.034, gap * 0.93), i++) {
+        noise(s, t + at, 0.025, 0.4, 'bandpass', 1500 + i * 60);
+        tone(s, t + at, 60 + up + i * 0.7, 0.05, 0.13, SQUARE);
+      }
+      if (!x.best) return;
+      var from = end * 0.45;
+      if (x.best === 'super') return run(s, t + from, [72, 76, 79, 84, 88], (end - from) / 5, 0.25, 0.2);
+      noise(s, t + from, end - from, 0.4, 'bandpass', 500, 7000);
+      tone(s, t + from, 55, end - from, 0.22, { type: 'sawtooth', slide: 79, attack: 0.3 });
+      for (var k = 0; k < 4; k++) drum(s, t + from + k * (end - from) / 4, 0.4 + k * 0.1);
+    },
+    // 当たり：画面いっぱいの1人。値：{ tier: super か dopa, i: 続けて何人めか（1人ごとに高くなる） }
+    hit: function (s, t, x) {
+      var up = x.i * 2;
+      function at(notes) { return notes.map(function (n) { return n + up; }); }
+      drum(s, t, 0.8);
+      clap(s, t, 0.4);
+      if (x.tier !== 'dopa') {
+        noise(s, t, 0.7, 0.2, 'highpass', 5000);
+        run(s, t, at([67, 72, 76, 79, 84, 88]), 0.05, 0.3, 0.2, SQUARE);
+        chord(s, t + 0.32, at([72, 76, 79, 84]), 0.7, 0.13);
+        return;
+      }
+      noise(s, t, 1.5, 0.26, 'highpass', 4000);
+      run(s, t, at([60, 64, 67, 72, 76, 79, 84, 88, 91, 96]), 0.042, 0.3, 0.17, SQUARE);
+      [0.46, 0.6, 0.74].forEach(function (d, n) {
+        drum(s, t + d, 0.55);
+        chord(s, t + d, at([[65, 69, 72], [67, 71, 74], [72, 76, 79]][n]), n === 2 ? 0.95 : 0.13, 0.11, SQUARE);
+      });
+      run(s, t + 0.8, at([84, 88, 91, 96, 91, 96, 100, 103]), 0.07, 0.45, 0.13);
+    },
+    // 札がめくれる。値：レア度（RARE。null はふつう）。いちばんの当たりは hit
     card: function (s, t, rare) {
       noise(s, t, 0.09, 0.4, 'highpass', 2500);
-      if (rare === 'dopa') { drum(s, t, 0.9); noise(s, t, 0.9, 0.22, 'highpass', 5000); run(s, t + 0.02, [72, 76, 79, 84, 88, 91, 96], 0.055, 0.5, 0.24); chord(s, t + 0.42, [72, 79, 84, 88], 0.9, 0.17); }
-      else if (rare === 'super') { drum(s, t, 0.7); run(s, t + 0.02, [72, 76, 79, 84], 0.06, 0.42, 0.24); }
+      if (rare === 'super' || rare === 'dopa') { drum(s, t, 0.5); run(s, t + 0.02, [72, 76, 79, 84], 0.06, 0.4, 0.22); }
       else if (rare === 'rare') run(s, t + 0.02, [76, 81], 0.07, 0.3, 0.24);
       else if (rare === 'miss') tone(s, t + 0.02, 57, 0.3, 0.32, { slide: 50 });
       else tone(s, t + 0.02, 74, 0.2, 0.26);
@@ -103,9 +136,10 @@
     grow: function (s, t, x) {
       var base = 67 + [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26][x.i % 12];
       if (x.news === 'bad') return tone(s, t, 58, 0.24, 0.4, { type: 'sawtooth', slide: 46 });
-      if (x.tier === 'dopa' || x.news === 'good') { drum(s, t, 0.6); run(s, t, [base, base + 4, base + 7, base + 12], 0.04, 0.34, 0.24); return noise(s, t, 0.4, 0.14, 'highpass', 5000); }
-      if (x.tier === 'super') return run(s, t, [base, base + 4, base + 7], 0.045, 0.26, 0.24);
-      if (x.tier === 'rare') return run(s, t, [base, base + 7], 0.05, 0.2, 0.22);
+      if (x.news === 'good') { drum(s, t, 0.6); run(s, t, [base, base + 4, base + 7, base + 12], 0.04, 0.34, 0.24); return noise(s, t, 0.4, 0.14, 'highpass', 5000); }
+      if (x.tier === 'super' || x.tier === 'dopa') { drum(s, t, 0.5); return run(s, t, [base, base + 4, base + 7, base + 12], 0.035, 0.3, 0.24); }
+      if (x.tier === 'rare') return run(s, t, [base, base + 4, base + 7], 0.04, 0.24, 0.24);
+      if (x.tier === 'soft') return run(s, t, [base, base + 7], 0.05, 0.2, 0.22);
       tone(s, t, base, 0.12, 0.2);
     },
     // 季節の1枚。値：0 春・1 夏・2 秋
@@ -150,7 +184,7 @@
     bad: function (s, t) { run(s, t, [67, 65, 62, 58], 0.2, 0.42, 0.28); },
   };
   // 大きい所では、そのあいだ曲を下げる（秒）
-  var DUCK = { win: 3, good: 1.4, bad: 1.4, roll: 0.9, ticket: 1.2 };
+  var DUCK = { win: 3, spin: 0.8, hit: 1.4, good: 1.4, bad: 1.4, roll: 0.9, ticket: 1.2 };
 
   // ---- 曲：8小節をくり返す。1小節は8つに分ける。lead は「高さ」「-（のばす）」「.（休み）」 ----
 
@@ -180,6 +214,7 @@
   var LOOP = 150; // 並べ足す間隔（ミリ秒）
   var player = null; // { name, song, out, step, at }
   var ticking = null;
+  var spinning = null; // いま鳴っている、回る音
 
   function schedule(p) {
     var s = p.song;
@@ -270,13 +305,24 @@
     play: function (name, value) {
       if (!ctx || broken || mode === 'off' || document.hidden) return;
       quiet(function () {
-        SE[name](bus.se, ctx.currentTime + 0.01, value);
+        var out = bus.se;
+        if (name !== 'tap') sound.hush();
+        if (name === 'spin') out = spinning = gainTo(bus.se, 1);
+        SE[name](out, ctx.currentTime + 0.01, value);
         if (!DUCK[name]) return;
         var g = bus.bgm.gain;
         g.cancelScheduledValues(ctx.currentTime);
         g.setTargetAtTime(LEVEL.bgm * 0.25, ctx.currentTime, 0.04);
         g.setTargetAtTime(LEVEL.bgm, ctx.currentTime + DUCK[name], 0.3);
       });
+    },
+    // 回る音の残りを止める（先に並べてあるので、飛ばしたときに要る）
+    hush: function () {
+      if (!spinning) return;
+      var out = spinning;
+      spinning = null;
+      quiet(function () { out.gain.setTargetAtTime(0, ctx.currentTime, 0.02); });
+      setTimeout(function () { quiet(function () { out.disconnect(); }); }, 300);
     },
     scene: function (name) { wanted = name; follow(); },
     next: function () {

@@ -204,7 +204,25 @@ test('春と練習は、同じ一覧：8区間の総合力と、部員の全員�
   assert.ok(seen > 20 && titled > 0, `${seen} ${titled}`);
 });
 
-test('練習：1行ずつめくれ、まだの人は前の数のまま。伸びは、前とあとの差。行の順は途中で動かない', () => {
+// 引いたあとの演出で、その段までにめくれている人。画面とは別に、前とあとの部員から数える。当たり：meet（新入生）は天才の全員か、いなければ晩成の1人。練習は、伸び22以上の2人までか、いなければ14以上の1人
+function turnedIn(rows, cue, scoreOf, meet) {
+  const [great, good, most] = meet ? [4, 3, 3] : [22, 14, 2];
+  const people = rows.map((id) => ({ id, score: scoreOf(id) }));
+  const from = (least) => people.filter((p) => p.score >= least).sort((a, b) => a.score - b.score);
+  const hits = from(great).length ? from(great).slice(-most) : from(good).slice(-1);
+  const first = people.filter((p) => !hits.includes(p));
+  if (meet) first.sort((a, b) => a.score - b.score);
+  const n = { spin: 0, open: cue.step + 1, grow: cue.step + 1, hit: first.length + cue.step + 1 }[cue.name];
+  return { ids: new Set([...first, ...hits].slice(0, n).map((p) => p.id)), hits, count: people.length };
+}
+const gainOf = (before, now) => (id) => {
+  if (now.train.last.injured.some((x) => x.memberId === id)) return -1;
+  const at = (v) => v.members.find((m) => m.id === id).abilities;
+  return Math.max(...at(now).map((a, i) => a.value - at(before)[i].value));
+};
+const paceScore = (D, state) => (id) => ({ genius: 4, late: 3, early: 2, normal: 1, lazy: 0 })[D.member.viewPace(state.members.find((m) => m.id === id).pace).key];
+
+test('練習：1行ずつめくれ、まだの人は前の数のまま。伸びは、前とあとの差。行の順は途中で動かない。当たりの人は最後', () => {
   const t = load();
   let checked = 0;
   let before = null;
@@ -215,11 +233,14 @@ test('練習：1行ずつめくれ、まだの人は前の数のまま。伸び�
     look(ui, env, cue) {
       if (ui.app.screen !== 'train') return;
       const rows = all(env, 'g-row');
-      if (cue && cue.name === 'grow') {
-        if (!cue.step) order = people(rows);
+      if (cue && ['spin', 'grow', 'hit'].includes(cue.name) && !env.root.querySelector('.g-cards')) {
+        if (cue.name === 'spin') order = people(rows);
         assert.equal(people(rows), order);
         before = cue.before;
-        rows.slice(cue.step + 1).filter((r) => r.attrs['data-person']).forEach((r) => {
+        const ids = rows.map((r) => r.attrs['data-person']).filter(Boolean);
+        const turned = turnedIn(ids, cue, gainOf(before, ui.view()), false);
+        rows.filter((r) => turned.ids.has(r.attrs['data-person'])).forEach((r) => assert.ok(!('data-wait' in r.attrs)));
+        rows.filter((r) => r.attrs['data-person'] && !turned.ids.has(r.attrs['data-person'])).forEach((r) => {
           const m = before.members.find((x) => x.id === r.attrs['data-person']);
           assert.equal(numbers(r), m.abilities.map((a) => a.value).join('|'));
           assert.equal(r.querySelector('em'), null);
@@ -247,11 +268,12 @@ test('素質も、春の練習の結果も、めくれる前には出ない', ()
   let checked = 0;
   play(t, 5, {
     look(ui, env, cue) {
-      if (!cue || cue.name !== 'open' || ui.app.screen !== 'train') return;
+      if (!cue || !env.root.querySelector('.g-cards') || ui.app.screen !== 'train') return;
       const opened = Object.values(ui.app.state.members).filter((m) => m.grade === 1).map((m) => ({ memberId: m.id, pace: t.D.member.viewPace(m.pace) }));
       const cards = env.root.querySelector('.g-cards').childNodes;
+      const turned = turnedIn(opened.map((x) => x.memberId), cue, paceScore(t.D, ui.app.state), true);
       cards.forEach((c, i) => {
-        if (i <= cue.step) assert.ok(c.textContent.includes(opened[i].pace.label));
+        if (turned.ids.has(opened[i].memberId)) assert.ok(c.textContent.includes(opened[i].pace.label));
         else { assert.equal(c.textContent, ''); assert.equal(c.attrs['data-rare'], undefined); }
       });
       assert.equal(all(env, 'g-row').filter((r) => r.attrs['data-person'] && r.querySelector('.g-abilities').querySelector('i')).length, 0);
@@ -412,7 +434,8 @@ test('練習は、春・夏・秋とも「季節の1枚 → 引く画面 → 引
     advance(env, 450);
     tap(env, primary(env));
     assert.notEqual(JSON.stringify(ui.app.state), before);
-    assert.equal(ui.app.cue.name, 'grow'); // 引いたら、すぐ結果
+    assert.equal(ui.app.cue.name, 'spin'); // 引いたら、すぐ回る
+    if (i === 2) { advance(env, 450); tap(env, primary(env)); assert.equal(ui.app.cue, null); } // 1回押せば、結果まで飛ぶ
     assert.equal(ui.view().train.last.index, i + 1);
   }
   assert.ok(D);
@@ -566,6 +589,35 @@ test('ガチャ券をもらった春は、何でどの券をもらったかと�
     },
   });
   assert.ok(seen.got > 3, JSON.stringify(seen));
+});
+
+test('引く演出：当たりのない1回は約2秒まで。当たりがあれば、名前と数が結果と同じ1枚が出る。券が違っても、結果は演出の前に決まっている', () => {
+  const t = load();
+  const length = { plain: [], hit: [] };
+  let now = null;
+  play(t, 4, {
+    look(ui, env, cue) {
+      if (!cue || ui.app.screen !== 'train' || cue.name === 'season') { now = null; return; }
+      if (!now) { now = { state: JSON.stringify(ui.app.state), ms: cue.beats.reduce((n, b) => n + ui.motion.ms.train[b], 0) }; length[cue.beats.includes('hit') ? 'hit' : 'plain'].push(now.ms); }
+      assert.equal(JSON.stringify(ui.app.state), now.state);
+      const stage = env.root.querySelector('.g-stage');
+      assert.equal(!!stage, ['spin', 'hit'].includes(cue.name));
+      if (cue.name !== 'hit') return;
+      const meet = !!env.root.querySelector('.g-cards');
+      const ids = meet ? ui.app.state.members.filter((m) => m.grade === 1).map((m) => m.id) : all(env, 'g-row').map((r) => r.attrs['data-person']).filter(Boolean);
+      const score = meet ? paceScore(t.D, ui.app.state) : gainOf(cue.before, ui.view());
+      const { hits } = turnedIn(ids, cue, score, meet);
+      const m = ui.view().members.find((x) => x.id === hits[cue.step].id);
+      const words = stage.textContent;
+      assert.ok(words.includes(ui.surname(m.name)), words);
+      assert.equal(stage.attrs['data-best'], hits[cue.step].score >= (meet ? 4 : 22) ? 'dopa' : 'super');
+      if (!meet) assert.ok(words.includes('+' + hits[cue.step].score), words);
+    },
+  });
+  assert.ok(length.plain.length > 5 && length.hit.length > 5, JSON.stringify(length));
+  assert.ok(Math.max(...length.plain) <= 2100, JSON.stringify(length));
+  assert.ok(Math.max(...length.hit) <= 6400, JSON.stringify(length));
+  console.log(`# 引く演出：当たりなし ${length.plain.length}回・最長 ${Math.max(...length.plain)}ms ／ 当たり ${length.hit.length}回・平均 ${Math.round(length.hit.reduce((a, b) => a + b) / length.hit.length)}ms`);
 });
 
 test('引退：契約更新の画面に、春と同じ一覧が出る。引退の札は4年生だけに付き、空く区間が、次の春の空きと一致する', () => {
@@ -759,9 +811,11 @@ test('音：場面ごとに1回だけ、結果に合った音が鳴る。鳴ら�
   const years = history.length;
   assert.deepEqual([...scenes].sort(), ['day', 'race', 'think']);
   assert.equal(count('pull'), years * 4);
-  assert.equal(count('card'), years * 3);
+  assert.equal(count('spin'), years * 4);
+  assert.equal(count('card') + count('grow') + count('hit'), years * (3 + 3 * 12)); // 1人に1回
+  assert.ok(count('hit') > 5 && count('hit') < years * 4, `当たりの演出 ${count('hit')}回`);
+  heard.forEach((x, i) => { if (x[0] === 'spin') assert.equal(x[1].best !== null, heard.slice(i + 1).find((y) => ['spin', 'hit'].includes(y[0]))?.[0] === 'hit', '前ぶれが、結果と食い違う'); });
   assert.equal(count('season'), years * 3);
-  assert.equal(count('grow'), years * 3 * 12);
   assert.equal(count('decide'), ran * 2);
   assert.equal(count('sky'), ran * 2);
   assert.equal(count('run'), ran * 8);
@@ -787,7 +841,7 @@ test('音：押すまでは用意しない。切りかえは「音あり → 効
   tap(env, env.root); // どこを押しても、用意できる
   assert.equal(out.made, 1);
   assert.ok(out.started > 0, '曲が始まらない');
-  for (const name of sound.names) { const n = out.started; sound.play(name, { grow: { i: 3, tier: 'dopa' }, season: 1, place: 1, mix: 1, land: 1 }[name]); assert.ok(out.started > n, name); }
+  for (const name of sound.names) { const n = out.started; sound.play(name, { grow: { i: 3, tier: 'rare' }, spin: { kind: 'super', best: 'dopa', sec: 1.4 }, hit: { tier: 'dopa', i: 2 }, season: 1, place: 1, mix: 1, land: 1 }[name]); assert.ok(out.started > n, name); }
   env.doc.hidden = true;
   env.listeners.visibilitychange.forEach((fn) => fn());
   assert.equal(out.ctx.state, 'suspended');

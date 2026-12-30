@@ -21,7 +21,10 @@
 
   // ---- 演出の段（motion.js の表に足す。並びが段の順） ----
   var ms = ui.motion.ms;
-  ms.train = { season: 1300, reel: ms.train.reel, open: 1800, grow: 3000 };
+  // 引く演出：spin（札が回る）→ open か grow（当たりでない人を、続けてめくる）→ hit（当たりの人を、1人ずつ画面いっぱいに）。
+  // spin・open・grow・hit の長さと段の数は、引いた結果で決まる（pace）。当たりのない1回は、約2秒
+  ms.train = { season: 1300, spin: 700, reel: ms.train.reel, open: 1140, grow: 1320, hit: 1000 };
+  var DRAW = { spin: { none: 700, super: 950, dopa: 1400 }, open: 380, grow: 110, hit: { super: 1000, dopa: 1600 } };
   // 走っている間は自動で進むので、結果（gap）と天候の発表（sky）は、読める長さにする
   ms.race = Object.assign({}, ms.race, { reel: 1300, gap: 900, sky: 1200 });
 
@@ -70,19 +73,19 @@
     return find(Dopa.config.race.sections, 'no', no).weights.map(function (w) { return w.ability; });
   }
   // 練習で伸びた、いちばん大きい能力の数 → 札の言葉
-  var GROWN = [[14, 'dopa', '大化け'], [9, 'super', '急成長'], [5, 'rare', '成長']];
+  var GROWN = [[22, 'dopa', '特大'], [14, 'super', '大化け'], [9, 'rare', '急成長'], [5, 'soft', '成長']];
   var NEWS = [['awakened', '覚醒', 'good'], ['reformed', '改心', 'good'], ['injured', '故障', 'bad'], ['recovered', '回復', 'heal']];
   // どの画面でも同じ一覧。1人が1行：区間・顔・名前・学年・天候・素質と、下に5つの能力、右はしにその区間の総合力（控えは、いちばん向く区間でのもの）。色の付いた能力が、その区間に効く
   // o：{ rows: [{ no（控えは null）, memberId（空いた区間は null）, rank, value }], title, talents: { id: 素質 }, isNew: 「新」を付けるか,
   //      leaves: { id: true }（引退する人。行を灰色にする）, tags: { id: 札 }, ticket: 引いた券（一覧のふちを光らせる）, mark: 区間の能力のほかに色を付ける能力の key,
-  //      grown: 練習のあとだけ { before: 前の view, last, turn: 何人めくれたか, live } }
+  //      grown: 練習のあとだけ { before: 前の view, last, turned: めくれた人（turnedBy。null なら全員）, reveal: めくる順, live } }
   function team(view, o) {
     var last = view.year === view.years;
     var grown = o.grown;
     function row(x, i) {
       if (!x.memberId) return el('p', { class: 'g-row g-empty' }, [el('span', { class: 'g-no' }, [el('strong', { text: x.no + '区' })]), text(null, '空き（卒業）')]);
       var now = find(view.members, 'id', x.memberId);
-      var open = !grown || i < grown.turn;
+      var open = !grown || !grown.turned || !!grown.turned.ids[x.memberId];
       var old = grown && find(grown.before.members, 'id', x.memberId);
       var m = open ? now : old;
       var was = grown && powerIn(grown.before, x);
@@ -102,8 +105,8 @@
       if (o.tags && o.tags[m.id]) tag = o.tags[m.id];
       var marks = (x.no ? marksOf(x.no) : []).concat(o.mark || []);
       return el('button', {
-        type: 'button', class: 'g-row', 'data-person': m.id, 'data-key': 'team-' + m.id, 'data-new': (!!grown && grown.live && i === grown.turn - 1) || !!x.landed, 'data-spin': !!x.spin,
-        'data-wait': !open, 'data-moved': !!(o.moved && o.moved[m.id]), 'data-leave': !!(o.leaves && o.leaves[m.id]), 'aria-description': '選手の詳細を見る', onclick: function () { ui.profile.open(m.id); },
+        type: 'button', class: 'g-row', 'data-person': m.id, 'data-key': 'team-' + m.id, 'data-new': (!!grown && grown.live && !!grown.turned && grown.turned.newest === x.memberId) || !!x.landed, 'data-spin': !!x.spin,
+        'data-wait': !open, 'data-hint': open ? null : hintOf(grown.reveal, x.memberId), 'data-moved': !!(o.moved && o.moved[m.id]), 'data-leave': !!(o.leaves && o.leaves[m.id]), 'aria-description': '選手の詳細を見る', onclick: function () { ui.profile.open(m.id); },
       }, [
         el('span', { class: 'g-no' }, [el('strong', { text: x.no ? x.no + '区' : '控え' }), x.no ? el('small', { text: '予想' + policy.placeOf(x.no, power.value) + '位' }) : null]),
         ui.face(m.face, FACE, view.school.color),
@@ -316,8 +319,10 @@
     settle(before, false, true);
     // 素質は、最初の練習で開く。だから、練習を試しに回して、開いた素質だけを先に見せる（結果は捨てる。練習は、次のタップで券を選んで引く。素質は券で変わらない）
     var tried = Dopa.engine.apply(ui.app.state, policy.train(before)).events;
-    spring = { year: before.year, kind: kind, before: before, opened: tried.filter(function (e) { return e.type === 'opened'; }) };
+    var opened = tried.filter(function (e) { return e.type === 'opened'; });
+    spring = { year: before.year, kind: kind, before: before, opened: opened, reveal: revealOf(opened.map(function (x) { return { id: x.memberId, tier: RARE[x.pace.key], weight: ORDER.indexOf(RARE[x.pace.key]) }; }), 3, true) };
     playOrShow(event, before, [{ type: 'meet' }]);
+    cheerQuietly(spring.reveal);
   }
 
   ui.registerScreen('recruit', Object.assign({}, screenOf('recruit'), {
@@ -349,13 +354,109 @@
   // 素質の、ガチャとしてのレア度（見せ方だけ。強さはエンジンのまま）
   var RARE = { genius: 'dopa', late: 'super', early: 'rare', normal: null, lazy: 'miss' };
   var RARE_LABEL = { dopa: 'ドパ級', super: '激レア', rare: 'レア', miss: 'はずれ' };
-  function opened(view, list, turn, live) {
-    return el('div', { class: 'g-cards', 'data-kind': 'open' }, list.map(function (x, i) {
-      if (i >= turn) return el('div', { class: 'g-card', 'aria-hidden': 'true', 'data-next': live && i === turn }, [back()]);
+  var ORDER = ['miss', null, 'rare', 'super', 'dopa']; // 弱いほうから
+  // めくる順：当たりでない人が先、当たりの人は最後（いちばんよい人が、いちばん後）。people：[{ id, tier, weight }]
+  // 画面いっぱいに出すのは、dopa なら most 人まで、dopa がいなければ super の1人だけ（いつも派手だと、当たりが目立たない）。ほかは、続けてめくる中で
+  // → { first: [id], hits: [{ id, tier }], best: いちばんよい当たり（なければ null） }。見せ方だけ：結果は、もう決まっている
+  function revealOf(people, most, sorted) {
+    function up(a, b) { return a.weight - b.weight; }
+    function of(tier) { return people.filter(function (p) { return p.tier === tier; }).sort(up); }
+    var hits = of('dopa').slice(-most);
+    if (!hits.length) hits = of('super').slice(-1);
+    var first = people.filter(function (p) { return hits.indexOf(p) < 0; });
+    if (sorted) first.sort(up);
+    return { first: first.map(function (p) { return p.id; }), hits: hits, best: hits.length ? hits[hits.length - 1].tier : null };
+  }
+  // 演出のその段で、もうめくれている人 → { ids: { id: true }, newest: いまめくれた人 }。演出でなければ null（全員）
+  function turnedBy(reveal, cue) {
+    if (!cue) return null;
+    var order = cue.name === 'spin' ? [] : cue.name === 'hit' ? reveal.first.concat(reveal.hits.slice(0, cue.step + 1).map(function (h) { return h.id; })) : reveal.first.slice(0, cue.step + 1);
+    var ids = {};
+    order.forEach(function (id) { ids[id] = true; });
+    return { ids: ids, newest: order[order.length - 1] };
+  }
+  // まだめくれていない人が、当たりか（ふちの色で、先に分かる）
+  function hintOf(reveal, id) {
+    var hit = find(reveal.hits, 'id', id);
+    return hit ? hit.tier : null;
+  }
+  // 段の長さを、引いた結果に合わせる → 通る段
+  function pace(reveal, beat) {
+    steps[beat] = reveal.first.length;
+    steps.hit = reveal.hits.length;
+    ms.train.spin = DRAW.spin[reveal.best || 'none'];
+    ms.train[beat] = DRAW[beat] * reveal.first.length;
+    ms.train.hit = (DRAW.hit[reveal.best] || 0) * reveal.hits.length;
+    return ['spin'].concat(reveal.first.length ? beat : [], reveal.hits.length ? 'hit' : []);
+  }
+  // 動きを減らす設定では、画面いっぱいの演出の代わりに、当たりの音だけ
+  function cheerQuietly(reveal) { if (calm() && reveal.best) sound.play('hit', { tier: reveal.best, i: 0 }); }
+
+  function many(n, make) { var list = []; while (list.length < n) list.push(make(list.length)); return list; }
+  function stage(o, children) {
+    return el('div', { class: 'g-stage', 'data-part': o.part, 'data-kind': o.kind, 'data-best': o.best, 'aria-hidden': 'true', style: '--spin: ' + ms.train.spin + 'ms' }, [
+      el('div', { class: 'g-stage-box' }, children), el('p', { class: 'g-stage-skip', text: ui.motion.skipLabel }),
+    ]);
+  }
+  // 札の輪が回る。終わりぎわに、当たりなら後ろが金か虹に光る（当たりがないときは光らない）
+  function spinStage(kind, reveal) {
+    return stage({ part: 'spin', kind: kind, best: reveal.best }, [
+      el('div', { class: 'g-aura' }),
+      el('div', { class: 'g-ring' }, many(8, function (n) { return el('i', { style: '--n: ' + n }); })),
+      el('p', { class: 'g-stage-word' }, [el('span', { text: gachaName(kind, 'ガチャ') }), reveal.best ? el('b', { text: reveal.best === 'dopa' ? 'これは…！？' : 'きた…！' }) : null]),
+    ]);
+  }
+  // 当たりの1人。o：{ tier, rank（上の小さい字）, word（大きい字）, m, school, lines }
+  function hitStage(kind, o) {
+    return stage({ part: 'hit', kind: kind, best: o.tier }, [
+      el('div', { class: 'g-rays' }),
+      el('div', { class: 'g-confetti' }, many(o.tier === 'dopa' ? 36 : 16, function (n) { return el('i', { style: '--n: ' + n + '; --x: ' + (n * 61 + 7) % 100 + '; --c: ' + n % 5 }); })),
+      el('p', { class: 'g-hit-rank', text: o.rank }),
+      el('p', { class: 'g-hit-word', 'data-text': o.word, text: o.word }),
+      el('div', { class: 'g-hit-face' }, [ui.face(o.m.face, 104, o.school.color)]),
+      el('p', { class: 'g-hit-name' }, [text(null, o.m.grade + '年 '), el('b', { 'data-name': true, text: ui.surname(o.m.name) })]),
+      el('p', { class: 'g-hit-lines' }, o.lines),
+    ]);
+  }
+  function stageOf(view, cue) {
+    var meet = meeting(view);
+    var from = meet ? spring : shown;
+    if (cue.name === 'spin') return spinStage(from.kind, from.reveal);
+    if (cue.name !== 'hit') return null;
+    var hit = from.reveal.hits[cue.step];
+    if (meet) {
+      var rookie = find(spring.before.members, 'id', hit.id);
+      var best = bestOf(find(spring.before.train.grid, 'memberId', hit.id).now);
+      var pace_ = find(spring.opened, 'memberId', hit.id).pace;
+      return hitStage(from.kind, { tier: hit.tier, rank: RARE_LABEL[hit.tier], word: pace_.label, m: rookie, school: view.school, lines: [text(null, best.best + '区なら '), parts.rank(best.rank, best.value)] });
+    }
+    var now = find(view.members, 'id', hit.id);
+    var row = find(rowsOf(view, usual), 'memberId', hit.id);
+    var was = powerIn(shown.view, row);
+    var up = topGain(view, hit.id);
+    return hitStage(from.kind, {
+      tier: hit.tier, rank: hit.tier === 'dopa' ? 'ドパ級の伸び' : '大当たり', word: hit.tier === 'dopa' ? '特大！' : '大化け！', m: now, school: view.school,
+      lines: [text('g-hit-gain', up.label + ' +' + up.gain), text(null, '総合力 ' + was.value + '→' + row.value)],
+    });
+  }
+  // 練習で、いちばん伸びた能力
+  function topGain(view, id) {
+    var old = find(shown.view.members, 'id', id);
+    return find(view.members, 'id', id).abilities.map(function (a, n) { return { label: a.label, gain: a.value - old.abilities[n].value }; }).reduce(function (a, b) { return b.gain > a.gain ? b : a; });
+  }
+  function tierOf(gain) {
+    var tier = GROWN.filter(function (g) { return gain >= g[0]; })[0];
+    return tier ? tier[1] : null;
+  }
+
+  function opened(view, list, reveal, cue) {
+    var turned = turnedBy(reveal, cue);
+    return el('div', { class: 'g-cards', 'data-kind': 'open' }, list.map(function (x) {
+      if (turned && !turned.ids[x.memberId]) return el('div', { class: 'g-card', 'aria-hidden': 'true', 'data-hint': cue.name === 'spin' ? null : hintOf(reveal, x.memberId) }, [back()]);
       var m = find(view.members, 'id', x.memberId);
       var rare = RARE[x.pace.key];
       var best = bestOf(find(view.train.grid, 'memberId', m.id).now);
-      return el('div', { class: 'g-card', 'data-rare': rare, 'data-new': live && i === turn - 1 }, [
+      return el('div', { class: 'g-card', 'data-rare': rare, 'data-new': !!turned && turned.newest === x.memberId }, [
         el('span', { class: 'g-rare', text: RARE_LABEL[rare] || 'ふつう' }),
         ui.face(m.face, 38, view.school.color),
         el('p', { class: 'g-name' }, [el('span', { 'data-name': true, text: ui.surname(m.name) })]),
@@ -392,8 +493,15 @@
     shown = { year: view.year, index: view.train.index, view: view, kind: kind };
     var action = policy.train(view);
     var events = policy.boost(kind, function () { return ui.step(action); });
-    settle(ui.view(), ui.view().train.done, false);
+    var after = ui.view();
+    shown.reveal = revealOf(rowsOf(after, usual).filter(function (x) { return x.memberId; }).map(function (x) {
+      var gain = topGain(after, x.memberId).gain;
+      var hurt = after.train.last.injured.some(function (y) { return y.memberId === x.memberId; }); // 故障した人は、伸びても、祝わない
+      return { id: x.memberId, tier: hurt ? null : tierOf(gain), weight: gain };
+    }), 2);
+    settle(after, after.train.done, false);
     playOrShow(event, view, events);
+    cheerQuietly(shown.reveal);
   }
 
   // 次の練習へ：季節の1枚 → 練習ガチャを引く画面。季節の1枚を押したときも、演出の土台が連打よけを始めるので、その押しでガチャは引かれない
@@ -414,6 +522,7 @@
   }
 
   var train = screenOf('train');
+  var steps = {}; // 段の数（pace が、引くたびに決める）
   function isCamp(view) { return view.train.index === 2 && ['cross', 'altitude', 'abroad'].indexOf(policy.train(view).place) >= 0; }
   function talentsOf(o) { return o.opened.reduce(function (map, x) { map[x.memberId] = x.pace; return map; }, {}); }
   function meeting(view) { return !!spring && spring.year === view.year; }
@@ -454,7 +563,7 @@
         body = [
           parts.ask(cue ? '素質は…？' : '3人が入部！', spring.kind === 'normal' ? (cue ? null : '素質が開いた') : gachaName(spring.kind, 'ガチャ')),
           cue ? null : seasonSteps(0),
-          opened(before, spring.opened, cue ? cue.step + 1 : spring.opened.length, !!cue),
+          opened(before, spring.opened, spring.reveal, cue),
           team(before, { rows: rowsOf(before, usual), talents: cue ? null : talentsOf(spring), isNew: true, moved: cue ? null : moved, title: 'だれがどの区間を走るか' }),
         ];
         view = before;
@@ -465,7 +574,7 @@
         body = [
           seasonSteps(now),
           parts.ask(SEASON[last.index - 1] + 'の' + gachaName(shown.kind, '練習ガチャ'), cue || view.qualifyChance === null ? null : '予選会の突破 ' + view.qualifyChance + '%'),
-          team(view, { rows: rowsOf(view, usual), moved: moved, ticket: shown.kind === 'normal' ? null : shown.kind, title: 'だれがどの区間を走るか', grown: { before: before_, last: last, turn: cue ? cue.step + 1 : view.members.length, live: !!cue } }),
+          team(view, { rows: rowsOf(view, usual), moved: moved, ticket: shown.kind === 'normal' ? null : shown.kind, title: 'だれがどの区間を走るか', grown: { before: before_, last: last, turned: turnedBy(shown.reveal, cue), reveal: shown.reveal, live: !!cue } }),
         ];
         if (cue) view = Object.assign({}, view, { season: before_.season });
         if (!cue && last.index === Dopa.config.train.count) {
@@ -476,13 +585,15 @@
       var root = parts.screen({ name: 'train', scroll: true, head: parts.hud(view), body: body, foot: [parts.button({ label: cue ? ui.motion.skipLabel : label, key: 'go', primary: true, onclick: onclick })] });
       root.querySelector('.body').className += ' g-body';
       root.setAttribute('data-season', SEASON_KEY[now]);
+      var show = cue && stageOf(ui.view(), cue);
+      if (show) root.appendChild(show);
       return root;
     },
     sheet: popSheet,
     beats: function (cue) {
-      return cue.find('meet') ? ['open'] : cue.find('season') ? ['season'] : cue.find('reelStopped') ? ['grow'] : [];
+      return cue.find('meet') ? pace(spring.reveal, 'open') : cue.find('season') ? ['season'] : cue.find('reelStopped') ? pace(shown.reveal, 'grow') : [];
     },
-    steps: { open: 3, grow: Dopa.config.member.grades * Dopa.config.member.perGrade },
+    steps: steps,
   }));
 
   // ---- 予選会：回すのは、練習のあとの1タップ。突破したら、そのまま本番へ ----
@@ -990,17 +1101,11 @@
     if (ui.app.screen === 'entry' || (ui.app.screen === 'race' && deciding(view))) return 'think';
     return ui.app.screen === 'race' && !view.race.done ? 'race' : 'day';
   }
-  // 練習で、上から i 番目の人の伸び（一覧の札と同じ決め方）
+  // 練習で、i 番目にめくれた人の伸び（一覧の札と同じ決め方）
   function growthOf(view, i) {
-    var x = rowsOf(view, usual)[i];
-    var last = view.train.last;
-    if (!x || !x.memberId || !last || !shown) return null;
-    var now = find(view.members, 'id', x.memberId);
-    var old = find(shown.view.members, 'id', x.memberId);
-    var most = Math.max.apply(null, now.abilities.map(function (a, n) { return a.value - old.abilities[n].value; }));
-    var news = NEWS.filter(function (n) { return last[n[0]].some(function (y) { return y.memberId === now.id; }); })[0];
-    var tier = GROWN.filter(function (g) { return most >= g[0]; })[0];
-    return { i: i, tier: tier ? tier[1] : null, news: news ? news[2] : null };
+    var id = shown.reveal.first[i];
+    var news = NEWS.filter(function (n) { return view.train.last[n[0]].some(function (y) { return y.memberId === id; }); })[0];
+    return { i: i, tier: tierOf(topGain(view, id).gain), news: news ? news[2] : null };
   }
   function finale(rank) { return rank === 1 ? 'win' : rank <= Dopa.config.race.seedRank ? 'good' : 'bad'; }
   // → [場面の名前, 音, 値]。音がない場面は null
@@ -1016,9 +1121,11 @@
     }
     if (cue && screen === 'train') {
       if (cue.name === 'season') return ['season', 'season', view.train.index - 1];
-      if (cue.name === 'open') return ['open' + cue.step, 'card', RARE[spring.opened[cue.step].pace.key]];
-      var x = growthOf(view, cue.step);
-      return x && ['grow' + cue.step, 'grow', x];
+      var from = meeting(view) ? spring : shown;
+      if (cue.name === 'spin') return ['spin', 'spin', { kind: from.kind, best: from.reveal.best, sec: ms.train.spin / 1000 }];
+      if (cue.name === 'hit') return ['hit' + cue.step, 'hit', { tier: from.reveal.hits[cue.step].tier, i: cue.step }];
+      if (cue.name === 'open') return ['open' + cue.step, 'card', RARE[find(spring.opened, 'memberId', from.reveal.first[cue.step]).pace.key]];
+      return ['grow' + cue.step, 'grow', growthOf(view, cue.step)];
     }
     if (screen === 'qualifier') return cue ? ['wait', 'roll'] : view.qualifier.done ? ['qualified', view.qualifier.result.passed ? 'good' : 'bad'] : null;
     if (screen === 'race') {
@@ -1043,6 +1150,7 @@
   function hear() {
     var view = ui.app.state ? ui.view() : null;
     sound.scene(songOf(view));
+    if (!ui.app.cue) sound.hush(); // 飛ばしたら、回る音も止める
     var moment = momentOf(view);
     var key = moment && view.year + ui.app.screen + moment[0];
     if (moment && key !== heard) sound.play(moment[1], moment[2]);
