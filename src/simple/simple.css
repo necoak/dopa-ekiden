@@ -113,6 +113,25 @@
   .g-moves li:nth-child(5) { animation-delay: 980ms; }
   .g-moves li:nth-child(n + 6) { animation-delay: 1120ms; }
 }
+/* 券をもらったとき */
+.g-pop[data-get="super"] { background: linear-gradient(#fff0b8, #ffffff 60%); box-shadow: 0 0 18px 6px #ffbf2e; }
+.g-pop[data-get="rare"] { border-color: #6b35d9; background: linear-gradient(#e6dbff, #ffffff 60%); }
+.g-gets { margin: 10px 0 0; padding: 0; list-style: none; }
+.g-gets li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 58px; border-top: 1px solid #dbe5f2; }
+.g-get-from { font-size: 14px; white-space: nowrap; }
+.g-get-from b { margin-right: 2px; font-size: 17px; }
+.g-ticket { flex: none; padding: 0 18px; border-radius: 6px; font-size: 18px; font-weight: 800; line-height: 42px; white-space: nowrap; -webkit-mask: radial-gradient(circle 7px at 0 50%, #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 7px at 100% 50%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat; mask: radial-gradient(circle 7px at 0 50%, #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 7px at 100% 50%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat; }
+.g-ticket[data-kind="rare"] { background: linear-gradient(110deg, #6b35d9 40%, #9d70f5 50%, #6b35d9 60%); color: #ffffff; }
+.g-ticket[data-kind="super"] { background: linear-gradient(110deg, #f7b92b 40%, #fff3c4 50%, #f7b92b 60%); color: #3a1800; }
+.g-get-have { display: flex; align-items: baseline; justify-content: center; gap: 14px; margin-bottom: 12px; padding-top: 8px; border-top: 1px solid #dbe5f2; font-size: 14px; white-space: nowrap; }
+.g-get-have b { font-size: 20px; }
+.g-get-have [data-up] b { color: #b3125f; }
+@media (prefers-reduced-motion: no-preference) {
+  .g-gets .g-ticket { animation: g-slam 420ms 500ms ease-out both; }
+  .g-gets li:nth-child(2) .g-ticket { animation-delay: 800ms; }
+  .g-gets li:nth-child(3) .g-ticket { animation-delay: 1100ms; }
+  .g-get-have { animation: g-move 240ms 1300ms ease-out both; }
+}
 @keyframes g-pop { from { opacity: 0; transform: scale(.7); } 70% { opacity: 1; transform: scale(1.04); } to { transform: none; } }
 @keyframes g-move { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
 
@@ -149,6 +168,7 @@
 /* ---- 引くボタン：上に券の2つ、下に大きい通常 ---- */
 .g-pulls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
 .g-pulls-title { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: -7px; white-space: nowrap; }
+.g-pulls-how { grid-column: 1 / -1; margin-bottom: -7px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 16px; white-space: nowrap; letter-spacing: -.3px; }
 .g-pulls-title b { font-size: 17px; line-height: 22px; }
 .g-pulls-title small { color: var(--ink-weak); font-size: var(--fs-min); }
 .screen .btn.g-pull { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; gap: 0 7px; width: 100%; min-width: 0; min-height: 56px; padding: 4px 6px; white-space: nowrap; }

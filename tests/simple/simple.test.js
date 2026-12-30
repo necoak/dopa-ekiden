@@ -28,7 +28,15 @@ function element(tag) {
   return node;
 }
 
-function load({ calm = false, storage = new Map() } = {}) {
+// page：公開の1枚（dist/index.html）に埋め込まれた、小さくしたあとのスクリプトを使う
+function embedded(name) {
+  const html = fs.readFileSync(path.join(ROOT, 'dist/index.html'), 'utf8');
+  const head = `<script>\n/* ---- ${name} ---- */\n`;
+  const at = html.indexOf(head);
+  assert.ok(at > 0, name + ' が、公開の1枚にない');
+  return html.slice(at + head.length, html.indexOf('</script>', at)).replace(/<\\\//g, '</');
+}
+function load({ calm = false, storage = new Map(), page = false } = {}) {
   const D = loadEngineFast();
   const env = { now: 1000, timers: [], seq: 0, listeners: {}, captures: {}, root: element('div'), storage };
   const doc = {
@@ -46,7 +54,7 @@ function load({ calm = false, storage = new Map() } = {}) {
   const wrapped = withSvg(doc);
   const order = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/ui/order.json'), 'utf8')).filter((n) => !/^selftest|^boot/.test(n));
   for (const file of [...order.map((n) => 'src/ui/' + n), 'src/simple/policy.js', 'src/simple/simple.js']) {
-    vm.compileFunction(fs.readFileSync(path.join(ROOT, file), 'utf8'), ['globalThis', 'document', 'setTimeout', 'clearTimeout', 'performance'], { filename: file })(box, wrapped, timeout, clear, { now: () => env.now });
+    vm.compileFunction(page ? embedded(file) : fs.readFileSync(path.join(ROOT, file), 'utf8'), ['globalThis', 'document', 'setTimeout', 'clearTimeout', 'performance'], { filename: file })(box, wrapped, timeout, clear, { now: () => env.now });
   }
   D.ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
   return { D, ui: D.ui, env };
@@ -155,7 +163,7 @@ function career(D, seed) {
 // 一覧の1〜8区の人（空きは null）
 const runners = (env) => all(env, 'g-row').filter((r) => /^[1-8]区/.test(r.textContent)).map((r) => r.attrs['data-person'] || null);
 
-for (const [name, load_, options] of [['演出を全部見る', {}, {}], ['演出を飛ばす', {}, { skip: true }], ['動きを減らす設定', { calm: true }, {}]]) {
+for (const [name, load_, options] of [['演出を全部見る', {}, {}], ['演出を飛ばす', {}, { skip: true }], ['動きを減らす設定', { calm: true }, {}], ['公開の1枚（dist/index.html）', { page: true }, { skip: true }]]) {
   test(`${name}：契約の終わりに着き、決め方（policy.js）どおりの結果になる`, () => {
     for (const seed of [1, 2, 3]) {
       const t = load(load_);
@@ -282,7 +290,7 @@ test('区間は、ポップアップで見せたときだけ変わる。ポッ�
         }
         if (ui.app.screen === 'recruit' && !cue) years += 1;
         last = now;
-        told = popup(env) ? env.root.querySelector('.g-moves').childNodes.map((n) => n.textContent) : cue ? told && null : null;
+        told = env.root.querySelector('.g-moves') ? env.root.querySelector('.g-moves').childNodes.map((n) => n.textContent) : cue ? told && null : null;
       },
     });
     assert.ok(count > 5);
@@ -371,6 +379,10 @@ test('練習は、春・夏・秋とも「季節の1枚 → 引く画面 → 引
   play(calm, 6, { until: (v) => v.year === 3 }); // 動きを減らす設定でも、引く画面を通って進む
   ui.begin({ seed: 6, mode: 'normal', school: SCHOOL });
   ui.showState();
+  advance(env, 450);
+  tap(env, env.root.querySelector('[data-key="sheet-close"]')); // はじめの春の、スポンサーの券
+  tap(env, primary(env)); // すぐ続けて押しても、ガチャは引かれない
+  assert.equal(ui.view().phase, 'recruit');
   advance(env, 450);
   tap(env, primary(env));
   const settle = () => {
@@ -515,6 +527,45 @@ test('ガチャ券：成績とスポンサーの分が春に増え、使った�
     },
   });
   assert.ok(seen.rare > 3 && seen.super > 0 && seen.told > 5, JSON.stringify(seen));
+});
+
+test('ガチャ券をもらった春は、何でどの券をもらったかと、手持ちの増え方が、ポップアップで1回だけ出る。もらわない春は出ない', () => {
+  const t = load();
+  const seen = { got: 0, none: 0 };
+  let shown = {};
+  let left = { rare: 0, super: 0 };
+  play(t, 13, {
+    look(ui, env, cue) {
+      const view = ui.view();
+      if (cue || !view) return;
+      if (view.phase === 'recruit') {
+        const got = t.D.simple.policy.award(view.history.at(-1) || null, view.money.sponsors);
+        const card = env.root.querySelector('.g-gets');
+        if (card) {
+          const words = popup(env).textContent;
+          assert.equal(shown[view.year] || 0, 0);
+          shown[view.year] = 1;
+          seen.got += 1;
+          const label = { rare: 'レア', super: 'スーパー' };
+          assert.deepEqual(card.childNodes.map((n) => n.textContent), got.map((a) => `${a.from}で${label[a.kind]}券${a.n > 1 ? ' ×' + a.n : ''}`));
+          for (const k of ['rare', 'super']) {
+            const plus = got.filter((a) => a.kind === k).reduce((n, a) => n + a.n, 0);
+            assert.ok(words.includes(`${label[k]} ${plus ? left[k] + '→' : ''}${left[k] + plus}枚`), words);
+          }
+        } else {
+          assert.equal(shown[view.year] || 0, got.length ? 1 : 0);
+          if (!got.length) seen.none += 1;
+        }
+      }
+      if (env.root.querySelector('.g-pulls') && !popup(env)) {
+        assert.ok(env.root.querySelector('.g-pulls-how').textContent === 'シード権でレア券、3位以内でスーパー券');
+        left = handOf(env);
+        const on = spendOf(view.phase, view, left);
+        if (on !== 'normal') left[on] -= 1;
+      }
+    },
+  });
+  assert.ok(seen.got > 3, JSON.stringify(seen));
 });
 
 test('ガチャ券は、同じ部員・同じ運で、伸びと新入生を強くするだけ。素質は変わらず、config は元に戻る', () => {

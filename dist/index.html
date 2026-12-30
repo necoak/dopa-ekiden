@@ -68,6 +68,10 @@
 /* ---- src/styles/screen-records.css ---- */
 .records .body{gap:10px;padding:10px var(--gap) var(--gap-s)}.records .foot{padding-left:var(--gap);padding-right:var(--gap)}.totals{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--accent-deep);border-radius:var(--radius);background:linear-gradient(#bcd4f5,#eef5ff 60%);text-align:center;overflow:hidden}.total{padding:6px 0 4px}.total:nth-child(even){border-left:1px solid var(--line)}.total:nth-child(n + 3){border-top:1px solid var(--line)}.total-label{display:block;font-size:var(--fs-label);line-height:18px}.total-value{font-size:var(--fs-label);font-weight:700;font-variant-numeric:tabular-nums;line-height:36px}.total-value strong{margin-right:2px;color:var(--accent-deep);font-size:30px;font-weight:800}.records .btn[data-key="alumni"]::after{content:"";display:inline-block;width:8px;height:8px;margin-left:10px;border:solid var(--accent);border-width:0 2.5px 2.5px 0;transform:translateY(-3px) rotate(45deg)}.records .card{scroll-margin-top:10px}.section-records{margin:0;padding:0;list-style:none}.section-records li{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:8px;min-height:34px;padding:4px 0;border-top:1px solid var(--line);color:var(--ink-weak);font-size:var(--fs-label)}.record-no{border-radius:6px;background:#dbe9ff;color:var(--accent-deep);font-size:14px;font-weight:700;line-height:24px;text-align:center}.record-time{font-size:var(--fs-body);font-variant-numeric:tabular-nums}.record-by{line-height:19px;text-align:right}.record-by [data-name]{display:block}[data-broken] .record-no{background:var(--accent-deep);color:var(--on-accent)}[data-broken] .record-time{color:var(--accent-deep);font-weight:800}[data-broken] .record-name{color:var(--ink);font-size:var(--fs-body);font-weight:700}.records .card h2{margin-bottom:4px}.alumni-max{margin-bottom:var(--gap-s);color:var(--ink-weak);font-size:var(--fs-label)}.alumnus-from{display:flex;align-items:center;gap:8px;margin-bottom:2px;font-size:var(--fs-label)}.alumnus-from .sash{width:22px;height:12px;margin-left:3px}.mode-mark{padding:0 5px;border:1px solid var(--line-strong);border-radius:4px;color:var(--accent-deep);font-size:var(--fs-min);font-weight:700;line-height:16px}.records .no-alumni{padding-top:6px;border-top:1px solid var(--line)}
 </style>
+<style>
+/* ---- src/simple/simple.css ---- */
+.g-body{gap:10px !important;padding-top:10px !important}.g-cards{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.g-card{position:relative;min-width:0;height:112px;border:2px solid #c5d3e6;border-radius:12px;background:var(--card);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:6px 2px 4px;text-align:center;overflow:hidden}.g-card .pick-back{position:absolute;inset:-2px;height:auto;border-radius:12px}.g-card p{max-width:100%;white-space:nowrap;line-height:18px;font-size:var(--fs-min)}.g-card .g-name{font-size:16px;font-weight:800;line-height:21px}.g-card .g-power{font-size:14px;font-weight:700}.g-card .g-power small{font-size:var(--fs-min);font-weight:400}.g-cards[data-kind="open"] .g-card{height:150px}.g-cards[data-kind="wait"] .g-card{height:76px}.g-rare{padding:0 8px;border-radius:5px;background:#dfe6ef;color:var(--ink);font-size:var(--fs-min);font-weight:800;line-height:18px;white-space:nowrap}.g-talent{font-size:24px !important;font-weight:800;line-height:30px !important}.g-talent[data-long]{font-size:19px !important}.g-card[data-rare="rare"]{border-color:#6b35d9;background:linear-gradient(#e6dbff,#ffffff 70%)}.g-card[data-rare="rare"] .g-rare{background:#6b35d9;color:#ffffff}.g-card[data-rare="super"]{border-color:#c47b00;background:linear-gradient(125deg,#ffd35a,#fff3c4 38%,#ffdf80 62%,#fff8dc 80%,#ffcb45);box-shadow:0 0 8px 3px #ffbf2e}.g-card[data-rare="super"] .g-rare{background:#5a2d00;color:#ffe27a}.g-card[data-rare="dopa"]{border-color:#2a1452;background:linear-gradient(125deg,#ffb3c4,#fff2b8 30%,#c9f7d8 55%,#cfe6ff 78%,#ecd0ff);box-shadow:0 0 12px 5px #ff7ac0}.g-card[data-rare="dopa"] .g-rare{background:#2a1452;color:#ffe27a}.g-card[data-rare="miss"]{background:#d9dee6;color:#3a4456}.g-card[data-rare="miss"] .g-rare{background:#4b5362;color:#ffffff}[data-live] .g-card[data-new]{animation:g-turn 260ms ease-out both}[data-live] .g-card[data-new]:is([data-rare="super"],[data-rare="dopa"]){z-index:1;animation:g-slam 420ms ease-out both}[data-live] .g-card[data-next]{animation:g-shake 420ms linear both}@keyframes g-turn{from{transform:scaleX(0)}70%{transform:scaleX(1.06)}to{transform:none}}@keyframes g-slam{from{transform:scaleX(0)}45%{transform:scale(1.22)}75%{transform:scale(.97)}to{transform:none}}@keyframes g-shake{20%,60%{transform:rotate(-2deg)}40%,80%{transform:rotate(2deg)}to{transform:none}}.g-team{flex:none;border:1px solid var(--line);border-radius:12px;background:var(--card)}.g-team h2{display:flex;align-items:center;justify-content:space-between;padding:2px 10px;border-radius:11px 11px 0 0;background:#dbe7f7;color:var(--accent-deep);font-size:var(--fs-label);font-weight:800;line-height:20px}.g-team h2 small{padding:0 6px;border-radius:4px;background:#bcd6ff;color:var(--ink);font-size:var(--fs-min);font-weight:400;line-height:17px}.g-head{position:sticky;top:var(--inset-top);z-index:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 64px;padding:0 6px 0 84px;background:#dbe7f7;color:var(--ink-weak);font-size:var(--fs-min);font-weight:700;line-height:17px;text-align:center;white-space:nowrap}.screen .g-row{display:grid;grid-template-columns:42px 32px minmax(0,1fr) 60px;align-items:center;gap:4px;width:100%;min-height:44px;padding:1px 6px 1px 2px;border:0;border-top:1px solid #dbe5f2;background:none;color:var(--ink);text-align:left}.g-no{text-align:center;white-space:nowrap}.g-no strong{display:block;color:var(--accent-deep);font-size:15px;line-height:19px}.g-no small{display:block;color:var(--ink-weak);font-size:var(--fs-min);line-height:15px;letter-spacing:-.5px}.g-main{display:block;min-width:0}.g-who{display:flex;align-items:center;gap:4px;overflow:hidden;white-space:nowrap}.g-who > *{flex:none}.g-who > .g-pace{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.g-who > .honor{flex:0 1 auto;min-width:0;overflow:hidden;padding:0 5px;font-size:var(--fs-min);line-height:16px;text-overflow:ellipsis}.g-who b{font-size:15px;line-height:20px}.g-who small{color:var(--ink-weak);font-size:var(--fs-min);line-height:17px}.g-who .g-last{color:#a33c00;font-weight:700}.g-who em{padding:0 4px;border-radius:4px;font-size:var(--fs-min);font-style:normal;font-weight:800;line-height:16px}.g-who em[data-tone="good"]{background:#ffd34d;color:#10233f}.g-who em[data-tone="bad"]{background:var(--danger);color:#ffffff}.g-who em[data-tone="heal"]{background:#1c6b3c;color:#ffffff}.g-who em[data-tone="rare"]{background:#6b35d9;color:#ffffff}.g-who em[data-tone="super"]{background:#5a2d00;color:#ffe27a}.g-who em[data-tone="dopa"]{background:linear-gradient(100deg,#b3125f,#7a22c9 45%,#1f4fd1);color:#ffffff}.g-value{display:flex;flex-direction:column;align-items:center;justify-content:center;align-self:stretch;margin:2px 0;border-radius:8px;background:#1b3f86;color:#ffffff;font-variant-numeric:tabular-nums;white-space:nowrap}.g-value .rank{font-size:22px;font-weight:800;line-height:25px;letter-spacing:-.5px}.g-value .rank strong{color:#ffe27a}.g-value small{color:#ffffff;font-size:var(--fs-min);line-height:14px}.g-value small:empty{display:none}.g-value i{margin-left:3px;color:#a9f0c0;font-style:normal;font-weight:800}.g-row:not(:has(> .g-no small)) .g-value{background:#dfe6ef;color:var(--ink)}.g-row:not(:has(> .g-no small)) .g-value :is(small,.rank strong){color:var(--ink)}.g-row:not(:has(> .g-no small)) .g-value i{color:#0a6b35}.g-head-value{color:var(--accent-deep);font-weight:800}.g-abilities{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));font-variant-numeric:tabular-nums}.g-abilities > span{border-radius:4px;font-size:14px;line-height:18px;text-align:center;white-space:nowrap;letter-spacing:-.3px}.g-abilities > [data-mark]{background:#bcd6ff;font-weight:800}.g-abilities i{margin-left:1px;color:#0a6b35;font-size:var(--fs-label);font-style:normal;font-weight:800}.g-abilities > [data-top] i{color:#b3125f}.g-row[data-wait] :is(.g-main,.g-value){opacity:.55}[data-live] .g-row[data-new]{animation:g-flash 240ms ease-out both}[data-live] .g-row[data-new] em{animation:g-slam 240ms ease-out both}@keyframes g-flash{from{background-color:#ffe27a;transform:scale(1.02)}to{transform:none}}@media (max-width:379px){.g-who small:not(.g-last),.g-abilities > span{letter-spacing:-.8px}.g-who{gap:2px}}.g-runs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px;margin:0;padding:0;list-style:none}.g-runs li{display:flex;align-items:center;gap:6px;min-width:0;padding:0 4px;border-radius:5px;line-height:27px;white-space:nowrap}.g-runs b{color:var(--accent-deep)}.g-runs span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.g-runs [data-level="strong"]{background:#dff4e7}.g-runs [data-level="weak"]{background:#fbe3e1}.g-edition{display:inline-block;margin-top:6px;padding:0 12px;border-radius:999px;background:#ffd34d;color:#10233f;font-size:var(--fs-label);font-weight:800;line-height:24px}.g-row.g-empty{color:var(--ink-weak);font-size:14px;background:#f1f4f8}.g-empty > span:last-child{grid-column:2 / -1}.screen .g-row[data-moved]{box-shadow:inset 0 0 0 2px #e0a100}.screen.g-pop-back{justify-content:center;padding:16px;cursor:auto}.g-pop{display:flex;flex-direction:column;min-height:0;max-height:100%;padding:14px 14px 12px;border:3px solid #e0a100;border-radius:18px;background:var(--card);color:var(--ink)}.g-pop h2{font-size:23px;font-weight:800;line-height:31px;text-align:center}.g-pop-lead{color:var(--ink-weak);font-size:14px;line-height:21px;text-align:center}.g-moves{flex:0 1 auto;min-height:0;margin:8px 0 12px;padding:0;overflow-y:auto;list-style:none}.g-moves li{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:44px;padding:4px 8px;border-top:1px solid #dbe5f2}.g-move-who{overflow:hidden;font-size:14px;white-space:nowrap;text-overflow:ellipsis}.g-move-who b{margin:0 2px;font-size:17px}.g-move-to{font-size:16px;white-space:nowrap}.g-move-to i{margin:0 3px;font-style:normal;color:var(--ink-weak)}.g-move-to strong{color:var(--accent-deep);font-size:21px;font-weight:800}.g-moves [data-to="rest"] strong{color:var(--danger);font-size:18px}@media (prefers-reduced-motion:no-preference){.g-pop{animation:g-pop 260ms 200ms ease-out both}.g-moves li{animation:g-move 240ms 420ms ease-out both}.g-moves li:nth-child(2){animation-delay:560ms}.g-moves li:nth-child(3){animation-delay:700ms}.g-moves li:nth-child(4){animation-delay:840ms}.g-moves li:nth-child(5){animation-delay:980ms}.g-moves li:nth-child(n + 6){animation-delay:1120ms}}.g-pop[data-get="super"]{background:linear-gradient(#fff0b8,#ffffff 60%);box-shadow:0 0 18px 6px #ffbf2e}.g-pop[data-get="rare"]{border-color:#6b35d9;background:linear-gradient(#e6dbff,#ffffff 60%)}.g-gets{margin:10px 0 0;padding:0;list-style:none}.g-gets li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:58px;border-top:1px solid #dbe5f2}.g-get-from{font-size:14px;white-space:nowrap}.g-get-from b{margin-right:2px;font-size:17px}.g-ticket{flex:none;padding:0 18px;border-radius:6px;font-size:18px;font-weight:800;line-height:42px;white-space:nowrap;-webkit-mask:radial-gradient(circle 7px at 0 50%,#0000 98%,#000) 0 0 / 51% 100% no-repeat,radial-gradient(circle 7px at 100% 50%,#0000 98%,#000) 100% 0 / 51% 100% no-repeat;mask:radial-gradient(circle 7px at 0 50%,#0000 98%,#000) 0 0 / 51% 100% no-repeat,radial-gradient(circle 7px at 100% 50%,#0000 98%,#000) 100% 0 / 51% 100% no-repeat}.g-ticket[data-kind="rare"]{background:linear-gradient(110deg,#6b35d9 40%,#9d70f5 50%,#6b35d9 60%);color:#ffffff}.g-ticket[data-kind="super"]{background:linear-gradient(110deg,#f7b92b 40%,#fff3c4 50%,#f7b92b 60%);color:#3a1800}.g-get-have{display:flex;align-items:baseline;justify-content:center;gap:14px;margin-bottom:12px;padding-top:8px;border-top:1px solid #dbe5f2;font-size:14px;white-space:nowrap}.g-get-have b{font-size:20px}.g-get-have [data-up] b{color:#b3125f}@media (prefers-reduced-motion:no-preference){.g-gets .g-ticket{animation:g-slam 420ms 500ms ease-out both}.g-gets li:nth-child(2) .g-ticket{animation-delay:800ms}.g-gets li:nth-child(3) .g-ticket{animation-delay:1100ms}.g-get-have{animation:g-move 240ms 1300ms ease-out both}}@keyframes g-pop{from{opacity:0;transform:scale(.7)}70%{opacity:1;transform:scale(1.04)}to{transform:none}}@keyframes g-move{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}.g-foot{padding:5px 10px 7px;border-top:1px solid #dbe5f2;color:var(--ink-weak);font-size:var(--fs-min);line-height:17px;text-align:right}.g-team[data-ticket="rare"]{border-color:#6b35d9;box-shadow:0 0 8px 2px #a98bf2}.g-team[data-ticket="super"]{border-color:#c47b00;box-shadow:0 0 12px 4px #ffbf2e}.screen .btn.g-skip{display:block;width:auto;min-height:44px;margin:0 0 0 auto;padding:8px 12px;border:0;background:none;box-shadow:none;color:var(--ink-weak);font-size:var(--fs-min);font-weight:400;text-decoration:underline}.race[data-weather="snow"] .btn.g-skip{color:var(--ink)}.g-prizes h2{display:flex;align-items:baseline;justify-content:space-between}.g-prizes h2 small{color:var(--ink-weak);font-size:var(--fs-min);font-weight:400}.g-prizes ul{margin:6px 0;padding:0;list-style:none}.g-prizes li{display:flex;align-items:center;justify-content:space-between;min-height:32px;border-top:1px solid var(--line)}.g-prizes li strong{padding:0 10px;border-radius:6px;line-height:24px}.g-prizes [data-kind="rare"]{background:#6b35d9;color:#ffffff}.g-prizes [data-kind="super"]{background:#5a2d00;color:#ffe27a}.g-have{padding-top:6px;border-top:1px solid var(--line);font-size:14px}.g-have b{font-size:18px}.g-spons{color:var(--ink-weak);font-size:var(--fs-min);line-height:18px}.g-effects{margin:6px 0 0;padding:0;list-style:none;font-size:14px;line-height:21px}.g-effects b{color:#8a3b00}.g-next{margin-top:4px;font-size:14px}.g-head > span:not(.g-head-value){transform:scaleX(.84)}.g-pulls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}.g-pulls-title{grid-column:1 / -1;display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:-7px;white-space:nowrap}.g-pulls-how{grid-column:1 / -1;margin-bottom:-7px;color:var(--ink-weak);font-size:var(--fs-min);line-height:16px;white-space:nowrap;letter-spacing:-.3px}.g-pulls-title b{font-size:17px;line-height:22px}.g-pulls-title small{color:var(--ink-weak);font-size:var(--fs-min)}.screen .btn.g-pull{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;align-content:center;gap:0 7px;width:100%;min-width:0;min-height:56px;padding:4px 6px;white-space:nowrap}.g-pull b{font-size:16px;line-height:23px;letter-spacing:-.5px}.g-pull i{padding:0 6px;border-radius:5px;background:rgba(255,255,255,.92);color:#10233f;font-size:var(--fs-min);font-style:normal;font-weight:800;line-height:18px}.g-pull small{flex-basis:100%;font-size:var(--fs-min);font-weight:400;line-height:17px;text-align:center;letter-spacing:-.3px}.screen .btn.g-pull[data-kind="rare"]{border:0;background:#6b35d9;box-shadow:0 4px 0 #43208c;color:#ffffff}.screen .btn.g-pull[data-kind="super"]{border:0;background:linear-gradient(#ffe486,#f7b92b 55%,#e89a0c);box-shadow:0 4px 0 #8a4b00;color:#3a1800}.screen .btn.g-pull:disabled{background:#dde3ec;box-shadow:none;color:#5a6475}.g-pull:disabled i{background:none;padding:0;color:inherit}.screen .btn.g-pull[data-kind="normal"]{grid-column:1 / -1;min-height:58px}.g-pull[data-kind="normal"] b{font-size:20px;line-height:26px}.g-sky{flex:none;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--card)}.g-sky-row{display:grid;align-items:center;padding:1px 4px;font-size:14px;line-height:21px;text-align:center;white-space:nowrap}.g-sky-row:first-child{background:#dbe7f7;font-size:var(--fs-min);line-height:18px}.g-sky-row:first-child b{color:var(--accent-deep);font-weight:800}.g-sky-row strong{border-radius:5px;font-size:15px;font-weight:400;font-variant-numeric:tabular-nums}.g-sky-row [data-top]{font-size:17px;font-weight:800}.g-sky-row [data-target]{background:#ffd34d;font-weight:800}.g-plans{flex:none}.g-plan-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:2px 0 3px}.screen .g-plan{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:56px;padding:2px;border:2px solid var(--line-strong);border-radius:11px;background:var(--card);color:var(--ink);white-space:nowrap}.g-plan b{font-size:15px;line-height:20px;letter-spacing:-.5px}.g-plan small{font-size:var(--fs-min);line-height:17px}.g-plan small strong{font-size:15px}.screen .g-plan[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:#ffffff}.screen .g-plan[data-plan="burst"][aria-pressed="true"]{border-color:#c81d33;background:#c81d33}.g-say{font-size:14px;font-weight:700;line-height:20px;text-align:center;white-space:nowrap;letter-spacing:-.3px}.g-row[data-spin]{background:#eef3fb}.g-row[data-spin] :is(.g-who,.g-abilities,.rank){opacity:.6}@media (prefers-reduced-motion:no-preference){.g-row[data-spin] :is(.g-main,.face-pic){animation:g-drop 75ms linear both}.g-row[data-new]{animation:g-flash 240ms ease-out both}}@keyframes g-drop{from{transform:translateY(-9px)}to{transform:none}}.live .road{height:clamp(92px,100cqh - 414px,215px)}.live > .relay{height:84px}.live > .relay.g-runner{display:grid;grid-template-columns:44px minmax(0,1fr) 64px;align-items:center;gap:7px;padding:0 7px;background:var(--card);color:var(--ink)}.g-runner-main{min-width:0}.g-runner-who{display:flex;align-items:center;gap:6px;overflow:hidden;line-height:25px;white-space:nowrap}.g-runner-who b{font-size:18px;font-weight:800}.g-runner-no{color:var(--accent-deep);font-size:15px;font-weight:800}.g-runner-abilities{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}.g-runner-abilities p{min-width:0;border-radius:6px;background:#eef2f8;text-align:center;white-space:nowrap}.g-runner-abilities p[data-mark]{background:#bcd6ff}.g-runner-abilities span{display:block;margin:0 -6px;font-size:var(--fs-min);line-height:16px;transform:scaleX(.84)}.g-runner-abilities strong{display:block;font-size:18px;font-weight:800;line-height:22px;font-variant-numeric:tabular-nums}.g-runner .g-value{height:66px;margin:0}.g-titled,.g-burst{flex:none;padding:0 6px;border-radius:5px;font-size:var(--fs-min);font-weight:800;line-height:18px}.g-titled{background:#ffd34d;color:#10233f}.g-burst{background:#c81d33;color:#ffffff}@media (max-width:379px){.live > .relay.g-runner{grid-template-columns:minmax(0,1fr) 58px}.g-runner > .face-pic{display:none}.g-plan b{font-size:14px;letter-spacing:-1px}.g-say{font-size:var(--fs-min)}.screen .btn.g-pull{gap:0 4px}.g-pull b{font-size:14px}}@media (max-width:359px){.g-plan b{font-size:13px}.g-field-gap{letter-spacing:-.8px}.g-pulls-title small{overflow:hidden}}.g-deciding{gap:6px !important;padding-top:6px !important}.g-deciding .g-team{overflow:clip}.screen .g-deciding .g-row{min-height:38px;padding-block:0}.g-deciding .g-who b{line-height:19px}.g-deciding .g-abilities > span{line-height:17px}.g-deciding .g-value{margin:1px 0}.g-deciding .g-value .rank{font-size:20px;line-height:21px}.g-deciding .g-value small{line-height:13px}.g-field{flex:none}.g-field-title{display:flex;align-items:baseline;justify-content:space-between;color:var(--ink-weak);font-size:var(--fs-min);line-height:17px;white-space:nowrap}.g-field-title b{color:var(--accent-deep);font-weight:800}.g-field-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}.g-field-row p{min-width:0;padding:1px 0;border:1px solid var(--line);border-radius:7px;background:var(--card);font-size:var(--fs-min);line-height:16px;text-align:center;white-space:nowrap}.g-field-row p > *{display:block;overflow:hidden}.g-field-row strong{font-size:15px;line-height:18px}.g-field-gap{font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.3px}.g-field-row [data-out]{background:#e4e8ee}.g-field-row p[data-mine]{border-color:var(--accent);background:var(--accent);color:#ffffff}.g-seasons{flex:none;display:flex;align-items:center;justify-content:center;gap:22px}.g-seasons span{position:relative;min-width:54px;border-radius:999px;background:#dfe5ee;color:#4b5668;font-size:14px;font-weight:700;line-height:22px;text-align:center}.g-seasons span + span::before{content:"→";position:absolute;right:100%;width:22px;color:var(--ink-weak);font-weight:400}.g-seasons [data-past]{background:#c3cede}.g-seasons [data-now][data-season="spring"]{background:#b3246b;color:#ffffff}.g-seasons [data-now][data-season="summer"]{background:#0b6a94;color:#ffffff}.g-seasons [data-now][data-season="autumn"]{background:#a23c08;color:#ffffff}.screen.train[data-season="spring"],.screen.train[data-season="spring"] .foot{background:#fdeef4}.screen.train[data-season="summer"],.screen.train[data-season="summer"] .foot{background:#e2f4fb}.screen.train[data-season="autumn"],.screen.train[data-season="autumn"] .foot{background:#fbeedd}.g-season-screen .body{flex:1;display:flex;flex-direction:column;min-height:420px}.g-season{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;border-radius:18px;overflow:hidden;color:#10233f;text-align:center}.g-season > *{position:relative}.g-season .g-season-art{position:absolute;inset:0}.g-season-name{font-size:30px;font-weight:800;line-height:1;white-space:nowrap}.g-season-name strong{display:block;font-size:150px;font-weight:800;line-height:170px}.g-season-note{padding:4px 14px;border-radius:999px;background:rgba(255,255,255,.85);font-size:17px;font-weight:700;line-height:26px;white-space:nowrap}.g-season[data-season="spring"]{background:linear-gradient(#bfe3ff,#ffe1ec 60%,#ffb9d2)}.g-season[data-season="summer"]{background:radial-gradient(circle at 82% 12%,#fff7c9 0 46px,rgba(255,240,150,.55) 48px 84px,transparent 86px),linear-gradient(#2fa3e6,#a6e2ff 58%,#4fb36a 58.5%,#2c8a4c)}.g-season[data-season="autumn"]{background:linear-gradient(#ffd9a0,#ffb871 55%,#d9762f)}.g-season-art i{position:absolute;left:calc(var(--x) * 1%);top:calc(4% + var(--n) * 6.6%);width:18px;height:18px;border-radius:90% 10% 90% 10%;transform:rotate(calc(var(--n) * 47deg))}.g-season[data-season="spring"] .g-season-art i{background:#ff8fb8}.g-season[data-season="autumn"] .g-season-art i{background:#c23b12}.g-season[data-season="autumn"] .g-season-art i:nth-child(3n){background:#f2b01e}.g-season[data-season="summer"] .g-season-art i{top:calc(6% + var(--n) * 2.6%);width:64px;height:20px;border-radius:999px;background:rgba(255,255,255,.8);transform:none}.g-season[data-season="summer"] .g-season-art i:nth-child(n + 6){display:none}[data-live] .g-season-name{animation:loom 320ms ease-out both}[data-live] .g-season-note{animation:flip-up 200ms 300ms ease-out both}[data-live] .g-season:not([data-season="summer"]) .g-season-art i{animation:g-flutter 1300ms linear both}[data-live] .g-season[data-season="summer"] .g-season-art i{animation:g-drift 1300ms linear both}@keyframes g-flutter{from{transform:translate(24px,-90px) rotate(calc(var(--n) * 47deg - 160deg))}}@keyframes g-drift{from{transform:translateX(-40px)}to{transform:translateX(10px)}}
+</style>
 </head>
 <body>
 <div id="app" aria-live="polite"></div>
@@ -11373,6 +11377,1421 @@ else boot();
 }
 })();
 //# sourceURL=src/ui/boot.js
+</script>
+<script>
+/* ---- src/simple/policy.js ---- */
+
+
+
+
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+
+var policy = {};
+
+
+
+
+
+policy.bursts = [
+{ key: 'burst3', from: 75, times: { brake: 0.47, good: 0.4, fast: 1, blaze: 8.15 } },
+{ key: 'burst2', from: 60, times: { brake: 0.84, good: 0.5, fast: 1, blaze: 5.83 } },
+{ key: 'burst1', from: 0, times: { brake: 1.06, good: 0.6, fast: 1, blaze: 4.55 } },
+];
+
+policy.paceSec = 26;
+
+policy.minGainSec = 20;
+
+
+policy.stars = { all: 6, back: 3 };
+
+policy.skyBet = 0.75;
+
+policy.noiseSec = 12;
+
+
+
+
+
+policy.tickets = {
+rare: { label: 'レア', recruit: { tiers: ['high', 'high', 'high', 'high', 'mid', 'mid'], bonus: 2, genius: [0.25, 0.4], say: ['天才 約26%', '強さ+6'] }, train: { growth: 1.2, huge: 2, say: ['伸び1.2倍', '大当たり2倍'] } },
+super: { label: 'スーパー', recruit: { tiers: ['high', 'high', 'high', 'high', 'high', 'high'], bonus: 5, genius: [0.6, 0.7], say: ['天才 約65%', '強さ+11'] }, train: { growth: 1.5, huge: 4, say: ['伸び1.5倍', '大当たり4倍'] } },
+};
+policy.plainSay = { recruit: ['天才 約9%', 'ふつう'], train: ['ふつうの伸び'] };
+
+policy.award = function (last, sponsors) {
+var out = [];
+if (last && last.won) out.push({ from: '総合優勝', kind: 'super', n: 1 }, { from: '総合優勝', kind: 'rare', n: 1 });
+else if (last && last.ran && last.rank <= Dopa.config.money.topRank) out.push({ from: '総合' + last.rank + '位', kind: 'super', n: 1 });
+else if (last && last.seeded) out.push({ from: 'シード権', kind: 'rare', n: 1 });
+var most = Dopa.config.money.sponsor.range[1];
+if (sponsors > 0) out.push({ from: 'スポンサー' + sponsors + '社', kind: 'rare', n: sponsors >= most ? 2 : 1 });
+return out;
+};
+
+function having(holder, key, value, fn) {
+var old = holder[key];
+holder[key] = value;
+try { return fn(); } finally { holder[key] = old; }
+}
+
+policy.scout = function (state, kind) {
+var ticket = policy.tickets[kind];
+if (!ticket) return state;
+var config = Dopa.config;
+var mode = config.modes.filter(function (m) { return m.key === state.mode; })[0];
+var tiers = config.member.tiers.map(function (t) {
+return t.key !== 'high' ? t : Object.assign({}, t, { reads: t.reads.map(function (read, i) {
+return Object.assign({}, read, { paces: [{ key: 'early', prob: Math.round((1 - ticket.recruit.genius[i]) * 100) / 100 }, { key: 'genius', prob: ticket.recruit.genius[i] }] });
+}) });
+});
+return having(config.member, 'tiers', tiers, function () {
+return having(config.recruit, 'tiers', ticket.recruit.tiers, function () {
+return Object.assign({}, state, { candidates: Dopa.member.createCandidates({
+seed: state.seed, year: state.year, prestige: state.prestige, members: state.members,
+mode: Object.assign({}, mode, { recruitBonus: mode.recruitBonus + ticket.recruit.bonus }),
+}) });
+});
+});
+};
+
+policy.boost = function (kind, fn) {
+var ticket = policy.tickets[kind];
+if (!ticket) return fn();
+return having(Dopa.config.train, 'places', Dopa.config.train.places.map(function (p) {
+var effects = Dopa.config.member.abilities.map(function (a) {
+var own = p.effects.filter(function (e) { return e.ability === a.key; })[0];
+return { ability: a.key, times: (own ? own.times : 1) * ticket.train.growth };
+});
+return Object.assign({}, p, { effects: effects, hugeTimes: p.hugeTimes * ticket.train.huge });
+}), fn);
+};
+
+
+
+
+policy.titles = { section: 6, record: 4, face: 4, all: 3, weather: 40, liked: 20 };
+
+policy.effectsOf = function (prizes, year, likeKey) {
+var got = (Array.isArray(prizes) ? prizes : []).filter(function (p) { return p.year < year; });
+if (!got.length) return [];
+var t = policy.titles;
+var out = [];
+Dopa.member.titles(got).forEach(function (x) {
+var kind = Dopa.config.title.kinds.filter(function (k) { return x.key.indexOf(k.key) === 0; })[0];
+if (kind.weather) out.push({ label: x.label, weather: kind.weather, sec: likeKey === kind.weather ? t.liked : t.weather });
+else if (kind.key === 'all') out.push({ label: x.label, no: null, plus: t.all });
+else if (kind.key === 'record') {
+got.filter(function (p) { return p.isRecord; }).map(function (p) { return p.section; }).filter(function (no, i, list) { return list.indexOf(no) === i; })
+.forEach(function (no) { out.push({ label: x.label, no: no, plus: t.record }); });
+} else out.push({ label: x.label, no: Number(x.key.slice(kind.key.length)), plus: t[kind.key] });
+});
+return out;
+};
+
+policy.plusOf = function (prizes, year, no) {
+return policy.effectsOf(prizes, year, null).reduce(function (n, e) { return n + (e.plus && (e.no === null || e.no === no) ? e.plus : 0); }, 0);
+};
+function quickSec(prizes, year, likeKey, weather) {
+return policy.effectsOf(prizes, year, likeKey).reduce(function (n, e) { return n + (e.weather === weather ? e.sec : 0); }, 0);
+}
+var now = 1;
+
+
+function addTitles() {
+var member = Dopa.member;
+if (member.fit.titled) return;
+['view', 'apply', 'recruitBoard', 'trainBoard'].forEach(function (name) {
+var original = Dopa.season[name];
+var entry = function (state) {
+now = state.year;
+var out = original.apply(this, arguments);
+
+if (name === 'view') out.members.forEach(function (m) { m.won = state.members.filter(function (x) { return x.id === m.id; })[0].prizes; });
+return out;
+};
+Dopa.season[name] = entry;
+if (Dopa.engine) Dopa.engine[name] = entry;
+});
+var fit = member.fit;
+member.fit = function (person, section) {
+
+return fit(person, section) + (person.prizes && person.prizes.length ? policy.plusOf(person.prizes, now, section.no) : 0);
+};
+member.fit.titled = true;
+var perform = Dopa.race.perform;
+Dopa.race.perform = function (section, person, form, callKey, weather, slip, like) {
+var ran = perform.apply(this, arguments);
+var sec = person.prizes && person.prizes.length ? quickSec(person.prizes, now, like, weather) : 0;
+return sec ? Object.assign({}, ran, { time: ran.time - sec }) : ran;
+};
+}
+
+policy.tune = function (config) {
+addTitles();
+config.race.rivals.paceSec = policy.paceSec;
+config.race.swapsPerDay = 99;
+config.call.kinds = config.call.kinds.filter(function (k) { return !/^burst/.test(k.key); }).map(function (k) { return Object.assign({}, k, { share: 0 }); })
+.concat(policy.bursts.map(function (b) {
+return { key: b.key, label: '爆発ねらい', note: '激走かブレーキが出やすい', rare: 'normal', share: 1, weightTimes: b.times, moves: { from: ['hold'], to: 'brake' }, accidentTimes: 1, inWeather: null };
+}));
+config.call.hand = policy.bursts.length;
+};
+
+
+
+function sections() { return Dopa.config.race.sections; }
+function byId(view, id) { return view.members.filter(function (m) { return m.id === id; })[0]; }
+function abilitiesOf(m) {
+var out = {};
+m.abilities.forEach(function (a) { out[a.key] = a.value; });
+return out;
+}
+function sum(list) { return list.reduce(function (a, b) { return a + b; }, 0); }
+
+
+function assign(costs, count) {
+var best = [{ sec: 0, picks: [] }];
+costs.forEach(function (row, who) {
+var next = best.slice();
+best.forEach(function (b, used) {
+if (!b) return;
+for (var s = 0; s < count; s += 1) {
+var to = used | (1 << s);
+if (to === used) continue;
+var sec = b.sec + row[s];
+if (!next[to] || sec < next[to].sec - 1e-9) {
+var picks = b.picks.slice();
+picks[s] = who;
+next[to] = { sec: sec, picks: picks };
+}
+}
+});
+best = next;
+});
+return best[(1 << count) - 1].picks;
+}
+
+
+
+policy.placeOf = function (no, value) {
+var section = sections()[no - 1];
+var r = Dopa.config.race.rivals;
+var tiers = Dopa.slot.raceProbabilities(r.nerve, null);
+var mean = sum(tiers.map(function (t) { return t.prob * t.tier.sec; }));
+var spread = sum(tiers.map(function (t) { return t.prob * Math.pow(t.tier.sec - mean, 2); })) * 2 / Math.pow(section.secPerPoint, 2);
+var wide = Math.sqrt(r.yearSpread * r.yearSpread + r.sectionSpread * r.sectionSpread + spread);
+var ahead = 0;
+for (var i = 0; i < r.count; i += 1) ahead += Dopa.util.normalCdf((r.weakest + r.step * i + r.paceSec / section.secPerPoint - value) / wide);
+return Math.round(1 + ahead);
+};
+
+
+function plainSec(m, section) { return -section.secPerPoint * Dopa.member.fit({ abilities: abilitiesOf(m), prizes: m.won }, section); }
+
+policy.burstOf = function (m) {
+var nerve = abilitiesOf(m).nerve;
+return policy.bursts.filter(function (b) { return nerve >= b.from; })[0].key;
+};
+
+policy.expect = function (m, section, weather, burst) {
+var race = Dopa.race;
+var abilities = abilitiesOf(m);
+var call = burst ? policy.burstOf(m) : null;
+var fit = race.fitUnder(section, Dopa.member.fit({ abilities: abilities, prizes: m.won }, section), abilities, weather);
+var tiers = Dopa.slot.raceProbabilities(abilities.nerve, call, race.effectOn(section, weather).tierTimes, weather);
+var slip = race.canSlip(section, weather) ? race.slipChance(abilities.rough, call) * Dopa.util.average(Dopa.config.race.accident.sec) : 0;
+var like = m.like && m.like.key === weather ? Dopa.config.race.likes.sec : 0;
+return -section.secPerPoint * fit + sum(tiers.map(function (t) { return t.prob * t.tier.sec; })) + slip - like - quickSec(m.won, now, m.like ? m.like.key : null, weather);
+};
+
+
+policy.settle = function (view, lineup, ready) {
+var people = view.members.filter(function (m) { return !ready || m.canRun; });
+var costs = people.map(function (m) { return sections().map(function (s) { return plainSec(m, s); }); });
+var picks = assign(costs, sections().length);
+var best = picks.map(function (i) { return people[i].id; });
+if (!lineup) return best;
+var at = lineup.map(function (id) { return people.map(function (m) { return m.id; }).indexOf(id); });
+if (at.indexOf(-1) >= 0) return best;
+function total(list) { return sum(list.map(function (who, s) { return costs[who][s]; })); }
+return total(at) - total(picks) >= policy.minGainSec ? best : lineup;
+};
+
+
+
+
+policy.targetOf = function (forecast) {
+return forecast.odds.filter(function (o) { return o.key !== Dopa.config.race.weathers[0].key; }).reduce(function (a, b) { return b.percent > a.percent ? b : a; });
+};
+
+
+
+
+policy.plans = function (view, lineup, o) {
+var days = sections().filter(function (s) { return o.leg === 'all' || s.leg === o.leg; });
+var from = sections().indexOf(days[0]);
+var pool = view.members.filter(function (m) { var at = lineup.indexOf(m.id); return m.canRun && (at < 0 || days.indexOf(sections()[at]) >= 0); });
+var targets = {};
+days.forEach(function (s) { targets[s.leg] = policy.targetOf(o.forecast[s.leg]); });
+var on = {
+hit: function (leg) { return [targets[leg]]; },
+miss: function (leg) { return o.forecast[leg].odds.filter(function (x) { return x.key !== targets[leg].key; }); },
+any: function (leg) { return o.forecast[leg].odds; },
+};
+function mean(m, s, burst, odds) {
+return sum(odds.map(function (x) { return x.percent * policy.expect(m, s, x.key, burst); })) / sum(odds.map(function (x) { return x.percent; }));
+}
+function gap(next, burst, when) {
+return sum(days.map(function (s, i) { return mean(byId(view, next[from + i]), s, burst, when(s.leg)) - mean(byId(view, lineup[from + i]), s, false, when(s.leg)); }));
+}
+
+function pick(burst, when, must, noise) {
+var picks = assign(pool.map(function (m, a) {
+return days.map(function (s, b) { return when.reduce(function (t, w) { return t + w[1] * mean(m, s, burst, w[0](s.leg)); }, 0) + (noise ? noise[a][b] : 0) - (must.indexOf(m) >= 0 ? 1e5 : 0); });
+}), days.length);
+var next = lineup.slice();
+picks.forEach(function (who, i) { next[from + i] = pool[who].id; });
+return next;
+}
+function draw() { return pool.map(function () { return days.map(function () { return o.rng.normal(0, policy.noiseSec); }); }); }
+
+var stars = pool.slice().sort(function (a, b) { return abilitiesOf(b).nerve - abilitiesOf(a).nerve || (lineup.indexOf(b.id) >= 0) - (lineup.indexOf(a.id) >= 0); }).slice(0, policy.stars[o.leg]);
+var noise = { sky: draw(), burst: draw() };
+function plan(key, next, burst) { return { key: key, lineup: next, burst: burst, targets: targets, hit: gap(next, burst, on.hit), miss: gap(next, burst, on.miss) }; }
+var bet = [[on.hit, policy.skyBet], [on.miss, 1 - policy.skyBet]];
+var sky = o.chosen === 'sky' ? lineup : pick(false, bet, [], noise.sky);
+if (gap(sky, false, on.hit) >= 0) sky = o.chosen === 'sky' ? lineup : pick(false, bet, [], null);
+return [plan('usual', lineup, false), plan('sky', sky, false), plan('burst', o.chosen === 'burst' ? lineup : pick(true, [[on.any, 1]], stars, noise.burst), true)];
+};
+
+
+
+
+policy.odds = { runs: 400, great: 0.1 };
+
+function dice(section, weather, fit, abilities, call, like) {
+var race = Dopa.race;
+var base = race.sectionTime(section, race.fitUnder(section, fit, abilities, weather), 0);
+var tiers = Dopa.slot.raceProbabilities(abilities.nerve, call, race.effectOn(section, weather).tierTimes, weather);
+var slip = race.canSlip(section, weather) ? race.slipChance(abilities.rough, call) : 0;
+var hurt = Dopa.util.average(Dopa.config.race.accident.sec);
+return function (u, v, w) {
+var i = 0;
+while (i < tiers.length - 1 && u >= tiers[i].prob) { u -= tiers[i].prob; i += 1; }
+return base + tiers[i].tier.sec + (v < slip ? hurt : 0) - (typeof like === 'number' ? like : w < like.prob ? like.sec : 0);
+};
+}
+
+
+policy.prospect = function (view, plans, o) {
+var cfg = Dopa.config.race;
+var days = sections().filter(function (s) { return o.leg === 'all' || s.leg === o.leg; });
+var legs = days.map(function (s) { return s.leg; }).filter(function (l, i, list) { return list.indexOf(l) === i; });
+var made = {};
+function die(id, no, weather, make) { var k = id + '|' + no + '|' + weather; return made[k] || (made[k] = make()); }
+function likes(weather) { var kind = cfg.likes.kinds.filter(function (k) { return k.key === weather; })[0]; return { prob: kind ? kind.share : 0, sec: cfg.likes.sec }; }
+var rivals = o.rivals.map(function (r) {
+var power = Dopa.util.average(r.fits);
+return { name: r.name, fits: r.fits, abilities: { nerve: cfg.rivals.nerve, rough: cfg.rivals.rough.base + cfg.rivals.rough.pull * (power - cfg.rivals.rough.base), stamina: power } };
+});
+function start(name, isMine) { return o.standings ? o.standings.filter(function (t) { return isMine ? t.isMine : t.name === name; })[0].total : 0; }
+var from = rivals.map(function (r) { return start(r.name, false); });
+var mine = start(null, true);
+var totals = rivals.map(function () { return 0; });
+var own = 0;
+var ranks = plans.map(function () { return []; });
+for (var n = 0; n < policy.odds.runs; n += 1) {
+var sky = {};
+legs.forEach(function (l) {
+var u = o.rng.next() * 100;
+var odds = o.forecast[l].odds;
+var i = 0;
+while (i < odds.length - 1 && u >= odds[i].percent) { u -= odds[i].percent; i += 1; }
+sky[l] = odds[i].key;
+});
+var times = rivals.map(function (r, at) {
+return from[at] + sum(days.map(function (s) {
+var w = sky[s.leg];
+return die('r' + at, s.no, w, function () { return dice(s, w, r.fits[sections().indexOf(s)], r.abilities, null, likes(w)); })(o.rng.next(), o.rng.next(), o.rng.next()) - cfg.rivals.paceSec;
+}));
+});
+times.forEach(function (t, at) { totals[at] += t; });
+var luck = days.map(function () { return [o.rng.next(), o.rng.next()]; });
+plans.forEach(function (p, at) {
+var time = mine + sum(days.map(function (s, i) {
+var w = sky[s.leg];
+var id = p.lineup[sections().indexOf(s)];
+return die((p.burst ? 'b' : 'm') + id, s.no, w, function () {
+var m = byId(view, id);
+var abilities = abilitiesOf(m);
+var likeKey = m.like ? m.like.key : null;
+return dice(s, w, Dopa.member.fit({ abilities: abilities, prizes: m.won }, s), abilities, p.burst ? policy.burstOf(m) : null, (likeKey === w ? cfg.likes.sec : 0) + quickSec(m.won, now, likeKey, w));
+})(luck[i][0], luck[i][1], 0);
+}));
+if (!at) own += time;
+ranks[at].push(1 + times.filter(function (t) { return t < time; }).length);
+});
+}
+var teams = o.standings ? o.standings.map(function (t) { return { name: t.name, isMine: t.isMine, total: t.total }; })
+: [{ name: null, isMine: true, total: own / policy.odds.runs }].concat(rivals.map(function (r, at) { return { name: r.name, isMine: false, total: totals[at] / policy.odds.runs }; }));
+teams.sort(function (a, b) { return a.total - b.total; });
+var me = teams.filter(function (t) { return t.isMine; })[0].total;
+return {
+teams: teams.map(function (t, i) { return { rank: i + 1, name: t.name, isMine: t.isMine, gapSec: Math.round(t.total - me) }; }),
+plans: ranks.map(function (list) {
+list.sort(function (a, b) { return a - b; });
+function share(max) { return list.filter(function (r) { return r <= max; }).length / list.length; }
+return { usual: list[Math.floor(list.length / 2)], great: list[Math.floor(list.length * policy.odds.great)], win: share(1), seed: share(cfg.seedRank) };
+}),
+};
+};
+
+policy.rivalsOf = function (seed, year) {
+return Dopa.race.rivalFits(seed, year).map(function (fits, i) { return { name: Dopa.names.rivals[i], fits: fits }; });
+};
+
+
+policy.rngOf = function (seed, year, leg) { return Dopa.rng.stream(seed, 'simple-lineup', year, leg); };
+
+
+policy.swaps = function (view, now, next) {
+var lineup = now.slice();
+var out = [];
+function put(at, id) {
+out.push({ type: 'swap', section: sections()[at].no, memberId: id });
+lineup[at] = id;
+}
+for (;;) {
+var wrong = lineup.map(function (id, i) { return id === next[i] ? -1 : i; }).filter(function (i) { return i >= 0; });
+if (!wrong.length) return out;
+var ready = wrong.filter(function (i) { return lineup.indexOf(next[i]) < 0; })[0];
+if (ready !== undefined) { put(ready, next[ready]); continue; }
+var spare = view.members.filter(function (m) { return m.canRun && lineup.indexOf(m.id) < 0; })[0];
+if (!spare) return out;
+put(wrong[0], spare.id);
+}
+};
+
+
+policy.run = function (view, burst) {
+return { type: 'run', call: burst ? policy.burstOf(byId(view, view.race.lineup[view.race.next - 1].memberId)) : null };
+};
+
+
+
+
+policy.recruits = function (view, board) {
+var picks = [];
+while (picks.length < view.recruit.pick) picks.push(board(picks).suggest.index);
+return picks;
+};
+policy.train = function (view) {
+var train = view.train;
+var menus = {};
+train.menus.forEach(function (m) { menus[m.memberId] = m.suggested.no; });
+return { type: 'train', place: train.board.places.filter(function (p) { return p.best; }).concat(train.places)[0].key, menus: menus, keep: [] };
+};
+
+
+
+
+policy.play = function (api, state, choose, spend) {
+var lineup = null;
+var have = { rare: 0, super: 0 };
+for (;;) {
+var view = api.view(state);
+var step = function (a) { state = api.apply(state, a); view = api.view(state); };
+var pay = function (when) {
+var kind = spend ? spend(when, view, have) : 'normal';
+if (kind !== 'normal') have[kind] -= 1;
+return kind;
+};
+if (view.phase === 'contract') return state;
+if (view.phase === 'recruit') {
+policy.award(view.history[view.history.length - 1] || null, view.money.sponsors).forEach(function (a) { have[a.kind] += a.n; });
+if (!lineup) lineup = policy.settle(view, null, false);
+state = policy.scout(state, pay('recruit'));
+view = api.view(state);
+step({ type: 'recruit', picks: policy.recruits(view, function (p) { return api.recruitBoard(state, p); }) });
+lineup = policy.settle(view, lineup, false);
+} else if (view.phase === 'train' && !view.train.done) {
+var action = policy.train(view);
+policy.boost(pay('train'), function () { step(action); });
+lineup = policy.settle(view, lineup, view.train.done);
+} else if (view.phase === 'qualifier' && !view.qualifier.done) step({ type: 'qualify' });
+else if (view.phase === 'entry') {
+var forecast = view.entry.forecast;
+var draw = function (leg, now, chosen) {
+return policy.plans(view, now, { leg: leg, forecast: forecast, rng: policy.rngOf(state.seed, view.year, leg), chosen: chosen });
+};
+var plans = draw('all', lineup, null);
+var plan = plans[choose('all', plans, view, forecast)];
+step({ type: 'enter', lineup: plan.lineup });
+while (!view.race.done) {
+var section = sections()[view.race.next - 1];
+if (section.leg === 'back' && sections()[view.race.next - 2].leg === 'out') {
+var now = view.race.lineup.map(function (r) { return r.memberId; });
+plans = draw('back', now, plan.key);
+plan = plans[choose('back', plans, view, forecast)];
+policy.swaps(view, now, plan.lineup).forEach(step);
+}
+step(policy.run(view, plan.burst));
+}
+} else step({ type: 'next' });
+}
+};
+Dopa.simple = { policy: policy };
+})();
+//# sourceURL=src/simple/policy.js
+</script>
+<script>
+/* ---- src/simple/simple.js ---- */
+
+
+
+
+
+
+
+(function () {
+'use strict';
+var Dopa = globalThis.Dopa;
+var ui = Dopa.ui;
+var el = ui.el;
+var parts = ui.parts;
+var policy = Dopa.simple.policy;
+
+
+Dopa.config.storage.key = 'dopaekiden.simple.v1';
+
+policy.tune(Dopa.config);
+
+
+var ms = ui.motion.ms;
+ms.train = { season: 1300, reel: ms.train.reel, open: 1800, grow: 3000 };
+
+ms.race = Object.assign({}, ms.race, { reel: 1300, gap: 900, sky: 1200 });
+
+function isHand(event) { return !!event && event.isTrusted; }
+function playOrShow(event, before, events) {
+if (!isHand(event) || !ui.motion.play(before, events)) ui.showState();
+}
+
+function text(cls, t) { return el('span', { class: cls || null, 'data-nowrap': true, text: t }); }
+function find(list, key, value) { return list.filter(function (x) { return x[key] === value; })[0]; }
+function during(cue, beat) { return !!cue && cue.name === beat; }
+function screenOf(name) { return ui.findScreen(name); }
+
+function setButton(root, o) {
+var old = root.querySelector('[data-primary]');
+old.parentNode.insertBefore(parts.button(Object.assign({ key: 'go', primary: true }, o)), old);
+old.parentNode.removeChild(old);
+return root;
+}
+
+
+
+var FACE = 32;
+
+function effectWords(e) {
+if (e.weather) return find(Dopa.config.race.weathers, 'key', e.weather).label + 'の日に ' + e.sec + '秒速い';
+return (e.no === null ? 'どの区間でも' : e.no + '区で') + ' 総合力+' + e.plus;
+}
+function effectList(m, year) {
+var list = policy.effectsOf(m.won, year, m.like ? m.like.key : null);
+return list.length ? el('ul', { class: 'g-effects' }, list.map(function (e) { return el('li', {}, [el('b', { text: e.label }), ' ' + effectWords(e)]); })) : null;
+}
+
+var attachProfile = ui.profile.attach;
+ui.profile.attach = function (parent, id) {
+var ok = attachProfile(parent, id);
+var view = ok && ui.view();
+var m = view && find(view.members, 'id', id);
+var list = m && effectList(m, view.year);
+var honors = list && parent.querySelector('.honors');
+if (honors) honors.parentNode.appendChild(list);
+return ok;
+};
+
+function marksOf(no) {
+return find(Dopa.config.race.sections, 'no', no).weights.map(function (w) { return w.ability; });
+}
+
+var GROWN = [[14, 'dopa', '大化け'], [9, 'super', '急成長'], [5, 'rare', '成長']];
+var NEWS = [['awakened', '覚醒', 'good'], ['reformed', '改心', 'good'], ['injured', '故障', 'bad'], ['recovered', '回復', 'heal']];
+
+
+
+
+function team(view, o) {
+var last = view.year === view.years;
+var grown = o.grown;
+function row(x, i) {
+if (!x.memberId) return el('p', { class: 'g-row g-empty' }, [el('span', { class: 'g-no' }, [el('strong', { text: x.no + '区' })]), text(null, '空き（卒業）')]);
+var now = find(view.members, 'id', x.memberId);
+var open = !grown || i < grown.turn;
+var old = grown && find(grown.before.members, 'id', x.memberId);
+var m = open ? now : old;
+var was = grown && powerIn(grown.before, x);
+var power = open ? x : was;
+var up = grown && open ? x.value - was.value : x.change || 0;
+var gains = grown && open ? now.abilities.map(function (a, n) { return a.value - old.abilities[n].value; }) : null;
+var most = gains ? Math.max.apply(null, gains) : 0;
+var tag = null;
+if (gains) {
+var event = NEWS.filter(function (n) { return grown.last[n[0]].some(function (y) { return y.memberId === m.id; }); })[0];
+var tier = GROWN.filter(function (g) { return most >= g[0]; })[0];
+tag = event ? { tone: event[2], text: event[1] } : tier ? { tone: tier[1], text: tier[2] } : null;
+} else if (!m.canRun) tag = { tone: 'bad', text: '故障' };
+else if (o.isNew && m.isNew) tag = { tone: 'good', text: '新' };
+var talent = (o.talents && o.talents[m.id]) || m.pace || m.read;
+var plus = x.no ? policy.plusOf(m.won, view.year, x.no) : 0;
+if (o.tags && o.tags[m.id]) tag = o.tags[m.id];
+var marks = (x.no ? marksOf(x.no) : []).concat(o.mark || []);
+return el('button', {
+type: 'button', class: 'g-row', 'data-person': m.id, 'data-key': 'team-' + m.id, 'data-new': (!!grown && grown.live && i === grown.turn - 1) || !!x.landed, 'data-spin': !!x.spin,
+'data-wait': !open, 'data-moved': !!(o.moved && o.moved[m.id]), 'aria-description': '選手の詳細を見る', onclick: function () { ui.profile.open(m.id); },
+}, [
+el('span', { class: 'g-no' }, [el('strong', { text: x.no ? x.no + '区' : '控え' }), x.no ? el('small', { text: '予想' + policy.placeOf(x.no, power.value) + '位' }) : null]),
+ui.face(m.face, FACE, view.school.color),
+el('span', { class: 'g-main' }, [
+el('span', { class: 'g-who' }, [
+el('b', { 'data-name': true, text: ui.surname(m.name) }),
+el('small', { class: m.grade === Dopa.config.member.grades && !last ? 'g-last' : null, text: m.grade + '年' }),
+m.like ? parts.like(m.like, x.lit) : null,
+m.titles.length ? parts.title(m.titles[0]) : null,
+m.titles.length && m.titles[0].label.length > 4 ? null : el('small', { class: 'g-pace', text: talent.label }),
+tag ? el('em', { 'data-tone': tag.tone, text: tag.text }) : null,
+]),
+el('span', { class: 'g-abilities' }, m.abilities.map(function (a, n) {
+var gain = gains ? gains[n] : 0;
+return el('span', { 'data-mark': marks.indexOf(a.key) >= 0, 'data-top': gain > 0 && gain === most, 'aria-label': a.label + a.value }, [String(a.value), gain ? el('i', { text: '+' + gain }) : null]);
+})),
+]),
+
+el('span', { class: 'g-value' }, [
+el('small', {}, [x.no ? (!up && plus ? '称号+' + plus : null) : x.out ? '走れない' : (x.best || power.best) + '区なら', up ? el('i', { text: (up > 0 ? '+' : '−') + Math.abs(up) }) : null]),
+x.out ? null : parts.rank(power.rank, power.value),
+]),
+]);
+}
+return el('section', { class: 'g-team', 'data-ticket': o.ticket, 'aria-label': 'だれがどの区間を走るか' }, [
+o.title ? el('h2', {}, [o.title, el('small', { text: '予想＝区間順位の目安' })]) : null,
+el('div', { class: 'g-head', 'aria-hidden': 'true' }, view.members[0].abilities.map(function (a) { return text(null, a.label); }).concat(text('g-head-value', '総合力'))),
+].concat(o.rows.map(row), el('p', { class: 'g-foot', text: (o.title ? '' : '予想＝区間順位の目安。') + '総合力＝色つきの能力だけで計算した、その区間での強さ' })));
+}
+
+function bestOf(fits) {
+return fits.map(function (f, i) { return { best: i + 1, rank: f.rank, value: f.value }; }).reduce(function (a, b) { return b.value > a.value ? b : a; });
+}
+
+function powerIn(view, x) {
+var fits = find(view.phase === 'recruit' ? view.recruit.grid.members : view.train.grid, 'memberId', x.memberId).now;
+var no = x.no || x.best;
+return no ? { rank: fits[no - 1].rank, value: fits[no - 1].value } : bestOf(fits);
+}
+
+function rowsOf(view, lineup) {
+var rows = lineup.map(function (id, i) { return { no: i + 1, memberId: find(view.members, 'id', id) ? id : null }; });
+return rows.concat(view.members.filter(function (m) { return lineup.indexOf(m.id) < 0; }).map(function (m) { return { no: null, memberId: m.id }; }))
+.map(function (x) { return x.memberId ? Object.assign(x, powerIn(view, x)) : x; });
+}
+
+
+
+var usual = null;
+var KEPT = 'dopaekiden.simple.lineup';
+function keepSpring(year) {
+if (ui.params.guarded) return;
+try { globalThis.localStorage.setItem(KEPT, JSON.stringify({ year: year, lineup: usual, tickets: { rare: wallet.rare, super: wallet.super } })); } catch (e) {   }
+}
+
+function keptSpring(year) {
+try {
+var kept = JSON.parse(globalThis.localStorage.getItem(KEPT));
+return kept && kept.year === year ? kept : null;
+} catch (e) { return null; }
+}
+
+function lineupOf(view) {
+if (!usual) {
+var kept = keptSpring(view.year);
+usual = kept && Array.isArray(kept.lineup) && kept.lineup.length === 8 ? kept.lineup : policy.settle(view, null, false);
+}
+return usual;
+}
+
+
+
+var KINDS = ['normal', 'rare', 'super'];
+var wallet = null;
+function labelOf(kind) { return kind === 'normal' ? '通常' : policy.tickets[kind].label; }
+function awardOf(view) { return policy.award(view.history[view.history.length - 1] || null, view.money.sponsors); }
+
+function receive(view) {
+if (!wallet) {
+var kept = keptSpring(view.year);
+var t = kept && kept.tickets;
+if (t && Number.isInteger(t.rare) && Number.isInteger(t.super) && t.rare >= 0 && t.super >= 0) { wallet = { year: view.year, rare: t.rare, super: t.super }; return; }
+wallet = { year: 0, rare: 0, super: 0 };
+}
+if (wallet.year === view.year) return;
+var got = awardOf(view);
+var had = { rare: wallet.rare, super: wallet.super };
+got.forEach(function (a) { wallet[a.kind] += a.n; });
+wallet.year = view.year;
+if (got.length) pop = getPop(got, had);
+}
+function ticketName(kind) { return labelOf(kind) + '券'; }
+
+function getPop(got, had) {
+var best = got.some(function (a) { return a.kind === 'super'; }) ? 'super' : 'rare';
+return {
+kind: best, title: 'ガチャ券ゲット！', lead: '新入生ガチャと練習ガチャで使える', button: 'OK',
+rows: got.map(function (a) {
+return el('li', {}, [el('span', { class: 'g-get-from' }, [el('b', { text: a.from }), 'で']), el('strong', { class: 'g-ticket', 'data-kind': a.kind, text: ticketName(a.kind) + (a.n > 1 ? ' ×' + a.n : '') })]);
+}),
+foot: el('p', { class: 'g-get-have' }, [text(null, '手持ち')].concat(['rare', 'super'].map(function (k) {
+var up = wallet[k] > had[k];
+return el('span', { 'data-up': up, 'data-nowrap': true }, [labelOf(k) + ' ', up ? had[k] + '→' : null, el('b', { text: wallet[k] + '枚' })]);
+}))),
+done: function () { pop = null; ui.redraw(); },
+};
+}
+
+var HOW = 'シード権でレア券、' + Dopa.config.money.topRank + '位以内でスーパー券';
+function pay(kind) { if (kind !== 'normal') wallet[kind] -= 1; }
+
+
+function puller(when, title, hint, onpull) {
+var have = wallet || { rare: 0, super: 0 };
+function button(kind) {
+var n = have[kind];
+var words = kind === 'normal' ? policy.plainSay[when] : policy.tickets[kind][when].say;
+var b = parts.button({
+key: kind === 'normal' ? 'go' : 'ticket-' + kind, primary: kind === 'normal', disabled: kind !== 'normal' && !n,
+onclick: function (event) { if (!ui.tapGuard.blocks(event)) onpull(event, kind); },
+label: [el('b', { text: labelOf(kind) + 'で引く' }), kind === 'normal' ? null : el('i', { text: n ? '券 ' + n + '枚' : '券がない' }), el('small', { text: words.join('・') })],
+});
+b.className += ' g-pull';
+b.setAttribute('data-kind', kind);
+return b;
+}
+return el('div', { class: 'g-pulls' }, [el('p', { class: 'g-pulls-title' }, [el('b', { text: title }), hint ? el('small', { text: hint }) : null]), el('p', { class: 'g-pulls-how', text: HOW }), button('rare'), button('super'), button('normal')]);
+}
+function gachaName(kind, base) { return kind === 'normal' ? base : labelOf(kind) + base; }
+
+var pop = null;
+var moved = {};
+
+function movesOf(view, from, to) {
+function at(lineup, id) { var i = lineup.indexOf(id); return i < 0 ? null : i + 1; }
+return view.members.map(function (m) { return { m: m, from: at(from, m.id), to: at(to, m.id) }; })
+.filter(function (x) { return x.from !== x.to; })
+.sort(function (a, b) { return (a.to || 9) - (b.to || 9) || a.from - b.from; });
+}
+function spot(no) { return no ? no + '区' : '控え'; }
+
+function moveRow(view, x, fresh) {
+return el('li', { 'data-to': x.to ? 'run' : 'rest' }, [
+ui.face(x.m.face, FACE, view.school.color),
+el('span', { class: 'g-move-who' }, [text(null, x.m.grade + '年の'), el('b', { 'data-name': true, text: ui.surname(x.m.name) }), text(null, 'が')]),
+el('span', { class: 'g-move-to' }, [x.from || !fresh || !x.m.isNew ? text(null, spot(x.from)) : null, x.from || !fresh || !x.m.isNew ? el('i', { text: '→' }) : null, el('strong', { text: spot(x.to) })]),
+]);
+}
+function ask(view, o) {
+var moves = movesOf(view, o.from, o.to);
+if (!moves.length) return false;
+pop = { title: o.title, lead: o.lead, rows: moves.map(function (x) { return moveRow(view, x, o.fresh); }), button: o.button, done: function (event) {
+pop = null;
+moved = {};
+moves.forEach(function (x) { moved[x.m.id] = true; });
+o.done(event);
+} };
+return true;
+}
+
+function settle(view, ready, fresh) {
+var from = lineupOf(view);
+var to = policy.settle(view, from, ready);
+moved = {};
+var hurt = from.map(function (id) { return find(view.members, 'id', id); }).filter(function (m) { return ready && m && !m.canRun; })[0];
+var left = from.filter(function (id) { return !find(view.members, 'id', id); }).length;
+ask(view, {
+from: from, to: to, fresh: fresh, title: '区間が変わりました',
+lead: hurt ? ui.surname(hurt.name) + 'が故障で走れない' : left ? '卒業で空いた' + left + 'つの区間が埋まった' : '伸びに合わせて、いちばん速い並びになった',
+button: 'OK', done: function () { usual = to; ui.redraw(); },
+});
+}
+function popSheet() {
+return pop && { pop: pop, title: pop.title };
+}
+
+var attach = ui.sheet.attach;
+ui.sheet.attach = function (root, o) {
+if (!o.pop) return attach(root, o);
+var done = parts.button({ label: o.pop.button, key: 'sheet-close', primary: true, onclick: function (event) { o.pop.done(event); ui.tapGuard.start(); } });
+Array.prototype.forEach.call(root.children, function (n) { n.setAttribute('inert', ''); });
+root.insertBefore(el('div', { class: 'screen sheet-back g-pop-back' }, [
+el('div', { class: 'g-pop', 'data-get': o.pop.kind, role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title }, [
+el('h2', { text: o.title }),
+el('p', { class: 'g-pop-lead', text: o.pop.lead }),
+el('ul', { class: o.pop.kind ? 'g-gets' : 'g-moves scroll' }, o.pop.rows),
+o.pop.foot,
+done,
+]),
+]), root.firstChild);
+};
+
+
+
+var UNSAVED = 'この端末では保存できません。遊べますが、閉じると消えます';
+function back() { return parts.cardBack(); }
+
+var spring = null;
+
+function drawRookies(event, kind) {
+pay(kind);
+ui.app.state = policy.scout(ui.app.state, kind);
+ui.step({ type: 'recruit', picks: policy.recruits(ui.view(), function (p) { return Dopa.engine.recruitBoard(ui.app.state, p); }) });
+var before = ui.view();
+settle(before, false, true);
+
+var tried = Dopa.engine.apply(ui.app.state, policy.train(before)).events;
+spring = { year: before.year, kind: kind, before: before, opened: tried.filter(function (e) { return e.type === 'opened'; }) };
+playOrShow(event, before, [{ type: 'meet' }]);
+}
+
+ui.registerScreen('recruit', Object.assign({}, screenOf('recruit'), {
+render: function () {
+var view = ui.view();
+moved = {};
+lineupOf(view);
+receive(view);
+keepSpring(view.year);
+var backs = [];
+while (backs.length < view.recruit.pick) backs.push(el('div', { class: 'g-card', 'aria-hidden': 'true' }, [back()]));
+return parts.screen({
+name: 'recruit', scroll: true, head: parts.hud(view),
+body: [
+parts.ask('新入生ガチャ', view.recruit.pick + '人が入部'),
+el('div', { class: 'g-cards', 'data-kind': 'wait' }, backs),
+team(view, { rows: rowsOf(view, usual), title: 'だれがどの区間を走るか' }),
+ui.app.unsaved ? parts.notice(UNSAVED) : null,
+el('div', { class: 'leave' }, [parts.link('タイトルへ', 'title', function () { ui.toTitle(); })]),
+],
+foot: [puller('recruit', '新入生ガチャ', null, drawRookies)],
+});
+},
+sheet: popSheet,
+}));
+
+
+
+
+var RARE = { genius: 'dopa', late: 'super', early: 'rare', normal: null, lazy: 'miss' };
+var RARE_LABEL = { dopa: 'ドパ級', super: '激レア', rare: 'レア', miss: 'はずれ' };
+function opened(view, list, turn, live) {
+return el('div', { class: 'g-cards', 'data-kind': 'open' }, list.map(function (x, i) {
+if (i >= turn) return el('div', { class: 'g-card', 'aria-hidden': 'true', 'data-next': live && i === turn }, [back()]);
+var m = find(view.members, 'id', x.memberId);
+var rare = RARE[x.pace.key];
+var best = bestOf(find(view.train.grid, 'memberId', m.id).now);
+return el('div', { class: 'g-card', 'data-rare': rare, 'data-new': live && i === turn - 1 }, [
+el('span', { class: 'g-rare', text: RARE_LABEL[rare] || 'ふつう' }),
+ui.face(m.face, 38, view.school.color),
+el('p', { class: 'g-name' }, [el('span', { 'data-name': true, text: ui.surname(m.name) })]),
+el('p', { class: 'g-talent', 'data-long': x.pace.label.length > 2, text: x.pace.label }),
+el('p', { class: 'g-power' }, [el('small', { text: best.best + '区なら ' }), parts.rank(best.rank, best.value)]),
+]);
+}));
+}
+var shown = null;
+var SEASON = ['春', '夏', '秋'];
+var SEASON_KEY = ['spring', 'summer', 'autumn'];
+
+function seasonSteps(now) {
+return el('p', { class: 'g-seasons', 'aria-label': '練習は、春・夏・秋の3回' }, SEASON.map(function (t, i) { return el('span', { 'data-season': SEASON_KEY[i], 'data-now': i === now, 'data-past': i < now, text: t }); }));
+}
+
+function seasonCard(view, i, camp) {
+var note = [ '新しいチームで、走り込む', camp ? '合宿。いちばん伸びる季節' : '暑さの中で、走り込む', (view.exempt ? '本番' : '予選会') + 'まで、最後の練習'][i];
+var bits = [];
+while (bits.length < 14) bits.push(el('i', { style: '--n: ' + bits.length + '; --x: ' + (bits.length * 37 + 9) % 100 }));
+return el('section', { class: 'g-season', 'data-season': SEASON_KEY[i] }, [
+el('div', { class: 'g-season-art', 'aria-hidden': 'true' }, bits),
+seasonSteps(i),
+el('p', { class: 'g-season-name' }, [el('strong', { text: SEASON[i] }), text(null, 'の練習')]),
+el('p', { class: 'g-season-note', text: note }),
+]);
+}
+
+function spin(event, kind) {
+var view = ui.view();
+pay(kind);
+spring = null;
+ready = null;
+shown = { year: view.year, index: view.train.index, view: view, kind: kind };
+var action = policy.train(view);
+var events = policy.boost(kind, function () { return ui.step(action); });
+settle(ui.view(), ui.view().train.done, false);
+playOrShow(event, view, events);
+}
+
+
+var ready = null;
+function goTraining(event) {
+var view = ui.view();
+ready = { year: view.year, index: view.train.index };
+playOrShow(event, view, [{ type: 'season' }]);
+}
+function isReady(view) { return !!ready && !view.train.done && ready.year === view.year && ready.index === view.train.index; }
+
+function goRace(event) {
+ui.step({ type: 'next' });
+var view = ui.view();
+if (view.phase !== 'entry') return playOrShow(event, view, ui.step({ type: 'qualify' }));
+today = { year: view.year, forecast: view.entry.forecast, fits: view.entry.fits, plans: {}, looks: {} };
+ui.showState();
+}
+
+var train = screenOf('train');
+function isCamp(view) { return view.train.index === 2 && ['cross', 'altitude', 'abroad'].indexOf(policy.train(view).place) >= 0; }
+function talentsOf(o) { return o.opened.reduce(function (map, x) { map[x.memberId] = x.pace; return map; }, {}); }
+function meeting(view) { return !!spring && spring.year === view.year; }
+ui.registerScreen('train', Object.assign({}, train, {
+render: function (local, cue) {
+var view = ui.view();
+var last = view.train.last;
+if (!meeting(view) && !(last && shown && shown.year === view.year && shown.index === last.index)) return train.render(local, cue);
+if (during(cue, 'season')) {
+var card = parts.screen({
+name: 'train', head: parts.hud(view), body: [seasonCard(view, view.train.index - 1, isCamp(view))],
+foot: [parts.button({ label: ui.motion.skipLabel, key: 'go', primary: true, onclick: goTraining })],
+});
+card.className += ' g-season-screen';
+return card;
+}
+if (!cue && isReady(view)) {
+var at = view.train.index - 1;
+var pull = parts.screen({
+name: 'train', scroll: true, head: parts.hud(view),
+body: [
+seasonSteps(at),
+parts.ask(SEASON[at] + 'の練習ガチャ', view.qualifyChance === null ? null : '予選会の突破 ' + view.qualifyChance + '%'),
+team(view, { rows: rowsOf(view, usual), talents: meeting(view) ? talentsOf(spring) : null, title: 'だれがどの区間を走るか' }),
+],
+foot: [puller('train', '引くと、全員が伸びる', isCamp(view) ? '合宿。いちばん伸びる季節' : null, spin)],
+});
+pull.querySelector('.body').className += ' g-body';
+pull.setAttribute('data-season', SEASON_KEY[at]);
+return pull;
+}
+var body;
+var label;
+var onclick = goTraining;
+var now = 0;
+if (meeting(view)) {
+var before = spring.before;
+body = [
+parts.ask(cue ? '素質は…？' : '3人が入部！', spring.kind === 'normal' ? (cue ? null : '素質が開いた') : gachaName(spring.kind, 'ガチャ')),
+cue ? null : seasonSteps(0),
+opened(before, spring.opened, cue ? cue.step + 1 : spring.opened.length, !!cue),
+team(before, { rows: rowsOf(before, usual), talents: cue ? null : talentsOf(spring), isNew: true, moved: cue ? null : moved, title: 'だれがどの区間を走るか' }),
+];
+view = before;
+label = '春の練習へ';
+} else {
+var before_ = shown.view;
+now = last.index - 1;
+body = [
+seasonSteps(now),
+parts.ask(SEASON[last.index - 1] + 'の' + gachaName(shown.kind, '練習ガチャ'), cue || view.qualifyChance === null ? null : '予選会の突破 ' + view.qualifyChance + '%'),
+team(view, { rows: rowsOf(view, usual), moved: moved, ticket: shown.kind === 'normal' ? null : shown.kind, title: 'だれがどの区間を走るか', grown: { before: before_, last: last, turn: cue ? cue.step + 1 : view.members.length, live: !!cue } }),
+];
+if (cue) view = Object.assign({}, view, { season: before_.season });
+if (!cue && last.index === Dopa.config.train.count) {
+label = view.exempt ? '本番へ' : '予選会に挑む';
+onclick = goRace;
+} else if (!cue) label = SEASON[last.index] + 'の練習へ';
+}
+var root = parts.screen({ name: 'train', scroll: true, head: parts.hud(view), body: body, foot: [parts.button({ label: cue ? ui.motion.skipLabel : label, key: 'go', primary: true, onclick: onclick })] });
+root.querySelector('.body').className += ' g-body';
+root.setAttribute('data-season', SEASON_KEY[now]);
+return root;
+},
+sheet: popSheet,
+beats: function (cue) {
+return cue.find('meet') ? ['open'] : cue.find('season') ? ['season'] : cue.find('reelStopped') ? ['grow'] : [];
+},
+steps: { open: 3, grow: Dopa.config.member.grades * Dopa.config.member.perGrade },
+}));
+
+
+
+var qualifier = screenOf('qualifier');
+ui.registerScreen('qualifier', Object.assign({}, qualifier, {
+render: function (local, cue) {
+var root = qualifier.render(local, cue);
+var q = ui.view().qualifier;
+return !cue && q.done && q.result.passed ? setButton(root, { label: '本番へ', onclick: goRace }) : root;
+},
+}));
+
+
+
+
+var today = null;
+var DAY = { out: '1日目', back: '2日目' };
+var PLAN = { usual: 'いつもの並び', sky: '予報に合わせる', burst: '本番力に賭ける' };
+
+function daySections(leg) { return Dopa.config.race.sections.filter(function (s) { return leg === 'all' || s.leg === leg; }); }
+
+function deciding(view) {
+var r = view.race;
+return !!today && today.year === view.year && !r.done && !today.plans.back && find(r.sections, 'no', r.next).leg === 'back';
+}
+function signed(sec) { return ui.diff(Math.round(sec) || 0); }
+
+function forecastTable(legs, targets) {
+var kinds = Dopa.config.race.weathers.filter(function (w) { return legs.some(function (l) { return find(today.forecast[l].odds, 'key', w.key); }); });
+var cols = 'grid-template-columns: 64px repeat(' + kinds.length + ', minmax(0, 1fr))';
+return el('section', { class: 'g-sky', 'aria-label': '天気予報' }, [
+el('p', { class: 'g-sky-row', style: cols }, [el('b', { text: '天気予報' })].concat(kinds.map(function (w) { return text(null, w.label); }))),
+].concat(legs.map(function (l) {
+var odds = today.forecast[l].odds;
+var top = Math.max.apply(null, odds.map(function (o) { return o.percent; }));
+return el('p', { class: 'g-sky-row', style: cols }, [text(null, DAY[l])].concat(kinds.map(function (w) {
+var o = find(odds, 'key', w.key);
+return el('strong', { 'data-top': !!o && o.percent === top, 'data-target': !!targets && targets[l].key === w.key, 'data-nowrap': true, text: o ? o.percent + '%' : '—' });
+})));
+})));
+}
+function plansOf(view, leg, lineup) {
+return policy.plans(view, lineup, { leg: leg, forecast: today.forecast, rng: policy.rngOf(ui.app.state.seed, view.year, leg), chosen: today.plans.all ? today.plans.all.key : null });
+}
+function fitRow(plan, no) {
+var f = today.fits[plan.lineup[no - 1]][no - 1];
+return { no: no, memberId: plan.lineup[no - 1], rank: f.rank, value: f.value };
+}
+
+
+function lookAhead(view, leg, plans) {
+if (!today.looks[leg]) {
+var seed = ui.app.state.seed;
+today.looks[leg] = policy.prospect(view, plans, {
+leg: leg, forecast: today.forecast, rng: Dopa.rng.stream(seed, 'simple-odds', view.year, leg), rivals: policy.rivalsOf(seed, view.year), standings: leg === 'back' ? view.race.standings : null,
+});
+}
+return today.looks[leg];
+}
+
+function rivalsStrip(view, leg, teams) {
+var me = teams.filter(function (t) { return t.isMine; })[0].rank;
+var goal = Dopa.config.race.seedRank;
+var picks = [];
+[me, 1, 2, me <= goal ? goal + 1 : goal, me - 1, me + 1, 3, 4, 5].forEach(function (rank) { if (rank >= 1 && rank <= teams.length && picks.length < 5 && picks.indexOf(rank) < 0) picks.push(rank); });
+picks.sort(function (a, b) { return a - b; });
+return el('section', { class: 'g-field', 'aria-label': leg === 'all' ? '下馬評' : '1日目を終えた順位' }, [
+el('p', { class: 'g-field-title' }, [el('b', { text: leg === 'all' ? '下馬評（予想順位）' : '1日目を終えて' }), text(null, '差は自分から。' + goal + '位までシード権')]),
+el('div', { class: 'g-field-row' }, picks.map(function (rank) {
+var t = teams[rank - 1];
+return el('p', { 'data-mine': t.isMine, 'data-out': rank > goal }, [
+el('strong', { text: rank + '位' }), el('span', { 'data-name': true, text: ui.raceShortName(t.isMine ? view.school.name : t.name) }),
+text('g-field-gap', t.isMine ? '自分' : signed(t.gapSec)),
+]);
+})),
+]);
+}
+function percent(p) { return p > 0 && p < 0.01 ? '1%未満' : Math.round(p * 100) + '%'; }
+
+
+var TICK = 75;
+var SPIN = 4;
+var mixer = null;
+function mix(local, from, to) {
+clearTimeout(mixer);
+var at = {};
+var n = 0;
+to.forEach(function (id, i) { if (id !== from[i]) { at[i + 1] = SPIN + n; n += 1; } });
+local.mix = n && !calm() ? { step: 0, at: at, end: SPIN + n } : null;
+function tick() {
+mixer = setTimeout(function () {
+if (ui.app.local !== local || !local.mix) return;
+local.mix.step += 1;
+if (local.mix.step >= local.mix.end) local.mix = null;
+ui.redraw();
+if (local.mix) tick();
+}, TICK);
+}
+if (local.mix) tick();
+}
+
+
+function planScreen(view, local, leg, lineup, onchoose) {
+var plans = plansOf(view, leg, lineup);
+var plan = find(plans, 'key', local.plan || (leg === 'back' ? today.plans.all.key : 'usual'));
+var legs = leg === 'all' ? ['out', 'back'] : ['back'];
+var turning = local.mix;
+var ahead = lookAhead(view, leg, plans);
+function chanceOf(p) { return ahead.plans[plans.indexOf(p)]; }
+function nameOf(p) { return p.key === 'usual' && leg === 'back' ? 'いまの並び' : PLAN[p.key]; }
+function option(p) {
+var c = chanceOf(p);
+return el('button', {
+type: 'button', class: 'g-plan', 'data-key': 'plan-' + p.key, 'data-plan': p.key, 'aria-pressed': String(p === plan),
+onclick: function (event) {
+if (p === plan || ui.tapGuard.blocks(event)) return;
+local.plan = p.key;
+mix(local, plan.lineup, p.lineup);
+ui.redraw();
+},
+}, [el('b', { text: nameOf(p) }), el('small', {}, ['ふつう ', el('strong', { text: c.usual + '位' })]), el('small', {}, ['大当たり ', el('strong', { text: c.great + '位' })])]);
+}
+function say(p) {
+return '優勝 ' + percent(chanceOf(p).win) + '・シード権 ' + percent(chanceOf(p).seed) + (p.key !== 'usual' && !movesOf(view, lineup, p.lineup).length ? '（並びは同じ）' : '');
+}
+var moves = movesOf(view, lineup, plan.lineup);
+var tags = {};
+var framed = {};
+moves.forEach(function (x) {
+tags[x.m.id] = { tone: x.to ? 'good' : 'bad', text: spot(x.from) + '→' + spot(x.to) };
+framed[x.m.id] = true;
+});
+var people = view.members.filter(function (m) { return m.canRun; });
+var rows = daySections(leg).map(function (s, i) {
+if (turning && turning.at[s.no] > turning.step) {
+var m = people[(turning.step * 5 + i * 3) % people.length];
+var f = today.fits[m.id][s.no - 1];
+return { no: s.no, memberId: m.id, rank: f.rank, value: f.value, spin: true };
+}
+var x = fitRow(plan, s.no);
+var id = plan.lineup[s.no - 1];
+var like = find(view.members, 'id', id).like;
+return Object.assign(x, {
+change: x.value - fitRow({ lineup: lineup }, s.no).value,
+lit: plan.key === 'sky' && !!like && like.key === plan.targets[s.leg].key,
+landed: !!turning && turning.at[s.no] === turning.step,
+});
+});
+if (!turning) rows = rows.concat(moves.filter(function (x) { return !x.to; }).map(function (x) { return Object.assign({ no: null, memberId: x.m.id }, bestOf(today.fits[x.m.id])); }));
+return parts.screen({
+name: 'entry', scroll: true, head: parts.hud(view),
+body: [
+leg === 'back' ? parts.ask('2日目の並びを決める', '往路 ' + view.race.rank + '位') : null,
+forecastTable(legs, plan.key === 'sky' ? plan.targets : null),
+rivalsStrip(view, leg, ahead.teams),
+el('section', { class: 'g-plans', 'aria-label': 'おすすめの並び' }, [
+el('div', { class: 'g-plan-row' }, plans.map(option)),
+el('p', { class: 'g-say', 'data-plan': plan.key, text: say(plan) }),
+]),
+team(view, { rows: rows, title: null, tags: turning ? null : tags, moved: turning ? null : framed, mark: plan.burst ? 'nerve' : null }),
+],
+foot: [parts.button({ label: 'この並びに決定', key: 'go', primary: true, onclick: function (event) {
+if (local.mix) {
+local.mix = null;
+return ui.redraw();
+}
+onchoose(plan, event);
+} })],
+});
+}
+
+ui.registerScreen('entry', {
+render: function (local) {
+var view = ui.view();
+if (!today || today.year !== view.year) today = { year: view.year, forecast: view.entry.forecast, fits: view.entry.fits, plans: {}, looks: {} };
+var root = planScreen(view, local, 'all', lineupOf(view), function (plan, event) {
+today.plans.all = plan;
+playOrShow(event, view, ui.step({ type: 'enter', lineup: plan.lineup }));
+});
+root.querySelector('.body').className += ' g-body g-deciding';
+return root;
+},
+beats: function () { return []; },
+sample: screenOf('entry').sample,
+});
+
+
+
+var race = screenOf('race');
+
+function held(view, beat) {
+return { screen: 'race', name: beat, step: 0, beats: [beat], before: view, events: [], live: false, reached: function (b) { return beat === 'deal' || (b !== 'sky' && b !== 'charge' && b !== 'deal'); }, find: function () {}, elapsed: function () { return 0; } };
+}
+
+function bursting(view) {
+if (!today || today.year !== view.year) return false;
+var plan = find(view.race.sections, 'no', view.race.next).leg === 'back' ? today.plans.back : today.plans.all;
+return !!plan && plan.burst;
+}
+
+var REST = 500;
+var MORNING = 1200;
+var REST_CALM = 2600;
+var timer = null;
+function calm() { return globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+function waiting() {
+var view = ui.app.screen === 'race' && !ui.app.cue && ui.view();
+return !!view && view.phase === 'race' && !view.race.done && !deciding(view);
+}
+function arm(ms_) {
+clearTimeout(timer);
+timer = setTimeout(function () {
+if (!waiting()) return;
+if (document.hidden || pop || ui.app.local.log || ui.app.local.profile) return arm(400);
+run();
+}, ms_);
+}
+function run() {
+var view = ui.view();
+var events = ui.step(policy.run(view, bursting(view)));
+if (!ui.motion.play(view, events)) ui.showState();
+}
+
+function skipDay(leg) {
+if (ui.app.cue) ui.motion.finish();
+while (waiting() && find(ui.view().race.sections, 'no', ui.view().race.next).leg === leg) ui.step(policy.run(ui.view(), bursting(ui.view())));
+ui.showState();
+}
+var SKIP = 'skip-day';
+
+function skipButton(leg) {
+var button = parts.button({ label: 'スキップして' + DAY[leg] + 'の結果だけ見る', key: SKIP, onclick: function () { skipDay(leg); } });
+button.className += ' g-skip';
+return button;
+}
+if (globalThis.addEventListener) {
+globalThis.addEventListener('click', function (event) {
+if (!event.isTrusted || !ui.app.cue || ui.app.screen !== 'race' || !event.target.closest || !event.target.closest('[data-key="' + SKIP + '"]')) return;
+event.preventDefault();
+event.stopPropagation();
+if (!ui.tapGuard.blocks(event)) skipDay(legOf(ui.app.cue));
+}, true);
+}
+
+function legOf(cue) {
+var ran = cue.find('sectionRun');
+var r = ui.view().race;
+return find(r.sections, 'no', ran ? ran.run.section : r.next).leg;
+}
+function setSkip(root, leg) { replace(root.querySelector('[data-primary]'), skipButton(leg)); return root; }
+function replace(old, node) {
+old.parentNode.insertBefore(node, old);
+old.parentNode.removeChild(old);
+}
+
+
+function runnerCard(view) {
+var r = view.race;
+var section = find(Dopa.config.race.sections, 'no', r.next);
+var m = find(view.members, 'id', r.lineup[r.next - 1].memberId);
+var power = r.field.rows.filter(function (x) { return x.isMine; })[0];
+var marks = marksOf(section.no);
+var plus = policy.plusOf(m.won, view.year, section.no);
+var quick = policy.effectsOf(m.won, view.year, m.like ? m.like.key : null).filter(function (e) { return e.weather === r.weather[section.leg].key; })[0];
+return el('section', { class: 'relay g-runner' }, [
+ui.face(m.face, 44, view.school.color),
+el('div', { class: 'g-runner-main' }, [
+el('p', { class: 'g-runner-who' }, [
+text('g-runner-no', section.name), el('b', { 'data-name': true, text: ui.surname(m.name) }),
+plus ? text('g-titled', '称号+' + plus) : null,
+quick ? text('g-titled', quick.label + ' −' + quick.sec + '秒') : null,
+bursting(view) ? text('g-burst', '爆発ねらい') : null,
+]),
+el('div', { class: 'g-runner-abilities' }, m.abilities.map(function (a) {
+return el('p', { 'data-mark': marks.indexOf(a.key) >= 0 }, [text(null, a.label), el('strong', { text: String(a.value) })]);
+})),
+]),
+el('div', { class: 'g-value' }, [el('small', { text: '総合力' }), parts.rank(power.rank, power.value)]),
+]);
+}
+
+function morning(view) {
+var r = view.race;
+var section = find(r.sections, 'no', r.next);
+var root = race.render({}, held(view, 'deal'));
+replace(root.querySelector('.calling'), el('div', { class: 'middle' }, [
+el('section', { class: 'machine', 'data-weather': r.weather[section.leg].key }, [
+el('p', { class: 'strip' }, [text(null, section.name + 'の走り')]),
+el('div', { class: 'reels' }, [el('div', { class: 'reel' }, [parts.reelWindow(null)])]),
+]),
+r.standings ? ui.raceBoard({ race: r, slips: [], showSec: false, move: null, from: null, handoff: r.handoff.counts ? r.handoff : null, mass: r.massStart ? r.massStart.names.length : 0 })
+: ui.raceField(r.field, section.name + 'を走る人の強さ'),
+]));
+root.querySelector('.live').appendChild(runnerCard(view));
+var green = root.querySelector('.change');
+green.parentNode.removeChild(green);
+root.removeAttribute('data-choosing');
+return root;
+}
+
+
+function plainWords(root) {
+var same = root.querySelector('.report .same');
+if (same) same.textContent = '爆発ねらいでも、同じだった';
+return root;
+}
+function logSheet(local) {
+var o = race.sheet(local);
+if (o) o.body = o.body.slice(0, 2);
+return o;
+}
+ui.registerScreen('race', Object.assign({}, race, {
+render: function (local, cue) {
+var view = ui.view();
+var r = view.race;
+if (cue) {
+var shot = race.render(local, cue);
+
+if (cue.find('sectionRun') && ['reel', 'slip', 'gap', 'rank'].indexOf(cue.name) >= 0) replace(shot.querySelector('.relay'), runnerCard(cue.before));
+return setSkip(plainWords(shot), legOf(cue));
+}
+if (r.done) return plainWords(race.render(local, cue));
+if (deciding(view)) return second(view, local);
+var section = find(r.sections, 'no', r.next);
+var last = r.runs[r.runs.length - 1];
+var starts = !last || find(r.sections, 'no', last.section).leg !== section.leg;
+var root = starts ? morning(view) : race.render({}, held(view, 'sash'));
+if (!starts) replace(root.querySelector('.relay'), runnerCard(view));
+if (!ui.params.guarded) arm(calm() ? REST_CALM : starts ? MORNING : REST);
+return setSkip(plainWords(root), section.leg);
+},
+sheet: function (local) { return popSheet() || (deciding(ui.view()) ? null : logSheet(local)); },
+
+beats: function (cue) { return race.beats(cue).filter(function (b) { return b !== 'charge' && b !== 'deal' && !(b === 'sky' && cue.find('sectionRun')); }); },
+}));
+
+
+function second(view, local) {
+var now = view.race.lineup.map(function (x) { return x.memberId; });
+return planScreen(view, local, 'back', now, function (plan, event) {
+today.plans.back = plan;
+policy.swaps(view, now, plan.lineup).forEach(function (a) { ui.step(a); });
+playOrShow(event, view, [{ type: 'weatherSet', leg: 'back' }]);
+});
+}
+
+
+
+var result = screenOf('result');
+function runs(view) {
+var all = Dopa.config.race.rivals.count + 1;
+return parts.card('区間ごとの順位', [el('ul', { class: 'g-runs' }, view.race.runs.map(function (run) {
+var level = run.sectionRank <= Dopa.config.money.topRank ? 'strong' : run.sectionRank > all - 5 ? 'weak' : null;
+return el('li', { 'data-level': level }, [el('b', { text: find(view.race.sections, 'no', run.section).name }), el('span', { 'data-name': true, text: ui.surname(run.name) }), el('strong', { text: run.sectionRank + '位' })]);
+}))]);
+}
+ui.registerScreen('result', Object.assign({}, result, {
+sheet: function (local) {
+var o = result.sheet(local);
+if (o) o.body.forEach(function (n) { if (n) Array.prototype.slice.call(n.querySelectorAll('.log-call')).forEach(function (x) { x.textContent = '爆発ねらい'; }); });
+return o;
+},
+render: function (local) {
+var view = ui.view();
+var root = result.render(local, null);
+var regret = root.querySelector('.regret');
+regret.parentNode.insertBefore(runs(view), regret);
+regret.parentNode.removeChild(regret);
+var chosen = root.querySelector('.chosen-card');
+if (chosen) {
+chosen.querySelector('h2').textContent = '今年のふりかえり';
+var one = chosen.querySelector('.chosen-one');
+if (one) one.parentNode.removeChild(one);
+Array.prototype.slice.call(chosen.querySelectorAll('dt')).forEach(function (dt) {
+if (dt.textContent === '個人メニュー') dt.parentNode.parentNode.removeChild(dt.parentNode);
+else if (dt.textContent === '声の札') dt.textContent = '爆発ねらい';
+else if (dt.textContent === '春に取った') dt.textContent = '春に引いた';
+else if (dt.textContent === '今年の称号') {
+view.result.honors.forEach(function (h) {
+var m = view.members.filter(function (x) { return x.name === h.name; })[0];
+var list = m && m.grade < Dopa.config.member.grades && !view.result.isLastYear && effectList(m, view.year + 1);
+if (list) dt.parentNode.querySelector('dd').appendChild(el('div', { class: 'g-next' }, [text(null, '来年の' + ui.surname(m.name)), list]));
+});
+}
+});
+if (!chosen.querySelector('dt')) chosen.parentNode.removeChild(chosen);
+}
+return root;
+},
+beats: function () { return []; },
+}));
+
+
+
+var review = screenOf('review');
+function prizes(view) {
+var r = view.review;
+var sponsors = r.budget.sponsors;
+var list = policy.award({ ran: r.result !== 'failed', won: r.result === 'won', rank: r.rank, seeded: ['seeded', 'top3', 'won'].indexOf(r.result) >= 0 }, sponsors.after);
+var have = wallet || { rare: 0, super: 0 };
+function sum(kind) { return list.filter(function (a) { return a.kind === kind; }).reduce(function (n, a) { return n + a.n; }, have[kind]); }
+return el('section', { class: 'card g-prizes' }, [
+el('h2', {}, ['もらえるガチャ券', el('small', { text: '来年の春に届く' })]),
+el('ul', {}, list.map(function (a) { return el('li', {}, [text(null, a.from), el('strong', { 'data-kind': a.kind, text: labelOf(a.kind) + '券 ' + a.n + '枚' })]); })
+.concat(list.length ? [] : el('li', {}, [text(null, '今年は、もらえる券がない')]))),
+el('p', { class: 'g-have' }, ['来年の手持ち　レア ', el('b', { text: sum('rare') + '枚' }), '　スーパー ', el('b', { text: sum('super') + '枚' })]),
+el('p', { class: 'g-spons', text: 'スポンサー ' + (sponsors.before === sponsors.after ? '' : sponsors.before + '→') + sponsors.after + '社（シード権で増え、予選落ちで減る。' + sponsors.max + '社でレア券2枚）' }),
+]);
+}
+function calmWords(root, cls) {
+Array.prototype.slice.call(root.querySelectorAll(cls)).forEach(function (n) {
+if (n.textContent.indexOf('評判を') < 0) return;
+n.textContent = n.textContent.replace('評判を' + Dopa.config.contract.spare.cost + '使って', 'これまでの実績で');
+});
+return root;
+}
+ui.registerScreen('review', Object.assign({}, review, {
+render: function (local) {
+var view = ui.view();
+var root = review.render(local, null);
+['.rep', '.fund'].forEach(function (cls) {
+var card = root.querySelector(cls);
+if (!card) return;
+if (cls === '.fund') card.parentNode.insertBefore(prizes(view), card);
+card.parentNode.removeChild(card);
+});
+return calmWords(calmWords(root, '.ahead'), '.renewal-note');
+},
+beats: function () { return []; },
+}));
+var hud = parts.hud;
+parts.hud = function (view) { return calmWords(hud(view), '.hud-state'); };
+
+
+
+var title = screenOf('title');
+ui.registerScreen('title', Object.assign({}, title, {
+render: function (local) {
+var root = title.render(local);
+root.querySelector('.title-head').appendChild(el('p', { class: 'g-edition', text: 'かんたん版・引いて走るだけ' }));
+return root;
+},
+}));
+
+
+['create', 'resume'].forEach(function (name) {
+var original = ui[name];
+ui[name] = function (o) {
+spring = null;
+ready = null;
+usual = null;
+wallet = null;
+pop = null;
+moved = {};
+today = null;
+shown = null;
+if (name === 'create') { try { globalThis.localStorage.removeItem(KEPT); } catch (e) {   } }
+return original(o);
+};
+});
+})();
+//# sourceURL=src/simple/simple.js
 </script>
 </body>
 </html>

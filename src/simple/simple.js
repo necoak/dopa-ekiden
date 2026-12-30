@@ -188,9 +188,30 @@
       wallet = { year: 0, rare: 0, super: 0 }; // はじめての春と、券のなかった版の続き
     }
     if (wallet.year === view.year) return;
-    awardOf(view).forEach(function (a) { wallet[a.kind] += a.n; });
+    var got = awardOf(view);
+    var had = { rare: wallet.rare, super: wallet.super };
+    got.forEach(function (a) { wallet[a.kind] += a.n; });
     wallet.year = view.year;
+    if (got.length) pop = getPop(got, had);
   }
+  function ticketName(kind) { return labelOf(kind) + '券'; }
+  // 「○○で △△券ゲット！」：何で、どの券をもらったか。下に、手持ちがいくつ増えたか
+  function getPop(got, had) {
+    var best = got.some(function (a) { return a.kind === 'super'; }) ? 'super' : 'rare';
+    return {
+      kind: best, title: 'ガチャ券ゲット！', lead: '新入生ガチャと練習ガチャで使える', button: 'OK',
+      rows: got.map(function (a) {
+        return el('li', {}, [el('span', { class: 'g-get-from' }, [el('b', { text: a.from }), 'で']), el('strong', { class: 'g-ticket', 'data-kind': a.kind, text: ticketName(a.kind) + (a.n > 1 ? ' ×' + a.n : '') })]);
+      }),
+      foot: el('p', { class: 'g-get-have' }, [text(null, '手持ち')].concat(['rare', 'super'].map(function (k) {
+        var up = wallet[k] > had[k];
+        return el('span', { 'data-up': up, 'data-nowrap': true }, [labelOf(k) + ' ', up ? had[k] + '→' : null, el('b', { text: wallet[k] + '枚' })]);
+      }))),
+      done: function () { pop = null; ui.redraw(); },
+    };
+  }
+  // ガチャの画面に出す、もらい方（policy.award の順位の分。スポンサーの分は、もらったときに出る）
+  var HOW = 'シード権でレア券、' + Dopa.config.money.topRank + '位以内でスーパー券';
   function pay(kind) { if (kind !== 'normal') wallet[kind] -= 1; }
   // 引くボタン3つ。押したら、そのまま引く。下の大きいのが通常（同じ所を続けて押しても、券は減らない）、上の2つが券で引く。
   // when：'recruit' か 'train'。title：何を引くか。onpull(event, kind)
@@ -208,11 +229,11 @@
       b.setAttribute('data-kind', kind);
       return b;
     }
-    return el('div', { class: 'g-pulls' }, [el('p', { class: 'g-pulls-title' }, [el('b', { text: title }), hint ? el('small', { text: hint }) : null]), button('rare'), button('super'), button('normal')]);
+    return el('div', { class: 'g-pulls' }, [el('p', { class: 'g-pulls-title' }, [el('b', { text: title }), hint ? el('small', { text: hint }) : null]), el('p', { class: 'g-pulls-how', text: HOW }), button('rare'), button('super'), button('normal')]);
   }
   function gachaName(kind, base) { return kind === 'normal' ? base : labelOf(kind) + base; }
 
-  var pop = null; // 出ているポップアップ：{ title, lead, rows, button, done(event) }
+  var pop = null; // 出ているポップアップ：{ title, lead, rows, button, done(event)、券をもらったときだけ kind と foot }
   var moved = {}; // 直前のポップアップで動いた人（一覧で光らせる）
   // from から to へ、動く人 → [{ m, from, to }]（行き先の区間の順、控えに回る人は後ろ。null は控え）
   function movesOf(view, from, to) {
@@ -264,10 +285,11 @@
     var done = parts.button({ label: o.pop.button, key: 'sheet-close', primary: true, onclick: function (event) { o.pop.done(event); ui.tapGuard.start(); } });
     Array.prototype.forEach.call(root.children, function (n) { n.setAttribute('inert', ''); });
     root.insertBefore(el('div', { class: 'screen sheet-back g-pop-back' }, [
-      el('div', { class: 'g-pop', role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title }, [
+      el('div', { class: 'g-pop', 'data-get': o.pop.kind, role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title }, [
         el('h2', { text: o.title }),
         el('p', { class: 'g-pop-lead', text: o.pop.lead }),
-        el('ul', { class: 'g-moves scroll' }, o.pop.rows),
+        el('ul', { class: o.pop.kind ? 'g-gets' : 'g-moves scroll' }, o.pop.rows),
+        o.pop.foot,
         done,
       ]),
     ]), root.firstChild);
@@ -858,7 +880,7 @@
     var have = wallet || { rare: 0, super: 0 };
     function sum(kind) { return list.filter(function (a) { return a.kind === kind; }).reduce(function (n, a) { return n + a.n; }, have[kind]); }
     return el('section', { class: 'card g-prizes' }, [
-      el('h2', {}, ['もらえるガチャ券', el('small', { text: '新入生と練習で使える' })]),
+      el('h2', {}, ['もらえるガチャ券', el('small', { text: '来年の春に届く' })]),
       el('ul', {}, list.map(function (a) { return el('li', {}, [text(null, a.from), el('strong', { 'data-kind': a.kind, text: labelOf(a.kind) + '券 ' + a.n + '枚' })]); })
         .concat(list.length ? [] : el('li', {}, [text(null, '今年は、もらえる券がない')]))),
       el('p', { class: 'g-have' }, ['来年の手持ち　レア ', el('b', { text: sum('rare') + '枚' }), '　スーパー ', el('b', { text: sum('super') + '枚' })]),

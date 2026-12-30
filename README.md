@@ -26,6 +26,6 @@ Claude Code のクラウドセッションで、マルチエージェントの�
 ```
 node tools/gate.mjs          # 全ゲート（ビルド・テスト・静的チェック・画面・バランス）を1つの表に
 node tools/gate.mjs --quick  # バランスを省く
-node tools/make-simple.mjs 出力先.html  # かんたん版の1枚を作る（docs/simple.md）
+node tools/make-simple.mjs 出力先.html  # 試遊ページ用の1枚を作る（docs/simple.md）
 node --test tests/simple/simple.test.js  # かんたん版の通しのテスト
 ```
