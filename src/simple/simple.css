@@ -300,3 +300,12 @@
 .title-head { position: relative; }
 .title-head .g-sound { position: absolute; top: calc(var(--inset-top) + 12px); right: 12px; height: 32px; line-height: 30px; padding: 0 10px; }
 .title-head .g-sound::after { inset: -6px; }
+
+/* ---- 引退：同じ一覧の中で、抜ける4年生の行だけ灰色に ---- */
+.g-retire { flex: none; }
+.g-retire > p { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 4px 4px; font-size: 14px; white-space: nowrap; }
+.g-retire > p b { font-size: 17px; }
+.g-row[data-leave] { background: #dfe2e8; box-shadow: inset 4px 0 0 var(--danger); }
+.g-row[data-leave] .g-value { background: #6a7280; }
+.g-row[data-leave] .g-value :is(small, .rank, .rank strong) { color: #ffffff !important; }
+.review[data-allow-scroll] .body > * { flex: none; }

@@ -568,6 +568,36 @@ test('ガチャ券をもらった春は、何でどの券をもらったかと�
   assert.ok(seen.got > 3, JSON.stringify(seen));
 });
 
+test('引退：契約更新の画面に、春と同じ一覧が出る。引退の札は4年生だけに付き、空く区間が、次の春の空きと一致する', () => {
+  const t = load();
+  let want = null;
+  const seen = { years: 0, open: 0, dismissed: 0 };
+  play(t, 3, {
+    look(ui, env, cue) {
+      if (cue) return;
+      const view = ui.view();
+      if (view.phase === 'review') {
+        const rows = all(env, 'g-row');
+        if (view.review.verdict === 'dismissed') { seen.dismissed += 1; return assert.equal(rows.length, 0); }
+        assert.deepEqual(rows.map((r) => r.attrs['data-person']).filter(Boolean).sort(), view.members.map((m) => m.id).sort());
+        const out = rows.filter((r) => 'data-leave' in r.attrs);
+        assert.deepEqual(out.map((r) => r.attrs['data-person']).sort(), view.members.filter((m) => m.grade === 4).map((m) => m.id).sort());
+        assert.equal(out.length, view.review.next.leaves.length);
+        for (const r of rows) assert.equal(r.textContent.includes('引退'), out.includes(r));
+        for (const r of rows) assert.equal(r.querySelector('.g-abilities').childNodes.length, 5);
+        want = out.map((r) => r.textContent.match(/^([1-8])区/)).filter(Boolean).map((m) => +m[1]).sort();
+        assert.ok(env.root.querySelector('.g-retire').textContent.startsWith(`4年生${out.length}人が引退${want.length ? want.map((n) => n + '区').join('・') + 'が空く' : '空く区間はない'}`));
+        seen.years += 1;
+        seen.open += want.length;
+      } else if (view.phase === 'recruit' && want) {
+        assert.deepEqual(runners(env).map((id, i) => (id ? null : i + 1)).filter(Boolean), want);
+        want = null;
+      }
+    },
+  });
+  assert.ok(seen.years > 5 && seen.open > 5, JSON.stringify(seen));
+});
+
 test('ガチャ券は、同じ部員・同じ運で、伸びと新入生を強くするだけ。素質は変わらず、config は元に戻る', () => {
   const { D } = load();
   const P = D.simple.policy;

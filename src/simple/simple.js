@@ -74,7 +74,7 @@
   var NEWS = [['awakened', '覚醒', 'good'], ['reformed', '改心', 'good'], ['injured', '故障', 'bad'], ['recovered', '回復', 'heal']];
   // どの画面でも同じ一覧。1人が1行：区間・顔・名前・学年・天候・素質と、下に5つの能力、右はしにその区間の総合力（控えは、いちばん向く区間でのもの）。色の付いた能力が、その区間に効く
   // o：{ rows: [{ no（控えは null）, memberId（空いた区間は null）, rank, value }], title, talents: { id: 素質 }, isNew: 「新」を付けるか,
-  //      tags: { id: 札 }, ticket: 引いた券（一覧のふちを光らせる）, mark: 区間の能力のほかに色を付ける能力の key,
+  //      leaves: { id: true }（引退する人。行を灰色にする）, tags: { id: 札 }, ticket: 引いた券（一覧のふちを光らせる）, mark: 区間の能力のほかに色を付ける能力の key,
   //      grown: 練習のあとだけ { before: 前の view, last, turn: 何人めくれたか, live } }
   function team(view, o) {
     var last = view.year === view.years;
@@ -103,7 +103,7 @@
       var marks = (x.no ? marksOf(x.no) : []).concat(o.mark || []);
       return el('button', {
         type: 'button', class: 'g-row', 'data-person': m.id, 'data-key': 'team-' + m.id, 'data-new': (!!grown && grown.live && i === grown.turn - 1) || !!x.landed, 'data-spin': !!x.spin,
-        'data-wait': !open, 'data-moved': !!(o.moved && o.moved[m.id]), 'aria-description': '選手の詳細を見る', onclick: function () { ui.profile.open(m.id); },
+        'data-wait': !open, 'data-moved': !!(o.moved && o.moved[m.id]), 'data-leave': !!(o.leaves && o.leaves[m.id]), 'aria-description': '選手の詳細を見る', onclick: function () { ui.profile.open(m.id); },
       }, [
         el('span', { class: 'g-no' }, [el('strong', { text: x.no ? x.no + '区' : '控え' }), x.no ? el('small', { text: '予想' + policy.placeOf(x.no, power.value) + '位' }) : null]),
         ui.face(m.face, FACE, view.school.color),
@@ -139,7 +139,8 @@
   }
   // その局面での、その人の、その区間の力（控えは、いちばん向く区間。もう決まっていれば x.best の区間）
   function powerIn(view, x) {
-    var fits = find(view.phase === 'recruit' ? view.recruit.grid.members : view.train.grid, 'memberId', x.memberId).now;
+    var grid = view.phase === 'recruit' ? view.recruit.grid.members : view.phase === 'review' ? Dopa.advice.memberGrid(ui.app.state.members, []) : view.train.grid;
+    var fits = find(grid, 'memberId', x.memberId).now;
     var no = x.no || x.best;
     return no ? { rank: fits[no - 1].rank, value: fits[no - 1].value } : bestOf(fits);
   }
@@ -900,6 +901,24 @@
     });
     return root;
   }
+  // 引退：春や練習と同じ一覧で、抜ける4年生と、来年に空く区間を見せる
+  function retire(root, view) {
+    var card = root.querySelector('.next-year');
+    if (!card) return; // 解任の年は、来年がない
+    ['.leaves-label', '.leaves'].forEach(function (cls) { card.removeChild(card.querySelector(cls)); });
+    var leaves = {};
+    var tags = {};
+    var out = view.members.filter(function (m) { return m.grade === Dopa.config.member.grades; });
+    out.forEach(function (m) { leaves[m.id] = true; tags[m.id] = { tone: 'bad', text: '引退' }; });
+    var lineup = lineupOf(view);
+    var open = lineup.map(function (id, i) { return leaves[id] ? i + 1 + '区' : null; }).filter(Boolean);
+    card.parentNode.insertBefore(el('section', { class: 'g-retire' }, [
+      el('p', {}, [el('b', { text: '4年生' + out.length + '人が引退' }), text(null, open.length ? open.join('・') + 'が空く' : '空く区間はない')]),
+      team(view, { rows: rowsOf(view, lineup), title: 'だれがどの区間を走るか', leaves: leaves, tags: tags }),
+    ]), root.querySelector('.g-prizes'));
+    root.setAttribute('data-allow-scroll', '');
+    root.querySelector('.body').className += ' g-body';
+  }
   ui.registerScreen('review', Object.assign({}, review, {
     render: function (local) {
       var view = ui.view();
@@ -910,6 +929,7 @@
         if (cls === '.fund') card.parentNode.insertBefore(prizes(view), card);
         card.parentNode.removeChild(card);
       });
+      retire(root, view);
       return calmWords(calmWords(root, '.ahead'), '.renewal-note');
     },
     beats: function () { return []; },
