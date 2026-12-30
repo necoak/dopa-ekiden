@@ -12,6 +12,7 @@
   var el = ui.el;
   var parts = ui.parts;
   var policy = Dopa.simple.policy;
+  var sound = Dopa.simple.sound;
 
   // いまの版の続きと混ざらないように、保存の名前を分ける（保存の形は同じ）
   Dopa.config.storage.key = 'dopaekiden.simple.v1';
@@ -222,7 +223,11 @@
       var words = kind === 'normal' ? policy.plainSay[when] : policy.tickets[kind][when].say;
       var b = parts.button({
         key: kind === 'normal' ? 'go' : 'ticket-' + kind, primary: kind === 'normal', disabled: kind !== 'normal' && !n,
-        onclick: function (event) { if (!ui.tapGuard.blocks(event)) onpull(event, kind); },
+        onclick: function (event) {
+          if (ui.tapGuard.blocks(event)) return;
+          sound.play('pull', kind);
+          onpull(event, kind);
+        },
         label: [el('b', { text: labelOf(kind) + 'で引く' }), kind === 'normal' ? null : el('i', { text: n ? '券 ' + n + '枚' : '券がない' }), el('small', { text: words.join('・') })],
       });
       b.className += ' g-pull';
@@ -644,6 +649,7 @@
           local.mix = null;
           return ui.redraw();
         }
+        sound.play('decide');
         onchoose(plan, event);
       } })],
     });
@@ -909,7 +915,40 @@
     beats: function () { return []; },
   }));
   var hud = parts.hud;
-  parts.hud = function (view) { return calmWords(hud(view), '.hud-state'); };
+  parts.hud = function (view) {
+    var root = calmWords(hud(view), '.hud-state');
+    root.querySelector('.hud-row').appendChild(soundButton());
+    return root;
+  };
+
+  // ---- 音の切りかえ：上の帯と、タイトルの右上 ----
+
+  var SOUND = { all: '音あり', se: '効果音', off: '音なし' };
+  function nameSound(button) {
+    var mode = sound.mode();
+    button.textContent = SOUND[mode];
+    button.setAttribute('data-sound', mode);
+    button.setAttribute('aria-label', { all: '音：曲と効果音', se: '音：効果音だけ', off: '音：なし' }[mode] + '。押すと切りかわる');
+  }
+  function turnSound(button) {
+    sound.next();
+    nameSound(button); // 描き直さない（演出の途中でも押せる）
+  }
+  function soundButton() {
+    var button = el('button', { type: 'button', class: 'g-sound', 'data-key': 'sound', onclick: function () { turnSound(button); } });
+    nameSound(button);
+    return button;
+  }
+  // 演出のあいだの押しは、どこを押しても演出を終わらせる（motion.js）ので、音の切りかえだけ、先に受け取る
+  if (globalThis.addEventListener) {
+    globalThis.addEventListener('click', function (event) {
+      var button = event.isTrusted && ui.app.cue && event.target.closest && event.target.closest('[data-key="sound"]');
+      if (!button) return;
+      event.preventDefault();
+      event.stopPropagation();
+      turnSound(button);
+    }, true);
+  }
 
   // ---- タイトル：どちらの版か ----
 
@@ -918,9 +957,91 @@
     render: function (local) {
       var root = title.render(local);
       root.querySelector('.title-head').appendChild(el('p', { class: 'g-edition', text: 'かんたん版・引いて走るだけ' }));
+      root.querySelector('.title-head').appendChild(soundButton());
       return root;
     },
   }));
+
+  // ---- 音：画面が替わったとき、その場面の音を1回だけ鳴らす。何を、いつ鳴らすかは、ここだけ（引く・決定・ボタンの音は、押した所で） ----
+
+  // 曲：並びを決める間・走っている間・そのほか
+  function songOf(view) {
+    if (!view) return 'day';
+    if (ui.app.screen === 'entry' || (ui.app.screen === 'race' && deciding(view))) return 'think';
+    return ui.app.screen === 'race' && !view.race.done ? 'race' : 'day';
+  }
+  // 練習で、上から i 番目の人の伸び（一覧の札と同じ決め方）
+  function growthOf(view, i) {
+    var x = rowsOf(view, usual)[i];
+    var last = view.train.last;
+    if (!x || !x.memberId || !last || !shown) return null;
+    var now = find(view.members, 'id', x.memberId);
+    var old = find(shown.view.members, 'id', x.memberId);
+    var most = Math.max.apply(null, now.abilities.map(function (a, n) { return a.value - old.abilities[n].value; }));
+    var news = NEWS.filter(function (n) { return last[n[0]].some(function (y) { return y.memberId === now.id; }); })[0];
+    var tier = GROWN.filter(function (g) { return most >= g[0]; })[0];
+    return { i: i, tier: tier ? tier[1] : null, news: news ? news[2] : null };
+  }
+  function finale(rank) { return rank === 1 ? 'win' : rank <= Dopa.config.race.seedRank ? 'good' : 'bad'; }
+  // → [場面の名前, 音, 値]。音がない場面は null
+  function momentOf(view) {
+    var cue = ui.app.cue;
+    var screen = ui.app.screen;
+    var local = ui.app.local || {};
+    if (!view) return null;
+    if (!cue && pop) return [pop.title, pop.kind ? 'ticket' : 'change', pop.kind];
+    if (local.mix) {
+      var landed = Object.keys(local.mix.at).some(function (no) { return local.mix.at[no] === local.mix.step; });
+      return ['mix' + local.plan + local.mix.step, landed ? 'land' : 'mix', local.mix.step];
+    }
+    if (cue && screen === 'train') {
+      if (cue.name === 'season') return ['season', 'season', view.train.index - 1];
+      if (cue.name === 'open') return ['open' + cue.step, 'card', RARE[spring.opened[cue.step].pace.key]];
+      var x = growthOf(view, cue.step);
+      return x && ['grow' + cue.step, 'grow', x];
+    }
+    if (screen === 'qualifier') return cue ? ['wait', 'roll'] : view.qualifier.done ? ['qualified', view.qualifier.result.passed ? 'good' : 'bad'] : null;
+    if (screen === 'race') {
+      var runs = view.race.runs;
+      var run = runs[runs.length - 1];
+      if (cue) {
+        var ran = cue.find('sectionRun');
+        if (cue.name === 'sky') return ['sky', 'sky', cue.find('weatherSet') ? view.race.weather[cue.find('weatherSet').leg].key : null];
+        if (cue.name === 'reel') return cue.step ? null : ['run' + run.section, 'run'];
+        if (cue.name === 'slip') return ['slip' + run.section, 'slip'];
+        if (cue.name === 'gap') return ['gap' + run.section, 'place', run.sectionRank];
+        if (cue.name === 'rank' && ran.rankBefore !== null) return ['rank' + run.section, ran.rankAfter < ran.rankBefore ? 'up' : 'down'];
+        return null;
+      }
+      if (view.race.done) return ['goal', finale(view.race.rank)];
+      return calm() && run ? ['gap' + run.section, 'place', run.sectionRank] : null; // 動きを減らす設定では、段がないので、結果だけ
+    }
+    if (screen === 'contract') return ['end', view.contract.ending === 'dismissed' ? 'bad' : 'good'];
+    return null;
+  }
+  var heard = null; // いまの場面（同じ場面の描き直しでは、鳴らさない）
+  function hear() {
+    var view = ui.app.state ? ui.view() : null;
+    sound.scene(songOf(view));
+    var moment = momentOf(view);
+    var key = moment && view.year + ui.app.screen + moment[0];
+    if (moment && key !== heard) sound.play(moment[1], moment[2]);
+    if (moment || !ui.app.cue) heard = key;
+  }
+  ['show', 'redraw'].forEach(function (name) {
+    var draw = ui[name];
+    ui[name] = function () {
+      draw.apply(ui, arguments);
+      if (!ui.params.guarded) hear();
+    };
+  });
+  // ボタンの音。引くボタンは、引く音があるので鳴らさない
+  if (globalThis.addEventListener) {
+    globalThis.addEventListener('click', function (event) {
+      var button = event.isTrusted && event.target.closest && event.target.closest('button');
+      if (button && !button.disabled && !/g-pull/.test(button.className) && !ui.tapGuard.blocks(event)) sound.play('tap');
+    }, true);
+  }
 
   // 契約を作るか続きから始めたら、前の春のことは忘れる
   ['create', 'resume'].forEach(function (name) {

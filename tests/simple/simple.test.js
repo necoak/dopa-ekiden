@@ -36,7 +36,7 @@ function embedded(name) {
   assert.ok(at > 0, name + ' が、公開の1枚にない');
   return html.slice(at + head.length, html.indexOf('</script>', at)).replace(/<\\\//g, '</');
 }
-function load({ calm = false, storage = new Map(), page = false } = {}) {
+function load({ calm = false, storage = new Map(), page = false, audio } = {}) {
   const D = loadEngineFast();
   const env = { now: 1000, timers: [], seq: 0, listeners: {}, captures: {}, root: element('div'), storage };
   const doc = {
@@ -46,14 +46,14 @@ function load({ calm = false, storage = new Map(), page = false } = {}) {
   };
   env.doc = doc;
   const box = {
-    Dopa: D, scrollTo() {}, addEventListener(type, fn) { (env.captures[type] = env.captures[type] || []).push(fn); }, matchMedia: () => ({ matches: calm }),
+    Dopa: D, AudioContext: audio, scrollTo() {}, addEventListener(type, fn) { (env.captures[type] = env.captures[type] || []).push(fn); }, matchMedia: () => ({ matches: calm }),
     localStorage: { getItem: (k) => (storage.has(k) ? storage.get(k) : null), setItem: (k, v) => storage.set(k, v) },
   };
   const timeout = (fn, ms) => { env.seq += 1; env.timers.push({ id: env.seq, at: env.now + ms, fn }); return env.seq; };
   const clear = (id) => { env.timers = env.timers.filter((t) => t.id !== id); };
   const wrapped = withSvg(doc);
   const order = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/ui/order.json'), 'utf8')).filter((n) => !/^selftest|^boot/.test(n));
-  for (const file of [...order.map((n) => 'src/ui/' + n), 'src/simple/policy.js', 'src/simple/simple.js']) {
+  for (const file of [...order.map((n) => 'src/ui/' + n), ...JSON.parse(fs.readFileSync(path.join(ROOT, 'src/simple/order.json'), 'utf8')).map((n) => 'src/simple/' + n)]) {
     vm.compileFunction(page ? embedded(file) : fs.readFileSync(path.join(ROOT, file), 'utf8'), ['globalThis', 'document', 'setTimeout', 'clearTimeout', 'performance'], { filename: file })(box, wrapped, timeout, clear, { now: () => env.now });
   }
   D.ui.params = { screen: null, preset: null, seed: null, name: null, selftest: false, guarded: false };
@@ -695,6 +695,112 @@ test('爆発ねらいの人だけ声の仕組みを使い、本番力が高い�
   const of = (nerve) => at(nerve, D.simple.policy.burstOf({ abilities: [{ key: 'nerve', value: nerve }] }));
   for (const [low, high] of [[45, 65], [65, 80]]) { assert.ok(of(high).blaze > of(low).blaze); assert.ok(of(high).brake < of(low).brake); }
   for (const n of [45, 65, 80]) { assert.ok(of(n).blaze > 4 * at(n, null).blaze); assert.ok(of(n).brake > at(n, null).brake); }
+});
+
+// 偽の音の出口。鳴らした音の数と、止める・始めるを数える
+function speaker({ fails = false } = {}) {
+  const log = { made: 0, started: 0, resumed: 0, suspended: 0, ctx: null };
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime(v) { assert.ok(v > 0); }, setTargetAtTime() {}, cancelScheduledValues() {} });
+  const node = () => ({ gain: param(), frequency: param(), connect() {}, disconnect() {}, start(at) { assert.ok(Number.isFinite(at)); log.started += 1; }, stop(at) { assert.ok(Number.isFinite(at)); } });
+  log.Context = function () {
+    if (fails) throw new Error('使えない');
+    log.made += 1;
+    log.ctx = this;
+    Object.assign(this, {
+      state: 'suspended', currentTime: 0, sampleRate: 100, destination: {}, createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n) }),
+      resume() { log.resumed += 1; this.state = 'running'; return Promise.resolve(); }, suspend() { log.suspended += 1; this.state = 'suspended'; return Promise.resolve(); },
+    });
+    for (const k of ['Gain', 'Oscillator', 'BiquadFilter', 'BufferSource', 'DynamicsCompressor']) this['create' + k] = node;
+  };
+  return log;
+}
+
+test('音：場面ごとに1回だけ、結果に合った音が鳴る。鳴らしても、結果は変わらない', () => {
+  const t = load();
+  const { sound } = t.D.simple;
+  const heard = [];
+  sound.play = (name, value) => { assert.ok(sound.names.includes(name), name); heard.push([name, value, t.ui.app.cue && t.ui.app.cue.name]); };
+  const scenes = new Set();
+  sound.scene = (name) => { assert.ok(sound.songs.includes(name)); scenes.add(name); };
+  play(t, 1);
+  const { history } = t.ui.view();
+  const count = (name) => heard.filter((x) => x[0] === name).length;
+  const ran = history.filter((h) => h.ran).length;
+  const years = history.length;
+  assert.deepEqual([...scenes].sort(), ['day', 'race', 'think']);
+  assert.equal(count('pull'), years * 4);
+  assert.equal(count('card'), years * 3);
+  assert.equal(count('season'), years * 3);
+  assert.equal(count('grow'), years * 3 * 12);
+  assert.equal(count('decide'), ran * 2);
+  assert.equal(count('sky'), ran * 2);
+  assert.equal(count('run'), ran * 8);
+  assert.equal(count('place'), ran * 8);
+  assert.ok(heard.filter((x) => x[0] === 'place').every((x) => x[1] >= 1 && x[1] <= 16));
+  assert.equal(count('win'), history.filter((h) => h.won).length);
+  assert.ok(count('win') > 0 && count('ticket') > 0 && count('land') > 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(history)), JSON.parse(JSON.stringify(t.D.engine.view(career(t.D, 1)).history)));
+});
+
+test('音：押すまでは用意しない。切りかえは「音あり → 効果音 → 音なし」で、端末に残る。裏に回ると止まる', () => {
+  const storage = new Map();
+  const out = speaker();
+  const t = load({ storage, audio: out.Context });
+  const { ui, env } = t;
+  const { sound } = t.D.simple;
+  ui.app.profile = t.D.save.emptyProfile();
+  ui.show('title');
+  sound.play('win');
+  assert.equal(out.made, 0);
+  const button = () => env.root.querySelector('[data-key="sound"]');
+  assert.equal(button().textContent, '音あり');
+  tap(env, env.root); // どこを押しても、用意できる
+  assert.equal(out.made, 1);
+  assert.ok(out.started > 0, '曲が始まらない');
+  for (const name of sound.names) { const n = out.started; sound.play(name, { grow: { i: 3, tier: 'dopa' }, season: 1, place: 1, mix: 1, land: 1 }[name]); assert.ok(out.started > n, name); }
+  env.doc.hidden = true;
+  env.listeners.visibilitychange.forEach((fn) => fn());
+  assert.equal(out.ctx.state, 'suspended');
+  env.doc.hidden = false;
+  env.listeners.visibilitychange.forEach((fn) => fn());
+  assert.equal(out.ctx.state, 'running');
+  advance(env, 450);
+  tap(env, button());
+  assert.equal(button().textContent, '効果音');
+  advance(env, 2000);
+  const n = out.started;
+  out.ctx.currentTime += 30;
+  advance(env, 2000);
+  assert.equal(out.started, n, '曲が止まっていない');
+  sound.play('tap');
+  assert.equal(out.started, n + 1);
+  tap(env, button());
+  assert.equal(button().textContent, '音なし');
+  sound.play('win');
+  assert.equal(out.started, n + 1);
+  assert.equal(out.ctx.state, 'suspended');
+  const again = load({ storage, audio: out.Context });
+  assert.equal(again.D.simple.sound.mode(), 'off');
+  tap(again.env, again.env.root);
+  assert.equal(out.made, 1, '音なしなのに、用意した');
+});
+
+test('音が使えない端末・音の用意で失敗する端末でも、最後まで遊べる。演出の途中で音を切りかえても、演出は終わらない', () => {
+  for (const audio of [undefined, speaker({ fails: true }).Context, speaker().Context]) {
+    const t = load({ audio });
+    let turned = 0;
+    play(t, 2, {
+      look(ui, env, cue) {
+        const button = cue && env.root.querySelector('[data-key="sound"]');
+        if (!button || turned > 5) return;
+        const at = [cue.name, cue.step];
+        tap(env, button);
+        turned += 1;
+        assert.deepEqual([ui.app.cue.name, ui.app.cue.step], at);
+      },
+    });
+    assert.equal(turned, 6);
+  }
 });
 
 test('春の保存から続けられ、いまの版の保存には触らない', () => {

@@ -292,3 +292,11 @@
 [data-live] .g-season[data-season="summer"] .g-season-art i { animation: g-drift 1300ms linear both; }
 @keyframes g-flutter { from { transform: translate(24px, -90px) rotate(calc(var(--n) * 47deg - 160deg)); } }
 @keyframes g-drift { from { transform: translateX(-40px); } to { transform: translateX(10px); } }
+
+/* ---- 音の切りかえ：見た目は小さく、押せる所は44px（上の帯の下の段まで） ---- */
+.g-sound { position: relative; flex: none; min-width: 48px; height: 22px; padding: 0 5px; border: 1px solid currentColor; border-radius: 6px; background: none; color: var(--on-accent); font: inherit; font-size: var(--fs-min); font-weight: 700; line-height: 20px; text-align: center; white-space: nowrap; }
+.g-sound::after { content: ""; position: absolute; inset: -6px -5px -16px; }
+.g-sound[data-sound="off"] { background: rgba(255, 255, 255, .22); }
+.title-head { position: relative; }
+.title-head .g-sound { position: absolute; top: calc(var(--inset-top) + 12px); right: 12px; height: 32px; line-height: 30px; padding: 0 10px; }
+.title-head .g-sound::after { inset: -6px; }
