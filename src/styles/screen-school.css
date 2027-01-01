@@ -1,0 +1,35 @@
+/* 大学を決める画面：大学名の札と、襷の色の札。 */
+
+.name-field {
+  display: flex;
+  align-items: center;
+  gap: 20px; /* 襷の見本は斜めにした分、箱より左右に出る */
+}
+.name-field .sash {
+  flex: none;
+  width: 14px;
+  height: 40px;
+  margin-left: 8px;
+}
+.name-field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px var(--gap);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-head);
+  font-weight: 700;
+}
+.name-field input::placeholder {
+  color: var(--ink-weak);
+  font-weight: 400;
+  opacity: 1;
+}
+.name-field input:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}

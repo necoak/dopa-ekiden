@@ -4,7 +4,7 @@
 
 ## 正となる文書
 
-- 仕様：`docs/game-design.md`（変更できるのはPOだけ）
+- 仕様：`docs/game-design.md`（変更できるのはPOだけ）。**公開版は `docs/simple.md`**（書いてあることは、企画書より優先する）
 - 開発計画と体制：`docs/dev-plan.md`
 - エンジンとUIの約束：`docs/api.md`（変更はPMの承認が必要）
 - タスクと割り当て表：`docs/backlog.md`（PMが更新）
@@ -28,7 +28,7 @@
 4. qa が合格を出したら（`docs/qa/log.md` に合格の行）、POかPMがタスク単位でコミットし、POが push する
 5. 困ったら、POがシニアPM（`senior-pm`）に相談する。マイルストーンの終わりとセッションを終える前に、POがPMO（`pmo`）を起動する
 
-バックグラウンド起動と SendMessage での再開は使わない。実装 → 検証 → コミットは1つずつ順に進める。**検証（e2e・qa）が動いているあいだは、ほかのエージェントに作業ツリーを書かせない**（検証役は、止まっている作業ツリーを見る。わざと壊して確かめて戻すこともある）。同じときに2体を動かしてよいのは、持ち場が重ならず、どちらもビルドしない組み合わせだけ。くわしくは `docs/dev-plan.md` の3節。
+実装 → 検証 → コミットは、1つの作業ツリーの中では1つずつ順に進める。**検証（e2e・qa）が動いているあいだは、ほかのエージェントに作業ツリーを書かせない**（検証役は、止まっている作業ツリーを見る。わざと壊して確かめて戻すこともある）。同じときに2体を動かしてよいのは、持ち場が重ならず、どちらもビルドしない組み合わせか、**別々の作業ツリー（`git worktree`）で動くとき**だけ（D-067。1つの作業ツリーの中では、書くのはいつも1体。全部で3体まで。重い測定と e2e は重ねない）。くわしくは `docs/dev-plan.md` の3節。
 
 ## 外部通信の禁止
 
@@ -57,6 +57,7 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | ビルド | `node tools/build.mjs` |
 | テスト | `node --test tests/` |
 | バランス検証 | `node tools/sim.mjs` |
+| 通しプレイ1万回と保存の往復（ふだんのテストには100契約だけ入っている。M3 と M5 の終わりに回す） | `node tests/flow/long-play.js`（`--n`・`--from`。約1分） |
 | 静的チェック | `node tools/check.mjs` |
 | 画面のスクリーンショットと自己テスト | `node tools/shot.mjs`（ヘッドレスChrome、`$CHROME_PATH`。幅320は `--sizes 320x568`） |
 | 画面の回帰テスト（基準画像との比較と自己テスト。回すのはテストエージェント `e2e`） | `npm run e2e`（絞るときは `npm run e2e -- --grep title`、`-- --target chromium-390x844`） |
@@ -76,7 +77,7 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | `tests/e2e/`（基準画像を含む）、`e2e.config.mjs`、`tools/e2e.mjs` | e2e（テストエージェント） |
 | `docs/backlog.md`、`docs/decisions.md`、`docs/api.md` | pm |
 | `docs/status.md` | pmo |
-| `docs/game-design.md`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs` | PO（メインセッション） |
+| `docs/game-design.md`、`docs/simple.md`、`docs/remodel.md`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs`、`tools/make-trial.mjs`、`src/simple/`、`tests/simple/`、`tools/make-simple.mjs`、`tools/measure-simple.mjs`、`tools/measure-simple-print.mjs`、`tools/long-play-simple.mjs` | PO（メインセッション） |
 
 `docs/backlog.md` のタスクの状態の列（未着手・作業中・QA待ち・完了・差し戻し）、宿題の行の追加、PMに聞かれたことへのPOの返事、POの決定（`docs/decisions.md`）をそのまま写すだけの完了条件・割り当て表の直しは、POも書いてよい（起動の前後に書く。PMを毎回起動しなくて済むように）。タスクの分け直しや完了条件の作り直しは、PMに頼む。
 

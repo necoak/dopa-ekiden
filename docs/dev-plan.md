@@ -35,7 +35,7 @@ flowchart TD
 
 | 役 | 実体 | 主な仕事 | 書けるもの |
 | --- | --- | --- | --- |
-| PO | メインセッション | ユーザーとの対話、全エージェントの起動、受け入れ判定、未決事項の決定、コミット、push | `docs/game-design.md`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs` |
+| PO | メインセッション | ユーザーとの対話、全エージェントの起動、受け入れ判定、未決事項の決定、コミット、push | `docs/game-design.md`、`docs/simple.md`、`docs/remodel.md`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs`、`tools/make-trial.mjs`、`src/simple/`、`tests/simple/`、`tools/make-simple.mjs`、`tools/measure-simple.mjs`、`tools/measure-simple-print.mjs`、`tools/long-play-simple.mjs` |
 | PM | `.claude/agents/pm.md` | タスク分解、完了条件、割り当て表、エンジンとUIの約束、決定の記録、コミット | `docs/backlog.md`、`docs/decisions.md`、`docs/api.md` |
 | シニアPM | `.claude/agents/senior-pm.md` | PO（とPO経由のPM）が困ったときに、選択肢と推奨を返す | なし（読むだけ） |
 | PMO | `.claude/agents/pmo.md` | コマンドの出力とファイルから状況を集め、次のセッションが読める形にまとめる | `docs/status.md` |
@@ -99,7 +99,8 @@ sequenceDiagram
 - 実装のあとは必ず検証の起動を置く。画面に関わるタスク（`src/ui/`、`src/styles/`、`src/index.html` が変わる）は `e2e` → `qa`、それ以外は `qa`。**実装した担当に検証させない。PO が自分で手を動かしたものも、別に起動した qa が検証する**（ドパ拳の M1 では実装と検証が同じ手になり、不具合が5件残った）
 - qa が合格を出したら（`docs/qa/log.md` に合格の行）、PO がそのタスクの変更をコミットして push する。記録（`docs/backlog.md`、`docs/decisions.md`）をまとめて直したいときは、PM を起動してコミットまで任せてもよい
 - 実装 → 検証 → コミットは、1つずつ順に進める。**検証（e2e・qa）が動いているあいだは、ほかのエージェントに作業ツリーを書かせない。** 検証役は止まっている作業ツリーを見る前提で、わざと壊して確かめて戻すこともある（2026-12-09 の稽古で、検証役と PM を同時に動かしたら、PM が検証役の壊している途中のファイルを読むおそれがあった）
-- 同じときに2体を動かしてよいのは、持ち場が重ならず、どちらもビルドしない組み合わせだけ（`dist/` は誰がビルドしても作り直される）。そのときは1つのメッセージで複数の Agent 呼び出しを出す（全部が終わるまで待つ）
+- **別々の作業ツリーなら、同時に進めてよい**（D-067。2026-12-26）：1つの作業ツリーの中では、書くのはいつも1体。全部で3体まで。合わせるのは PO（コミットしてから写す）。重い測定（sim）と e2e は重ねない
+- 1つの作業ツリーの中で、同じときに2体を動かしてよいのは、持ち場が重ならず、どちらもビルドしない組み合わせだけ（`dist/` は誰がビルドしても作り直される）。そのときは1つのメッセージで複数の Agent 呼び出しを出す（全部が終わるまで待つ）
 - SendMessage での再開とバックグラウンド起動は使わない。再開の返事は後から非同期に届くので、呼んだ側が先にターンを終えると作業が途切れるおそれがある。クラウドのVMは何もしない時間が数分続くと一時停止し、動いていたサブエージェントが止まる
 - シニアPMは、PO が相談したいときだけ起動する（PM が相談を求めてきたときも、PO が起動して渡す）
 - PMOは、マイルストーンの終わりと、セッションを終える前に PO が起動する
@@ -169,7 +170,7 @@ flowchart LR
 | M1 エンジン | 企画書の規則を全部エンジンにする。保存形式、`tools/sim.mjs` の不変条件 | 単体テストが通る。`sim.mjs` が企画書「バランス設計」の不変条件をすべて測れる |
 | M2 画面の骨格 | 全画面と画面遷移、縦画面のレイアウト、タップでスピン、`?screen=` と `?seed=`、画面ごとの見本と自己テスト | 本物のエンジンで全画面を通れる。全画面・全見本が e2e の4つの環境（幅320・360・390 と WebKit）で自己テストに合格し、基準画像がそろっている。基準画像を qa が見て、横スクロールや文字のはみ出しがない |
 | M3 統合と保存 | localStorage への保存、名鑑、周回で積み上がるもの、記録と称号 | 通しプレイの自動テスト1万回で例外がない。保存と読み込みが往復できる。localStorage が使えなくても遊べる |
-| M4 演出 | リールの止まり方、大当たり、ゲーム固有の演出、振動、効果音、長押しの早送り、遊び方 | 各演出の状態の見本がある。`prefers-reduced-motion` で演出が短くなる。1期＝1タップが成り立っている |
+| M4 演出 | リールの止まり方、本番の見せ方（秒差・順位・襷）、大当たりと覚醒、画面の見た目の直し。振動・効果音・長押しの早送り・遊び方の画面は、企画書12節の MVP にないので 0.1 では作らない（D-023） | 各演出の状態の見本がある。`prefers-reduced-motion` で演出が短くなる。1期＝1タップが成り立っている |
 | M5 調整・QA・リリース | バランス調整、企画書の数値の更新、総合テスト、リリース | 不変条件をすべて満たす。全ゲートに合格。`dist/index.html` をコミットしてpush済み |
 
 ### 受け入れの分け方

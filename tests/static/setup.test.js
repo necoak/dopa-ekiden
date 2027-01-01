@@ -166,8 +166,25 @@ test('e2e：比較を緩めていない（しきい値0.1・許容0画素、塗�
     assert.ok(!/maxDiffPixelRatio/.test(code), `${name} に maxDiffPixelRatio がある`);
     assert.ok(!/\btest\.(skip|fixme|only)\b/.test(code), `${name} に test.skip / fixme / only がある`);
     assert.ok(!/\bagent\.(act|assert)\b/.test(code), `${name} が e2e の AI の機能を使っている`);
-    assert.ok(!/app\.open\(\s*['"`]index\.html/.test(code), `${name} が本番の1枚（index.html）を開いている`);
   }
+});
+
+// 本番の1枚（dist/index.html）を開いてよいのは release.e2e.mjs だけ（T-502 の2）。ほかのテストは自己テスト入りの検査用を開く。
+// app.open('index.html') の形だけを見ると、定数に入れて開けばすり抜けるので、コメントを除いたコードの文字列そのものを見る
+test('e2e：本番の1枚（index.html）を開くのは release.e2e.mjs だけ', () => {
+  const dir = path.join(ROOT, 'tests', 'e2e');
+  const RELEASE_TEST = 'release.e2e.mjs';
+  const bare = (name) => fs.readFileSync(path.join(dir, name), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
+  const literal = /['"`](?:[^'"`\n]*\/)?index\.html(?![\w.])/;
+  const names = fs.readdirSync(dir).filter((n) => n.endsWith('.mjs'));
+  assert.deepEqual(names.filter((n) => n !== RELEASE_TEST && literal.test(bare(n))), [], '本番の1枚の名前を持つファイルがある');
+  // 例外のファイル：開くのは定数 RELEASE だけ。連打よけを切らない（本番の1枚は、そのままの速さで遊ぶ）
+  const code = bare(RELEASE_TEST);
+  assert.match(code, /^const RELEASE = 'index\.html';$/m);
+  const opens = [...code.matchAll(/app\.open\(\s*([^),+\s]+)/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(opens)], ['RELEASE'], 'release.e2e.mjs が本番の1枚のほかを開いている');
+  assert.ok(!/noTapGuard|tapGuard\.ms\s*=/.test(code), 'release.e2e.mjs が連打よけを切っている');
 });
 
 // 基準画像が「ない」ことは e2e 自身が落として知らせる（e2e が回せないセッションでは作れないので、ここでは見ない）。

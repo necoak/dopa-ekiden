@@ -1,0 +1,332 @@
+/* 大会の結果の画面。幅320・高さ568 でも、悔いの1区間のいちばん下までが、送らずに見える高さで組む。
+   縦に余裕のあるスマホでは、順位と秒を大きくする。
+   卒業生の行（.grads・.grad-…）は、契約の終わりの画面でも使う。 */
+
+.result .body { gap: 10px; padding-top: 10px; }
+
+/* ---- 総合順位と判定：上の帯の色と文字で、優勝・シード権・逃したが分かる ---- */
+.outcome-card {
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card);
+  overflow: hidden;
+}
+.verdict {
+  background: #dfe5ee;
+  color: var(--ink);
+  font-size: var(--fs-head);
+  font-weight: 800;
+  line-height: 32px;
+  text-align: center;
+}
+[data-outcome="seeded"] { border-color: #1c6b3c; }
+[data-outcome="seeded"] .verdict { background: #1c6b3c; color: #ffffff; }
+[data-outcome="won"] { border-color: #b07a00; background: #fff8e2; }
+[data-outcome="won"] .verdict { background: linear-gradient(#ffe07a, #ffc93a); color: #5c2600; }
+.outcome-main {
+  display: grid;
+  grid-template-columns: 124px 1fr;
+  align-items: center;
+  gap: 6px;
+  min-height: 92px;
+  padding: 4px 8px 6px;
+}
+.outcome-place { text-align: center; }
+.outcome-rank {
+  margin-bottom: -8px; /* 大きい数の下の、行の余りを詰める */
+  color: var(--accent-deep);
+  font-weight: 700;
+  line-height: 58px;
+}
+.outcome-rank strong {
+  margin: 0 2px;
+  font-size: 54px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -2px;
+}
+[data-outcome="won"] .outcome-rank { color: #8a3b00; }
+.new-best {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 20px;
+}
+.outcome-leg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 26px;
+}
+.outcome-leg + .outcome-leg { border-top: 1px solid var(--line); }
+.outcome-label { color: var(--ink-weak); font-size: var(--fs-label); }
+.outcome-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.outcome-total { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---- 悔いの1区間：この画面でいちばん強い札。秒をいちばん大きく ---- */
+.regret {
+  padding: 8px var(--gap) 10px;
+  border-radius: var(--radius);
+  background: var(--accent-deep);
+  color: var(--on-accent);
+  text-align: center;
+}
+.regret h2 { font-size: var(--fs-body); font-weight: 700; line-height: 22px; }
+.regret-lead { font-size: var(--fs-label); line-height: 18px; }
+.regret-text { font-weight: 700; }
+.regret-if,
+.regret-sec,
+.regret-then { display: block; }
+.regret-if { margin-top: 4px; font-size: var(--fs-head); line-height: 28px; }
+.regret-avoided {
+  display: block;
+  color: #ffd34d;
+  font-size: var(--fs-lead);
+  line-height: 24px;
+}
+.regret-avoided strong { font-weight: 800; }
+/* 大きい数の行は、数の下に行の余りが出るので、その分を詰める */
+.regret-sec { margin-bottom: -8px; font-size: 20px; line-height: 58px; }
+.regret-sec strong { margin-right: 4px; color: #ffd34d; font-size: 30px; font-weight: 800; }
+.regret-sec .digits { font-size: 58px; font-variant-numeric: tabular-nums; letter-spacing: -2px; }
+.regret-then { font-size: 24px; font-weight: 800; line-height: 36px; }
+.regret-then.same { font-size: var(--fs-lead); font-weight: 700; line-height: 28px; }
+.reach {
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: #ffd34d;
+  color: #10233f;
+  font-weight: 800;
+}
+.regret-who {
+  margin: 6px 0 0;
+  padding: 4px 0 0;
+  border-top: 1px solid #6f93cc;
+  font-size: 14px;
+  line-height: 24px;
+  list-style: none;
+}
+.regret-who li {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.regret-no { font-weight: 700; }
+.regret-to { font-weight: 700; color: #ffd34d; }
+
+/* 悔いなし */
+.regret.perfect {
+  padding: 14px var(--gap) 16px;
+  border: 2px solid #b07a00;
+  background: linear-gradient(#ffe9a8, #fff8e2 40%, #fff8e2);
+  color: #5c2600;
+}
+.regret-none { margin: 10px 0; font-size: 32px; font-weight: 800; line-height: 44px; }
+.regret .phrase { display: inline-block; }
+
+/* 演出：一呼吸おいているあいだの札。「？」は、秒が出る場所 */
+.regret-wait { font-weight: 700; }
+.regret-wait .regret-sec strong { color: #8fb0e2; }
+
+/* 動き：後の半分（400ミリ秒）で、文 → 秒 → 順位。どれも1回だけ。秒は上から落ちて、札ごと沈む */
+[data-live][data-beat="regret"] .outcome-rank { animation: beat 280ms ease-out both; }
+[data-live][data-beat="regret"] .regret { overflow: hidden; }
+[data-live][data-beat="regret"] .regret:not(.waiting) { animation: thud 170ms 210ms ease-out both; }
+[data-live][data-beat="regret"] .regret-text .regret-if { animation: flip-up 110ms ease-out both; }
+[data-live][data-beat="regret"] .regret-text .regret-sec,
+[data-live][data-beat="regret"] .regret-none { animation: slam 260ms 70ms ease-in both; }
+[data-live][data-beat="regret"] .regret-text .regret-then,
+[data-live][data-beat="regret"] .regret:not(.waiting) .regret-who,
+[data-live][data-beat="regret"] .regret-none + .regret-lead { animation: flip-up 120ms 270ms ease-out both; }
+/* 悔いなしの札は、空けておいた場所より低い。下の札が急に跳ばないように、すべらせる */
+[data-live][data-beat="regret"] .perfect ~ .card { animation: settle 200ms ease-out both; }
+/* 「転倒がなく」の1行ぶん、空けておいた場所より高い。下の札は、上からすべらせる */
+[data-live][data-beat="regret"] .regret-avoided { animation: flip-up 110ms ease-out both; }
+[data-live][data-beat="regret"] .avoided ~ .card { animation: settle-down 200ms ease-out both; }
+@keyframes settle-down { from { transform: translateY(-24px); } to { transform: none; } }
+@keyframes settle { from { transform: translateY(72px); } to { transform: none; } }
+@keyframes slam { from { opacity: 0; transform: scale(1.9); } 55% { opacity: 1; transform: scale(.9); } 78% { transform: scale(1.05); } to { opacity: 1; transform: none; } }
+@keyframes thud { from { transform: none; } 35% { transform: translateY(6px); } to { transform: none; } }
+
+[data-screen="result"] .sheet-body > section { margin-bottom: 12px; }
+.chosen-honor { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
+.chosen-honor .honor { font-size: var(--fs-label); }
+/* ---- 選んだことの答え：上に1人、下に1行ずつ ---- */
+.chosen-card h2 { margin-bottom: 6px; color: var(--accent-deep); font-size: var(--fs-body); }
+.chosen-one { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 9px; background: #e3eeff; }
+.chosen-one .face-pic { flex: none; }
+.chosen-one > div { min-width: 0; }
+.chosen-who { font-size: 14px; line-height: 20px; white-space: nowrap; }
+.chosen-name { font-size: var(--fs-lead); font-weight: 800; }
+.chosen-ran { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; font-weight: 700; line-height: 28px; }
+.chosen-ran > strong { font-size: 20px; font-weight: 800; }
+.chosen-gain { font-size: var(--fs-label); }
+.chosen-gain strong { font-size: 20px; }
+.chosen-gain, .chosen-rows [data-good] { color: #0a6b35; }
+.chosen-power { font-size: 14px; line-height: 20px; }
+.chosen-rows { margin: 4px 0 0; }
+.chosen-rows > div { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; line-height: 22px; }
+.chosen-rows > div + div { border-top: 1px solid var(--line); }
+.chosen-rows dt { flex: none; width: 82px; color: var(--ink-weak); font-size: var(--fs-label); }
+.chosen-rows dd { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin: 0; font-size: 14px; }
+.chosen-rows strong { font-size: var(--fs-lead); }
+.chosen-rows [data-hit] strong { padding: 0 6px; border-radius: 5px; background: #ffc93a; color: #7d0a1c; }
+
+/* ---- 今年の称号：褒美の札。金の枠に、大きいリボン ---- */
+.honors-card {
+  border: 2px solid #b07a00;
+  background: linear-gradient(#ffe9a8, #fffaea 56px);
+  text-align: center;
+}
+.honors-card h2 { margin-bottom: 2px; color: #5c2600; font-size: var(--fs-head); font-weight: 800; }
+.honors-card ul { margin: 0; padding: 0; list-style: none; }
+.honors-card li { padding: 8px 0; }
+.honors-card li:last-child { padding-bottom: 2px; }
+.honors-card li + li { border-top: 1px dashed #b07a00; }
+.honors-who { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.honors-who .medal { font-size: var(--fs-label); line-height: 20px; }
+.honors-name { font-size: var(--fs-lead); font-weight: 700; }
+.honors-card .honors { justify-content: center; gap: 6px; margin-top: 6px; }
+.honors-card .honor {
+  padding: 0 20px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%, 10px 50%);
+  font-size: 22px;
+  line-height: 40px;
+}
+.honors-gain { display: block; margin-top: 6px; color: #0d5f33; font-size: var(--fs-body); font-weight: 700; line-height: 22px; }
+/* ---- 区間ごとの記録 ---- */
+.log,
+.grads {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.log-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  color: var(--accent-deep);
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.log-row + .log-day { margin-top: 6px; border-top: 1px solid var(--line); }
+.log-slip {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #1c2f57;
+  color: #ffd34d;
+  font-size: var(--fs-label);
+  font-weight: 800;
+  line-height: 20px;
+}
+.log-row {
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.log-no {
+  border-radius: 6px;
+  background: #dbe9ff;
+  color: var(--accent-deep);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 30px;
+  text-align: center;
+}
+.log-main { min-width: 0; }
+.log-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.log-name { font-weight: 700; }
+.log-time {
+  display: flex;
+  gap: 6px;
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+}
+.log-notes { display: flex; flex-wrap: wrap; gap: 2px 6px; margin-top: 2px; }
+.log-lost {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 17px;
+}
+.log-tier {
+  min-width: 60px;
+  border-radius: 6px;
+  background: #e4eaf2;
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+  font-weight: 800;
+  line-height: 24px;
+  text-align: center;
+}
+.log-tier[data-tier="good"] { background: #e6f0ff; color: #1552a8; }
+.log-tier[data-tier="fast"] { background: #dcf3e3; color: #0d5f33; }
+.log-tier[data-tier="blaze"] { background: #c81d33; color: #ffffff; }
+.log-tier[data-tier="brake"] { background: #2f3643; color: #ffb4a8; }
+.log-call { font-size: var(--fs-min); line-height: 17px; }
+
+/* ---- 卒業生の行 ---- */
+.grads li { padding: 6px 0; border-top: 1px solid var(--line); }
+.grad-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--fs-label);
+}
+.grad-line .rank { font-size: var(--fs-body); }
+.grad-line.sub { color: var(--ink-weak); }
+.grad-name { font-size: var(--fs-body); font-weight: 700; }
+.grad-prizes { color: var(--ink); font-weight: 700; }
+
+@media (min-width: 360px) {
+  .outcome-main { grid-template-columns: 146px 1fr; }
+  .outcome-total { font-size: var(--fs-body); }
+  .regret-who { font-size: var(--fs-body); }
+  .regret-who li { gap: 8px; }
+  .log-row { grid-template-columns: 34px 1fr auto; gap: 8px; }
+}
+
+@media (min-height: 700px) {
+  .result .body { gap: var(--gap); padding-top: var(--gap); }
+  .verdict { font-size: 22px; line-height: 42px; }
+  .outcome-main { min-height: 120px; }
+  .outcome-rank { margin-bottom: -10px; line-height: 72px; }
+  .outcome-rank strong { font-size: 70px; }
+  .outcome-leg { line-height: 32px; }
+  .regret { padding: 14px var(--gap) 14px; }
+  .regret h2 { font-size: var(--fs-lead); line-height: 26px; }
+  .regret-lead { line-height: 22px; }
+  .regret-if { margin-top: 10px; font-size: 20px; line-height: 32px; }
+  .regret-avoided { font-size: 20px; line-height: 30px; }
+  .regret-sec { margin-bottom: -14px; line-height: 84px; }
+  .regret-sec strong { font-size: 36px; }
+  .regret-sec .digits { font-size: 80px; }
+  .regret-then { font-size: 28px; line-height: 44px; }
+  .regret-who { margin-top: 10px; padding-top: 8px; line-height: 28px; }
+  .regret.perfect { padding: 24px var(--gap) 26px; }
+  .regret-none { margin: 16px 0; font-size: 38px; line-height: 54px; }
+}
+/* 縦に長くて幅の狭いスマホ：横に並ぶ大きい字は、幅に合わせて抑える */
+@media (min-height: 700px) and (max-width: 389px) {
+  .regret-sec { margin-bottom: -10px; line-height: 74px; }
+  .regret-sec .digits { font-size: 68px; }
+}
+@media (min-height: 700px) and (max-width: 359px) {
+  .outcome-rank strong { font-size: 54px; }
+  .regret-sec { margin-bottom: -8px; line-height: 64px; }
+  .regret-sec strong { font-size: 30px; }
+  .regret-sec .digits { font-size: 58px; }
+  .regret-none { font-size: 32px; }
+}

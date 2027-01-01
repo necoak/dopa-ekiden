@@ -17,6 +17,7 @@
 //   data-name           : 選手の名前。"clip" は末尾を「…」で省いてよい小さな枠
 //   data-allow-overflow : この要素とその子孫は「はみ出し」の検査から外す（意図した飾りなど）
 //   data-allow-scroll   : #app の中にこの属性があれば「縦に1画面に収まる」の検査を外す（名鑑など、縦に長い画面）
+//   data-roster / data-field : 選手の一覧と、1人ぶん（[data-person]）の項目。全員が同じ形かを見る
 //   .scroll             : 中だけが縦に動く箱。箱の中の要素は「縦に1画面に収まる」で比べない（箱そのものは比べる）
 //   ui.screenBusy       : 画面が分けて計算している途中なら、終わると解決する Promise を置く。自己テストはそれを待ってから測る
 //   ui.screenSettle     : 短い間だけ見た目が変わっている途中なら、落ち着くと解決する Promise を置く。
@@ -66,6 +67,21 @@
     return isFinite(v) && v > 0 ? v : null;
   }
 
+  // 画面のうち、使える場所（端末の時計や操作の帯に隠れない所）の上端と下端。
+  // CSS の変数 --inset-* は env() のままなので、値は、その変数で余白を取っている要素から読む
+  ui.usable = function () {
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;padding-top:var(--inset-top);padding-bottom:var(--inset-bottom)';
+    document.body.appendChild(probe);
+    var cs = getComputedStyle(probe);
+    var top = parseFloat(cs.paddingTop);
+    var bottom = window.innerHeight - parseFloat(cs.paddingBottom);
+    probe.remove();
+    return { top: top, bottom: bottom };
+  };
+  // 1画面に収める約束は、使える高さがこれ以上のとき（企画書「画面構成・UI」）。足りなければ、縦に送れればよい
+  var FIT_FROM = 560;
+
   // ---- 全画面に共通の項目 ----
 
   ui.registerSelfTest('起動エラーなし', function () {
@@ -104,6 +120,8 @@
   ui.fitProblems = function (root) {
     var bad = [];
     var html = document.documentElement;
+    var usable = ui.usable();
+    if (usable.bottom - usable.top < FIT_FROM) return bad;
     if (html.scrollHeight > window.innerHeight + EPSILON_PX) {
       bad.push('scrollHeight=' + html.scrollHeight + ' > innerHeight=' + window.innerHeight);
     }
@@ -115,10 +133,11 @@
     var nodes = root.querySelectorAll('*');
     for (var i = 0; i < nodes.length; i++) {
       var node = nodes[i];
-      if (node.parentElement && node.parentElement.closest('.scroll')) continue;
-      if (node.closest('[data-allow-overflow]') || !isVisible(node)) continue;
       var r = node.getBoundingClientRect();
-      if (r.bottom > bottom || r.top < top) {
+      // 枠の中のもの（ほとんど全部）は、ここで終わり。見えているか・送ってよい所かは、はみ出したものだけで調べる（全部で調べると遅い）
+      if (r.bottom <= bottom && r.top >= top) continue;
+      if (node.parentElement && node.parentElement.closest('.scroll')) continue;
+      if (!node.closest('[data-allow-overflow]') && isVisible(node)) {
         bad.push(describe(node) + ' 縦位置 ' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '（枠 ' + Math.round(top) + '〜' + Math.round(bottom) + '）');
       }
     }
@@ -130,7 +149,31 @@
     var vh = window.innerHeight;
     var detail = 'scrollHeight=' + sh + ' innerHeight=' + vh;
     if (ctx.root && ctx.root.querySelector('[data-allow-scroll]')) return { ok: true, detail: detail + '（スクロール許可の画面）' };
+    var usable = ui.usable();
+    if (usable.bottom - usable.top < FIT_FROM) return { ok: true, detail: detail + '（使える高さが ' + (usable.bottom - usable.top) + '。約束の ' + FIT_FROM + ' より低いので、縦に送る）' };
     return listResult(ui.fitProblems(ctx.root), detail + '、要素はすべて #app の枠の中');
+  });
+
+  // 端末の使えない場所：いちばん上から見たとき、字もボタンも、上の帯に隠れない。主ボタンは、いつも使える場所に全部見えていて、
+  // ほかのものに隠れていない（使えない場所のない大きさでも見る）
+  ui.registerSelfTest('主ボタンと上の帯が、使える場所に見えている', function (ctx) {
+    var usable = ui.usable();
+    var y = window.scrollY;
+    var bad = [];
+    window.scrollTo(0, 0);
+    Array.prototype.forEach.call(ctx.root.querySelectorAll('*'), function (node) {
+      var own = node.tagName === 'BUTTON' || Array.prototype.some.call(node.childNodes, function (c) { return c.nodeType === 3 && c.nodeValue.trim(); });
+      if (own && isVisible(node) && !node.closest('[data-allow-overflow]') && !(node.parentElement && node.parentElement.closest('.scroll')) && node.getBoundingClientRect().top < usable.top - EPSILON_PX) bad.push(describe(node) + ' が上の使えない場所にある');
+    });
+    var button = ctx.root.querySelector('[data-primary]');
+    if (button) {
+      var r = button.getBoundingClientRect();
+      var hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      if (r.top < usable.top - EPSILON_PX || r.bottom > usable.bottom + EPSILON_PX) bad.push('主ボタンが ' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '（使える場所 ' + usable.top + '〜' + usable.bottom + '）');
+      else if (!hit || !button.contains(hit)) bad.push('主ボタンが ' + (hit ? describe(hit) : '何か') + ' に隠れている');
+    }
+    window.scrollTo(0, y);
+    return listResult(bad, '使える場所 ' + usable.top + '〜' + usable.bottom);
   });
 
   ui.registerSelfTest('はみ出しなし', function (ctx) {
@@ -313,6 +356,42 @@
       if (size + 0.01 < min) bad.push(describe(node) + ' ' + size + 'px');
     }
     return listResult(bad, count + '個、最小 ' + min + 'px');
+  });
+
+  // 選手の一覧（[data-roster]。1人ぶんは、そのすぐ下の [data-person]、項目は [data-field]）：同じ名前の一覧の全員が、
+  // 同じ項目を同じ順に、同じ場所に（左の差 ROSTER_PX 以内）、同じ高さで持つ（企画書10節「選手の一覧の決まり」）
+  var ROSTER_PX = 0.5;
+  ui.rosterProblems = function (root) {
+    var bad = [];
+    var rosters = {};
+    Array.prototype.forEach.call(root.querySelectorAll('[data-roster]'), function (box) {
+      var name = box.getAttribute('data-roster');
+      rosters[name] = (rosters[name] || []).concat(Array.prototype.filter.call(box.children, function (n) { return n.hasAttribute('data-person'); }));
+    });
+    Object.keys(rosters).forEach(function (name) {
+      var shapes = rosters[name].map(function (person) {
+        var r = person.getBoundingClientRect();
+        var fields = Array.prototype.slice.call(person.querySelectorAll('[data-field]'));
+        return {
+          who: describe(person), height: r.height,
+          keys: fields.map(function (f) { return f.getAttribute('data-field'); }),
+          lefts: fields.map(function (f) { return f.getBoundingClientRect().left - r.left; }),
+        };
+      });
+      if (!shapes.length || !shapes[0].keys.length) { bad.push(name + ' に、1人も、項目もない'); return; }
+      shapes.slice(1).forEach(function (x) {
+        var first = shapes[0];
+        var moved = x.lefts.filter(function (l, i) { return Math.abs(l - first.lefts[i]) > ROSTER_PX; });
+        if (x.keys.join() !== first.keys.join()) bad.push(name + '：' + x.who + ' の項目が違う（' + x.keys.join() + ' ／ ' + first.keys.join() + '）');
+        else if (moved.length) bad.push(name + '：' + x.who + ' の ' + x.keys[x.lefts.indexOf(moved[0])] + ' の左の位置がずれている');
+        else if (Math.abs(x.height - first.height) > ROSTER_PX) bad.push(name + '：' + x.who + ' の高さが違う（' + x.height + ' と ' + first.height + '）');
+      });
+    });
+    return bad;
+  };
+
+  ui.registerSelfTest('選手の一覧は、全員が同じ項目・同じ場所・同じ高さ', function (ctx) {
+    return listResult(ui.rosterProblems(ctx.root), ctx.root.querySelectorAll('[data-person]').length + '人');
   });
 
   // ---- 実行 ----

@@ -1,0 +1,168 @@
+/* 本番の順位表・16校の強さの表・「順位表を見る」の板の中身（src/ui/race-board.js）。
+   順位表の校の数は、帯とボタンと使えない場所を引いた残り（入れ物 stage。screen-race.css）の高さで決まる：
+   低ければ6校、484px 以上で9校、644px 以上で全16校（使えない場所のない端末では、画面の高さ 620px・780px） */
+
+.screen .teams {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  overflow: hidden;
+}
+.teams-head {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: var(--head, 16px);
+  padding: 0 6px;
+  background: var(--accent-deep);
+  color: var(--on-accent);
+  font-size: var(--fs-min);
+  line-height: var(--head, 16px);
+}
+.teams-mass { font-weight: 700; }
+.rows { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.row {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 16px;
+  padding: 0 2px;
+  font-size: var(--fs-min);
+  line-height: 15px;
+  white-space: nowrap;
+}
+.rows .row + .row { border-top: 1px solid #e0e9f5; }
+.row-rank { width: 16px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+.row-name { flex: 1; }
+.row-gap { font-variant-numeric: tabular-nums; }
+.rows .row[data-mine],
+.past-rows .row[data-mine] { background: var(--accent); color: var(--on-accent); font-weight: 800; }
+/* シード権の境目は赤い線。順位が飛ぶ所は点線（境目と重なれば、赤い点線） */
+.row[data-goal] { --cut: #e0352b; }
+.row[data-goal]::after { content: ""; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 2px; background: #e0352b; }
+/* アクシデントのあった校：先頭との差の前に、窓の札と同じ「！」の印。秒を出しているあいだは、黄色い札 */
+.rows .row[data-slip] .row-gap:not(.row-slip)::before { content: "!"; display: inline-block; width: 11px; height: 13px; margin-right: 3px; border-radius: 3px; background: #ffc21a; box-shadow: 0 0 0 1px #10233f; color: #10233f; font-weight: 800; line-height: 13px; text-align: center; }
+.row-slip { padding: 0 2px; border-radius: 3px; background: #ffd34d; color: #10233f; font-weight: 800; line-height: 14px; }
+.row-move { padding: 0 6px; border-radius: 8px; background: #ffffff; color: #b3141e; font-weight: 800; }
+
+/* 6校の表が土台。9校・16校の決まりは、その上に重ねる（消した行を出し、点線を付けかえる） */
+.rows .row:not([data-in6]) { display: none; }
+.rows .row[data-skip6]::after { content: ""; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 2px; background: repeating-linear-gradient(90deg, var(--cut, #6a86ad) 0 4px, transparent 4px 9px); }
+@container stage (min-height: 484px) and (max-height: 643.98px) {
+  .rows .row[data-in9] { display: flex; }
+  .rows .row:not([data-in9]) { display: none; }
+  .rows .row[data-skip6]:not([data-skip9])::after { content: none; background: none; }
+  .rows .row[data-goal]:not([data-skip9])::after { content: ""; background: #e0352b; }
+  .rows .row[data-skip9]::after { content: ""; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 2px; background: repeating-linear-gradient(90deg, var(--cut, #6a86ad) 0 4px, transparent 4px 9px); }
+}
+@container stage (min-height: 644px) {
+  .rows .row:not([data-in6]) { display: flex; }
+  .rows .row[data-skip6]::after { content: none; background: none; }
+  .rows .row[data-goal]::after { content: ""; background: #e0352b; }
+}
+
+/* 襷がつながらない線：切れた襷の帯（紫の斜めの切れ端）と、その下の一言。シード権の線（赤い1本）とは、色も形も違う。
+   だれも超えていなければ、表のいちばん下。超えた校の行は、地が沈む */
+.cutoff {
+  --torn: repeating-linear-gradient(115deg, #6d28b8 0 9px, transparent 9px 14px);
+  position: relative;
+  z-index: 1;
+  flex: none;
+  height: 15px;
+  padding-top: 3px;
+  overflow: hidden;
+  background: var(--torn) 0 0 / 100% 3px no-repeat, #ecdcff;
+  color: #46117c;
+  font-size: var(--fs-min);
+  font-weight: 800;
+  line-height: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+.rows .cutoff + .row { border-top: 0; }
+.cutoff[data-hurry] { --torn: repeating-linear-gradient(115deg, #ffffff 0 9px, transparent 9px 14px); background-color: var(--danger); color: #ffffff; }
+/* 線のすぐ上の順位が、表に出ていない：「…」の細い行（6校の表と9校の表だけ） */
+.more { --dot: 10px; display: none; flex: none; align-self: center; width: calc(var(--dot) * 3); height: 3px; background: radial-gradient(circle, #46117c 0 1.3px, transparent 1.7px) 0 50% / var(--dot) 100%; }
+.more[data-in6] { display: block; }
+.more[data-in6] + .cutoff { height: 14px; padding-top: 2px; }
+@container stage (min-height: 484px) {
+  .more { height: 4px; }
+  .more[data-in6]:not([data-in9]) { display: none; }
+  .more[data-in9] { display: block; }
+}
+@container stage (min-height: 524px) {
+  .teams-head { --head: 18px; }
+  .cutoff, .more[data-in6] + .cutoff { height: 18px; padding-top: 4px; background-size: 100% 4px, auto; line-height: 14px; }
+  .more { --dot: 12px; height: 9px; background-image: radial-gradient(circle, #46117c 0 2px, transparent 2.6px); }
+}
+@media (min-width: 360px) {
+  @container stage (min-height: 524px) { .cutoff { font-size: var(--fs-label); } }
+}
+@container stage (min-height: 644px) { .more[data-in9], .more[data-in6] { display: none; } }
+.row[data-over] { background: #e4e8ee; }
+
+/* rank の段：行が、前の順位の所から動いてくる（--fromN は、いくつぶんか）。自分の行がいちばん上 */
+.rows .row { --rows: var(--from6, 0); }
+@container stage (min-height: 484px) { .rows .row { --rows: var(--from9, 0); } }
+@container stage (min-height: 644px) { .rows .row { --rows: var(--from16, 0); } }
+[data-live][data-beat="rank"] .rows .row { background: var(--card); animation: shuffle 300ms cubic-bezier(.3, .1, .3, 1) both; }
+[data-live][data-beat="rank"] .rows .row[data-mine] { z-index: 2; background: var(--accent); }
+[data-live][data-beat="rank"] .row-move { animation: pop 340ms ease-out both; }
+@keyframes shuffle { from { transform: translateY(calc(var(--rows) * 100%)); } }
+@keyframes pop { from { opacity: 0; transform: scale(.4); } 60% { opacity: 1; transform: scale(1.2); } }
+
+/* 16校の強さ。順位表と同じ形 */
+.screen .teams.field { border-color: var(--line); }
+.field .rank { flex: none; font-weight: 700; }
+.field .row[data-mine] .rank strong { color: inherit; }
+
+/* ---- これまで ---- */
+.past {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 0 12px;
+}
+/* 板の中では、16校とも出す */
+.sheet .row { min-height: 21px; font-size: var(--fs-label); }
+.sheet .row-rank { width: 20px; }
+.sheet .rows .row:not([data-in6]) { display: flex; }
+.sheet .rows .row[data-skip6]::after { content: none; }
+.sheet .teams-head { --head: 22px; font-size: var(--fs-label); }
+.course { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.half-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  color: var(--accent-deep);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  line-height: 22px;
+}
+.cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 5px;
+  background: var(--canvas);
+  font-size: var(--fs-label);
+  line-height: 16px;
+}
+.cell-rank { font-weight: 700; font-variant-numeric: tabular-nums; line-height: 18px; }
+.cell[data-now] { background: var(--accent-deep); color: var(--on-accent); }
+.past-rows { flex: 1; display: flex; flex-direction: column; }
+.past-rows .row { border-top: 1px solid #dbe5f2; }
+@media (min-width: 360px) {
+  .row { gap: 5px; padding: 0 5px; }
+  .past-rows .row { gap: 6px; }
+}

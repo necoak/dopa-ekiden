@@ -1,0 +1,47 @@
+/* 勧誘の画面：問い2つとカードは parts-choose.css、全員の表は parts-people.css の .matrix。
+   402×874（使える724）では、カードのまわりを空けておく。360×560 でも、区間のカードと3人と主ボタンが送らずに見える */
+
+.recruit .body { gap: 12px; padding: 14px var(--gap) 20px; }
+.recruit .ask + .choose { margin-top: -4px; }
+.recruit .choose + .ask { margin-top: 8px; }
+.leave { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.table-sheet [data-roster="candidates"] > :first-child .matrix-flag { top: 0; } /* いちばん上の行の札は、見出しの下に隠れない所に */
+
+/* ---- 板の中 ---- */
+.legend { display: flex; justify-content: space-between; margin: 0 4px 4px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 18px; }
+.legend i { display: inline-block; width: 16px; height: 13px; margin-right: 2px; border-radius: 4px; vertical-align: -2px; }
+.table-sheet .legend i { border: 1px solid #c25e00; background: #ffcfa6; }
+.table-sheet div.matrix-row { height: 24px; }
+.say { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: var(--fs-label); line-height: 20px; white-space: nowrap; }
+.say strong { font-size: var(--fs-body); }
+.mates { margin-top: 14px; }
+.mates h2 { margin-bottom: 4px; color: var(--accent-deep); font-size: var(--fs-body); }
+
+/* 候補の行の左：顔、名前と印、見立て */
+.comer-face, .comer-like, .mate-like { flex: none; display: flex; }
+.comer-who { min-width: 0; padding-left: 3px; }
+.comer-top { display: flex; align-items: center; height: 18px; }
+.comer-name { width: 40px; font-size: var(--fs-label); font-weight: 800; }
+.comer-like { margin-left: -1px; }
+.comer-read { display: block; color: var(--ink-weak); font-size: var(--fs-min); line-height: 15px; }
+.comer-read[data-stake="big"] { color: #a33c00; font-weight: 700; }
+/* 部員の行の左 */
+.mate-name { width: 40px; font-weight: 700; }
+.mate-grade { width: 24px; font-size: var(--fs-min); }
+
+.matrix-row[data-tone="leave"] .mate-grade { color: #a33c00; font-weight: 800; }
+
+@media (max-width: 359px) {
+  .matrix .comer-face .face-pic { --face: 24px !important; }
+  .comer-name { width: 36px; font-size: var(--fs-min); }
+  .comer-read { letter-spacing: -.3px; }
+  .mate-name { width: 36px; font-size: var(--fs-min); }
+  .mate-grade { width: 21px; letter-spacing: -.5px; }
+  .comer-who { padding-left: 2px; }
+  .say { gap: 6px; font-size: var(--fs-min); letter-spacing: -.5px; }
+}
+@media (max-height: 620px) {
+  .recruit .body { gap: 7px; padding-top: 7px; }
+  .recruit .ask + .choose { margin-top: 0; }
+  .recruit .choose + .ask { margin-top: 2px; }
+}

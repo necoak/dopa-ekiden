@@ -1,0 +1,415 @@
+/* 練習の画面。選ぶ所（個人メニュー・予算）のカードと緑の帯は parts-choose.css。ここは、結果（リールの台と、全員の伸びの表）と、板の中の表。
+   --rest：帯・ボタン・使えない場所（--inset-*）を引いた残り。リールの窓（--win）と表の行（--grow）は、使える高さ700 で、全員の12行が送らずに入る高さにする */
+
+.train .body {
+  --rest: calc(100vh - 136px - var(--inset-top) - var(--inset-bottom));
+  --win: clamp(56px, calc(var(--rest) - 440px), 124px);
+  gap: 12px;
+  padding: 14px var(--gap) 16px;
+}
+@supports (height: 100dvh) {
+  .train .body { --rest: calc(100dvh - 136px - var(--inset-top) - var(--inset-bottom)); }
+}
+.train .body:has(> .machine) { gap: 5px; padding: 6px var(--gap) 10px; }
+.train .ask + .look { margin-top: -10px; }
+/* 予算の3枚：値段は小さく、秒は大きく */
+.train .choose[data-size="card"] { margin-top: 6px; }
+.train .choose[data-size="card"] .opt-face { min-height: 190px; padding: 14px 4px; }
+.train .choose[data-size="card"] .opt-title { font-size: 19px; line-height: 28px; }
+.train .choose[data-size="card"] .opt-sub { font-size: 14px; line-height: 20px; }
+
+/* ---- リールの台：5つの窓と、その下に1行（窓の見た目は parts-play.css） ---- */
+.train .machine { flex: none; padding-bottom: 5px; }
+.train .reels {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+}
+.train .window { flex: none; height: var(--win); }
+.train .tier[data-length="1"] { font-size: clamp(28px, calc(var(--win) * .4), 46px); }
+.train-outcome { border-radius: 5px; background: var(--accent-deep); display: flex; align-items: center; justify-content: center; gap: 8px; height: 22px; font-size: var(--fs-label); line-height: 22px; white-space: nowrap; }
+.train-outcome strong { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.outcome-sec strong { margin: 0 1px; }
+.outcome-sec[data-good] { color: #ffe27a; }
+
+.train .lower { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.train .extra { height: 20px; text-align: right; }
+.deal-note { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; height: 26px; border-radius: 6px; background: #d9f2e1; color: #0a5c2e; font-size: var(--fs-label); font-weight: 700; white-space: nowrap; }
+
+/* ---- 3回終わったあと ---- */
+.finished { display: flex; flex-direction: column; align-items: center; padding: 5px 0; border: 1px solid var(--line); border-radius: 9px; background: var(--card); font-size: var(--fs-label); }
+.finished-title { color: var(--accent-deep); font-size: var(--fs-body); font-weight: 700; }
+.finished-out { display: flex; flex-wrap: wrap; justify-content: center; color: var(--danger); font-weight: 700; white-space: nowrap; }
+
+/* ---- 個人メニューの表。人の行は2段：上がいまの強さ、下が育てる区間の正月 ---- */
+.menu-table { display: flex; flex-direction: column; gap: 4px; }
+[data-screen="train"] .matrix .eight { --strength-label: 84px; }
+[data-screen="train"] .matrix-head { display: grid; grid-template: 21px 22px / 40px 24px 17px; align-content: center; align-items: center; padding-left: 3px; }
+[data-screen="train"] .matrix-row[aria-pressed="true"] .matrix-head { background: none; }
+[data-screen="train"] .mate-name { width: auto; font-size: var(--fs-label); }
+[data-screen="train"] .mate-grade { width: auto; }
+[data-screen="train"] .mate-aim { grid-row: 2; }
+[data-screen="train"] .mate-role { grid-area: 2 / 2 / auto / span 2; padding-left: 4px; color: var(--ink-weak); font-size: var(--fs-min); }
+.mate-role[data-bad] { color: var(--danger); font-weight: 800; }
+/* 押せば選べると分かる形（下向きの印つき） */
+.aim-chip { display: flex; align-items: center; justify-content: center; gap: 3px; border-radius: 5px; background: var(--accent); color: var(--on-accent); font-size: var(--fs-min); font-weight: 800; line-height: 18px; }
+.aim-chip::after { content: ""; border: 4px solid transparent; border-top: 5px solid currentColor; border-bottom: 0; }
+[data-own] > .aim-chip { background: var(--own); }
+[data-screen="train"] button.matrix-row > .matrix-cell { flex-direction: column; justify-content: flex-start; margin: 1px 0; padding-top: 1px; border: 1.5px solid transparent; border-radius: 6px; }
+[data-screen="train"] button.matrix-row > .matrix-cell > .rank { flex: none; margin: 0; padding: 0; line-height: 19px; }
+[data-screen="train"] .matrix-low { line-height: 20px; }
+[data-screen="train"] .matrix-low .rank { font-size: var(--fs-body); font-weight: 800; letter-spacing: -.6px; }
+[data-screen="train"] .matrix-low[data-long] .rank { font-size: var(--fs-min); }
+[data-screen="train"] .matrix-cell[data-look="aim"] { background: var(--accent); color: var(--on-accent); }
+[data-screen="train"] .matrix-cell[data-look="own"] { background: var(--own); color: var(--on-accent); }
+[data-screen="train"] .matrix-cell:is([data-look="aim"], [data-look="own"]) strong { color: inherit; }
+[data-screen="train"] button.matrix-row > .matrix-cell[data-frame] { border-color: var(--ink); }
+[data-screen="train"] .matrix-band .matrix-cell > .rank { font-size: 14px; }
+[data-screen="train"] .matrix-band[data-band="then"] { font-weight: 800; }
+[data-screen="train"] .matrix-band .matrix-cell[data-long] > .rank { font-size: var(--fs-min); }
+.marks { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--ink-weak); font-size: var(--fs-min); line-height: 18px; }
+.marks i { display: inline-block; width: 14px; height: 12px; margin-right: 3px; border: 1.5px solid transparent; border-radius: 4px; vertical-align: -1px; }
+.marks [data-mark="aim"] { background: var(--accent); }
+.marks [data-mark="own"] { background: var(--own); }
+.marks [data-mark="frame"] { border-color: var(--ink); }
+.marks [data-mark="leave"] { background: #ffe9d6; border-color: #c25e00; }
+
+/* ---- 板：1人の、育てる区間を選ぶ ---- */
+.menu-who { display: flex; align-items: center; gap: 12px; padding: 4px 6px 0; }
+.menu-who .face-pic { flex: none; }
+.menu-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 14px; line-height: 22px; }
+.menu-hurt { color: var(--danger); font-weight: 800; }
+.aims-label { margin: 14px 6px 12px; color: var(--ink-weak); font-size: var(--fs-label); }
+.aims { padding: 0 6px 6px; }
+.aims .choose { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 7px; }
+.aims .choose .opt-face { min-height: 56px; }
+.aims .choose .opt-sub { font-size: 14px; line-height: 19px; }
+
+/* ---- 結果の表：全員の5つの能力と、伸びた数 ---- */
+.growth { --grow: clamp(20.5px, calc((var(--rest) - var(--win) - 150px) / 12), 28px); border: 1px solid var(--line); border-radius: 9px; background: var(--card); overflow: hidden; }
+[data-done] .growth { --grow: clamp(20.5px, calc((var(--rest) - var(--win) - 204px) / 12), 28px); }
+.growth-line { display: grid; grid-template-columns: 62px repeat(5, minmax(0, 1fr)) 70px; align-items: center; height: var(--grow); padding: 0 3px; border-top: 1px solid var(--line); font-size: var(--fs-label); white-space: nowrap; }
+.growth-top { height: 18px; border-top: 0; color: var(--ink-weak); font-size: var(--fs-min); font-weight: 700; text-align: center; letter-spacing: -.8px; }
+.growth-who { display: grid; grid-template-columns: 38px 23px; align-items: center; }
+.growth-name { font-weight: 700; letter-spacing: -.3px; }
+.growth-tag { font-size: var(--fs-min); }
+.growth-tag[data-tone] { padding: 0 1px; border-radius: 3px; background: #ffd34d; color: #10233f; font-weight: 800; line-height: 17px; letter-spacing: -1px; text-align: center; }
+.growth-tag[data-tone="bad"] { background: var(--danger); color: #ffffff; }
+.growth-tag[data-tone="heal"] { background: #1c6b3c; color: #ffffff; }
+.growth-cell { margin: 0 1px; border-radius: 5px; line-height: 20px; text-align: center; letter-spacing: -.3px; }
+.growth-cell .rank { font-size: inherit; }
+/* 大きな伸び（緑の板）のほかは、灰色に寄せて細く。読めるが、沈む */
+.growth-cell:not([data-top]), .growth-aim { color: #5a6b85; font-weight: 400; }
+.growth-cell:not([data-top]) strong, .growth-aim .rank strong { color: inherit; font-weight: 600; }
+.growth-cell:not([data-top]) b, .growth-line .growth-aim b { color: #3f7257; font-weight: 600; }
+.growth-cell b { margin-left: 1px; color: #0a6b35; font-weight: 800; }
+.growth-cell[data-top] { background: #0a6b35; color: #ffffff; font-weight: 800; }
+.growth-cell[data-top] :is(b, strong) { color: inherit; }
+@media (max-width: 401px) { .growth-cell { margin: 0; letter-spacing: -.6px; } }
+.growth-line [data-long] { font-size: var(--fs-min); letter-spacing: -1px; }
+.growth-line [data-long="2"] { letter-spacing: -1.6px; }
+.growth-line [data-long="2"] b { margin-left: 0; }
+.growth-aim { text-align: right; letter-spacing: -.3px; }
+.growth-aim .aim-section { margin-right: 4px; color: var(--accent-deep); font-weight: 800; }
+.growth-aim b { margin-left: 1px; color: #0a6b35; font-weight: 800; }
+
+/* ---- 部員の一覧：右の2段目「D 45 → C 52 22秒速い」 ---- */
+[data-screen="train"] .person { scroll-margin-top: 24px; }
+.side-sec { margin-left: 5px; color: var(--ink-weak); font-weight: 600; }
+.side-sec[data-up] { color: #0a6b35; font-weight: 800; }
+.side-out { color: var(--danger); }
+.side-from { color: var(--ink-weak); }
+[data-screen="train"] .side-from .rank, [data-screen="train"] .side-from strong { font-weight: 400; }
+.person-tag[data-tone="heal"] .person-place { background: #1c6b3c; color: #ffffff; }
+.talent[data-mood="hit"], [data-mood="hit"] > .talent { border-color: #b07a00; background: #ffc93a; color: #7d0a1c; font-weight: 800; }
+.talent[data-mood="miss"], [data-mood="miss"] > .talent { background: #4b5362; color: #e3e8f0; }
+
+/* ---- 見せ場：リールの下に重ねる。下のものは、場所を取ったまま見えなくする（どこも動かさない） ---- */
+.train .lower[data-covered] > :not(.show) { visibility: hidden; }
+.train .show {
+  container: show / size;
+  position: absolute;
+  inset: 0 0 auto;
+  height: min(calc(var(--rest) - var(--win) - 68px), 300px); /* 主ボタンのすぐ上まで。背の高い画面では、広がりすぎない */
+}
+.stage { height: 100%; }
+
+/* ---- 大当たりと覚醒の見せ場（演出の途中だけ） ---- */
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  column-gap: 8px;
+  padding: 3px 6px;
+  border: 2px solid #b07a00;
+  border-radius: 8px;
+  background: #fff3cf;
+  color: #8a3b00;
+}
+.stage-title { font-size: 28px; font-weight: 800; line-height: 34px; }
+.stage-sub { font-size: var(--fs-label); font-weight: 700; }
+.stage-list {
+  flex: 0 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 20px;
+}
+.stage-list strong { font-size: var(--fs-lead); font-weight: 800; font-variant-numeric: tabular-nums; }
+.stage[data-count="1"] .stage-list { font-size: 20px; line-height: 36px; }
+.stage[data-count="1"] .stage-list strong { font-size: 28px; }
+.stage[data-count="2"] .stage-list { font-size: var(--fs-body); line-height: 28px; }
+.stage[data-count="2"] .stage-list strong { font-size: 20px; }
+
+/* ドパ級：台が赤くなり、画面の地に金の光の筋が広がる。見せ場は白抜きのいちばん大きい字 */
+#app[data-beat="dopa"] .train .body { position: relative; isolation: isolate; }
+#app[data-beat="dopa"] .train .body::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--rest);
+  z-index: -1;
+  background: repeating-conic-gradient(from 5deg at 50% 45%, #ffe08a 0 10deg, #fff7dd 10deg 20deg);
+}
+#app[data-beat="dopa"] .train .foot { background: #fff7dd; }
+#app[data-beat="dopa"] .train .machine { --accent: #a50f26; }
+[data-stage="dopa"] { border-color: #ffd34d; background: #7d0a1c; color: #ffffff; }
+[data-stage="dopa"] strong { color: #ffd34d; }
+[data-stage="dopa"][data-count="1"] .stage-title,
+[data-stage="dopa"][data-count="2"] .stage-title { font-size: 44px; line-height: 50px; }
+
+/* 当たった窓：特大は金の縁。ドパ級は白と金の二重の縁で、能力の名前にも金の札が付く */
+[data-beat="huge"] [data-hit] .window,
+[data-beat="dopa"] [data-hit] .window { z-index: 1; outline: 3px solid #ffd34d; outline-offset: -1px; }
+[data-beat="dopa"] [data-hit="dopa"] .window { outline-color: #ffffff; outline-offset: 0; box-shadow: inset 0 0 0 3px #ffd34d; }
+[data-beat="dopa"] [data-hit="dopa"] .reel-name { border-radius: 4px 4px 0 0; background: #ffd34d; color: var(--ink); }
+
+/* 覚醒：紺の地に白い札。2人までは札を横に並べ、3人からは1人1行 */
+[data-stage="awake"] { border-color: var(--accent-deep); background: var(--accent-deep); color: #ffd34d; }
+[data-stage="awake"] .stage-title { font-size: 20px; line-height: 26px; }
+[data-stage="awake"] .stage-list { flex-direction: column; gap: 2px; font-size: var(--fs-label); line-height: 17px; }
+[data-stage="awake"] li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--ink);
+}
+[data-stage="awake"] .stage-list strong { color: #8a3b00; font-size: var(--fs-body); }
+[data-stage="awake"] .stage-more { justify-content: center; }
+[data-stage="awake"][data-count="3"] .stage-list { line-height: 22px; }
+[data-stage="awake"][data-count="1"] .stage-list,
+[data-stage="awake"][data-count="2"] .stage-list { flex-flow: row; gap: 6px; font-size: var(--fs-label); line-height: 20px; }
+[data-stage="awake"][data-count="1"] li,
+[data-stage="awake"][data-count="2"] li { flex: 0 1 50%; flex-direction: column; min-width: 0; padding: 2px 0; }
+[data-stage="awake"][data-count="1"] .stage-name,
+[data-stage="awake"][data-count="2"] .stage-name { font-size: var(--fs-body); }
+[data-stage="awake"][data-count="1"] .stage-list strong,
+[data-stage="awake"][data-count="2"] .stage-list strong { font-size: 24px; line-height: 26px; }
+
+/* 素質：夜の色の台に、3枚の札。まだの札は、見立ての券（勧誘の画面）と同じ色の裏面で「？」。
+   大当たりは金の札と光の筋、ふつうは白い札、はずれは色が抜けて傾く。色が分からなくても、大きさ・傾き・光の筋で分かる */
+[data-stage="open"] {
+  position: relative;
+  isolation: isolate;
+  flex-flow: row wrap;
+  gap: 0 6px;
+  padding: 2px 6px 5px;
+  border-color: #ffc93a;
+  background: #2a1452;
+  color: #ffffff;
+}
+[data-stage="open"] .stage-title { width: 132px; font-size: 20px; line-height: 25px; } /* 幅はどの掛け声でも同じ（「素質は…」の場所で、先に分からないように） */
+[data-stage="open"] .stage-title[data-mood="hit"] { color: #ffd34d; font-size: 24px; }
+[data-stage="open"] .stage-title[data-mood="miss"] { color: #c9d2e0; }
+[data-stage="open"] .stage-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 3px;
+  padding: 0 4px; /* 傾いた札の角のぶん */
+  line-height: 16px;
+}
+[data-stage="open"] li {
+  --back: #dfe6ef;
+  --back-ink: var(--ink-weak);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--back);
+  color: var(--back-ink);
+}
+[data-stage="open"] li[data-stake="mid"] { --back: #ffe9a8; --back-ink: #6b4a00; }
+[data-stage="open"] li[data-stake="big"] { --back: #5a2fa0; --back-ink: #ffd34d; }
+[data-stage="open"] .stage-name { font-size: var(--fs-min); }
+[data-stage="open"] .stage-read { font-size: var(--fs-min); }
+[data-stage="open"] .stage-list strong { height: 38px; font-size: 26px; line-height: 38px; }
+[data-stage="open"] .stage-list [data-length="4"] { font-size: 20px; }
+[data-stage="open"] li[data-mood="even"] { background: var(--card); color: var(--ink); }
+[data-stage="open"] li[data-mood="hit"] {
+  background: radial-gradient(circle at 50% 46%, #fff7dd 0 18%, transparent 62%), repeating-conic-gradient(from 6deg at 50% 46%, #ffc93a 0 12deg, #ffe08a 12deg 24deg);
+  box-shadow: 0 0 0 3px #ffffff, 0 0 14px 5px #ffc93a;
+  color: #7d0a1c;
+}
+[data-stage="open"] li[data-mood="hit"] strong { font-size: 36px; }
+[data-stage="open"] li[data-mood="miss"] { background: linear-gradient(#3b4250, #6b7382); color: #e3e8f0; transform: translateY(2px) rotate(-3deg); }
+/* 大当たりが出たら、台と画面の地に金の光の筋が広がったまま（はずれが続いても消さない。ついたり消えたりさせない） */
+[data-lucky]::before,
+#app[data-beat="open"] .train .body:has([data-lucky])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 6px;
+  background: linear-gradient(#2a1452 26px, transparent 74px), repeating-conic-gradient(from 5deg at 50% 60%, #8a5a12 0 10deg, #2a1452 10deg 20deg); /* 掛け声のうしろは暗いまま */
+}
+#app[data-beat="open"] .train .body { position: relative; isolation: isolate; }
+#app[data-beat="open"] .train .body:has([data-lucky])::before { inset: 0 0 auto; height: var(--rest); border-radius: 0; background: repeating-conic-gradient(from 5deg at 50% 45%, #ffe08a 0 10deg, #fff7dd 10deg 20deg); }
+
+/* 動き：どれも1回だけ（点滅させない） */
+[data-live][data-beat="huge"] [data-hit] .window { animation: jump 260ms ease-out both; }
+[data-live][data-beat="huge"] .stage-title { animation: pop 220ms ease-out both; }
+[data-live][data-beat="huge"] .stage-list { animation: pop 220ms 100ms ease-out both; }
+[data-live][data-beat="dopa"] [data-hit="dopa"] .window { animation: jump-high 320ms ease-out both; }
+[data-live][data-beat="dopa"] .train .body::before { animation: burst 300ms ease-out both; }
+[data-live][data-beat="dopa"] .stage { animation: pop 200ms ease-out both; }
+[data-live][data-beat="dopa"] .stage-title { animation: pop-big 340ms 60ms ease-out both; }
+[data-live][data-beat="dopa"] .stage-list { animation: pop 260ms 340ms ease-out both; }
+[data-live][data-beat="awake"] .stage-title { animation: pop 180ms ease-out both; }
+[data-live][data-beat="awake"] .stage-list li { animation: flip-up 180ms 60ms ease-out both; }
+/* 素質が開く1枚（1区切り400ミリ秒）：裏のまま震える（〜45%）→ 細くなって、くるりと表へ → 大当たりは跳ね、はずれは落ちる。
+   裏の色のふた（::after）で、震えているあいだは表の色も光も見せない。次に開く札は、その間じっと浮き上がってくる */
+[data-live] [data-new]::after {
+  content: "？";
+  position: absolute;
+  inset: -4px;
+  border-radius: 8px;
+  background: var(--back);
+  color: var(--back-ink);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 78px;
+  text-align: center;
+  animation: lid 400ms linear both;
+}
+[data-live] [data-new] { z-index: 1; animation: turn 400ms ease-out both; }
+[data-live] [data-new][data-mood="hit"] { animation-name: turn-hit; }
+[data-live] [data-new][data-mood="miss"] { animation-name: turn-miss; }
+[data-live] [data-next] { animation: rise 400ms ease-in both; }
+[data-live][data-beat="open"] .stage-title { animation: pop 180ms 200ms ease-out both; }
+[data-live][data-beat="open"] .stage-title[data-mood="hit"] { animation: slam 200ms 200ms ease-out both; }
+[data-live] [data-lucky="new"]::before,
+[data-live][data-beat="open"] .train .body:has([data-lucky="new"])::before { animation: burst 200ms 200ms ease-out both; }
+@keyframes lid { from { opacity: 1; } 45% { opacity: 1; } 45.1% { opacity: 0; } to { opacity: 0; } }
+@keyframes turn {
+  from { transform: scale(1.06); } 9% { transform: scale(1.06) rotate(-4deg); } 18% { transform: scale(1.06) rotate(4deg); } 27% { transform: scale(1.06) rotate(-4deg); } 34% { transform: scale(1.06); }
+  45% { transform: scale(0, 1.06); } 58% { transform: scale(1.04); }
+}
+@keyframes turn-hit {
+  from, 45% { box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent; } /* 光も、表に返ってから */
+  from { transform: scale(1.06); } 9% { transform: scale(1.06) rotate(-4deg); } 18% { transform: scale(1.06) rotate(4deg); } 27% { transform: scale(1.06) rotate(-4deg); } 34% { transform: scale(1.06); }
+  45% { transform: scale(0, 1.06); } 64% { transform: scale(1.28); } 82% { transform: scale(.97); }
+}
+@keyframes turn-miss {
+  from { transform: scale(1.06); } 9% { transform: scale(1.06) rotate(-4deg); } 18% { transform: scale(1.06) rotate(4deg); } 27% { transform: scale(1.06) rotate(-4deg); } 34% { transform: scale(1.06); }
+  45% { transform: scale(0, 1.06); } 60% { transform: translateY(-8px); } 82% { transform: translateY(7px) rotate(-6deg) scale(.94); }
+}
+@keyframes rise { from { transform: none; } to { transform: scale(1.06); } }
+@keyframes burst { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
+
+/* 見せ場の高さに余裕があれば、字を大きくする（使える高さ 560 から） */
+@container show (min-height: 176px) {
+  .stage-title { font-size: 40px; line-height: 48px; }
+  .stage[data-count="1"] .stage-list { font-size: 24px; line-height: 48px; }
+  .stage[data-count="1"] .stage-list strong { font-size: 38px; }
+  .stage[data-count="2"] .stage-list { line-height: 40px; }
+  .stage-list { line-height: 26px; }
+  [data-stage="dopa"][data-count="1"] .stage-title,
+  [data-stage="dopa"][data-count="2"] .stage-title { font-size: 48px; line-height: 64px; }
+  [data-stage="open"] { padding: 4px 8px 10px; }
+  [data-stage="open"] .stage-title { width: 162px; font-size: 24px; line-height: 36px; }
+  [data-stage="open"] .stage-title[data-mood="hit"] { font-size: 30px; }
+  [data-stage="open"] .stage-list { line-height: 22px; }
+  [data-stage="open"] .stage-list strong { height: 60px; line-height: 60px; }
+  [data-stage="open"] li[data-mood="hit"] strong { font-size: 40px; }
+  [data-live] [data-new]::after { font-size: 44px; line-height: 112px; }
+  [data-stage="awake"] .stage-title { font-size: 24px; line-height: 34px; }
+  [data-stage="awake"] .stage-list { line-height: 26px; }
+  [data-stage="awake"][data-count="3"] .stage-list { line-height: 34px; }
+  [data-stage="awake"][data-count="1"] .stage-list,
+  [data-stage="awake"][data-count="2"] .stage-list { font-size: var(--fs-label); line-height: 30px; }
+  [data-stage="awake"][data-count="1"] .stage-list strong,
+  [data-stage="awake"][data-count="2"] .stage-list strong { font-size: 32px; line-height: 40px; }
+}
+@container show (min-height: 176px) and (min-width: 366px) {
+  [data-stage="open"] .stage-name { font-size: var(--fs-label); }
+  [data-stage="open"] .stage-list strong { font-size: 30px; }
+  [data-stage="open"] .stage-list [data-length="4"] { font-size: 25px; }
+  [data-stage="open"] li[data-mood="hit"] strong { font-size: 48px; }
+  [data-stage="dopa"][data-count="1"] .stage-title,
+  [data-stage="dopa"][data-count="2"] .stage-title { font-size: 62px; line-height: 74px; }
+  [data-stage="awake"][data-count="1"] .stage-list,
+  [data-stage="awake"][data-count="2"] .stage-list { font-size: var(--fs-body); }
+  [data-stage="awake"][data-count="1"] .stage-name,
+  [data-stage="awake"][data-count="2"] .stage-name { font-size: var(--fs-lead); }
+}
+
+/* ---- 幅 ---- */
+@media (max-width: 401px) {
+  .note-wide { display: none; } /* 育てた「区間」 */
+  .side-sec { margin-left: 3px; letter-spacing: -.6px; }
+  [data-screen="train"] .side-from .rank, [data-screen="train"] .side-from + .rank { font-size: var(--fs-label); letter-spacing: -.3px; }
+}
+@media (max-width: 389px) {
+  .side-sec span { display: none; } /* 「速い」 */
+
+  .growth-aim .aim-section { margin-right: 2px; }
+  [data-screen="train"] .matrix .eight { --strength-label: 78px; }
+  [data-screen="train"] .matrix-head { grid-template-columns: 38px 22px 16px; padding-left: 2px; }
+  [data-screen="train"] .mate-name { letter-spacing: -.5px; }
+  [data-screen="train"] .matrix-low .rank { font-size: 14px; }
+  .growth-line { grid-template-columns: 60px repeat(5, minmax(0, 1fr)) 52px; padding: 0 2px; }
+  .growth-top { letter-spacing: -1.2px; }
+  .growth-cell { margin: 0; letter-spacing: -.6px; }
+  .growth-aim b { display: none; }
+}
+@media (max-width: 359px) {
+  .side-from { display: none; } /* 前の適性 */
+  .train .tier[data-length="2"] { font-size: 22px; }
+  .train .tier[data-length="3"] { font-size: var(--fs-body); }
+  [data-screen="train"] .matrix .eight { --strength-label: 69px; }
+  [data-screen="train"] .matrix-head { grid-template-columns: 34px 19px 16px; padding-left: 0; }
+  [data-screen="train"] .matrix-head .mate-name { font-size: var(--fs-min); letter-spacing: -.8px; }
+  [data-screen="train"] .matrix-low .rank { font-size: var(--fs-min); }
+  [data-screen="train"] .matrix-band .matrix-cell > .rank { font-size: var(--fs-min); }
+  [data-screen="train"] .matrix-label { font-size: var(--fs-min); }
+  .growth-line { grid-template-columns: 61px repeat(5, minmax(0, 1fr)); }
+  .growth-aim { display: none; } /* 育てた区間（一覧の行にある） */
+  .deal-note { gap: 6px; font-size: var(--fs-min); }
+}
+@media (max-width: 359px) {
+  .aims { padding: 0; }
+  .aims .choose { gap: 14px 5px; }
+  .aims .choose[data-size="mini"] .opt-best { right: 2px; padding: 0 2px; letter-spacing: -.8px; }
+  .menu-line { font-size: var(--fs-label); }
+}
+/* 背の低い画面：12人が、送らずに見える高さに */
+@media (max-height: 620px) {
+  .train .body { gap: 6px; padding-top: 7px; }
+  .train .ask + .look { margin-top: -5px; }
+  .train .openers { gap: 5px 7px; }
+  .train .opener { min-height: 44px; padding-block: 0; }
+  .train .choose[data-size="card"] .opt-face { min-height: 150px; }
+}

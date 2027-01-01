@@ -1,0 +1,96 @@
+/* 契約更新の画面。高さ560 に、送らずに収める。縦に余った分は、続投・解任の札が受け持つ。 */
+
+.review .body { gap: 8px; padding: 8px var(--gap) 4px; }
+.review .foot { padding-left: var(--gap); padding-right: var(--gap); }
+.head-year { font-size: var(--fs-label); }
+
+/* ---- 続投か、解任か ---- */
+.renewal {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-height: 260px;
+  padding: 6px;
+  border: 2px solid var(--accent-deep);
+  border-radius: var(--radius);
+  background: linear-gradient(#bcd4f5, #eef5ff);
+  color: var(--accent-deep);
+  text-align: center;
+}
+.renewal-name { font-size: 42px; font-weight: 800; letter-spacing: 6px; line-height: 54px; text-indent: 6px; }
+.renewal-result { color: var(--ink); font-weight: 700; line-height: 22px; }
+.renewal-note { color: var(--ink); font-size: var(--fs-label); line-height: 20px; }
+.renewal[data-verdict="spared"] { border-color: var(--warn-line); background: linear-gradient(#ffe39a, #fff8e2); }
+.renewal[data-verdict="spared"] .renewal-name { color: #8a3b00; }
+.renewal[data-verdict="dismissed"] { border-color: #59606e; background: linear-gradient(#c3cddb, #eef2f7); }
+.renewal[data-verdict="dismissed"] .renewal-name { color: var(--ink); }
+
+.renewal[data-verdict="dismissed"] { max-height: 340px; }
+
+.review .card { padding: 6px 10px 8px; }
+
+/* ---- 評判：前 → あと、増えたか減ったか、棒 ---- */
+.rep-line, .fund-line { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.rep-label, .fund-label { color: var(--accent-deep); font-weight: 700; }
+.rep-value { font-weight: 700; font-variant-numeric: tabular-nums; line-height: 32px; }
+.rep-value strong { font-size: 24px; font-weight: 800; }
+.rep-delta { font-weight: 800; font-variant-numeric: tabular-nums; }
+.rep-delta[data-way="up"] { color: #0d5f33; }
+.rep-delta[data-way="down"] { color: var(--danger); }
+.rep-note { margin-left: auto; color: var(--ink-weak); font-size: var(--fs-min); }
+.rep-bar { display: flex; height: 12px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--canvas); }
+.rep-bar i { flex: none; }
+.rep-kept { background: var(--accent); }
+.rep-moved[data-way="up"] { background: #1f9d55; }
+/* 減った分は、斜めの線（色だけに頼らない） */
+.rep-moved[data-way="down"] { background: repeating-linear-gradient(120deg, #d8645c 0 3px, #ffffff 3px 6px); }
+
+/* ---- 来年の予算と内訳 ---- */
+.fund-total { color: var(--accent-deep); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 32px; }
+.fund-left { margin-left: auto; color: var(--ink-weak); font-size: var(--fs-min); }
+.fund-items { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; padding: 0; list-style: none; text-align: center; }
+.fund-items li { display: flex; flex-direction: column; }
+.fund-items li + li { border-left: 1px solid var(--line); }
+.fund-item, .fund-note { color: var(--ink-weak); font-size: var(--fs-min); line-height: 16px; }
+.fund-amount { font-weight: 700; font-variant-numeric: tabular-nums; line-height: 20px; }
+
+/* ---- 来年：抜ける4年生と、見通し ---- */
+.next-year h2 { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 2px; }
+.next-year h2 small { color: var(--ink-weak); font-size: var(--fs-min); font-weight: 400; }
+.leaves-label { color: var(--ink-weak); font-size: var(--fs-min); line-height: 18px; }
+.leaves { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; padding: 0; list-style: none; }
+.leaves li { display: flex; align-items: center; gap: 4px; padding: 0 3px 0 8px; border: 1px solid #c25e00; border-radius: 6px; background: #ffe6d1; line-height: 24px; }
+.leave-name { font-weight: 700; }
+.leave-name:last-child { margin-right: 5px; }
+.leave-at { padding: 0 5px; border-radius: 4px; background: #c25e00; color: #ffffff; font-size: var(--fs-min); font-weight: 700; line-height: 18px; }
+.leave-at.rest { background: transparent; color: var(--ink-weak); }
+.ahead { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--line); font-weight: 700; line-height: 22px; }
+.ahead.spare { color: #8a3b00; }
+.ahead.danger { color: var(--danger); }
+
+/* 動き：評判の棒の、増えた分が伸びる（減った分が現れる）。数は、棒が着いてからはねる */
+[data-live][data-beat="rise"] .rep-moved { animation: rep-rise 420ms 100ms ease-out both; }
+[data-live][data-beat="rise"] .rep-value strong,
+[data-live][data-beat="rise"] .rep-delta { animation: pop 180ms 400ms ease-out both; }
+@keyframes rep-rise { from { width: 0; } }
+
+@media (min-height: 700px) {
+  .review .body { gap: var(--gap); padding-top: var(--gap); }
+  .review .card { padding: 10px var(--gap) 12px; }
+  .renewal-name { font-size: 60px; line-height: 80px; }
+  .renewal-result { font-size: var(--fs-lead); line-height: 28px; }
+  .rep-value strong, .fund-total { font-size: 28px; line-height: 38px; }
+  .rep-bar { height: 16px; }
+  .fund-amount { font-size: var(--fs-lead); line-height: 26px; }
+  .leaves-label { line-height: 22px; }
+  .leaves li { line-height: 30px; }
+  .ahead { margin-top: 10px; padding-top: 8px; }
+}
+@media (max-width: 359px) { /* いちばん長い姓の3人が、1行に並ぶ */
+  .leaves { gap: 4px; }
+  .leaves li { gap: 2px; padding: 0 2px 0 4px; }
+  .leave-name { font-size: var(--fs-label); }
+  .leave-at { padding: 0 3px; }
+}

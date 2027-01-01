@@ -12,27 +12,367 @@
   "preset": "moved"
  },
  {
-  "screen": "play",
+  "screen": "title",
+  "preset": "broken"
+ },
+ {
+  "screen": "title",
+  "preset": "continue"
+ },
+ {
+  "screen": "title",
+  "preset": "confirm"
+ },
+ {
+  "screen": "title",
+  "preset": "returning"
+ },
+ {
+  "screen": "title",
+  "preset": "full"
+ },
+ {
+  "screen": "school",
   "preset": null
  },
  {
-  "screen": "play",
-  "preset": "mid"
+  "screen": "school",
+  "preset": "long"
  },
  {
-  "screen": "play",
+  "screen": "recruit",
+  "preset": null
+ },
+ {
+  "screen": "recruit",
+  "preset": "other"
+ },
+ {
+  "screen": "recruit",
+  "preset": "second"
+ },
+ {
+  "screen": "recruit",
+  "preset": "third"
+ },
+ {
+  "screen": "recruit",
   "preset": "last"
  },
  {
+  "screen": "recruit",
+  "preset": "members"
+ },
+ {
+  "screen": "recruit",
+  "preset": "warned"
+ },
+ {
+  "screen": "recruit",
+  "preset": "unsaved"
+ },
+ {
+  "screen": "recruit",
+  "preset": "profile"
+ },
+ {
+  "screen": "train",
+  "preset": null
+ },
+ {
+  "screen": "train",
+  "preset": "menu"
+ },
+ {
+  "screen": "train",
+  "preset": "own"
+ },
+ {
+  "screen": "train",
+  "preset": "result"
+ },
+ {
+  "screen": "train",
+  "preset": "summer"
+ },
+ {
+  "screen": "train",
+  "preset": "sales"
+ },
+ {
+  "screen": "train",
+  "preset": "list"
+ },
+ {
+  "screen": "train",
+  "preset": "done"
+ },
+ {
+  "screen": "train",
+  "preset": "reform"
+ },
+ {
+  "screen": "train",
+  "preset": "reel"
+ },
+ {
+  "screen": "train",
+  "preset": "huge"
+ },
+ {
+  "screen": "train",
+  "preset": "dopa"
+ },
+ {
+  "screen": "train",
+  "preset": "talent"
+ },
+ {
+  "screen": "train",
+  "preset": "awake"
+ },
+ {
+  "screen": "qualifier",
+  "preset": null
+ },
+ {
+  "screen": "qualifier",
+  "preset": "passed"
+ },
+ {
+  "screen": "qualifier",
+  "preset": "failed"
+ },
+ {
+  "screen": "qualifier",
+  "preset": "dismissed"
+ },
+ {
+  "screen": "qualifier",
+  "preset": "wait"
+ },
+ {
+  "screen": "entry",
+  "preset": null
+ },
+ {
+  "screen": "entry",
+  "preset": "snow"
+ },
+ {
+  "screen": "entry",
+  "preset": "swapped"
+ },
+ {
+  "screen": "entry",
+  "preset": "pick"
+ },
+ {
+  "screen": "entry",
+  "preset": "lit"
+ },
+ {
+  "screen": "entry",
+  "preset": "profile"
+ },
+ {
+  "screen": "race",
+  "preset": null
+ },
+ {
+  "screen": "race",
+  "preset": "mid"
+ },
+ {
+  "screen": "race",
+  "preset": "rare"
+ },
+ {
+  "screen": "race",
+  "preset": "dopa"
+ },
+ {
+  "screen": "race",
+  "preset": "again"
+ },
+ {
+  "screen": "race",
+  "preset": "called"
+ },
+ {
+  "screen": "race",
+  "preset": "backfire"
+ },
+ {
+  "screen": "race",
+  "preset": "anchor"
+ },
+ {
+  "screen": "race",
+  "preset": "top"
+ },
+ {
+  "screen": "race",
+  "preset": "handoff"
+ },
+ {
+  "screen": "race",
+  "preset": "mass"
+ },
+ {
+  "screen": "race",
+  "preset": "near"
+ },
+ {
+  "screen": "race",
+  "preset": "late"
+ },
+ {
+  "screen": "race",
+  "preset": "done"
+ },
+ {
+  "screen": "race",
+  "preset": "log"
+ },
+ {
+  "screen": "race",
+  "preset": "snow"
+ },
+ {
+  "screen": "race",
+  "preset": "swap"
+ },
+ {
+  "screen": "race",
+  "preset": "like"
+ },
+ {
+  "screen": "race",
+  "preset": "sky"
+ },
+ {
+  "screen": "race",
+  "preset": "slip"
+ },
+ {
+  "screen": "race",
+  "preset": "reel"
+ },
+ {
+  "screen": "race",
+  "preset": "gap"
+ },
+ {
+  "screen": "race",
+  "preset": "rank"
+ },
+ {
+  "screen": "race",
+  "preset": "sash"
+ },
+ {
+  "screen": "race",
+  "preset": "deal"
+ },
+ {
+  "screen": "race",
+  "preset": "charge"
+ },
+ {
+  "screen": "race",
+  "preset": "lost"
+ },
+ {
   "screen": "result",
   "preset": null
  },
  {
   "screen": "result",
-  "preset": "clear"
+  "preset": "win"
  },
  {
   "screen": "result",
-  "preset": "miss"
+  "preset": "perfect"
+ },
+ {
+  "screen": "result",
+  "preset": "honors"
+ },
+ {
+  "screen": "result",
+  "preset": "end"
+ },
+ {
+  "screen": "result",
+  "preset": "slip"
+ },
+ {
+  "screen": "result",
+  "preset": "regret"
+ },
+ {
+  "screen": "review",
+  "preset": null
+ },
+ {
+  "screen": "review",
+  "preset": "spared"
+ },
+ {
+  "screen": "review",
+  "preset": "dismissed"
+ },
+ {
+  "screen": "review",
+  "preset": "won"
+ },
+ {
+  "screen": "contract",
+  "preset": null
+ },
+ {
+  "screen": "contract",
+  "preset": "legend"
+ },
+ {
+  "screen": "contract",
+  "preset": "end"
+ },
+ {
+  "screen": "contract",
+  "preset": "alumni"
+ },
+ {
+  "screen": "contract",
+  "preset": "cheer"
+ },
+ {
+  "screen": "records",
+  "preset": null
+ },
+ {
+  "screen": "records",
+  "preset": "new"
+ },
+ {
+  "screen": "records",
+  "preset": "end"
+ },
+ {
+  "screen": "profile",
+  "preset": null
+ },
+ {
+  "screen": "profile",
+  "preset": "team"
+ },
+ {
+  "screen": "profile",
+  "preset": "open"
+ },
+ {
+  "screen": "profile",
+  "preset": "candidate"
  }
 ]

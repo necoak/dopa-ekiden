@@ -1,17 +1,14 @@
 # ドパ襷
 
-スマホ縦画面で遊ぶ育成スロットゲーム。ドパシリーズのテンプレート（`necoak/dopa-template`）から作った（テンプレートのままなら、中身は見本のゲーム：能力3つ・10スピンで総合を目標まで上げる）。企画書は `docs/game-design.md`。
+スマホ縦画面で遊ぶ育成ガチャゲーム。架空の大学の駅伝部の監督になり、最長10年のあいだに正月の大学駅伝（架空）で総合優勝を目指す。ドパシリーズのテンプレート（`necoak/dopa-template`）から作った。企画書は `docs/game-design.md`。遊びの形は `docs/simple.md`（書いてあることは、企画書より優先する）。
 
 成果物は `dist/index.html` の1枚で、サーバーも外部通信もなしで動く。
 
-## 新しいゲームを作る
+## 遊び方
 
-`docs/template.md` を読む。短く言うと：
+`dist/index.html` をブラウザで開く（スマホの縦画面向け）。1年は約2分、最長10年。新入生ガチャと練習ガチャを引き、天気予報を見て並びを決めると、本番は自動で走る。毎年の春に、その端末のブラウザの中に自動で保存する。音は右上のボタンで切りかえる（iPhone ではマナーモードでも鳴る）。
 
-```
-node tools/init-game.mjs --name ドパ駅伝 --slug dopa-ekiden --key dopaekiden --tagline "ドーパミン駅伝"
-node tools/gate.mjs --quick
-```
+いまの版と変わったところは `docs/changelog.md` にある。
 
 ## 開発
 
@@ -29,4 +26,6 @@ Claude Code のクラウドセッションで、マルチエージェントの�
 ```
 node tools/gate.mjs          # 全ゲート（ビルド・テスト・静的チェック・画面・バランス）を1つの表に
 node tools/gate.mjs --quick  # バランスを省く
+node tools/make-simple.mjs 出力先.html  # 試遊ページ用の1枚を作る（docs/simple.md）
+node --test tests/simple/simple.test.js  # 公開版の通しのテスト
 ```

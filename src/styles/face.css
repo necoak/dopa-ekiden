@@ -1,0 +1,95 @@
+/* 部員の顔（src/ui/face.js）と、詳細の板（src/ui/screen-profile.js）の見た目。 */
+
+/* ---- 顔：うすい青の台に、肩から上。線は、どれも同じこげ茶 ---- */
+.face-pic {
+  --face-line: #43302c;
+  --face-skin: #ffdcbd;
+  display: inline-block;
+  flex: none;
+  width: var(--face);
+  height: var(--face);
+  border-radius: 24%;
+  background: #cfe3f8;
+  overflow: hidden;
+}
+.face-pic svg { display: block; width: 100%; height: 100%; }
+.face-pic[data-color="black"] { --hair: #35323f; }
+.face-pic[data-color="cocoa"] { --hair: #7d5138; }
+.face-pic[data-color="copper"] { --hair: #cf6a2e; }
+.face-pic[data-color="gold"] { --hair: #f4c64c; }
+.face-pic[data-color="moss"] { --hair: #6fa78a; }
+.face-pic[data-color="navy"] { --hair: #3f66b5; }
+.face-pic .skin, .face-pic .neck { fill: var(--face-skin); stroke: var(--face-line); stroke-width: 1.3; }
+.face-pic .neck { fill: #f0bd99; }
+.face-pic .cheek { fill: none; stroke: #ffab93; stroke-width: 4; stroke-linecap: round; opacity: .75; }
+.face-pic .hair, .face-pic .cut { fill: var(--hair); stroke: var(--face-line); stroke-width: 1.3; stroke-linejoin: round; }
+.face-pic .cut { fill: color-mix(in srgb, var(--hair) 72%, var(--face-skin)); stroke-width: .8; }
+.face-pic .shine { fill: none; stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; opacity: .45; }
+.face-pic .ink { fill: var(--face-line); }
+.face-pic .white { fill: #ffffff; }
+.face-pic .glint { fill: none; stroke: #ffffff; stroke-width: 2.5; stroke-linecap: round; }
+.face-pic .line, .face-pic .brow, .face-pic .bold, .face-pic .freckle { fill: none; stroke: var(--face-line); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.face-pic .bold { stroke-width: 3; }
+.face-pic .tongue { fill: #d9524a; stroke: var(--face-line); stroke-width: 1.3; stroke-linejoin: round; }
+.face-pic .glass { fill: #ffffff; fill-opacity: .15; stroke: #2b4a86; stroke-width: 1.7; stroke-linejoin: round; }
+.face-pic .freckle { stroke: #c9764a; }
+.face-pic .drop { fill: #7cc8f5; stroke: #2f7fb8; stroke-width: 1; }
+.face-pic .tape { fill: #f7e3a1; stroke: #b98a3a; stroke-width: .9; }
+.face-pic .band { fill: #ffffff; stroke: var(--face-line); stroke-width: 1.2; }
+.face-pic .shirt { fill: #ffffff; stroke: var(--face-line); stroke-width: 1.3; }
+.face-pic .cross { fill: var(--sash); stroke: var(--face-line); stroke-width: 1; }
+/* 小さいとき：細かい線を太くして、つぶれないようにする */
+.face-pic[data-small] .line, .face-pic[data-small] .brow { stroke-width: 2.4; }
+.face-pic[data-small] .bold { stroke-width: 3.6; }
+
+/* ---- 詳細の板：下から出る。後ろの画面は、そのまま見えている。主ボタン「とじる」は、いつも見える ---- */
+.screen.sheet-back {
+  position: fixed;
+  inset: 0 auto 0 50%;
+  z-index: 5;
+  width: 100%;
+  max-width: var(--app-max);
+  min-height: 0;
+  justify-content: flex-end;
+  background: rgba(9, 25, 54, .55);
+  transform: translateX(-50%);
+  cursor: pointer; /* ないと、iPhone では板の外の押しが届かない */
+}
+.sheet {
+  margin-top: 36px; /* 上を、押して閉じる所に空けておく */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--card);
+  cursor: auto;
+}
+.sheet-body { flex: 0 1 auto; min-height: 0; padding: var(--gap) var(--gap-l) 4px; overflow-y: auto; overscroll-behavior: contain; }
+.sheet .foot { position: static; padding-top: 6px; border-radius: 0; background: none; }
+.sheet-top { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 14px; }
+.sheet-name { font-size: 21px; font-weight: 800; line-height: 28px; }
+.sheet-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: var(--fs-label); line-height: 22px; }
+.sheet-line .rank { font-size: var(--fs-body); font-weight: 700; }
+/* 口ぐせ：顔から出た吹き出し */
+.sheet-phrase {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 5px 12px;
+  border-radius: 14px;
+  background: var(--canvas);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  line-height: 20px;
+}
+.sheet-phrase::before { content: ""; position: absolute; top: 9px; left: -7px; border: solid transparent; border-width: 5px 8px 5px 0; border-right-color: var(--canvas); }
+.sheet-abilities { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 10px; padding: 4px 0; border-block: 1px solid var(--line); text-align: center; }
+.sheet-abilities span { display: block; font-size: var(--fs-min); line-height: 18px; }
+.sheet-abilities .rank { font-size: 16px; font-weight: 700; line-height: 22px; }
+.sheet-facts { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 6px 8px; margin: 10px 0 0; font-size: 14px; line-height: 21px; }
+.sheet-facts dt { align-self: start; color: var(--ink-weak); font-size: var(--fs-label); }
+.sheet-facts dd { margin: 0; }
+.sheet-facts p + p { margin-top: 4px; }
+.sheet-facts .honors { padding-top: 1px; }
+.sheet-facts small { display: inline-block; color: var(--ink-weak); font-size: var(--fs-label); }

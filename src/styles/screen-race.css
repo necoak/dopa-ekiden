@@ -1,0 +1,392 @@
+/* 本番の画面のうち、窓（race-view.css）と順位表（race-board.css）のほか：画面の地、2つの形（選ぶ時・結果を見る時）、声の札、リールの台、天候の発表。
+
+   高さの割り振りは、画面の高さ（@media の min-height）では決めない。端末には使えない場所（時計や操作の帯。--inset-*）があるので、
+   .body（帯とボタンと使えない場所を引いた残り）を入れ物 stage にして、その高さで決める（使えない場所のない端末では、画面の高さ − 136）。
+   どちらの形でも、stage の高さも、窓の道の高さ（.road）も、主ボタンの場所も同じ。選ぶ時の緑の帯は、stage の下の端に重ねて置く。
+   先に、選ぶ時の「次に走る人・問い・札・一言」（.calling）の高さを取り、残りが窓の道。結果を見る時は、同じ窓の下の余りが、全部、台と順位表 */
+
+.race .body {
+  container: stage / size;
+  /* 残りの高さを、式で書く（flex: 1 で伸ばすと、入れ物の高さが 0 と数えられて、下の @container がどれも効かない）。136 ＝ 帯58＋ボタン78 */
+  --rest: calc(100vh - 136px - var(--inset-top) - var(--inset-bottom));
+  flex: none;
+  height: var(--rest);
+  min-height: 424px;
+  gap: 0;
+  padding: 0 var(--gap);
+  --band: 53px; /* 緑の帯（主ボタンの上の余り 8px のぶんは、もともとある） */
+}
+@supports (height: 100dvh) {
+  .race .body { --rest: calc(100dvh - 136px - var(--inset-top) - var(--inset-bottom)); }
+}
+.race .body > .sky { margin-top: var(--gap-s); }
+
+/* ---- その日の天候で、画面の地と台の色が変わる（晴れと暑いは、台はいつもの青） ---- */
+.race[data-weather="cold"] { --day: #dfeaf2; }
+.race[data-weather="hot"] { --day: #ffe9d6; }
+.race[data-weather="rain"] { --day: #c9d3e0; }
+.race[data-weather="snow"] { --day: #8fa3c0; }
+.race .machine[data-weather="cold"] { background: #2f6890; }
+.race .machine[data-weather="rain"] { background: #3d5578; }
+.race .machine[data-weather="snow"] { background: #2a3f6b; }
+.race[data-weather] { background: var(--day, var(--canvas)); }
+.race[data-weather] .foot { background: none; }
+/* 雪の日は、地に雪が積もる */
+.race[data-weather="snow"] {
+  background:
+    radial-gradient(circle at 5px 9px, #ffffff 0 2px, transparent 2.6px) 0 0 / 34px 46px,
+    radial-gradient(circle at 22px 30px, #ffffff 0 1.4px, transparent 2px) 0 0 / 34px 46px,
+    var(--day);
+}
+
+/* ---- 2つの形：窓は左右いっぱい。その下は、選ぶ時（.calling）か、結果を見る時（.middle と .relay） ---- */
+.live {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  margin: 0 calc(var(--gap) * -1);
+}
+.live .view { flex: none; }
+.live .road { flex: none; height: 92px; height: clamp(92px, 100cqh - 392px, 215px); }
+.live > .middle,
+.live > .relay { margin: 0 8px; }
+.live > .relay { margin-bottom: 2px; }
+.middle {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  gap: 6px;
+  min-height: 0;
+}
+
+/* ---- 選ぶ時 ---- */
+.race[data-choosing] .live { padding-bottom: var(--band); }
+.race[data-choosing] .foot { margin-top: -53px; }
+.race .foot .change { height: 53px; padding-top: 5px; }
+.race .change-row { min-height: 30px; }
+.race .change-main > strong { line-height: 30px; }
+.race .change-note { font-size: var(--fs-min); line-height: 15px; }
+.race[data-weather] .foot:has(> .change) { background: #e2f5e8; box-shadow: none; }
+.calling {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 0;
+  padding: 2px var(--gap) 0;
+}
+.calling .choose { flex: 1; max-height: 164px; }
+/* 「引き直す」と「順位表を見る」の押せる場所（44px）は、札にも緑の帯にも重ねない（上の「次に走る人」は、押せないので重なってよい） */
+.calling .ask { min-height: 44px; margin: -10px 0 -4px; }
+.calling .links { margin: -4px 0 0; }
+.calling .look { font-size: var(--fs-min); white-space: nowrap; }
+.calling .links .link { margin-left: auto; padding-right: 0; }
+.calling .link, .relay.finish { white-space: nowrap; }
+.calling .link, .finish .link { flex: none; }
+
+/* 次に走る人・いま走っている人（見るだけ） */
+.next-up { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.next-words { flex: 1; min-width: 0; }
+.next-label { color: var(--ink-weak); font-size: var(--fs-min); line-height: 17px; }
+.next-line { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; line-height: 24px; }
+.next-name { font-size: var(--fs-head); font-weight: 800; }
+.next-power, .next-order { color: var(--ink-weak); font-size: var(--fs-label); }
+.next-power .rank { color: var(--ink); font-size: var(--fs-lead); font-weight: 800; }
+.next-order { margin-left: auto; }
+.next-call { color: var(--accent-deep); font-size: var(--fs-lead); font-weight: 800; }
+.race[data-weather="snow"] .calling { background: rgba(233, 242, 253, .82); } /* 積もった雪の粒の上でも、字が読める */
+/* 知らせ：困っていること（赤）と、復路の一斉スタート */
+.mass,
+.lost-chip { width: fit-content; padding: 0 8px; border-radius: 5px; background: #6b3a00; color: #ffffff; font-size: var(--fs-min); font-weight: 700; line-height: 18px; white-space: nowrap; }
+.lost-chip { background: var(--danger); }
+.lost-chip.near { background: #fbe3e1; color: var(--danger); }
+.past-mass { font-weight: 700; }
+
+/* 声の札（parts.choose の card に、引いた札のレア度を足す）。レア度は、印の字・縁の太さと光り方・地の色の3つで分かる（色だけに頼らない）。
+   ふつう：白い札／レア：紫の印と、光る縁／激レア：金の札と、太い金の縁／ドパ級：虹の縁と、いちばん大きい光。選んでいる印は、どれも青い丸 */
+.calling .choose[data-size="card"] .opt-face { position: relative; gap: 2px; padding: 6px 3px 7px; }
+.calling .choose[data-size="card"] .opt-figure strong { font-size: 24px; line-height: 27px; }
+.calling .choose[data-size="card"] .opt-dot { width: 20px; height: 20px; }
+.opt-tags { display: flex; gap: 2px; white-space: nowrap; }
+.opt-tags .opt-tag { padding: 0 4px; letter-spacing: -.3px; }
+@container stage (max-height: 483.98px) { /* いちばん低い画面 */
+  .calling { padding-top: 0; }
+  .calling .ask { margin-top: -12px; }
+  .calling .next-up { min-height: 36px; }
+  .calling .next-up .face-pic { --face: 36px !important; }
+  .calling :is(.next-label, .mass, .lost-chip) { line-height: 15px; }
+  .calling .next-line { line-height: 21px; }
+  .calling .choose[data-size="card"] .opt-face { gap: 1px; padding: 4px 3px 5px; }
+  .calling .choose[data-size="card"] .opt-title { line-height: 20px; }
+  .calling .choose[data-size="card"] .opt-label { line-height: 14px; }
+  .calling .choose[data-size="card"] .opt-figure strong { display: block; font-size: 22px; line-height: 24px; }
+  .calling .choose[data-size="card"] .opt-dot { width: 16px; height: 16px; }
+  .calling .choose[data-size="card"] input:checked + .opt-face .opt-dot { border-width: 5px; }
+}
+.calling .opt[data-rare="rare"] .opt-face { border-color: #6b35d9; background: linear-gradient(#e6dbff, #ffffff 70%); box-shadow: 0 0 5px 1px #a98bf2; }
+.calling .opt[data-rare="super"] .opt-face { border-color: #c47b00; background: linear-gradient(125deg, #ffd35a, #fff3c4 38%, #ffdf80 62%, #fff8dc 80%, #ffcb45); box-shadow: 0 0 8px 3px #ffbf2e; }
+.opt-tag[data-rare="super"] { background: #5a2d00; color: #ffe27a; }
+.calling .opt[data-rare="dopa"] .opt-face { overflow: hidden; border-color: #2a1452; background: #ffd34d; box-shadow: 0 0 12px 5px #ff7ac0; }
+.calling .opt[data-rare="dopa"] .opt-face > * { position: relative; z-index: 1; }
+/* 虹の縁：虹を敷いて、その上に、縁を残して明るい板 */
+.opt[data-rare="dopa"] .opt-face::before { content: ""; position: absolute; inset: 0; height: auto !important; background: conic-gradient(#ff3b6b, #ff9d1c, #ffe83b, #2bd96b, #17c4ff, #7a4bff, #ff3bd0, #ff3b6b); }
+.opt[data-rare="dopa"] .opt-face::after { content: ""; position: absolute; inset: 5px; border-radius: 8px; background: linear-gradient(125deg, #fff2b8, #ffe3f4 35%, #e6e4ff 65%, #d5f8ff); }
+.opt-tag[data-rare="dopa"] { background: #2a1452; color: #ffe27a; }
+.calling .choose .opt input:checked + .opt-face { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent), 0 3px 8px rgba(15, 63, 140, .35); }
+
+/* 札の裏と、めくれる動き（deal の段だけ）。--since：めくれ始めてからの時間（描き直しても続きから）。レアほど、大きくはじけて、光が長く残る */
+.opt.turned .pick-back { border-radius: 14px; }
+.opt.turned .pick-back svg { width: 60px; height: 48px; }
+[data-live][data-beat="deal"] .opt[data-open] { z-index: 1; }
+[data-live][data-beat="deal"] .opt[data-open] .opt-face { animation: card-turn 110ms var(--since) ease-out both; }
+[data-live][data-beat="deal"] .opt[data-open][data-rare="rare"] .opt-face { animation: card-turn-rare 170ms var(--since) ease-out both; }
+[data-live][data-beat="deal"] .opt[data-open][data-rare="super"] .opt-face { animation: card-turn-super 230ms var(--since) ease-out both; }
+[data-live][data-beat="deal"] .opt[data-open][data-rare="dopa"] .opt-face { animation: card-turn-dopa 240ms var(--since) ease-out both; }
+[data-live] .choose[data-fresh] .pick-back { animation: card-deal-in 110ms ease-out both; }
+[data-live][data-beat="deal"] .opt[data-open][data-rare]:not([data-rare="normal"])::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+  z-index: 2;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 6deg, rgba(255, 255, 255, .95) 0 7deg, transparent 7deg 24deg);
+  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent);
+  mask-image: radial-gradient(closest-side, #000 30%, transparent);
+  pointer-events: none;
+  animation: card-burst 230ms var(--since) ease-out both;
+}
+[data-live][data-beat="deal"] .opt[data-open][data-rare="super"]::after { inset: -34px -16px; -webkit-mask-image: radial-gradient(closest-side, #000 60%, transparent); mask-image: radial-gradient(closest-side, #000 60%, transparent); background-image: repeating-conic-gradient(from 6deg, #fff6c0 0 9deg, #ffc21a 9deg 12deg, transparent 12deg 24deg); }
+[data-live][data-beat="deal"] .opt[data-open][data-rare="dopa"]::after { inset: -46px -16px; -webkit-mask-image: radial-gradient(closest-side, #000 60%, transparent); mask-image: radial-gradient(closest-side, #000 60%, transparent); background-image: repeating-conic-gradient(from 6deg, #ffffff 0 8deg, #ffd34d 8deg 13deg, #ff5fae 13deg 16deg, transparent 16deg 24deg); }
+/* 出たあとも、ドパ級の虹は回り続ける（人が押したあとの #app[data-running] だけ） */
+@media (prefers-reduced-motion: no-preference) {
+  [data-running] .opt[data-rare="dopa"] .opt-face::before { inset: 50% auto auto 50%; width: 260px; height: 260px !important; margin: -130px; animation: card-rainbow 2.4s var(--clock) linear infinite; }
+}
+
+/* ---- リールの台：窓が1つ ---- */
+.race .machine { gap: 0; padding: 2px 2px 3px; }
+.race .machine .strip { justify-content: center; font-weight: 700; }
+.race .reels { flex: 1; display: grid; grid-template-columns: 1fr; }
+.race .tier[data-length="1"] { font-size: 40px; line-height: 46px; }
+.race .tier[data-length="2"] { font-size: 36px; line-height: 42px; }
+.race .tier[data-length="4"] { font-size: 23px; line-height: 42px; }
+.medal {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #ffd34d;
+  color: var(--ink);
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 17px;
+}
+.medal.record { background: #c81d33; color: #ffffff; }
+
+/* ---- 結果を見る時の、いちばん下：走っている人・襷を渡すところ・走り終えたあと。高さは、どれも同じ ---- */
+.relay {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 62px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, .72);
+}
+.relay-title { color: var(--accent-deep); font-size: var(--fs-min); font-weight: 700; line-height: 16px; text-align: center; }
+.relay-title.lost { margin: 0 -4px; border-radius: 6px; background: var(--danger); color: #ffffff; }
+.relay-no { color: var(--accent-deep); font-weight: 800; }
+.relay-name { font-size: var(--fs-body); font-weight: 700; }
+
+/* ---- 朝の2択 ---- */
+.swap-note { color: var(--accent-deep); font-weight: 700; }
+.calling.morning { justify-content: flex-start; gap: 12px; padding-top: 8px; }
+.calling.morning .ask { min-height: 0; margin: 0; }
+.calling.morning .ask h2 { font-size: var(--fs-head); }
+.calling.morning .choose { flex: none; max-height: none; }
+.calling.morning .opt-title { font-size: 16px; }
+.calling.morning .opt-best { position: absolute; top: -9px; right: 12px; }
+
+/* ---- 演出の途中（src/ui/motion.js）。どの段でも、まとまりの高さは変わらない ---- */
+
+/* sky の段：下のボタンのほかの全部を使って、その日の天候を見せる */
+.sky {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  background: var(--sky-bg);
+  color: var(--sky-ink);
+  text-align: center;
+  overflow: hidden;
+}
+.sky > * { position: relative; }
+.sky .sky-art { position: absolute; inset: 0; }
+.sky-day { font-size: var(--fs-head); font-weight: 700; line-height: 30px; }
+.sky-name { font-size: 112px; font-weight: 800; line-height: 140px; }
+.sky-note { padding: 0 var(--gap-l); font-size: var(--fs-lead); font-weight: 700; line-height: 28px; }
+.sky[data-weather="sunny"] { background: linear-gradient(#5aaef5, #c8e8ff 75%, #f4fbff); color: #0c2f5e; }
+.sky[data-weather="sunny"] .sky-art { background: radial-gradient(circle at 84% 10%, #ffffff 0 34px, rgba(255, 255, 255, .45) 36px 60px, transparent 62px); }
+.sky[data-weather="cold"] { background: linear-gradient(#a9d3ea, #eaf6fc); }
+.sky[data-weather="cold"] .sky-art { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .5) 0 14px, transparent 14px 44px); }
+.sky[data-weather="hot"] { background: linear-gradient(#ffb35c, #ffe3bd); }
+.sky[data-weather="hot"] .sky-art { background: radial-gradient(circle at 50% -8%, #ffffff 0 80px, rgba(255, 246, 205, .6) 82px 150px, rgba(255, 246, 205, .35) 152px 230px, transparent 232px); }
+.sky[data-weather="rain"] { background: linear-gradient(#8fa1bb, #ccd6e6); }
+.sky[data-weather="rain"] .sky-art { background: repeating-linear-gradient(104deg, rgba(255, 255, 255, .45) 0 2px, transparent 2px 22px); }
+.sky[data-weather="snow"] { background: linear-gradient(#0a1530, #1c2f57 60%, #3d5a92); }
+.sky[data-weather="snow"] .sky-name { font-size: 176px; line-height: 200px; }
+.sky[data-weather="snow"] .sky-art::before {
+  content: "";
+  position: absolute;
+  inset: -130px 0 0; /* 上に1回ぶん余分に描いて、そこから降らせる */
+  background:
+    radial-gradient(circle at 31px 40px, #ffffff 0 6px, transparent 7px) 0 0 / 149px 173px,
+    radial-gradient(circle at 70px 22px, #ffffff 0 4px, transparent 5px) 0 0 / 113px 97px,
+    radial-gradient(circle at 18px 61px, #c9d8f2 0 3px, transparent 4px) 0 0 / 89px 127px,
+    radial-gradient(circle at 40px 14px, #8fa9d6 0 2px, transparent 3px) 0 0 / 53px 71px,
+    radial-gradient(circle at 9px 33px, #8fa9d6 0 1.6px, transparent 2.4px) 0 0 / 37px 59px;
+}
+.sky[data-weather="snow"] > p,
+.sky[data-weather="snow"] > span { text-shadow: 0 0 5px #0a1530, 0 0 14px #0a1530; } /* 雪の粒と重なっても読める */
+
+/* sash の段：区間の名前のあいだを、襷の色の帯が渡る。その下に2人の名前 */
+.baton {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  height: 38px;
+}
+.baton-side { display: flex; flex-direction: column; font-size: var(--fs-label); line-height: 17px; }
+.baton-side + .baton-side { text-align: right; }
+.baton-side .relay-name { line-height: 20px; }
+.baton-track {
+  position: absolute;
+  top: 2px;
+  left: 34px;
+  right: 34px;
+  height: 16px;
+  border-bottom: 2px dotted var(--line);
+}
+.baton-band {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 45px);
+  width: 90px;
+  height: 14px;
+  border: 1.5px solid var(--ink-weak);
+  border-radius: 3px;
+  background: var(--sash);
+  transform: skewX(-24deg);
+}
+/* 途切れたあとの区間どうしで渡るのは、予備の白い襷 */
+.baton[data-spare] .baton-band { background: #ffffff; }
+/* 途切れる：左の切れ端は残り、右の切れ端は落ちる。右は、次の人がかける予備の白い襷 */
+.lost .baton-band { left: calc(50% - 74px); width: 64px; clip-path: polygon(0 0, 100% 0, 90% 28%, 100% 52%, 88% 76%, 96% 100%, 0 100%); }
+.lost .baton-band.torn { background: #ffffff; left: calc(50% + 16px); width: 48px; clip-path: polygon(8% 0, 100% 0, 100% 100%, 10% 100%, 0 74%, 12% 50%, 2% 26%); transform: translateY(2px) skewX(-24deg) rotate(8deg); }
+
+/* 動き（止めた見本では動かない）。動かすのは transform と opacity だけ */
+[data-live][data-beat="sky"] .sky-day { animation: flip-up 120ms ease-out both; }
+[data-live][data-beat="sky"] .sky-name { animation: loom 260ms 160ms ease-in both; }
+[data-live][data-beat="sky"] .sky-note { animation: flip-up 120ms 420ms ease-out both; }
+[data-live][data-beat="sky"] [data-weather="snow"] .sky-art::before { animation: snowfall 700ms linear both; }
+[data-live][data-beat="sash"] .baton-band { animation: carry 340ms cubic-bezier(.5, 0, .3, 1) both; }
+[data-live][data-beat="sash"] .lost .baton-band { animation: snap 340ms ease-out both; }
+[data-live][data-beat="sash"] .lost .baton-band.torn { animation: fall 340ms ease-in both; }
+@keyframes flip-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes loom { from { opacity: 0; transform: scale(1.5); } 70% { opacity: 1; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes snowfall { from { transform: none; } to { transform: translateY(130px); } }
+@keyframes carry { from { transform: translateX(-60px) skewX(-24deg); } to { transform: translateX(60px) skewX(-24deg); } }
+@keyframes snap { from { transform: translateX(-40px) skewX(-24deg); } 45% { transform: translateX(14px) skewX(-24deg); } to { transform: skewX(-24deg); } }
+@keyframes fall { from { opacity: 1; transform: translateX(-64px) skewX(-24deg); } 45% { opacity: 1; transform: translateX(-10px) skewX(-24deg); } to { opacity: .25; transform: translateY(22px) skewX(-24deg) rotate(38deg); } }
+
+/* ---- 引いた札のレア度が、まわりにも移る：ドパ級があれば、選ぶ所ごと光る。激レアかドパ級を選んでいれば、主ボタンも金か虹になる ---- */
+.calling[data-glow="dopa"] { background: repeating-conic-gradient(from 4deg at 50% 62%, rgba(255, 211, 77, .3) 0 7deg, transparent 7deg 20deg), radial-gradient(ellipse at 50% 62%, #7a22c9, #1a0b2e 78%); color: #ffffff; }
+.calling[data-glow="dopa"] :is(.ask h2, .look, .next-label, .next-power, .next-power .rank, .next-order, .swap-note, .link) { color: #ffffff; }
+.calling[data-glow="dopa"] .next-power .rank strong { color: #ffe27a; }
+.calling[data-glow="super"] { background: radial-gradient(ellipse at 50% 60%, #ffe9a8, transparent 75%); }
+.race[data-call="super"] .btn.primary { background: linear-gradient(#ffe486, #f7b92b 55%, #e89a0c); box-shadow: 0 4px 0 #8a4b00; color: #3a1800; }
+.race[data-call="dopa"] .btn.primary { background: linear-gradient(100deg, #b3125f, #7a22c9 35%, #1f4fd1 65%, #00737f); box-shadow: 0 4px 0 #2a1452, 0 0 0 3px #ffd34d; color: #ffffff; }
+/* charge の段（ドパ級があるときだけ）：めくれる前の一拍。光が満ちていって、めくれ始めると引く */
+[data-live][data-beat="charge"] .calling { animation: charge 600ms ease-in both; }
+[data-live][data-beat="charge"] .turned { animation: tremble 480ms 110ms linear both; }
+[data-live][data-beat="charge"] .calling::before,
+[data-live][data-beat="deal"] .calling[data-glow="dopa"]:has(.choose:not([data-fresh]) > .turned:first-child)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: radial-gradient(ellipse at 50% 62%, #ffffff 0 18%, #ffe88a 55%, #ffd34d);
+  pointer-events: none;
+  animation: fill 600ms ease-in both;
+}
+[data-live][data-beat="deal"] .calling[data-glow="dopa"]:has(.choose:not([data-fresh]) > .turned:first-child)::before { animation: drain 120ms ease-out both; }
+@keyframes fill { from, 25% { opacity: 0; } to { opacity: .8; } }
+@keyframes drain { from { opacity: .8; } to { opacity: 0; } }
+@keyframes charge { from { transform: none; } 70% { transform: scale(.975); } to { transform: scale(1.02); } }
+@keyframes tremble { 10%, 30%, 50%, 70%, 90% { transform: translateX(-2px) rotate(-1.2deg); } 20%, 40%, 60%, 80% { transform: translateX(2px) rotate(1.2deg); } to { transform: none; } }
+
+/* 全部の区間が終わったあと */
+.relay.finish { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+.finish-rank { color: var(--accent-deep); font-size: 28px; font-weight: 800; }
+.finish-total { display: flex; flex-direction: column; font-size: var(--fs-label); font-weight: 700; line-height: 19px; }
+
+/* ---- 順位表の板 ---- */
+.lately :is(.report-name, .report-time) { font-size: 14px; }
+.lately .report-line { flex-wrap: wrap; height: auto; min-height: 18px; }
+.lately .report { height: auto; padding: 5px 8px; border-radius: 8px; color: #ffffff; }
+
+@media (min-width: 360px) {
+  .middle { grid-template-columns: 116px 1fr; }
+  .race .tier[data-length="4"] { font-size: 25px; }
+}
+@media (max-width: 389px) {
+  .calling.morning .ask-side { display: none; } /* 「2日目」は、窓の帯にもある */
+  .calling.morning .ask h2 { font-size: var(--fs-lead); white-space: nowrap; }
+  .next-up { gap: 7px; }
+  .finish-rank { font-size: 24px; }
+  .finish-total { font-size: var(--fs-min); }
+  .opt-tags .opt-tag { padding: 0 2px; letter-spacing: -.6px; }
+  .next-line { gap: 6px; }
+  .calling .link { letter-spacing: -.3px; }
+}
+@media (max-width: 359px) {
+  .next-line { gap: 4px; letter-spacing: -.5px; }
+  .next-name { font-size: var(--fs-body); }
+  .next-power, .next-order { font-size: var(--fs-min); }
+  .next-power .rank { font-size: var(--fs-body); }
+  .calling .look { letter-spacing: -.6px; }
+  .opt-tags { gap: 1px; }
+  .opt-tags .opt-tag { padding: 0 1px; letter-spacing: -1px; }
+  .relay.finish { gap: 3px; padding: 0 6px; }
+  .finish-rank { font-size: 20px; }
+  .finish .link { padding: 0; font-size: var(--fs-min); letter-spacing: -.3px; }
+  .lately .report-line, .sheet .row { gap: 3px; letter-spacing: -.5px; }
+  .lately .report-slip { padding: 0 2px; }
+  .finish-total { font-size: var(--fs-min); letter-spacing: -.5px; }
+  .calling.morning .ask h2 { font-size: var(--fs-body); }
+}
+@container stage (min-height: 484px) {
+  .race .tier[data-length="1"] { font-size: 56px; line-height: 68px; }
+  .race .tier[data-length="2"] { font-size: 42px; line-height: 56px; }
+  .race .tier[data-length="4"] { line-height: 56px; }
+  .calling .choose[data-size="card"] .opt-face { gap: 4px; padding: 9px 3px; }
+  .next-up { min-height: 48px; }
+}
+@media (min-width: 390px) {
+  @container stage (min-height: 484px) {
+    .middle { grid-template-columns: 140px 1fr; }
+    .race .tier[data-length="4"] { font-size: 31px; }
+  }
+}
+@container stage (min-height: 564px) {
+  .race .body > .sky { margin-top: var(--gap); }
+  .live { gap: 8px; }
+  .sky-day { font-size: 20px; }
+  .sky-note { font-size: 20px; line-height: 34px; }
+}

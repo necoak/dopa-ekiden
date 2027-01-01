@@ -3,10 +3,11 @@
 // Node.js の標準機能だけを使う。出力にタイムスタンプなどの揺れる値を入れず、毎回同じ結果にする。
 //
 // 出す1枚は2つ
-// - 本番 dist/index.html      ：src/ui/ のうちファイル名が selftest で始まる .js を外したもの（自己テストは走らない）
-// - 検査用 dist/index.test.html：全部入り（?selftest が動く。tools/shot.mjs と e2e が開く）
+// - 本番 dist/index.html      ：公開する1枚。src/ui/ のうちファイル名が selftest で始まる .js を外し、うしろに
+//   公開版（src/simple/。docs/simple.md、D-080）を重ねたもの
+// - 検査用 dist/index.test.html：公開版を重ねる前の土台と、自己テストの全部（?selftest が動く。tools/shot.mjs と e2e が開く）
 //   分け方は src/ui/order.json の1つの並びのまま、名前（/^selftest/）で行う（2つ目の一覧は作らない）。
-//   違いは自己テストの <script> の塊だけ（tests/build/two-files.test.js で保つ）
+//   違いは、自己テストの <script> の塊と、公開版の塊だけ（tests/build/two-files.test.js で保つ）
 //
 // 使い方: node tools/build.mjs [--no-minify]（--no-minify は両方にかかる）
 //
@@ -21,6 +22,7 @@
 // - CSS: src/styles/order.json の順。order.json がなければ src/styles/ 直下の *.css を名前順
 // - スクリプト: src/engine/order.json → src/ui/order.json の順（各ディレクトリからの相対ファイル名の配列）
 //   order.json がないときは空の配列として扱う。モジュールではなく普通のスクリプトとして埋め込む
+// - 公開版: src/simple/order.json の順のスクリプトと、src/simple/ の *.css を、土台のうしろに足す（本番だけ）
 // - 版: src/engine/config.js を node:vm で実行して Dopa.config.version を読み、2枚の <head> の
 //   <meta charset> のすぐあとに <meta name="dopa-version" content="（版）"> を1つ書き入れる
 //   （docs/decisions.md S-08、docs/api.md 9節「ビルドが書き入れる版」）。版の数字はこのファイルに書かない。
@@ -112,8 +114,8 @@ function listFiles(dir, ext) {
 }
 
 // order.json に従ってファイルを集める。載っていないファイルは警告する
-function collect(dir, ext, { fallbackToAll }) {
-  const order = readOrder(dir);
+function collect(dir, ext, { fallbackToAll, orderFile }) {
+  const order = orderFile === null ? null : readOrder(dir); // orderFile: null は、並びを見ずに全部（名前順）
   const present = listFiles(dir, ext);
   let names;
   if (order === null) {
@@ -254,6 +256,9 @@ function main() {
   const engine = collect(join(SRC, 'engine'), '.js', { fallbackToAll: false });
   const ui = collect(join(SRC, 'ui'), '.js', { fallbackToAll: false });
 
+  const simpleStyles = collect(join(SRC, 'simple'), '.css', { fallbackToAll: true, orderFile: null });
+  const simple = collect(join(SRC, 'simple'), '.js', { fallbackToAll: false });
+
   const files = [...engine, ...ui];
   const tags = scriptTags(files, minify);
   // 自己テストのファイル（src/ui/ の selftest*.js）だけを外した並び
@@ -261,14 +266,13 @@ function main() {
   const mainTags = tags.filter((_, i) => !isSelfTest(files[i]));
   const selftestFiles = files.filter(isSelfTest);
 
-  const css = cssBlock(styles, minify);
-  const page = (scriptTagList) => {
+  const page = (css, scriptTagList) => {
     let html = template;
     html = inject(html, MARK_STYLES, css);
     return inject(html, MARK_SCRIPTS, scriptTagList.join('\n'));
   };
-  const html = page(mainTags);
-  const htmlTest = page(tags);
+  const html = page(`${cssBlock(styles, minify)}\n${cssBlock(simpleStyles, minify)}`, [...mainTags, ...scriptTags(simple, minify)]);
+  const htmlTest = page(cssBlock(styles, minify), tags);
 
   for (const [name, text] of [[rel(OUT), html], [rel(OUT_TEST), htmlTest]]) {
     if (/https?:\/\//i.test(text)) {
@@ -294,6 +298,7 @@ function main() {
   show('エンジン', engine);
   show('UI（両方に入る）', ui.filter((f) => !isSelfTest(f)));
   show('UI（検査用だけ）', selftestFiles);
+  show('公開版（本番だけ）', [...simpleStyles, ...simple]);
   sizeOf(rel(OUT), html);
   sizeOf(rel(OUT_TEST), htmlTest);
   for (const w of warnings) console.warn(`警告: ${w}`);

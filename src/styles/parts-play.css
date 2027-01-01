@@ -1,0 +1,257 @@
+/* プレイ中の共通の部品（src/ui/parts-play.js）の見た目。 */
+
+/* ---- 上の帯：2段。高さはいつも同じ ---- */
+.hud {
+  padding: 5px var(--gap);
+  background: var(--accent-deep);
+  color: var(--on-accent);
+}
+.hud-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-s);
+  height: 24px;
+}
+.hud .sash {
+  flex: none;
+  width: 24px;
+  height: 14px;
+  margin-left: 4px;
+  border-color: var(--on-accent);
+}
+/* 藍は帯の紺に沈むので、上の帯の中だけ明るくする */
+.hud .sash[data-sash="indigo"] { --sash: #688bf0; }
+.hud-school {
+  flex: 1;
+  font-weight: 700;
+}
+.hud-season {
+  min-width: 40px;
+  padding: 0 var(--gap-s);
+  border-radius: 999px;
+  background: var(--on-accent);
+  color: var(--accent-deep);
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+.hud-year,
+.hud-state { font-size: var(--fs-label); }
+.hud-state { font-weight: 700; }
+.hud-state.danger {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--warn-bg);
+  color: var(--danger);
+  line-height: 20px;
+}
+.hud-state.spare { color: #ffd34d; }
+@media (max-width: 359px) { .hud-state { letter-spacing: -.5px; } }
+
+/* プレイ中の画面は、中身もボタンも左右の余白を帯にそろえる */
+.hud ~ .body,
+.hud ~ .foot {
+  padding-left: var(--gap);
+  padding-right: var(--gap);
+}
+
+/* ---- 天候：色と小さな絵は data-weather（天候の key）で決まる。雪だけは濃い地に白で、ほかの天候と形も明るさも違う ---- */
+[data-weather="sunny"] { --sky-bg: #fff0b8; --sky-ink: #5c3b00; --sky-mark: radial-gradient(circle, #e08a00 0 52%, transparent 58%); }
+[data-weather="cold"] { --sky-bg: #d3ecfa; --sky-ink: #0b4663; --sky-mark: linear-gradient(135deg, transparent 32%, #2b83ad 32% 68%, transparent 68%); }
+[data-weather="hot"] { --sky-bg: #ffd2b3; --sky-ink: #7a2100; --sky-mark: radial-gradient(circle, #d13a00 0 40%, transparent 44% 52%, #d13a00 56% 68%, transparent 72%); }
+[data-weather="rain"] { --sky-bg: #ccd6e6; --sky-ink: #24344f; --sky-mark: repeating-linear-gradient(110deg, #2f5c9e 0 2px, transparent 2px 4px); }
+[data-weather="snow"] {
+  --sky-bg: #1c2f57;
+  --sky-ink: #ffffff;
+  --sky-mark:
+    linear-gradient(transparent 43%, #ffffff 43% 57%, transparent 57%),
+    linear-gradient(60deg, transparent 44%, #ffffff 44% 56%, transparent 56%),
+    linear-gradient(120deg, transparent 44%, #ffffff 44% 56%, transparent 56%);
+}
+/* 絵と名前の札：「❄雪」 */
+.sky-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px 0 5px;
+  border-radius: 5px;
+  background: var(--sky-bg);
+  color: var(--sky-ink);
+  font-size: var(--fs-label);
+  font-weight: 800;
+  line-height: 18px;
+}
+.sky-chip::before {
+  content: "";
+  flex: none;
+  width: 11px;
+  height: 11px;
+  background: var(--sky-mark);
+}
+
+/* ---- ランクと値 ---- */
+.rank { display: inline-block; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rank strong { color: var(--accent); }
+
+/* ---- 素質の印：開いた素質は、どれも同じ見た目（良し悪しは言わない）。
+   まだ開いていない部員の見立ては、賭けの大きさの見た目（勧誘の札の券と同じ。[data-stake]） ---- */
+.talent {
+  display: inline-block;
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: #e4eaf2;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 20px;
+}
+.talent[data-stake] { border: 1px dashed var(--line-strong); background: var(--card); }
+.talent[data-stake="mid"] { border: 1px solid var(--warn-line); background: #ffe9a8; }
+.talent[data-stake="big"] { border: 1px solid #ffc93a; background: #2a1452; color: #ffd34d; }
+
+/* ---- 称号の札：金のリボン（両端に切り込み）。区間賞の印（.medal）より濃い金で、形も違う ---- */
+.honor {
+  display: inline-block;
+  padding: 0 9px;
+  background: linear-gradient(#ffe486, #f7b92b);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 50%, 100% 100%, 0 100%, 5px 50%);
+  color: #4a1d00;
+  font-size: var(--fs-label);
+  font-weight: 800;
+  line-height: 20px;
+}
+.honors { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* ---- リールの台：青い台に、白い窓。練習（5本）と本番（1本）で使う。役の色は、練習と本番の役の key で付ける ---- */
+.machine {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px 6px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  height: 20px;
+  font-size: var(--fs-label);
+  line-height: 20px;
+}
+.strip strong,
+.strip .rank strong { color: var(--on-accent); font-size: var(--fs-body); }
+.strip .rank { font-size: var(--fs-body); font-weight: 700; }
+.reel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  text-align: center;
+}
+.reel-name {
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 18px;
+}
+.window {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 52px;
+  border-radius: 6px;
+  background: linear-gradient(#cfdbea, #ffffff 26%, #ffffff 74%, #cfdbea);
+  color: var(--ink);
+}
+.tier { font-weight: 800; line-height: 1.2; }
+.tier[data-length="1"] { font-size: 30px; }
+.tier[data-length="2"] { font-size: 24px; }
+.tier[data-length="3"] { font-size: var(--fs-lead); line-height: 36px; }
+.tier.split { font-size: var(--fs-body); line-height: 18px; }
+.tier.split span { display: block; }
+.gain { font-size: var(--fs-label); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 18px; }
+.window[data-tier="idle"] .tier { color: var(--line-strong); }
+.window[data-tier="none"],
+.window[data-tier="hold"] { background: linear-gradient(#bfcbda, #e4eaf2 26%, #e4eaf2 74%, #bfcbda); color: var(--ink-weak); }
+.window[data-tier="mid"],
+.window[data-tier="good"] { color: #1552a8; }
+.window[data-tier="big"],
+.window[data-tier="fast"] { background: linear-gradient(#b8dcc4, #ecfaf0 26%, #ecfaf0 74%, #b8dcc4); color: #0d5f33; }
+.window[data-tier="huge"] { background: linear-gradient(#f3c26b, #fff3cf 26%, #fff3cf 74%, #f3c26b); color: #8a3b00; }
+.window[data-tier="dopa"],
+.window[data-tier="blaze"] { background: linear-gradient(#8f1020, #c81d33 26%, #c81d33 74%, #8f1020); color: #ffffff; }
+.window[data-tier="brake"] { background: linear-gradient(#59606e, #2f3643 26%, #2f3643 74%, #59606e); color: #ffb4a8; }
+
+/* 回っている窓（演出の途中だけ）：文字はない。流れてぼやけた役は、縦の筋で見せる（動く向きに同じ色なので、ちらつかない）。
+   その上を、うすい光の帯が下へ流れる。帯で明るさが変わるのは、いちばん濃い筋の所でも 0.1 未満（WCAG の計算で、点滅に数えない差） */
+.window[data-tier="spin"] { overflow: hidden; }
+.window[data-tier="spin"]::before,
+.window[data-tier="spin"]::after { z-index: 1; }
+.spin {
+  position: absolute;
+  inset: 0 10%;
+  overflow: hidden;
+  background: linear-gradient(90deg, transparent, #c2d5ee 12%, #dfe8f4 24%, #a9c3e4 38%, #c2d5ee 50%, #a9c3e4 62%, #dfe8f4 76%, #c2d5ee 88%, transparent);
+}
+.spin::before {
+  content: "";
+  position: absolute;
+  inset: -80px 0 0;
+  background: repeating-linear-gradient(transparent 0, rgba(255, 255, 255, .2) 40px, transparent 80px);
+}
+[data-live] .spin::before { animation: spin 240ms var(--elapsed) linear infinite; }
+@keyframes spin { from { transform: none; } to { transform: translateY(80px); } }
+
+/* 止まったばかりの窓（.reel の data-hit。中身は役の key）：文字が上から落ちて止まる。大きい当たりは跳ねて金の縁、悪い役は沈む */
+[data-hit="fast"] .window,
+[data-hit="blaze"] .window { outline: 4px solid #ffd34d; }
+[data-hit="blaze"] .window { box-shadow: 0 0 0 7px #ffffff; }
+[data-hit="brake"] .window { transform: translateY(2px) scale(.94); }
+[data-live][data-beat="reel"] [data-hit] .window > * { animation: land 130ms cubic-bezier(.2, .8, .4, 1) both; }
+[data-live][data-beat="reel"] [data-hit="fast"] .window { animation: jump 200ms ease-out both; }
+[data-live][data-beat="reel"] [data-hit="blaze"] .window { animation: jump-high 200ms ease-out both; }
+[data-live][data-beat="reel"] [data-hit="brake"] .window { animation: sink 200ms ease-in both; }
+@keyframes land { from { transform: translateY(-46px); } 70% { transform: translateY(5px); } to { transform: none; } }
+@keyframes jump { from { transform: none; } 45% { transform: translateY(-7px) scale(1.06); } to { transform: none; } }
+@keyframes jump-high { from { transform: none; } 45% { transform: translateY(-11px) scale(1.12); } to { transform: none; } }
+@keyframes sink { from { transform: translateY(-3px); } 60% { transform: translateY(9px) scale(.92); } to { transform: translateY(2px) scale(.94); } }
+
+/* 止まる所の目印：両端の窓の、外側の縁の小さな三角 */
+.reel:first-child .window::before,
+.reel:last-child .window::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  border: 6px solid transparent;
+}
+.reel:first-child .window::before { left: 0; border-left-color: var(--accent); }
+.reel:last-child .window::after { right: 0; border-right-color: var(--accent); }
+
+/* ---- 引いた札（本番の声の札。表は screen-race.css） ----
+   裏は、どれも同じ。紺の地に、襷と同じ向きの帯と、メガホン */
+.pick-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  border: 2px solid #ffffff;
+  border-radius: 9px;
+  background: linear-gradient(115deg, transparent 38%, #ffd34d 38% 42%, #3f6fd0 42% 58%, #ffd34d 58% 62%, transparent 62%), linear-gradient(#2a56b0, #0b2350);
+  box-shadow: 0 0 0 1px #0b2350, 0 2px 4px rgba(11, 35, 80, .45);
+}
+.pick-back svg { width: 40px; height: 32px; fill: #ffffff; stroke: #0b2350; stroke-width: 1.5; stroke-linejoin: round; }
+.pick-back .pick-back-voice { fill: none; stroke: #ffffff; stroke-width: 3.5; stroke-linecap: round; }
+
+/* めくれる動き（使うのは screen-race.css） */
+@keyframes card-turn { from { transform: perspective(300px) rotateY(-90deg); } 75% { transform: perspective(300px) rotateY(12deg) scale(1.04); } to { transform: none; } }
+@keyframes card-turn-rare { from { transform: perspective(300px) rotateY(-90deg); } 55% { transform: perspective(300px) rotateY(10deg) scale(1.09); } to { transform: none; } }
+@keyframes card-turn-super { from { transform: perspective(300px) rotateY(-90deg); } 45% { transform: perspective(300px) rotateY(0) scale(1.2); } to { transform: none; } }
+@keyframes card-turn-dopa { from { transform: perspective(300px) rotateY(-90deg); } 45% { transform: perspective(300px) rotateY(0) scale(1.32); } 70% { transform: scale(1.28) rotate(-2deg); } to { transform: none; } }
+@keyframes card-burst { from { opacity: 0; transform: scale(.4); } 25% { opacity: 1; } to { opacity: 0; transform: scale(1.25) rotate(14deg); } }
+@keyframes card-deal-in { from { transform: perspective(300px) rotateY(80deg); } to { transform: none; } }
+@keyframes card-rainbow { to { transform: rotate(1turn); } }
