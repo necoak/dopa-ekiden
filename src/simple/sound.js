@@ -1,15 +1,16 @@
-// かんたん版の音。音のファイルは持たず、効果音も曲も、その場で波の形から作って鳴らす（Web Audio）。曲と効果音は、このゲームのために作ったもの。
+// 公開版の音。音のファイルは持たず、効果音も曲も、その場で波の形から作って鳴らす（Web Audio）。曲と効果音は、このゲームのために作ったもの。
 //   sound.play(名前, 値)   効果音。名前は下の SE の表
 //   sound.scene(名前)      曲を替える（下の SONGS の表。null で止める）。同じ曲なら続ける
 //   sound.next()           音の切りかえ：音あり → 効果音だけ → 音なし。端末に残す
 // 鳴らせない端末・押す前・音なしでは、何もしない（遊びは止めない）。どの画面で何を鳴らすかは simple.js の hear
-// iPhone：はじめに押すまでは鳴らない。マナーモード（消音）のときは鳴らず、ほかのアプリの音楽は止めない（ambient）
+// iPhone：はじめに押すまでは鳴らない。ふつうのままだと、マナーモード（消音）で鳴らないので、音楽と同じ扱いにする（asMedia）。
+//   その代わり、ほかのアプリの音楽は止まる。「音なし」にすると、手放す
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var KEY = 'dopaekiden.simple.sound';
   var MODES = ['all', 'se', 'off'];
-  var LEVEL = { master: 1, se: 0.75, bgm: 0.28 }; // 大きさ
+  var LEVEL = { master: 1, se: 0.75, bgm: 0.4 }; // 大きさ
 
   var ctx = null;
   var bus = {}; // master・se・bgm
@@ -21,7 +22,8 @@
     if (MODES.indexOf(kept) >= 0) mode = kept;
   } catch (e) { /* 読めない端末では、音ありから */ }
 
-  function quiet(fn) { try { return fn(); } catch (e) { broken = true; return null; } }
+  // 1つの音で失敗しても、遊びも、次の音も止めない
+  function quiet(fn) { try { return fn(); } catch (e) { return null; } }
 
   // ---- 音の部品 ----
 
@@ -273,8 +275,7 @@
   function open() {
     var Context = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!Context) { broken = true; return; }
-    if (globalThis.navigator && globalThis.navigator.audioSession) globalThis.navigator.audioSession.type = 'ambient';
-    ctx = new Context();
+    try { ctx = new Context(); } catch (e) { broken = true; return; }
     var limit = ctx.createDynamicsCompressor(); // 重なっても割れないように
     limit.connect(ctx.destination);
     bus.master = gainTo(limit, LEVEL.master);
@@ -284,11 +285,71 @@
   // 人が押すたびに呼ぶ：はじめて押したときに用意し、止められていたら（電話、裏に回ったあとなど）また始める
   function wake() {
     if (broken || mode === 'off') return;
+    quiet(function () { asMedia(true); });
     quiet(function () {
+      if (ctx && stuck()) drop();
       if (!ctx) open();
-      if (ctx && ctx.state !== 'running') resume();
+      if (!ctx || ctx.state === 'running') return;
+      resume();
+      var src = ctx.createBufferSource(); // 押したその場で、無音を1つ鳴らす（iPhone で、音の出口を開けるため）
+      src.buffer = ctx.createBuffer(1, 1, 22050);
+      src.connect(ctx.destination);
+      src.start(0);
     });
     follow();
+  }
+  // iPhone の消音のスイッチは、ふつうの Web Audio を黙らせる。音楽と同じ扱い（playback）にすると鳴る。
+  // この指定がない古い iPhone と、指定が効かない枠の中（試遊ページなど。入れても auto のまま）では、無音の音声を流しておくと、同じ扱いになる
+  var still = null; // 無音の音声
+  function asMedia(on) {
+    var nav = globalThis.navigator;
+    if (!nav) return;
+    var session = nav.audioSession;
+    if (session) {
+      var type = on ? 'playback' : 'auto';
+      try { if (session.type !== type) session.type = type; } catch (e) { /* 効かなければ、下の方法で */ }
+      if (on && session.type === type) return;
+    }
+    if (!on) { if (still) still.pause(); return; }
+    var phone = /iP(hone|ad|od)/.test(nav.userAgent || '') || (/Mac/.test(nav.userAgent || '') && nav.maxTouchPoints > 1);
+    if (!phone) return;
+    if (!still) {
+      still = document.createElement('audio');
+      still.loop = true;
+      still.src = 'data:audio/wav;base64,' + globalThis.btoa(String.fromCharCode.apply(null, silence()));
+    }
+    if (still.paused === false) return;
+    var going = still.play();
+    if (going && going.catch) going.catch(function (e) {
+      // 枠の決まりで data: が使えないときは、次に押したとき、blob: で試す
+      if (e && e.name === 'NotSupportedError' && /^data:/.test(still.src) && globalThis.URL && globalThis.Blob) still.src = globalThis.URL.createObjectURL(new globalThis.Blob([new Uint8Array(silence())], { type: 'audio/wav' }));
+    });
+  }
+  // 0.5秒の無音（WAV。8000Hz・8ビット・4000個）
+  function silence() {
+    var bytes = [82, 73, 70, 70, 196, 15, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, 64, 31, 0, 0, 64, 31, 0, 0, 1, 0, 8, 0, 100, 97, 116, 97, 160, 15, 0, 0];
+    while (bytes.length < 4044) bytes.push(128);
+    return bytes;
+  }
+  // 「鳴っている」と言いながら、時計が進んでいない（裏から戻ったあとなどに、iPhone で起きる）→ 作り直す
+  var seen = null; // 前に押したとき：{ at: 時刻, clock: 音の時計 }
+  function stuck() {
+    var now = performance.now();
+    var was = seen;
+    if (was && now - was.at < 500) return false;
+    seen = { at: now, clock: ctx.currentTime, state: ctx.state };
+    return !!was && was.state === 'running' && ctx.state === 'running' && was.clock === ctx.currentTime;
+  }
+  function drop() {
+    var old = ctx;
+    clearTimeout(ticking);
+    ctx = null;
+    player = null;
+    spinning = null;
+    hiss = null;
+    seen = null;
+    var going = old.close && old.close();
+    if (going && going.catch) going.catch(function () { /* もう使わない */ });
   }
   function resume() {
     var going = ctx.resume();
@@ -302,6 +363,7 @@
   var sound = {
     names: Object.keys(SE), songs: Object.keys(SONGS),
     mode: function () { return mode; },
+    usable: function () { return !broken; },
     play: function (name, value) {
       if (!ctx || broken || mode === 'off' || document.hidden) return;
       quiet(function () {
@@ -329,7 +391,7 @@
       mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
       if (!(Dopa.ui.params && Dopa.ui.params.guarded)) try { globalThis.localStorage.setItem(KEY, mode); } catch (e) { /* 書けない端末では、開いている間だけ */ }
       follow();
-      if (ctx && mode === 'off') quiet(hold);
+      if (mode === 'off') quiet(function () { asMedia(false); if (ctx) hold(); });
       wake();
       return mode;
     },
@@ -345,8 +407,8 @@
   document.addEventListener('visibilitychange', function () {
     if (!ctx || broken) return;
     quiet(function () {
-      if (document.hidden) hold();
-      else if (mode !== 'off') resume();
+      seen = null;
+      if (document.hidden) { hold(); asMedia(false); } else if (mode !== 'off') { asMedia(true); resume(); }
     });
   });
 })();

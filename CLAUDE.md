@@ -4,7 +4,7 @@
 
 ## 正となる文書
 
-- 仕様：`docs/game-design.md`（変更できるのはPOだけ）。**かんたん版は `docs/simple.md`**（書いてあることは、企画書より優先する）
+- 仕様：`docs/game-design.md`（変更できるのはPOだけ）。**公開版は `docs/simple.md`**（書いてあることは、企画書より優先する）
 - 開発計画と体制：`docs/dev-plan.md`
 - エンジンとUIの約束：`docs/api.md`（変更はPMの承認が必要）
 - タスクと割り当て表：`docs/backlog.md`（PMが更新）

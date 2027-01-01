@@ -1,4 +1,4 @@
-// かんたん版の画面。いまの版の画面のあとに読み込み、勧誘・練習・予選会・本番・結果を、引くだけの形に置きかえる。
+// 公開版の画面。いまの版の画面のあとに読み込み、勧誘・練習・予選会・本番・結果を、引くだけの形に置きかえる。
 // エンジンと、いまの版の画面のファイルは変えない（使える部品は、いまの版の描いたものをそのまま使う）。何を引き、何をおまかせにするかは policy.js。
 //   春：「新入生ガチャを引く」→ 入部する3人だけがめくれて、素質が分かる
 //   練習：季節の1枚 → 引く画面 → 引く。春と同じ一覧のまま、1人ずつめくれて、伸びた能力に「+6」が付く
@@ -17,7 +17,7 @@
   // いまの版の続きと混ざらないように、保存の名前を分ける（保存の形は同じ）
   Dopa.config.storage.key = 'dopaekiden.simple.v1';
 
-  policy.tune(Dopa.config); // かんたん版だけの数値（policy.js）
+  policy.tune(Dopa.config); // 公開版だけの数値（policy.js）
 
   // ---- 演出の段（motion.js の表に足す。並びが段の順） ----
   var ms = ui.motion.ms;
@@ -896,7 +896,7 @@
     return root;
   }
 
-  // 帯の「声がなくても同じだった」は、声がけのない、かんたん版の言葉に
+  // 帯の「声がなくても同じだった」は、声がけのない、公開版の言葉に
   function plainWords(root) {
     var same = root.querySelector('.report .same');
     if (same) same.textContent = '爆発ねらいでも、同じだった';
@@ -988,7 +988,7 @@
     beats: function () { return []; },
   }));
 
-  // ---- 契約更新：評判と予算は、かんたん版では選ぶことに使わないので出さない。代わりに、来年もらえるガチャ券 ----
+  // ---- 契約更新：評判と予算は、公開版では選ぶことに使わないので出さない。代わりに、来年もらえるガチャ券 ----
 
   var review = screenOf('review');
   function prizes(view) {
@@ -1081,13 +1081,12 @@
     }, true);
   }
 
-  // ---- タイトル：どちらの版か ----
+  // ---- タイトル：右上に、音の切りかえ ----
 
   var title = screenOf('title');
   ui.registerScreen('title', Object.assign({}, title, {
     render: function (local) {
       var root = title.render(local);
-      root.querySelector('.title-head').appendChild(el('p', { class: 'g-edition', text: 'かんたん版・引いて走るだけ' }));
       root.querySelector('.title-head').appendChild(soundButton());
       return root;
     },

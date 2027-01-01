@@ -1,4 +1,4 @@
-// かんたん版の強さを測る（かんたん版だけの数値は policy.js の tune）。
+// 公開版の強さを測る（公開版だけの数値は policy.js の tune）。
 //   node tools/measure-simple.mjs [契約の数] [はじめのシード] [--json]
 // 券の使い方と、並びの選び方ごとの優勝のしやすさと、同じ日を3つの案で走りくらべた秒を出す。
 import { readFileSync } from 'node:fs';

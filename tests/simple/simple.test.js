@@ -1,5 +1,5 @@
 'use strict';
-// かんたん版（src/simple/）の通しのテスト。偽の画面と時計で、人の押し方（演出を全部見る・飛ばす・動きを減らす設定）を最後まで続ける。
+// 公開版（src/simple/）の通しのテスト。偽の画面と時計で、人の押し方（演出を全部見る・飛ばす・動きを減らす設定）を最後まで続ける。
 // 見た目（重なり・はみ出し）は、ここでは分からない。
 //   node --test tests/simple/simple.test.js
 
@@ -36,7 +36,7 @@ function embedded(name) {
   assert.ok(at > 0, name + ' が、公開の1枚にない');
   return html.slice(at + head.length, html.indexOf('</script>', at)).replace(/<\\\//g, '</');
 }
-function load({ calm = false, storage = new Map(), page = false, audio } = {}) {
+function load({ calm = false, storage = new Map(), page = false, audio, navigator } = {}) {
   const D = loadEngineFast();
   const env = { now: 1000, timers: [], seq: 0, listeners: {}, captures: {}, root: element('div'), storage };
   const doc = {
@@ -46,7 +46,7 @@ function load({ calm = false, storage = new Map(), page = false, audio } = {}) {
   };
   env.doc = doc;
   const box = {
-    Dopa: D, AudioContext: audio, scrollTo() {}, addEventListener(type, fn) { (env.captures[type] = env.captures[type] || []).push(fn); }, matchMedia: () => ({ matches: calm }),
+    Dopa: D, AudioContext: audio, navigator, btoa, Blob, URL: { createObjectURL: () => 'blob:x' }, scrollTo() {}, addEventListener(type, fn) { (env.captures[type] = env.captures[type] || []).push(fn); }, matchMedia: () => ({ matches: calm }),
     localStorage: { getItem: (k) => (storage.has(k) ? storage.get(k) : null), setItem: (k, v) => storage.set(k, v) },
   };
   const timeout = (fn, ms) => { env.seq += 1; env.timers.push({ id: env.seq, at: env.now + ms, fn }); return env.seq; };
@@ -781,7 +781,7 @@ test('爆発ねらいの人だけ声の仕組みを使い、本番力が高い�
 
 // 偽の音の出口。鳴らした音の数と、止める・始めるを数える
 function speaker({ fails = false } = {}) {
-  const log = { made: 0, started: 0, resumed: 0, suspended: 0, ctx: null };
+  const log = { closed: 0, made: 0, started: 0, resumed: 0, suspended: 0, ctx: null };
   const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime(v) { assert.ok(v > 0); }, setTargetAtTime() {}, cancelScheduledValues() {} });
   const node = () => ({ gain: param(), frequency: param(), connect() {}, disconnect() {}, start(at) { assert.ok(Number.isFinite(at)); log.started += 1; }, stop(at) { assert.ok(Number.isFinite(at)); } });
   log.Context = function () {
@@ -791,6 +791,7 @@ function speaker({ fails = false } = {}) {
     Object.assign(this, {
       state: 'suspended', currentTime: 0, sampleRate: 100, destination: {}, createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n) }),
       resume() { log.resumed += 1; this.state = 'running'; return Promise.resolve(); }, suspend() { log.suspended += 1; this.state = 'suspended'; return Promise.resolve(); },
+      close() { log.closed += 1; return Promise.resolve(); },
     });
     for (const k of ['Gain', 'Oscillator', 'BiquadFilter', 'BufferSource', 'DynamicsCompressor']) this['create' + k] = node;
   };
@@ -867,6 +868,57 @@ test('音：押すまでは用意しない。切りかえは「音あり → 効
   assert.equal(again.D.simple.sound.mode(), 'off');
   tap(again.env, again.env.root);
   assert.equal(out.made, 1, '音なしなのに、用意した');
+});
+
+test('音：iPhone のマナーモードでも鳴るように、音楽と同じ扱いにする。効かない枠と古い iPhone では、無音の音声を流す。音なしで手放す', async () => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)';
+  const fixed = { get type() { return 'auto'; }, set type(v) { /* 枠の中では、無視される */ } };
+  for (const [name, navigator, silent] of [['新しい iPhone', { userAgent: IPHONE, audioSession: { type: 'auto' } }, false], ['枠の中', { userAgent: IPHONE, audioSession: fixed }, true], ['古い iPhone', { userAgent: IPHONE }, true], ['ほか', { userAgent: 'Mozilla/5.0 (Linux; Android 15)' }, false]]) {
+    const out = speaker();
+    const t = load({ audio: out.Context, navigator });
+    const made = [];
+    const create = t.env.doc.createElement;
+    t.env.doc.createElement = (tag) => {
+      const n = create(tag);
+      if (tag === 'audio') { made.push(n); Object.assign(n, { paused: true, play() { this.paused = false; return Promise.resolve(); }, pause() { this.paused = true; } }); }
+      return n;
+    };
+    tap(t.env, t.env.root);
+    assert.equal(out.ctx.state, 'running', name);
+    assert.equal(made.length, silent ? 1 : 0, name);
+    if (silent) { assert.equal(made[0].paused, false); assert.equal(made[0].loop, true); assert.equal(Buffer.from(made[0].src.split(',')[1], 'base64').length, 4044); }
+    if (name === '新しい iPhone') assert.equal(navigator.audioSession.type, 'playback');
+    t.D.simple.sound.next();
+    t.D.simple.sound.next(); // 音なし
+    assert.equal(out.ctx.state, 'suspended');
+    if (silent) assert.equal(made[0].paused, true);
+    if (name === '新しい iPhone') assert.equal(navigator.audioSession.type, 'auto');
+  }
+});
+
+test('音：時計が止まったままなら、次に押したときに作り直す。1つの音が失敗しても、次は鳴る', () => {
+  const out = speaker();
+  const t = load({ audio: out.Context });
+  const { sound } = t.D.simple;
+  for (let i = 0; i < 3; i += 1) { tap(t.env, t.env.root); out.ctx.currentTime += 1; advance(t.env, 600); } // 進んでいる間は、作り直さない
+  assert.equal(out.made, 1);
+  for (let i = 0; i < 2; i += 1) { tap(t.env, t.env.root); advance(t.env, 600); }
+  assert.equal(out.made, 2);
+  assert.equal(out.closed, 1);
+  assert.equal(out.ctx.state, 'running');
+  const make = out.ctx.createOscillator;
+  out.ctx.createOscillator = () => { throw new Error('いちどだけ'); };
+  sound.play('tap');
+  out.ctx.createOscillator = make;
+  const n = out.started;
+  sound.play('tap');
+  assert.equal(out.started, n + 1);
+});
+
+test('名前は「ドパ襷」だけ：公開の1枚に、作っている間の呼び名が出ない', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'dist/index.html'), 'utf8');
+  assert.match(html, /<title>ドパ襷<\/title>/);
+  assert.ok(!/かんたん版|簡単版|試遊版|公開版/.test(html));
 });
 
 test('音が使えない端末・音の用意で失敗する端末でも、最後まで遊べる。演出の途中で音を切りかえても、演出は終わらない', () => {

@@ -4,10 +4,10 @@
 //
 // 出す1枚は2つ
 // - 本番 dist/index.html      ：公開する1枚。src/ui/ のうちファイル名が selftest で始まる .js を外し、うしろに
-//   かんたん版（src/simple/。docs/simple.md、D-080）を重ねたもの
-// - 検査用 dist/index.test.html：かんたん版を重ねる前の土台と、自己テストの全部（?selftest が動く。tools/shot.mjs と e2e が開く）
+//   公開版（src/simple/。docs/simple.md、D-080）を重ねたもの
+// - 検査用 dist/index.test.html：公開版を重ねる前の土台と、自己テストの全部（?selftest が動く。tools/shot.mjs と e2e が開く）
 //   分け方は src/ui/order.json の1つの並びのまま、名前（/^selftest/）で行う（2つ目の一覧は作らない）。
-//   違いは、自己テストの <script> の塊と、かんたん版の塊だけ（tests/build/two-files.test.js で保つ）
+//   違いは、自己テストの <script> の塊と、公開版の塊だけ（tests/build/two-files.test.js で保つ）
 //
 // 使い方: node tools/build.mjs [--no-minify]（--no-minify は両方にかかる）
 //
@@ -22,7 +22,7 @@
 // - CSS: src/styles/order.json の順。order.json がなければ src/styles/ 直下の *.css を名前順
 // - スクリプト: src/engine/order.json → src/ui/order.json の順（各ディレクトリからの相対ファイル名の配列）
 //   order.json がないときは空の配列として扱う。モジュールではなく普通のスクリプトとして埋め込む
-// - かんたん版: src/simple/order.json の順のスクリプトと、src/simple/ の *.css を、土台のうしろに足す（本番だけ）
+// - 公開版: src/simple/order.json の順のスクリプトと、src/simple/ の *.css を、土台のうしろに足す（本番だけ）
 // - 版: src/engine/config.js を node:vm で実行して Dopa.config.version を読み、2枚の <head> の
 //   <meta charset> のすぐあとに <meta name="dopa-version" content="（版）"> を1つ書き入れる
 //   （docs/decisions.md S-08、docs/api.md 9節「ビルドが書き入れる版」）。版の数字はこのファイルに書かない。
@@ -298,7 +298,7 @@ function main() {
   show('エンジン', engine);
   show('UI（両方に入る）', ui.filter((f) => !isSelfTest(f)));
   show('UI（検査用だけ）', selftestFiles);
-  show('かんたん版（本番だけ）', [...simpleStyles, ...simple]);
+  show('公開版（本番だけ）', [...simpleStyles, ...simple]);
   sizeOf(rel(OUT), html);
   sizeOf(rel(OUT_TEST), htmlTest);
   for (const w of warnings) console.warn(`警告: ${w}`);

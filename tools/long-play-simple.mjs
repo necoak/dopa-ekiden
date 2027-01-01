@@ -1,4 +1,4 @@
-// かんたん版を、でたらめな選び方で、たくさんの契約を最後まで回す（止まる・断られる・おかしな数になる、を見つける）。
+// 公開版を、でたらめな選び方で、たくさんの契約を最後まで回す（止まる・断られる・おかしな数になる、を見つける）。
 //   node tools/long-play-simple.mjs [契約の数] [はじめのシード]
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,4 +45,4 @@ for (let seed = from; seed < from + n; seed += 1) {
   years += v.history.length;
   done += 1;
 }
-console.log(`かんたん版の通し ${done}/${n} 契約（${years}年）。終わり方 ${JSON.stringify(ends)}。称号の足し算の最大 +${top}`);
+console.log(`公開版の通し ${done}/${n} 契約（${years}年）。終わり方 ${JSON.stringify(ends)}。称号の足し算の最大 +${top}`);

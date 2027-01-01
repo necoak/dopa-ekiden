@@ -1,4 +1,4 @@
-/* かんたん版の見た目。いまの版の CSS のあとに足す（いまの版のファイルは変えない）。名前はどれも g- で始める */
+/* 公開版の見た目。いまの版の CSS のあとに足す（いまの版のファイルは変えない）。名前はどれも g- で始める */
 
 /* ---- 引く札（新入生） ---- */
 .g-body { gap: 10px !important; padding-top: 10px !important; }
@@ -84,7 +84,6 @@
 .g-runs span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .g-runs [data-level="strong"] { background: #dff4e7; }
 .g-runs [data-level="weak"] { background: #fbe3e1; }
-.g-edition { display: inline-block; margin-top: 6px; padding: 0 12px; border-radius: 999px; background: #ffd34d; color: #10233f; font-size: var(--fs-label); font-weight: 800; line-height: 24px; }
 
 /* ---- 空いた区間と、動いた人 ---- */
 .g-row.g-empty { color: var(--ink-weak); font-size: 14px; background: #f1f4f8; }
